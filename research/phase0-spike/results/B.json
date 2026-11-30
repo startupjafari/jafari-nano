@@ -1,0 +1,1970 @@
+{
+  "profile": "B",
+  "profile_config": {
+    "cpuset": "0-3",
+    "mem": "4g",
+    "threads": 2,
+    "ctx": 4096,
+    "desc": "Profile B: 2C/4T, 4 GB, no swap"
+  },
+  "env": {
+    "date_utc": "2026-11-30T13:16:52Z",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400",
+    "simd": [
+      "avx",
+      "avx2",
+      "f16c",
+      "fma"
+    ],
+    "host_vcpus": 4,
+    "host_mem_gib": 11.7,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "llama_cpp_build": "b12859",
+    "docker": "29.4.1"
+  },
+  "container_start_overhead_s": 0.765,
+  "workloads": {
+    "short_prompt": "Question: What are the main benefits of running language models locally on a CPU?\nAnswer:",
+    "long_prompt_chars": 2691,
+    "n_predict": 64,
+    "sampling": "temperature 0, ignore_eos, cache_prompt=false unless noted",
+    "server_args": [
+      "--cache-ram",
+      "0"
+    ]
+  },
+  "results": [
+    {
+      "model": "SmolLM2-135M-Instruct-Q4_K_M.gguf",
+      "file_mib": 100.6,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          2.08,
+          2.29,
+          2.92
+        ],
+        "top_cpu": [
+          "64.0 ffmpeg",
+          "11.8 ffmpeg",
+          "4.0 claude"
+        ]
+      },
+      "cold_ready_s": 1.126,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 261.9,
+        "cgroup_current_mib": 260.5,
+        "cgroup_anon_mib": 120.0,
+        "cgroup_file_mib": 138.8,
+        "cgroup_file_mapped_mib": 110.6,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 237.9,
+        "proc_VmRSS_mib": 237.9,
+        "proc_RssAnon_mib": 119.8,
+        "proc_RssFile_mib": 118.2
+      },
+      "tokenizer": {
+        "ru_tokens": 336,
+        "ru_tokens_per_word": 5.793,
+        "en_tokens": 80,
+        "en_tokens_per_word": 1.159,
+        "ru_en_ratio": 4.2
+      },
+      "short": {
+        "prompt_tokens": 19,
+        "gen_tokens": 64,
+        "ttft_ms": 45.8,
+        "total_ms": 489.7,
+        "prefill_tps": 424.9,
+        "decode_tps": 142.5,
+        "cpu_s": 0.97,
+        "cpu_ms_per_gen_token": 15.09,
+        "decode_tps_stdev": 0.98,
+        "ttft_ms_stdev": 11.86
+      },
+      "long": {
+        "prompt_tokens": 1271,
+        "gen_tokens": 64,
+        "ttft_ms": 2803.8,
+        "total_ms": 3470.1,
+        "prefill_tps": 453.6,
+        "decode_tps": 93.1,
+        "cpu_s": 6.89,
+        "cpu_ms_per_gen_token": 107.73,
+        "decode_tps_stdev": 1.5,
+        "ttft_ms_stdev": 18.45
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 2958.2,
+        "second_ttft_ms": 15.4,
+        "second_prompt_tokens_evaluated": 1
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 280.6,
+        "cgroup_current_mib": 279.0,
+        "cgroup_anon_mib": 138.4,
+        "cgroup_file_mib": 138.8,
+        "cgroup_file_mapped_mib": 110.8,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 256.6,
+        "proc_VmRSS_mib": 256.6,
+        "proc_RssAnon_mib": 138.2,
+        "proc_RssFile_mib": 118.3
+      },
+      "warm_ready_s": 0.663,
+      "warm_page_cache_before": 1.0,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          3.45,
+          2.61,
+          3.01
+        ],
+        "top_cpu": [
+          "63.9 ffmpeg",
+          "11.8 ffmpeg",
+          "4.0 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 277.62,
+          "tps_stdev": 0.6,
+          "model_size_mib": 98.9,
+          "n_params_m": 134.5
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 101.31,
+          "tps_stdev": 0.5,
+          "model_size_mib": 98.9,
+          "n_params_m": 134.5
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 518.15,
+          "tps_stdev": 11.86,
+          "model_size_mib": 98.9,
+          "n_params_m": 134.5
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 157.08,
+          "tps_stdev": 5.34,
+          "model_size_mib": 98.9,
+          "n_params_m": 134.5
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 617.22,
+          "tps_stdev": 88.51,
+          "model_size_mib": 98.9,
+          "n_params_m": 134.5
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 183.42,
+          "tps_stdev": 6.92,
+          "model_size_mib": 98.9,
+          "n_params_m": 134.5
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 417.68,
+          "tps_stdev": 48.87,
+          "model_size_mib": 98.9,
+          "n_params_m": 134.5
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 94.5,
+          "tps_stdev": 10.07,
+          "model_size_mib": 98.9,
+          "n_params_m": 134.5
+        }
+      ]
+    },
+    {
+      "model": "gemma-3-270m-it-Q8_0.gguf",
+      "file_mib": 278.0,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          4.2,
+          2.85,
+          3.08
+        ],
+        "top_cpu": [
+          "63.8 ffmpeg",
+          "11.7 ffmpeg",
+          "4.0 claude"
+        ]
+      },
+      "cold_ready_s": 1.485,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 359.6,
+        "cgroup_current_mib": 358.2,
+        "cgroup_anon_mib": 78.0,
+        "cgroup_file_mib": 278.4,
+        "cgroup_file_mapped_mib": 271.9,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 369.5,
+        "proc_VmRSS_mib": 369.5,
+        "proc_RssAnon_mib": 77.9,
+        "proc_RssFile_mib": 291.7
+      },
+      "tokenizer": {
+        "ru_tokens": 107,
+        "ru_tokens_per_word": 1.845,
+        "en_tokens": 79,
+        "en_tokens_per_word": 1.145,
+        "ru_en_ratio": 1.354
+      },
+      "short": {
+        "prompt_tokens": 20,
+        "gen_tokens": 64,
+        "ttft_ms": 44.4,
+        "total_ms": 932.7,
+        "prefill_tps": 462.1,
+        "decode_tps": 70.8,
+        "cpu_s": 1.85,
+        "cpu_ms_per_gen_token": 28.91,
+        "decode_tps_stdev": 0.59,
+        "ttft_ms_stdev": 1.68
+      },
+      "long": {
+        "prompt_tokens": 581,
+        "gen_tokens": 64,
+        "ttft_ms": 1038.4,
+        "total_ms": 1982.3,
+        "prefill_tps": 561.3,
+        "decode_tps": 67.4,
+        "cpu_s": 3.93,
+        "cpu_ms_per_gen_token": 61.37,
+        "decode_tps_stdev": 0.6,
+        "ttft_ms_stdev": 42.8
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 1120.2,
+        "second_ttft_ms": 36.7,
+        "second_prompt_tokens_evaluated": 1
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 397.0,
+        "cgroup_current_mib": 395.7,
+        "cgroup_anon_mib": 115.5,
+        "cgroup_file_mib": 278.4,
+        "cgroup_file_mapped_mib": 271.9,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 407.2,
+        "proc_VmRSS_mib": 407.2,
+        "proc_RssAnon_mib": 115.3,
+        "proc_RssFile_mib": 291.9
+      },
+      "warm_ready_s": 0.812,
+      "warm_page_cache_before": 1.0,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          4.07,
+          2.89,
+          3.08
+        ],
+        "top_cpu": [
+          "63.8 ffmpeg",
+          "11.7 ffmpeg",
+          "4.0 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 318.44,
+          "tps_stdev": 7.91,
+          "model_size_mib": 271.8,
+          "n_params_m": 268.1
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 47.33,
+          "tps_stdev": 0.29,
+          "model_size_mib": 271.8,
+          "n_params_m": 268.1
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 581.91,
+          "tps_stdev": 39.64,
+          "model_size_mib": 271.8,
+          "n_params_m": 268.1
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 76.08,
+          "tps_stdev": 1.11,
+          "model_size_mib": 271.8,
+          "n_params_m": 268.1
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 756.64,
+          "tps_stdev": 32.01,
+          "model_size_mib": 271.8,
+          "n_params_m": 268.1
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 88.01,
+          "tps_stdev": 3.54,
+          "model_size_mib": 271.8,
+          "n_params_m": 268.1
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 482.5,
+          "tps_stdev": 22.26,
+          "model_size_mib": 271.8,
+          "n_params_m": 268.1
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 53.24,
+          "tps_stdev": 1.58,
+          "model_size_mib": 271.8,
+          "n_params_m": 268.1
+        }
+      ]
+    },
+    {
+      "model": "LFM2-350M-Q4_K_M.gguf",
+      "file_mib": 218.7,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          4.8,
+          3.17,
+          3.17
+        ],
+        "top_cpu": [
+          "63.7 ffmpeg",
+          "11.7 ffmpeg",
+          "3.9 claude"
+        ]
+      },
+      "cold_ready_s": 1.237,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 430.7,
+        "cgroup_current_mib": 429.6,
+        "cgroup_anon_mib": 208.6,
+        "cgroup_file_mib": 218.9,
+        "cgroup_file_mapped_mib": 214.3,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 441.7,
+        "proc_VmRSS_mib": 441.7,
+        "proc_RssAnon_mib": 208.4,
+        "proc_RssFile_mib": 233.3
+      },
+      "tokenizer": {
+        "ru_tokens": 151,
+        "ru_tokens_per_word": 2.603,
+        "en_tokens": 82,
+        "en_tokens_per_word": 1.188,
+        "ru_en_ratio": 1.841
+      },
+      "short": {
+        "prompt_tokens": 19,
+        "gen_tokens": 64,
+        "ttft_ms": 66.5,
+        "total_ms": 801.2,
+        "prefill_tps": 291.6,
+        "decode_tps": 86.0,
+        "cpu_s": 1.59,
+        "cpu_ms_per_gen_token": 24.87,
+        "decode_tps_stdev": 1.6,
+        "ttft_ms_stdev": 0.45
+      },
+      "long": {
+        "prompt_tokens": 715,
+        "gen_tokens": 64,
+        "ttft_ms": 1614.2,
+        "total_ms": 2391.8,
+        "prefill_tps": 443.4,
+        "decode_tps": 81.0,
+        "cpu_s": 4.77,
+        "cpu_ms_per_gen_token": 74.53,
+        "decode_tps_stdev": 1.1,
+        "ttft_ms_stdev": 69.57
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 1586.0,
+        "second_ttft_ms": 23.3,
+        "second_prompt_tokens_evaluated": 4
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 475.8,
+        "cgroup_current_mib": 473.1,
+        "cgroup_anon_mib": 252.1,
+        "cgroup_file_mib": 218.9,
+        "cgroup_file_mapped_mib": 214.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 485.4,
+        "proc_VmRSS_mib": 485.4,
+        "proc_RssAnon_mib": 251.9,
+        "proc_RssFile_mib": 233.5
+      },
+      "warm_ready_s": 0.659,
+      "warm_page_cache_before": 1.0,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          4.4,
+          3.17,
+          3.16
+        ],
+        "top_cpu": [
+          "63.7 ffmpeg",
+          "11.7 ffmpeg",
+          "3.9 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 239.77,
+          "tps_stdev": 5.99,
+          "model_size_mib": 216.4,
+          "n_params_m": 354.5
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 55.14,
+          "tps_stdev": 0.02,
+          "model_size_mib": 216.4,
+          "n_params_m": 354.5
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 448.17,
+          "tps_stdev": 15.89,
+          "model_size_mib": 216.4,
+          "n_params_m": 354.5
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 88.53,
+          "tps_stdev": 2.79,
+          "model_size_mib": 216.4,
+          "n_params_m": 354.5
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 534.55,
+          "tps_stdev": 30.38,
+          "model_size_mib": 216.4,
+          "n_params_m": 354.5
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 100.18,
+          "tps_stdev": 2.37,
+          "model_size_mib": 216.4,
+          "n_params_m": 354.5
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 464.14,
+          "tps_stdev": 20.04,
+          "model_size_mib": 216.4,
+          "n_params_m": 354.5
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 54.15,
+          "tps_stdev": 3.8,
+          "model_size_mib": 216.4,
+          "n_params_m": 354.5
+        }
+      ]
+    },
+    {
+      "model": "Qwen3-0.6B-Q4_K_M.gguf",
+      "file_mib": 378.3,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          4.51,
+          3.32,
+          3.22
+        ],
+        "top_cpu": [
+          "63.6 ffmpeg",
+          "11.6 ffmpeg",
+          "3.9 claude"
+        ]
+      },
+      "cold_ready_s": 2.176,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 1094.2,
+        "cgroup_current_mib": 1092.8,
+        "cgroup_anon_mib": 709.2,
+        "cgroup_file_mib": 380.2,
+        "cgroup_file_mapped_mib": 370.6,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1098.5,
+        "proc_VmRSS_mib": 1098.5,
+        "proc_RssAnon_mib": 709.0,
+        "proc_RssFile_mib": 389.5
+      },
+      "tokenizer": {
+        "ru_tokens": 142,
+        "ru_tokens_per_word": 2.448,
+        "en_tokens": 79,
+        "en_tokens_per_word": 1.145,
+        "ru_en_ratio": 1.797
+      },
+      "short": {
+        "prompt_tokens": 18,
+        "gen_tokens": 64,
+        "ttft_ms": 88.2,
+        "total_ms": 1389.7,
+        "prefill_tps": 207.5,
+        "decode_tps": 48.4,
+        "cpu_s": 2.75,
+        "cpu_ms_per_gen_token": 43.0,
+        "decode_tps_stdev": 2.69,
+        "ttft_ms_stdev": 4.45
+      },
+      "long": {
+        "prompt_tokens": 678,
+        "gen_tokens": 64,
+        "ttft_ms": 3192.8,
+        "total_ms": 5120.4,
+        "prefill_tps": 212.6,
+        "decode_tps": 32.6,
+        "cpu_s": 10.16,
+        "cpu_ms_per_gen_token": 158.82,
+        "decode_tps_stdev": 0.67,
+        "ttft_ms_stdev": 129.02
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 3203.1,
+        "second_ttft_ms": 39.8,
+        "second_prompt_tokens_evaluated": 1
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 1123.8,
+        "cgroup_current_mib": 1122.3,
+        "cgroup_anon_mib": 738.8,
+        "cgroup_file_mib": 380.2,
+        "cgroup_file_mapped_mib": 370.6,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1128.3,
+        "proc_VmRSS_mib": 1128.3,
+        "proc_RssAnon_mib": 738.6,
+        "proc_RssFile_mib": 389.6
+      },
+      "warm_ready_s": 1.051,
+      "warm_page_cache_before": 1.0,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          4.27,
+          3.36,
+          3.23
+        ],
+        "top_cpu": [
+          "63.5 ffmpeg",
+          "11.6 ffmpeg",
+          "3.9 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 130.36,
+          "tps_stdev": 2.08,
+          "model_size_mib": 372.7,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 31.07,
+          "tps_stdev": 0.06,
+          "model_size_mib": 372.7,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 232.54,
+          "tps_stdev": 12.59,
+          "model_size_mib": 372.7,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 49.62,
+          "tps_stdev": 0.26,
+          "model_size_mib": 372.7,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 309.74,
+          "tps_stdev": 20.56,
+          "model_size_mib": 372.7,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 54.75,
+          "tps_stdev": 1.62,
+          "model_size_mib": 372.7,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 239.86,
+          "tps_stdev": 0.93,
+          "model_size_mib": 372.7,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 27.76,
+          "tps_stdev": 2.93,
+          "model_size_mib": 372.7,
+          "n_params_m": 596.0
+        }
+      ]
+    },
+    {
+      "model": "Qwen3-0.6B-Q8_0.gguf",
+      "file_mib": 609.8,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          4.83,
+          3.64,
+          3.33
+        ],
+        "top_cpu": [
+          "63.4 ffmpeg",
+          "11.5 ffmpeg",
+          "3.8 claude"
+        ]
+      },
+      "cold_ready_s": 2.712,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 1124.6,
+        "cgroup_current_mib": 1123.2,
+        "cgroup_anon_mib": 504.5,
+        "cgroup_file_mib": 614.8,
+        "cgroup_file_mapped_mib": 604.9,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1127.4,
+        "proc_VmRSS_mib": 1127.4,
+        "proc_RssAnon_mib": 504.3,
+        "proc_RssFile_mib": 623.2
+      },
+      "tokenizer": {
+        "ru_tokens": 142,
+        "ru_tokens_per_word": 2.448,
+        "en_tokens": 79,
+        "en_tokens_per_word": 1.145,
+        "ru_en_ratio": 1.797
+      },
+      "short": {
+        "prompt_tokens": 18,
+        "gen_tokens": 64,
+        "ttft_ms": 128.5,
+        "total_ms": 2052.7,
+        "prefill_tps": 141.2,
+        "decode_tps": 32.7,
+        "cpu_s": 4.08,
+        "cpu_ms_per_gen_token": 63.8,
+        "decode_tps_stdev": 0.17,
+        "ttft_ms_stdev": 4.66
+      },
+      "long": {
+        "prompt_tokens": 678,
+        "gen_tokens": 64,
+        "ttft_ms": 4751.7,
+        "total_ms": 7289.7,
+        "prefill_tps": 142.8,
+        "decode_tps": 24.4,
+        "cpu_s": 14.34,
+        "cpu_ms_per_gen_token": 224.13,
+        "decode_tps_stdev": 0.9,
+        "ttft_ms_stdev": 89.4
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 4853.9,
+        "second_ttft_ms": 49.6,
+        "second_prompt_tokens_evaluated": 1
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 1154.0,
+        "cgroup_current_mib": 1151.8,
+        "cgroup_anon_mib": 533.1,
+        "cgroup_file_mib": 614.8,
+        "cgroup_file_mapped_mib": 604.9,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1156.2,
+        "proc_VmRSS_mib": 1156.2,
+        "proc_RssAnon_mib": 532.9,
+        "proc_RssFile_mib": 623.4
+      },
+      "warm_ready_s": 0.908,
+      "warm_page_cache_before": 1.0,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          4.05,
+          3.61,
+          3.34
+        ],
+        "top_cpu": [
+          "63.3 ffmpeg",
+          "11.5 ffmpeg",
+          "3.8 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 80.28,
+          "tps_stdev": 0.23,
+          "model_size_mib": 604.1,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 20.52,
+          "tps_stdev": 0.12,
+          "model_size_mib": 604.1,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 151.69,
+          "tps_stdev": 3.04,
+          "model_size_mib": 604.1,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 33.45,
+          "tps_stdev": 0.2,
+          "model_size_mib": 604.1,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 178.85,
+          "tps_stdev": 2.53,
+          "model_size_mib": 604.1,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 37.36,
+          "tps_stdev": 0.58,
+          "model_size_mib": 604.1,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 145.59,
+          "tps_stdev": 2.5,
+          "model_size_mib": 604.1,
+          "n_params_m": 596.0
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 20.56,
+          "tps_stdev": 0.49,
+          "model_size_mib": 604.1,
+          "n_params_m": 596.0
+        }
+      ]
+    },
+    {
+      "model": "LFM2-1.2B-Q4_K_M.gguf",
+      "file_mib": 697.0,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          6.01,
+          4.13,
+          3.54
+        ],
+        "top_cpu": [
+          "63.1 ffmpeg",
+          "11.4 ffmpeg",
+          "3.7 claude"
+        ]
+      },
+      "cold_ready_s": 3.127,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 1280.1,
+        "cgroup_current_mib": 1278.7,
+        "cgroup_anon_mib": 558.2,
+        "cgroup_file_mib": 715.1,
+        "cgroup_file_mapped_mib": 691.6,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1260.7,
+        "proc_VmRSS_mib": 1260.7,
+        "proc_RssAnon_mib": 558.0,
+        "proc_RssFile_mib": 702.7
+      },
+      "tokenizer": {
+        "ru_tokens": 151,
+        "ru_tokens_per_word": 2.603,
+        "en_tokens": 82,
+        "en_tokens_per_word": 1.188,
+        "ru_en_ratio": 1.841
+      },
+      "short": {
+        "prompt_tokens": 19,
+        "gen_tokens": 64,
+        "ttft_ms": 234.7,
+        "total_ms": 2462.6,
+        "prefill_tps": 81.3,
+        "decode_tps": 28.3,
+        "cpu_s": 4.88,
+        "cpu_ms_per_gen_token": 76.33,
+        "decode_tps_stdev": 0.4,
+        "ttft_ms_stdev": 11.74
+      },
+      "long": {
+        "prompt_tokens": 715,
+        "gen_tokens": 64,
+        "ttft_ms": 5614.6,
+        "total_ms": 8028.7,
+        "prefill_tps": 127.4,
+        "decode_tps": 26.7,
+        "cpu_s": 15.76,
+        "cpu_ms_per_gen_token": 246.17,
+        "decode_tps_stdev": 0.46,
+        "ttft_ms_stdev": 125.0
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 5668.1,
+        "second_ttft_ms": 84.3,
+        "second_prompt_tokens_evaluated": 4
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 1348.7,
+        "cgroup_current_mib": 1347.5,
+        "cgroup_anon_mib": 626.6,
+        "cgroup_file_mib": 715.2,
+        "cgroup_file_mapped_mib": 691.7,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1329.3,
+        "proc_VmRSS_mib": 1329.3,
+        "proc_RssAnon_mib": 626.4,
+        "proc_RssFile_mib": 702.9
+      },
+      "warm_ready_s": 1.001,
+      "warm_page_cache_before": 1.0,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          5.78,
+          4.28,
+          3.62
+        ],
+        "top_cpu": [
+          "63.0 ffmpeg",
+          "11.4 ffmpeg",
+          "3.6 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 68.75,
+          "tps_stdev": 0.42,
+          "model_size_mib": 694.8,
+          "n_params_m": 1170.3
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 16.22,
+          "tps_stdev": 0.99,
+          "model_size_mib": 694.8,
+          "n_params_m": 1170.3
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 125.62,
+          "tps_stdev": 7.39,
+          "model_size_mib": 694.8,
+          "n_params_m": 1170.3
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 24.95,
+          "tps_stdev": 0.99,
+          "model_size_mib": 694.8,
+          "n_params_m": 1170.3
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 161.51,
+          "tps_stdev": 7.53,
+          "model_size_mib": 694.8,
+          "n_params_m": 1170.3
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 29.78,
+          "tps_stdev": 2.26,
+          "model_size_mib": 694.8,
+          "n_params_m": 1170.3
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 160.12,
+          "tps_stdev": 9.94,
+          "model_size_mib": 694.8,
+          "n_params_m": 1170.3
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 16.36,
+          "tps_stdev": 0.71,
+          "model_size_mib": 694.8,
+          "n_params_m": 1170.3
+        }
+      ]
+    },
+    {
+      "model": "gemma-3-1b-it-Q4_K_M.gguf",
+      "file_mib": 768.7,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          6.37,
+          4.63,
+          3.81
+        ],
+        "top_cpu": [
+          "62.8 ffmpeg",
+          "11.3 ffmpeg",
+          "3.5 claude"
+        ]
+      },
+      "cold_ready_s": 3.264,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 938.5,
+        "cgroup_current_mib": 937.4,
+        "cgroup_anon_mib": 161.4,
+        "cgroup_file_mib": 771.2,
+        "cgroup_file_mapped_mib": 762.9,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 943.6,
+        "proc_VmRSS_mib": 943.6,
+        "proc_RssAnon_mib": 161.2,
+        "proc_RssFile_mib": 782.4
+      },
+      "tokenizer": {
+        "ru_tokens": 107,
+        "ru_tokens_per_word": 1.845,
+        "en_tokens": 79,
+        "en_tokens_per_word": 1.145,
+        "ru_en_ratio": 1.354
+      },
+      "short": {
+        "prompt_tokens": 20,
+        "gen_tokens": 64,
+        "ttft_ms": 243.6,
+        "total_ms": 2956.4,
+        "prefill_tps": 82.4,
+        "decode_tps": 23.2,
+        "cpu_s": 5.84,
+        "cpu_ms_per_gen_token": 91.2,
+        "decode_tps_stdev": 0.12,
+        "ttft_ms_stdev": 3.87
+      },
+      "long": {
+        "prompt_tokens": 581,
+        "gen_tokens": 64,
+        "ttft_ms": 6250.4,
+        "total_ms": 9048.7,
+        "prefill_tps": 93.0,
+        "decode_tps": 22.3,
+        "cpu_s": 17.84,
+        "cpu_ms_per_gen_token": 278.8,
+        "decode_tps_stdev": 1.16,
+        "ttft_ms_stdev": 189.5
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 6503.8,
+        "second_ttft_ms": 56.6,
+        "second_prompt_tokens_evaluated": 1
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 1022.0,
+        "cgroup_current_mib": 1020.4,
+        "cgroup_anon_mib": 244.7,
+        "cgroup_file_mib": 771.2,
+        "cgroup_file_mapped_mib": 762.9,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1027.2,
+        "proc_VmRSS_mib": 1027.2,
+        "proc_RssAnon_mib": 244.5,
+        "proc_RssFile_mib": 782.7
+      },
+      "warm_ready_s": 0.975,
+      "warm_page_cache_before": 1.0,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          4.76,
+          4.44,
+          3.8
+        ],
+        "top_cpu": [
+          "62.7 ffmpeg",
+          "11.2 ffmpeg",
+          "3.4 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 51.83,
+          "tps_stdev": 0.12,
+          "model_size_mib": 762.5,
+          "n_params_m": 999.9
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 13.96,
+          "tps_stdev": 0.07,
+          "model_size_mib": 762.5,
+          "n_params_m": 999.9
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 95.88,
+          "tps_stdev": 0.91,
+          "model_size_mib": 762.5,
+          "n_params_m": 999.9
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 23.52,
+          "tps_stdev": 0.72,
+          "model_size_mib": 762.5,
+          "n_params_m": 999.9
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 125.62,
+          "tps_stdev": 1.43,
+          "model_size_mib": 762.5,
+          "n_params_m": 999.9
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 27.94,
+          "tps_stdev": 0.6,
+          "model_size_mib": 762.5,
+          "n_params_m": 999.9
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 110.22,
+          "tps_stdev": 1.94,
+          "model_size_mib": 762.5,
+          "n_params_m": 999.9
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 16.73,
+          "tps_stdev": 0.11,
+          "model_size_mib": 762.5,
+          "n_params_m": 999.9
+        }
+      ]
+    },
+    {
+      "model": "Qwen3-1.7B-Q4_K_M.gguf",
+      "file_mib": 1056.1,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          5.02,
+          4.36,
+          3.85
+        ],
+        "top_cpu": [
+          "62.5 ffmpeg",
+          "11.1 ffmpeg",
+          "3.3 claude"
+        ]
+      },
+      "cold_ready_s": 5.403,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 2220.7,
+        "cgroup_current_mib": 2219.5,
+        "cgroup_anon_mib": 1150.3,
+        "cgroup_file_mib": 1061.5,
+        "cgroup_file_mapped_mib": 1044.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 2213.7,
+        "proc_VmRSS_mib": 2213.7,
+        "proc_RssAnon_mib": 1150.1,
+        "proc_RssFile_mib": 1063.6
+      },
+      "tokenizer": {
+        "ru_tokens": 142,
+        "ru_tokens_per_word": 2.448,
+        "en_tokens": 79,
+        "en_tokens_per_word": 1.145,
+        "ru_en_ratio": 1.797
+      },
+      "short": {
+        "prompt_tokens": 18,
+        "gen_tokens": 64,
+        "ttft_ms": 255.6,
+        "total_ms": 3646.0,
+        "prefill_tps": 70.8,
+        "decode_tps": 18.6,
+        "cpu_s": 7.24,
+        "cpu_ms_per_gen_token": 113.15,
+        "decode_tps_stdev": 0.25,
+        "ttft_ms_stdev": 23.03
+      },
+      "long": {
+        "prompt_tokens": 678,
+        "gen_tokens": 64,
+        "ttft_ms": 7929.0,
+        "total_ms": 11860.1,
+        "prefill_tps": 85.5,
+        "decode_tps": 15.9,
+        "cpu_s": 23.57,
+        "cpu_ms_per_gen_token": 368.35,
+        "decode_tps_stdev": 0.06,
+        "ttft_ms_stdev": 463.21
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 7665.9,
+        "second_ttft_ms": 69.7,
+        "second_prompt_tokens_evaluated": 1
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 2276.4,
+        "cgroup_current_mib": 2274.9,
+        "cgroup_anon_mib": 1205.4,
+        "cgroup_file_mib": 1061.5,
+        "cgroup_file_mapped_mib": 1044.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 2269.0,
+        "proc_VmRSS_mib": 2269.0,
+        "proc_RssAnon_mib": 1205.2,
+        "proc_RssFile_mib": 1063.8
+      },
+      "warm_ready_s": 1.43,
+      "warm_page_cache_before": 1.0,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          4.03,
+          4.19,
+          3.83
+        ],
+        "top_cpu": [
+          "62.4 ffmpeg",
+          "11.1 ffmpeg",
+          "3.3 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 47.31,
+          "tps_stdev": 0.54,
+          "model_size_mib": 1050.4,
+          "n_params_m": 1720.6
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 10.74,
+          "tps_stdev": 0.81,
+          "model_size_mib": 1050.4,
+          "n_params_m": 1720.6
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 83.88,
+          "tps_stdev": 1.38,
+          "model_size_mib": 1050.4,
+          "n_params_m": 1720.6
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 15.92,
+          "tps_stdev": 1.74,
+          "model_size_mib": 1050.4,
+          "n_params_m": 1720.6
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 112.95,
+          "tps_stdev": 1.44,
+          "model_size_mib": 1050.4,
+          "n_params_m": 1720.6
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 10.83,
+          "tps_stdev": 2.34,
+          "model_size_mib": 1050.4,
+          "n_params_m": 1720.6
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 75.8,
+          "tps_stdev": 4.2,
+          "model_size_mib": 1050.4,
+          "n_params_m": 1720.6
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 5.05,
+          "tps_stdev": 0.81,
+          "model_size_mib": 1050.4,
+          "n_params_m": 1720.6
+        }
+      ]
+    },
+    {
+      "model": "Qwen3.5-0.8B-Q4_K_M.gguf",
+      "file_mib": 507.8,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          6.12,
+          4.96,
+          4.19
+        ],
+        "top_cpu": [
+          "62.7 ffmpeg",
+          "11.1 ffmpeg",
+          "3.1 claude"
+        ]
+      },
+      "cold_ready_s": 2.638,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 835.3,
+        "cgroup_current_mib": 833.9,
+        "cgroup_anon_mib": 322.4,
+        "cgroup_file_mib": 507.9,
+        "cgroup_file_mapped_mib": 497.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 838.8,
+        "proc_VmRSS_mib": 838.8,
+        "proc_RssAnon_mib": 322.2,
+        "proc_RssFile_mib": 516.6
+      },
+      "tokenizer": {
+        "ru_tokens": 106,
+        "ru_tokens_per_word": 1.828,
+        "en_tokens": 79,
+        "en_tokens_per_word": 1.145,
+        "ru_en_ratio": 1.342
+      },
+      "short": {
+        "prompt_tokens": 19,
+        "gen_tokens": 64,
+        "ttft_ms": 279.5,
+        "total_ms": 4403.9,
+        "prefill_tps": 68.3,
+        "decode_tps": 15.3,
+        "cpu_s": 8.51,
+        "cpu_ms_per_gen_token": 132.96,
+        "decode_tps_stdev": 0.47,
+        "ttft_ms_stdev": 21.88
+      },
+      "long": {
+        "prompt_tokens": 578,
+        "gen_tokens": 64,
+        "ttft_ms": 3604.8,
+        "total_ms": 7045.9,
+        "prefill_tps": 160.5,
+        "decode_tps": 18.3,
+        "cpu_s": 13.86,
+        "cpu_ms_per_gen_token": 216.6,
+        "decode_tps_stdev": 3.19,
+        "ttft_ms_stdev": 198.17
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 3504.4,
+        "second_ttft_ms": 69.2,
+        "second_prompt_tokens_evaluated": 4
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 911.3,
+        "cgroup_current_mib": 909.6,
+        "cgroup_anon_mib": 398.1,
+        "cgroup_file_mib": 507.9,
+        "cgroup_file_mapped_mib": 497.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 914.7,
+        "proc_VmRSS_mib": 914.7,
+        "proc_RssAnon_mib": 397.9,
+        "proc_RssFile_mib": 516.8
+      },
+      "warm_ready_s": 1.271,
+      "warm_page_cache_before": 1.0,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          5.32,
+          4.97,
+          4.24
+        ],
+        "top_cpu": [
+          "62.8 ffmpeg",
+          "11.1 ffmpeg",
+          "3.1 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 87.02,
+          "tps_stdev": 2.29,
+          "model_size_mib": 497.4,
+          "n_params_m": 752.4
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 14.22,
+          "tps_stdev": 0.63,
+          "model_size_mib": 497.4,
+          "n_params_m": 752.4
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 156.74,
+          "tps_stdev": 8.69,
+          "model_size_mib": 497.4,
+          "n_params_m": 752.4
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 24.23,
+          "tps_stdev": 5.5,
+          "model_size_mib": 497.4,
+          "n_params_m": 752.4
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 220.83,
+          "tps_stdev": 11.09,
+          "model_size_mib": 497.4,
+          "n_params_m": 752.4
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 37.47,
+          "tps_stdev": 0.63,
+          "model_size_mib": 497.4,
+          "n_params_m": 752.4
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 208.06,
+          "tps_stdev": 5.53,
+          "model_size_mib": 497.4,
+          "n_params_m": 752.4
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 21.24,
+          "tps_stdev": 1.17,
+          "model_size_mib": 497.4,
+          "n_params_m": 752.4
+        }
+      ]
+    },
+    {
+      "model": "LFM3-1.7B-Q4_K_M.gguf",
+      "file_mib": 1048.7,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          4.77,
+          4.7,
+          4.22
+        ],
+        "top_cpu": [
+          "62.9 ffmpeg",
+          "11.2 ffmpeg",
+          "3.0 claude"
+        ]
+      },
+      "cold_ready_s": 5.559,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 1873.8,
+        "cgroup_current_mib": 1872.3,
+        "cgroup_anon_mib": 807.6,
+        "cgroup_file_mib": 1057.8,
+        "cgroup_file_mapped_mib": 1028.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1853.4,
+        "proc_VmRSS_mib": 1853.4,
+        "proc_RssAnon_mib": 807.4,
+        "proc_RssFile_mib": 1046.0
+      },
+      "tokenizer": {
+        "ru_tokens": 140,
+        "ru_tokens_per_word": 2.414,
+        "en_tokens": 80,
+        "en_tokens_per_word": 1.159,
+        "ru_en_ratio": 1.75
+      },
+      "short": {
+        "prompt_tokens": 18,
+        "gen_tokens": 64,
+        "ttft_ms": 319.9,
+        "total_ms": 3866.4,
+        "prefill_tps": 56.4,
+        "decode_tps": 17.9,
+        "cpu_s": 7.62,
+        "cpu_ms_per_gen_token": 119.14,
+        "decode_tps_stdev": 0.95,
+        "ttft_ms_stdev": 19.48
+      },
+      "long": {
+        "prompt_tokens": 674,
+        "gen_tokens": 64,
+        "ttft_ms": 7797.0,
+        "total_ms": 11402.6,
+        "prefill_tps": 86.5,
+        "decode_tps": 17.2,
+        "cpu_s": 22.7,
+        "cpu_ms_per_gen_token": 354.69,
+        "decode_tps_stdev": 0.81,
+        "ttft_ms_stdev": 151.89
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 8091.0,
+        "second_ttft_ms": 94.3,
+        "second_prompt_tokens_evaluated": 4
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 1949.2,
+        "cgroup_current_mib": 1947.9,
+        "cgroup_anon_mib": 883.4,
+        "cgroup_file_mib": 1057.6,
+        "cgroup_file_mapped_mib": 1028.5,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1929.3,
+        "proc_VmRSS_mib": 1929.3,
+        "proc_RssAnon_mib": 883.2,
+        "proc_RssFile_mib": 1046.1
+      },
+      "warm_ready_s": 1.471,
+      "warm_page_cache_before": 0.999,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          4.25,
+          4.52,
+          4.19
+        ],
+        "top_cpu": [
+          "62.9 ffmpeg",
+          "11.1 ffmpeg",
+          "3.0 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 47.71,
+          "tps_stdev": 0.44,
+          "model_size_mib": 1040.8,
+          "n_params_m": 1728.8
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 10.65,
+          "tps_stdev": 0.57,
+          "model_size_mib": 1040.8,
+          "n_params_m": 1728.8
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 85.06,
+          "tps_stdev": 2.1,
+          "model_size_mib": 1040.8,
+          "n_params_m": 1728.8
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 17.08,
+          "tps_stdev": 0.93,
+          "model_size_mib": 1040.8,
+          "n_params_m": 1728.8
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 113.02,
+          "tps_stdev": 2.79,
+          "model_size_mib": 1040.8,
+          "n_params_m": 1728.8
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 20.86,
+          "tps_stdev": 0.88,
+          "model_size_mib": 1040.8,
+          "n_params_m": 1728.8
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 109.19,
+          "tps_stdev": 4.37,
+          "model_size_mib": 1040.8,
+          "n_params_m": 1728.8
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 11.44,
+          "tps_stdev": 0.41,
+          "model_size_mib": 1040.8,
+          "n_params_m": 1728.8
+        }
+      ]
+    },
+    {
+      "model": "Qwen3.5-2B-Q4_K_M.gguf",
+      "file_mib": 1221.5,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          6.72,
+          4.86,
+          4.33
+        ],
+        "top_cpu": [
+          "62.6 ffmpeg",
+          "11.0 ffmpeg",
+          "2.9 claude"
+        ]
+      },
+      "cold_ready_s": 5.735,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 1892.2,
+        "cgroup_current_mib": 1891.3,
+        "cgroup_anon_mib": 652.0,
+        "cgroup_file_mib": 1231.8,
+        "cgroup_file_mapped_mib": 1211.6,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1881.7,
+        "proc_VmRSS_mib": 1881.7,
+        "proc_RssAnon_mib": 651.8,
+        "proc_RssFile_mib": 1229.9
+      },
+      "tokenizer": {
+        "ru_tokens": 106,
+        "ru_tokens_per_word": 1.828,
+        "en_tokens": 79,
+        "en_tokens_per_word": 1.145,
+        "ru_en_ratio": 1.342
+      },
+      "short": {
+        "prompt_tokens": 19,
+        "gen_tokens": 64,
+        "ttft_ms": 379.5,
+        "total_ms": 5073.8,
+        "prefill_tps": 50.2,
+        "decode_tps": 13.4,
+        "cpu_s": 9.8,
+        "cpu_ms_per_gen_token": 153.13,
+        "decode_tps_stdev": 1.29,
+        "ttft_ms_stdev": 25.85
+      },
+      "long": {
+        "prompt_tokens": 578,
+        "gen_tokens": 64,
+        "ttft_ms": 6951.1,
+        "total_ms": 11183.7,
+        "prefill_tps": 83.2,
+        "decode_tps": 15.1,
+        "cpu_s": 22.16,
+        "cpu_ms_per_gen_token": 346.21,
+        "decode_tps_stdev": 0.21,
+        "ttft_ms_stdev": 54.15
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 7057.1,
+        "second_ttft_ms": 121.4,
+        "second_prompt_tokens_evaluated": 4
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 1990.2,
+        "cgroup_current_mib": 1987.7,
+        "cgroup_anon_mib": 746.3,
+        "cgroup_file_mib": 1233.5,
+        "cgroup_file_mapped_mib": 1211.7,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1976.0,
+        "proc_VmRSS_mib": 1976.0,
+        "proc_RssAnon_mib": 746.1,
+        "proc_RssFile_mib": 1229.9
+      },
+      "warm_ready_s": 1.392,
+      "warm_page_cache_before": 1.0,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          5.06,
+          4.75,
+          4.33
+        ],
+        "top_cpu": [
+          "62.6 ffmpeg",
+          "11.0 ffmpeg",
+          "2.9 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 47.04,
+          "tps_stdev": 0.34,
+          "model_size_mib": 1211.0,
+          "n_params_m": 1881.8
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 8.59,
+          "tps_stdev": 0.18,
+          "model_size_mib": 1211.0,
+          "n_params_m": 1881.8
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 85.85,
+          "tps_stdev": 1.96,
+          "model_size_mib": 1211.0,
+          "n_params_m": 1881.8
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 14.42,
+          "tps_stdev": 0.2,
+          "model_size_mib": 1211.0,
+          "n_params_m": 1881.8
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 114.02,
+          "tps_stdev": 4.12,
+          "model_size_mib": 1211.0,
+          "n_params_m": 1881.8
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 17.08,
+          "tps_stdev": 0.19,
+          "model_size_mib": 1211.0,
+          "n_params_m": 1881.8
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 99.07,
+          "tps_stdev": 9.06,
+          "model_size_mib": 1211.0,
+          "n_params_m": 1881.8
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 9.01,
+          "tps_stdev": 0.68,
+          "model_size_mib": 1211.0,
+          "n_params_m": 1881.8
+        }
+      ]
+    },
+    {
+      "model": "Qwen3.5-4B-Q4_K_M.gguf",
+      "file_mib": 2614.0,
+      "host_noise_before": {
+        "loadavg_1_5_15": [
+          6.14,
+          4.9,
+          4.43
+        ],
+        "top_cpu": [
+          "62.4 ffmpeg",
+          "10.9 ffmpeg",
+          "2.8 claude"
+        ]
+      },
+      "cold_ready_s": 12.181,
+      "cold_page_cache_before": 0.0,
+      "mem_after_load": {
+        "cgroup_peak_mib": 4096.0,
+        "cgroup_current_mib": 4074.0,
+        "cgroup_anon_mib": 1572.9,
+        "cgroup_file_mib": 2485.6,
+        "cgroup_file_mapped_mib": 2466.0,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 4074.1,
+        "proc_VmRSS_mib": 4055.6,
+        "proc_RssAnon_mib": 1572.7,
+        "proc_RssFile_mib": 2482.9
+      },
+      "tokenizer": {
+        "ru_tokens": 106,
+        "ru_tokens_per_word": 1.828,
+        "en_tokens": 79,
+        "en_tokens_per_word": 1.145,
+        "ru_en_ratio": 1.342
+      },
+      "short": {
+        "prompt_tokens": 19,
+        "gen_tokens": 64,
+        "ttft_ms": 928.6,
+        "total_ms": 10498.6,
+        "prefill_tps": 20.5,
+        "decode_tps": 6.6,
+        "cpu_s": 20.61,
+        "cpu_ms_per_gen_token": 322.02,
+        "decode_tps_stdev": 0.12,
+        "ttft_ms_stdev": 29.9
+      },
+      "long": {
+        "prompt_tokens": 578,
+        "gen_tokens": 64,
+        "ttft_ms": 17408.4,
+        "total_ms": 26954.8,
+        "prefill_tps": 33.2,
+        "decode_tps": 6.6,
+        "cpu_s": 53.13,
+        "cpu_ms_per_gen_token": 830.22,
+        "decode_tps_stdev": 0.06,
+        "ttft_ms_stdev": 227.06
+      },
+      "prompt_cache": {
+        "first_ttft_ms": 17166.8,
+        "second_ttft_ms": 296.7,
+        "second_prompt_tokens_evaluated": 4
+      },
+      "mem_peak": {
+        "cgroup_peak_mib": 4096.0,
+        "cgroup_current_mib": 3995.7,
+        "cgroup_anon_mib": 1750.2,
+        "cgroup_file_mib": 2229.9,
+        "cgroup_file_mapped_mib": 2205.6,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 4078.7,
+        "proc_VmRSS_mib": 3956.7,
+        "proc_RssAnon_mib": 1750.0,
+        "proc_RssFile_mib": 2206.6
+      },
+      "warm_ready_s": 4.244,
+      "warm_page_cache_before": 0.844,
+      "status": "ok",
+      "host_noise_after": {
+        "loadavg_1_5_15": [
+          3.85,
+          4.43,
+          4.33
+        ],
+        "top_cpu": [
+          "62.2 ffmpeg",
+          "10.8 ffmpeg",
+          "2.7 claude"
+        ]
+      },
+      "llama_bench": [
+        {
+          "test": "pp512",
+          "threads": 1,
+          "tps": 18.32,
+          "tps_stdev": 0.07,
+          "model_size_mib": 2603.5,
+          "n_params_m": 4205.8
+        },
+        {
+          "test": "tg128",
+          "threads": 1,
+          "tps": 4.05,
+          "tps_stdev": 0.09,
+          "model_size_mib": 2603.5,
+          "n_params_m": 4205.8
+        },
+        {
+          "test": "pp512",
+          "threads": 2,
+          "tps": 32.91,
+          "tps_stdev": 0.52,
+          "model_size_mib": 2603.5,
+          "n_params_m": 4205.8
+        },
+        {
+          "test": "tg128",
+          "threads": 2,
+          "tps": 6.75,
+          "tps_stdev": 0.21,
+          "model_size_mib": 2603.5,
+          "n_params_m": 4205.8
+        },
+        {
+          "test": "pp512",
+          "threads": 3,
+          "tps": 44.69,
+          "tps_stdev": 1.13,
+          "model_size_mib": 2603.5,
+          "n_params_m": 4205.8
+        },
+        {
+          "test": "tg128",
+          "threads": 3,
+          "tps": 8.25,
+          "tps_stdev": 0.31,
+          "model_size_mib": 2603.5,
+          "n_params_m": 4205.8
+        },
+        {
+          "test": "pp512",
+          "threads": 4,
+          "tps": 42.44,
+          "tps_stdev": 1.71,
+          "model_size_mib": 2603.5,
+          "n_params_m": 4205.8
+        },
+        {
+          "test": "tg128",
+          "threads": 4,
+          "tps": 4.26,
+          "tps_stdev": 0.23,
+          "model_size_mib": 2603.5,
+          "n_params_m": 4205.8
+        }
+      ]
+    }
+  ]
+}

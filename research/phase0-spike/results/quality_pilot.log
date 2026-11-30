@@ -1,0 +1,13 @@
+SmolLM2-135M-Instruct-Q4_K_M.gguf: 2/28 (algorithmic 0/13, language 2/15, ru 0/17, en 2/11) median 448 ms
+gemma-3-270m-it-Q8_0.gguf: 7/28 (algorithmic 1/13, language 6/15, ru 3/17, en 4/11) median 121 ms
+LFM2-350M-Q4_K_M.gguf: 4/28 (algorithmic 0/13, language 4/15, ru 0/17, en 4/11) median 173 ms
+Qwen3-0.6B-Q4_K_M.gguf: 17/28 (algorithmic 8/13, language 9/15, ru 9/17, en 8/11) median 387 ms
+Qwen3-0.6B-Q8_0.gguf: 16/28 (algorithmic 7/13, language 9/15, ru 9/17, en 7/11) median 676 ms
+LFM2-1.2B-Q4_K_M.gguf: 13/28 (algorithmic 6/13, language 7/15, ru 6/17, en 7/11) median 494 ms
+gemma-3-1b-it-Q4_K_M.gguf: 14/28 (algorithmic 1/13, language 13/15, ru 8/17, en 6/11) median 574 ms
+Qwen3-1.7B-Q4_K_M.gguf: 21/28 (algorithmic 9/13, language 12/15, ru 13/17, en 8/11) median 1447 ms
+Qwen3.5-0.8B-Q4_K_M.gguf: 15/28 (algorithmic 4/13, language 11/15, ru 9/17, en 6/11) median 345 ms
+LFM3-1.7B-Q4_K_M.gguf: 20/28 (algorithmic 7/13, language 13/15, ru 12/17, en 8/11) median 1687 ms
+Qwen3.5-2B-Q4_K_M.gguf: 19/28 (algorithmic 5/13, language 14/15, ru 12/17, en 7/11) median 789 ms
+Qwen3.5-4B-Q4_K_M.gguf: 19/24 (algorithmic 5/9, language 14/15, ru 12/15, en 7/9) median 16489 ms
+wrote /home/mehmanjafari/projects-me/jafari-nano/research/phase0-spike/results/quality_pilot.json

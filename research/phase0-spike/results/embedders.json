@@ -1,0 +1,342 @@
+{
+  "note": "PILOT: 24 passages / 32 paraphrased queries; latency in Python (Rust will differ)",
+  "cpu_affinity": [
+    0,
+    2
+  ],
+  "env": {
+    "date_utc": "2026-11-30T15:01:32Z",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400",
+    "simd": [
+      "avx",
+      "avx2",
+      "f16c",
+      "fma"
+    ],
+    "host_vcpus": 4,
+    "host_mem_gib": 11.7,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "llama_cpp_build": "b12859",
+    "docker": "29.4.1"
+  },
+  "host_noise": {
+    "loadavg_1_5_15": [
+      3.72,
+      3.99,
+      3.78
+    ],
+    "top_cpu": [
+      "60.7 ffmpeg",
+      "10.3 ffmpeg",
+      "2.4 minio"
+    ]
+  },
+  "results": [
+    {
+      "embedder": "blink-multilingual-64M-int8",
+      "threads": 1,
+      "ort_mem_arena": null,
+      "load_s": 0.505,
+      "rss_increase_mib": {
+        "after_load": 62.2,
+        "after_queries": 71.7,
+        "after_long_batches": 83.6
+      },
+      "query_latency_ms_median": 0.05,
+      "query_latency_ms_p95": 4.87,
+      "long_passage_docs_per_s": 1617.24,
+      "retrieval_pilot": {
+        "mono": {
+          "n": 24,
+          "recall@1": 0.917,
+          "recall@3": 1.0,
+          "mrr": 0.958
+        },
+        "cross_lingual": {
+          "n": 8,
+          "recall@1": 0.875,
+          "recall@3": 1.0,
+          "mrr": 0.938
+        },
+        "all": {
+          "n": 32,
+          "recall@1": 0.906,
+          "recall@3": 1.0,
+          "mrr": 0.953
+        }
+      }
+    },
+    {
+      "embedder": "multilingual-e5-small-qint8",
+      "threads": 1,
+      "ort_mem_arena": true,
+      "load_s": 1.189,
+      "rss_increase_mib": {
+        "after_load": 443.6,
+        "after_queries": 444.2,
+        "after_long_batches": 902.3
+      },
+      "query_latency_ms_median": 6.58,
+      "query_latency_ms_p95": 8.49,
+      "long_passage_docs_per_s": 3.46,
+      "retrieval_pilot": {
+        "mono": {
+          "n": 24,
+          "recall@1": 1.0,
+          "recall@3": 1.0,
+          "mrr": 1.0
+        },
+        "cross_lingual": {
+          "n": 8,
+          "recall@1": 0.875,
+          "recall@3": 0.875,
+          "mrr": 0.896
+        },
+        "all": {
+          "n": 32,
+          "recall@1": 0.969,
+          "recall@3": 0.969,
+          "mrr": 0.974
+        }
+      }
+    },
+    {
+      "embedder": "multilingual-e5-small-qint8",
+      "threads": 1,
+      "ort_mem_arena": false,
+      "load_s": 0.718,
+      "rss_increase_mib": {
+        "after_load": 443.6,
+        "after_queries": 444.2,
+        "after_long_batches": 471.6
+      },
+      "query_latency_ms_median": 6.4,
+      "query_latency_ms_p95": 8.17,
+      "long_passage_docs_per_s": 3.19,
+      "retrieval_pilot": {
+        "mono": {
+          "n": 24,
+          "recall@1": 1.0,
+          "recall@3": 1.0,
+          "mrr": 1.0
+        },
+        "cross_lingual": {
+          "n": 8,
+          "recall@1": 0.875,
+          "recall@3": 0.875,
+          "mrr": 0.896
+        },
+        "all": {
+          "n": 32,
+          "recall@1": 0.969,
+          "recall@3": 0.969,
+          "mrr": 0.974
+        }
+      }
+    },
+    {
+      "embedder": "multilingual-e5-small-qint8",
+      "threads": 2,
+      "ort_mem_arena": true,
+      "load_s": 0.728,
+      "rss_increase_mib": {
+        "after_load": 443.9,
+        "after_queries": 444.4,
+        "after_long_batches": 903.9
+      },
+      "query_latency_ms_median": 4.65,
+      "query_latency_ms_p95": 5.91,
+      "long_passage_docs_per_s": 5.65,
+      "retrieval_pilot": {
+        "mono": {
+          "n": 24,
+          "recall@1": 1.0,
+          "recall@3": 1.0,
+          "mrr": 1.0
+        },
+        "cross_lingual": {
+          "n": 8,
+          "recall@1": 0.875,
+          "recall@3": 0.875,
+          "mrr": 0.896
+        },
+        "all": {
+          "n": 32,
+          "recall@1": 0.969,
+          "recall@3": 0.969,
+          "mrr": 0.974
+        }
+      }
+    },
+    {
+      "embedder": "multilingual-e5-small-qint8",
+      "threads": 2,
+      "ort_mem_arena": false,
+      "load_s": 0.741,
+      "rss_increase_mib": {
+        "after_load": 444.4,
+        "after_queries": 444.9,
+        "after_long_batches": 473.9
+      },
+      "query_latency_ms_median": 4.7,
+      "query_latency_ms_p95": 6.66,
+      "long_passage_docs_per_s": 5.2,
+      "retrieval_pilot": {
+        "mono": {
+          "n": 24,
+          "recall@1": 1.0,
+          "recall@3": 1.0,
+          "mrr": 1.0
+        },
+        "cross_lingual": {
+          "n": 8,
+          "recall@1": 0.875,
+          "recall@3": 0.875,
+          "mrr": 0.896
+        },
+        "all": {
+          "n": 32,
+          "recall@1": 0.969,
+          "recall@3": 0.969,
+          "mrr": 0.974
+        }
+      }
+    },
+    {
+      "embedder": "granite-embedding-97m-r2-quint8",
+      "threads": 1,
+      "ort_mem_arena": true,
+      "load_s": 1.313,
+      "rss_increase_mib": {
+        "after_load": 307.1,
+        "after_queries": 307.2,
+        "after_long_batches": 510.2
+      },
+      "query_latency_ms_median": 9.14,
+      "query_latency_ms_p95": 11.98,
+      "long_passage_docs_per_s": 2.67,
+      "retrieval_pilot": {
+        "mono": {
+          "n": 24,
+          "recall@1": 0.917,
+          "recall@3": 1.0,
+          "mrr": 0.958
+        },
+        "cross_lingual": {
+          "n": 8,
+          "recall@1": 1.0,
+          "recall@3": 1.0,
+          "mrr": 1.0
+        },
+        "all": {
+          "n": 32,
+          "recall@1": 0.938,
+          "recall@3": 1.0,
+          "mrr": 0.969
+        }
+      }
+    },
+    {
+      "embedder": "granite-embedding-97m-r2-quint8",
+      "threads": 1,
+      "ort_mem_arena": false,
+      "load_s": 1.029,
+      "rss_increase_mib": {
+        "after_load": 307.1,
+        "after_queries": 307.2,
+        "after_long_batches": 312.3
+      },
+      "query_latency_ms_median": 9.22,
+      "query_latency_ms_p95": 11.42,
+      "long_passage_docs_per_s": 2.14,
+      "retrieval_pilot": {
+        "mono": {
+          "n": 24,
+          "recall@1": 0.917,
+          "recall@3": 1.0,
+          "mrr": 0.958
+        },
+        "cross_lingual": {
+          "n": 8,
+          "recall@1": 1.0,
+          "recall@3": 1.0,
+          "mrr": 1.0
+        },
+        "all": {
+          "n": 32,
+          "recall@1": 0.938,
+          "recall@3": 1.0,
+          "mrr": 0.969
+        }
+      }
+    },
+    {
+      "embedder": "granite-embedding-97m-r2-quint8",
+      "threads": 2,
+      "ort_mem_arena": true,
+      "load_s": 0.959,
+      "rss_increase_mib": {
+        "after_load": 307.3,
+        "after_queries": 307.4,
+        "after_long_batches": 510.5
+      },
+      "query_latency_ms_median": 6.61,
+      "query_latency_ms_p95": 10.56,
+      "long_passage_docs_per_s": 4.43,
+      "retrieval_pilot": {
+        "mono": {
+          "n": 24,
+          "recall@1": 0.917,
+          "recall@3": 1.0,
+          "mrr": 0.958
+        },
+        "cross_lingual": {
+          "n": 8,
+          "recall@1": 1.0,
+          "recall@3": 1.0,
+          "mrr": 1.0
+        },
+        "all": {
+          "n": 32,
+          "recall@1": 0.938,
+          "recall@3": 1.0,
+          "mrr": 0.969
+        }
+      }
+    },
+    {
+      "embedder": "granite-embedding-97m-r2-quint8",
+      "threads": 2,
+      "ort_mem_arena": false,
+      "load_s": 0.974,
+      "rss_increase_mib": {
+        "after_load": 307.3,
+        "after_queries": 307.3,
+        "after_long_batches": 319.2
+      },
+      "query_latency_ms_median": 6.34,
+      "query_latency_ms_p95": 8.95,
+      "long_passage_docs_per_s": 3.52,
+      "retrieval_pilot": {
+        "mono": {
+          "n": 24,
+          "recall@1": 0.917,
+          "recall@3": 1.0,
+          "mrr": 0.958
+        },
+        "cross_lingual": {
+          "n": 8,
+          "recall@1": 1.0,
+          "recall@3": 1.0,
+          "mrr": 1.0
+        },
+        "all": {
+          "n": 32,
+          "recall@1": 0.938,
+          "recall@3": 1.0,
+          "mrr": 0.969
+        }
+      }
+    }
+  ]
+}

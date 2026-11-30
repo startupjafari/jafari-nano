@@ -1,0 +1,9 @@
+# repo_id  filename  tier  note
+bartowski/SmolLM2-135M-Instruct-GGUF  SmolLM2-135M-Instruct-Q4_K_M.gguf  tiny  dense, EN-only
+ggml-org/gemma-3-270m-it-GGUF  gemma-3-270m-it-Q8_0.gguf  tiny  dense, multilingual
+LiquidAI/LFM2-350M-GGUF  LFM2-350M-Q4_K_M.gguf  tiny  hybrid conv+GQA
+unsloth/Qwen3-0.6B-GGUF  Qwen3-0.6B-Q4_K_M.gguf  small  dense, multilingual
+unsloth/Qwen3-0.6B-GGUF  Qwen3-0.6B-Q8_0.gguf  small  quant comparison
+LiquidAI/LFM2-1.2B-GGUF  LFM2-1.2B-Q4_K_M.gguf  small  hybrid conv+GQA
+ggml-org/gemma-3-1b-it-GGUF  gemma-3-1b-it-Q4_K_M.gguf  small  dense, multilingual
+unsloth/Qwen3-1.7B-GGUF  Qwen3-1.7B-Q4_K_M.gguf  standard  dense, multilingual

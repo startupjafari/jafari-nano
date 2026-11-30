@@ -1,0 +1,810 @@
+{
+  "env": {
+    "date_utc": "2026-11-30T15:05:11Z",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400",
+    "simd": [
+      "avx",
+      "avx2",
+      "f16c",
+      "fma"
+    ],
+    "host_vcpus": 4,
+    "host_mem_gib": 11.7,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "llama_cpp_build": "b12859",
+    "docker": "29.4.1"
+  },
+  "results": [
+    {
+      "case": "repack(default)",
+      "model": "Qwen3.5-0.8B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 2,
+      "ctx": 4096,
+      "server_extra": [],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          3.72,
+          3.99,
+          3.78
+        ],
+        "top_cpu": [
+          "80.0 python3",
+          "60.7 ffmpeg",
+          "10.3 ffmpeg"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 867.9,
+        "cgroup_current_mib": 866.7,
+        "cgroup_anon_mib": 322.4,
+        "cgroup_file_mib": 541.9,
+        "cgroup_file_mapped_mib": 500.3,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 838.8,
+        "proc_VmRSS_mib": 838.8,
+        "proc_RssAnon_mib": 322.2,
+        "proc_RssFile_mib": 516.7
+      },
+      "decode_tps_median": 31.35,
+      "decode_tps_all": [
+        31.35,
+        32.38,
+        30.66
+      ],
+      "cpu_s_median": 4.32,
+      "mem_peak": {
+        "cgroup_peak_mib": 894.1,
+        "cgroup_current_mib": 891.2,
+        "cgroup_anon_mib": 347.0,
+        "cgroup_file_mib": 541.9,
+        "cgroup_file_mapped_mib": 500.3,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 863.6,
+        "proc_VmRSS_mib": 863.6,
+        "proc_RssAnon_mib": 346.8,
+        "proc_RssFile_mib": 516.8
+      },
+      "status": "ok"
+    },
+    {
+      "case": "no-repack",
+      "model": "Qwen3.5-0.8B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 2,
+      "ctx": 4096,
+      "server_extra": [
+        "--no-repack"
+      ],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          3.61,
+          3.96,
+          3.77
+        ],
+        "top_cpu": [
+          "60.7 ffmpeg",
+          "10.3 ffmpeg",
+          "2.4 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 672.4,
+        "cgroup_current_mib": 671.2,
+        "cgroup_anon_mib": 161.5,
+        "cgroup_file_mib": 507.9,
+        "cgroup_file_mapped_mib": 497.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 677.9,
+        "proc_VmRSS_mib": 677.9,
+        "proc_RssAnon_mib": 161.3,
+        "proc_RssFile_mib": 516.6
+      },
+      "decode_tps_median": 32.4,
+      "decode_tps_all": [
+        32.4,
+        32.82,
+        32.4
+      ],
+      "cpu_s_median": 4.15,
+      "mem_peak": {
+        "cgroup_peak_mib": 697.5,
+        "cgroup_current_mib": 695.7,
+        "cgroup_anon_mib": 186.1,
+        "cgroup_file_mib": 507.9,
+        "cgroup_file_mapped_mib": 497.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 702.7,
+        "proc_VmRSS_mib": 702.7,
+        "proc_RssAnon_mib": 185.9,
+        "proc_RssFile_mib": 516.8
+      },
+      "status": "ok"
+    },
+    {
+      "case": "repack(default)",
+      "model": "Qwen3-0.6B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 2,
+      "ctx": 4096,
+      "server_extra": [],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          3.52,
+          3.93,
+          3.77
+        ],
+        "top_cpu": [
+          "60.7 ffmpeg",
+          "10.3 ffmpeg",
+          "2.4 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 1091.8,
+        "cgroup_current_mib": 1090.7,
+        "cgroup_anon_mib": 709.2,
+        "cgroup_file_mib": 378.3,
+        "cgroup_file_mapped_mib": 370.3,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1098.6,
+        "proc_VmRSS_mib": 1098.6,
+        "proc_RssAnon_mib": 709.0,
+        "proc_RssFile_mib": 389.5
+      },
+      "decode_tps_median": 47.13,
+      "decode_tps_all": [
+        44.4,
+        47.13,
+        47.46
+      ],
+      "cpu_s_median": 2.83,
+      "mem_peak": {
+        "cgroup_peak_mib": 1095.7,
+        "cgroup_current_mib": 1094.3,
+        "cgroup_anon_mib": 713.0,
+        "cgroup_file_mib": 378.3,
+        "cgroup_file_mapped_mib": 370.3,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1102.5,
+        "proc_VmRSS_mib": 1102.5,
+        "proc_RssAnon_mib": 712.8,
+        "proc_RssFile_mib": 389.7
+      },
+      "status": "ok"
+    },
+    {
+      "case": "no-repack",
+      "model": "Qwen3-0.6B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 2,
+      "ctx": 4096,
+      "server_extra": [
+        "--no-repack"
+      ],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          3.4,
+          3.89,
+          3.76
+        ],
+        "top_cpu": [
+          "60.7 ffmpeg",
+          "10.3 ffmpeg",
+          "2.4 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 886.9,
+        "cgroup_current_mib": 885.7,
+        "cgroup_anon_mib": 504.4,
+        "cgroup_file_mib": 378.3,
+        "cgroup_file_mapped_mib": 372.7,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 896.0,
+        "proc_VmRSS_mib": 896.0,
+        "proc_RssAnon_mib": 504.3,
+        "proc_RssFile_mib": 391.8
+      },
+      "decode_tps_median": 44.84,
+      "decode_tps_all": [
+        46.33,
+        42.05,
+        44.84
+      ],
+      "cpu_s_median": 3.01,
+      "mem_peak": {
+        "cgroup_peak_mib": 890.6,
+        "cgroup_current_mib": 889.1,
+        "cgroup_anon_mib": 508.2,
+        "cgroup_file_mib": 378.3,
+        "cgroup_file_mapped_mib": 372.7,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 899.9,
+        "proc_VmRSS_mib": 899.9,
+        "proc_RssAnon_mib": 508.0,
+        "proc_RssFile_mib": 392.0
+      },
+      "status": "ok"
+    },
+    {
+      "case": "repack(default)",
+      "model": "Qwen3.5-4B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 2,
+      "ctx": 4096,
+      "server_extra": [],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          4.09,
+          4.03,
+          3.8
+        ],
+        "top_cpu": [
+          "60.7 ffmpeg",
+          "10.3 ffmpeg",
+          "2.4 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 4096.0,
+        "cgroup_current_mib": 4092.7,
+        "cgroup_anon_mib": 1572.9,
+        "cgroup_file_mib": 2501.7,
+        "cgroup_file_mapped_mib": 2463.2,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 4048.8,
+        "proc_VmRSS_mib": 4048.8,
+        "proc_RssAnon_mib": 1572.7,
+        "proc_RssFile_mib": 2476.1
+      },
+      "decode_tps_median": 6.53,
+      "decode_tps_all": [
+        6.53,
+        6.74,
+        6.38
+      ],
+      "cpu_s_median": 20.84,
+      "mem_peak": {
+        "cgroup_peak_mib": 4096.0,
+        "cgroup_current_mib": 4090.4,
+        "cgroup_anon_mib": 1630.9,
+        "cgroup_file_mib": 2447.2,
+        "cgroup_file_mapped_mib": 2415.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 4064.7,
+        "proc_VmRSS_mib": 4064.7,
+        "proc_RssAnon_mib": 1630.7,
+        "proc_RssFile_mib": 2434.0
+      },
+      "status": "ok"
+    },
+    {
+      "case": "no-repack",
+      "model": "Qwen3.5-4B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 2,
+      "ctx": 4096,
+      "server_extra": [
+        "--no-repack"
+      ],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          3.86,
+          3.98,
+          3.8
+        ],
+        "top_cpu": [
+          "60.8 ffmpeg",
+          "10.3 ffmpeg",
+          "2.5 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 2905.4,
+        "cgroup_current_mib": 2904.2,
+        "cgroup_anon_mib": 274.9,
+        "cgroup_file_mib": 2622.1,
+        "cgroup_file_mapped_mib": 2604.3,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 2897.1,
+        "proc_VmRSS_mib": 2897.1,
+        "proc_RssAnon_mib": 274.7,
+        "proc_RssFile_mib": 2622.4
+      },
+      "decode_tps_median": 7.25,
+      "decode_tps_all": [
+        7.11,
+        7.25,
+        7.3
+      ],
+      "cpu_s_median": 19.18,
+      "mem_peak": {
+        "cgroup_peak_mib": 2964.1,
+        "cgroup_current_mib": 2962.4,
+        "cgroup_anon_mib": 333.0,
+        "cgroup_file_mib": 2622.1,
+        "cgroup_file_mapped_mib": 2604.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 2955.4,
+        "proc_VmRSS_mib": 2955.4,
+        "proc_RssAnon_mib": 332.8,
+        "proc_RssFile_mib": 2622.6
+      },
+      "status": "ok"
+    },
+    {
+      "case": "sampler(default)",
+      "model": "Qwen3.5-0.8B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 2,
+      "ctx": 4096,
+      "server_extra": [],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          3.67,
+          3.96,
+          3.8
+        ],
+        "top_cpu": [
+          "60.8 ffmpeg",
+          "10.3 ffmpeg",
+          "2.5 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 837.3,
+        "cgroup_current_mib": 836.2,
+        "cgroup_anon_mib": 322.4,
+        "cgroup_file_mib": 511.1,
+        "cgroup_file_mapped_mib": 497.6,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 838.6,
+        "proc_VmRSS_mib": 838.6,
+        "proc_RssAnon_mib": 322.2,
+        "proc_RssFile_mib": 516.4
+      },
+      "decode_tps_median": 32.38,
+      "decode_tps_all": [
+        30.74,
+        32.38,
+        33.51
+      ],
+      "cpu_s_median": 4.24,
+      "mem_peak": {
+        "cgroup_peak_mib": 862.4,
+        "cgroup_current_mib": 861.1,
+        "cgroup_anon_mib": 347.0,
+        "cgroup_file_mib": 511.1,
+        "cgroup_file_mapped_mib": 497.6,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 863.4,
+        "proc_VmRSS_mib": 863.4,
+        "proc_RssAnon_mib": 346.8,
+        "proc_RssFile_mib": 516.6
+      },
+      "status": "ok"
+    },
+    {
+      "case": "sampler(top_k=1 only)",
+      "model": "Qwen3.5-0.8B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 2,
+      "ctx": 4096,
+      "server_extra": [],
+      "request_extra": {
+        "samplers": [
+          "top_k"
+        ],
+        "top_k": 1
+      },
+      "noise": {
+        "loadavg_1_5_15": [
+          4.46,
+          4.13,
+          3.86
+        ],
+        "top_cpu": [
+          "60.8 ffmpeg",
+          "10.3 ffmpeg",
+          "2.5 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 834.4,
+        "cgroup_current_mib": 833.3,
+        "cgroup_anon_mib": 322.4,
+        "cgroup_file_mib": 508.3,
+        "cgroup_file_mapped_mib": 497.5,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 838.6,
+        "proc_VmRSS_mib": 838.6,
+        "proc_RssAnon_mib": 322.2,
+        "proc_RssFile_mib": 516.4
+      },
+      "decode_tps_median": 34.73,
+      "decode_tps_all": [
+        35.36,
+        34.73,
+        34.24
+      ],
+      "cpu_s_median": 3.89,
+      "mem_peak": {
+        "cgroup_peak_mib": 859.4,
+        "cgroup_current_mib": 857.7,
+        "cgroup_anon_mib": 347.0,
+        "cgroup_file_mib": 508.3,
+        "cgroup_file_mapped_mib": 497.5,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 863.4,
+        "proc_VmRSS_mib": 863.4,
+        "proc_RssAnon_mib": 346.8,
+        "proc_RssFile_mib": 516.6
+      },
+      "status": "ok"
+    },
+    {
+      "case": "sampler(default)",
+      "model": "Qwen3-0.6B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 2,
+      "ctx": 4096,
+      "server_extra": [],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          4.25,
+          4.09,
+          3.85
+        ],
+        "top_cpu": [
+          "60.8 ffmpeg",
+          "10.3 ffmpeg",
+          "2.5 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 1092.6,
+        "cgroup_current_mib": 1091.5,
+        "cgroup_anon_mib": 709.2,
+        "cgroup_file_mib": 378.6,
+        "cgroup_file_mapped_mib": 370.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1098.4,
+        "proc_VmRSS_mib": 1098.4,
+        "proc_RssAnon_mib": 709.0,
+        "proc_RssFile_mib": 389.4
+      },
+      "decode_tps_median": 47.93,
+      "decode_tps_all": [
+        47.49,
+        48.59,
+        47.93
+      ],
+      "cpu_s_median": 2.75,
+      "mem_peak": {
+        "cgroup_peak_mib": 1096.6,
+        "cgroup_current_mib": 1095.2,
+        "cgroup_anon_mib": 712.9,
+        "cgroup_file_mib": 378.6,
+        "cgroup_file_mapped_mib": 370.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1102.3,
+        "proc_VmRSS_mib": 1102.3,
+        "proc_RssAnon_mib": 712.8,
+        "proc_RssFile_mib": 389.5
+      },
+      "status": "ok"
+    },
+    {
+      "case": "sampler(top_k=1 only)",
+      "model": "Qwen3-0.6B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 2,
+      "ctx": 4096,
+      "server_extra": [],
+      "request_extra": {
+        "samplers": [
+          "top_k"
+        ],
+        "top_k": 1
+      },
+      "noise": {
+        "loadavg_1_5_15": [
+          4.31,
+          4.11,
+          3.86
+        ],
+        "top_cpu": [
+          "60.8 ffmpeg",
+          "10.3 ffmpeg",
+          "2.5 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 1096.1,
+        "cgroup_current_mib": 1094.9,
+        "cgroup_anon_mib": 709.2,
+        "cgroup_file_mib": 382.3,
+        "cgroup_file_mapped_mib": 370.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1098.3,
+        "proc_VmRSS_mib": 1098.3,
+        "proc_RssAnon_mib": 709.0,
+        "proc_RssFile_mib": 389.3
+      },
+      "decode_tps_median": 48.69,
+      "decode_tps_all": [
+        48.82,
+        48.46,
+        48.69
+      ],
+      "cpu_s_median": 2.76,
+      "mem_peak": {
+        "cgroup_peak_mib": 1100.1,
+        "cgroup_current_mib": 1098.7,
+        "cgroup_anon_mib": 712.9,
+        "cgroup_file_mib": 382.3,
+        "cgroup_file_mapped_mib": 370.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1102.2,
+        "proc_VmRSS_mib": 1102.2,
+        "proc_RssAnon_mib": 712.8,
+        "proc_RssFile_mib": 389.5
+      },
+      "status": "ok"
+    },
+    {
+      "case": "threads=3",
+      "model": "Qwen3.5-0.8B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 3,
+      "ctx": 4096,
+      "server_extra": [],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          4.17,
+          4.08,
+          3.85
+        ],
+        "top_cpu": [
+          "60.8 ffmpeg",
+          "10.3 ffmpeg",
+          "2.5 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 835.2,
+        "cgroup_current_mib": 834.1,
+        "cgroup_anon_mib": 322.4,
+        "cgroup_file_mib": 508.7,
+        "cgroup_file_mapped_mib": 497.5,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 838.7,
+        "proc_VmRSS_mib": 838.7,
+        "proc_RssAnon_mib": 322.2,
+        "proc_RssFile_mib": 516.5
+      },
+      "decode_tps_median": 38.22,
+      "decode_tps_all": [
+        38.27,
+        36.59,
+        38.22
+      ],
+      "cpu_s_median": 5.06,
+      "mem_peak": {
+        "cgroup_peak_mib": 860.7,
+        "cgroup_current_mib": 859.0,
+        "cgroup_anon_mib": 347.4,
+        "cgroup_file_mib": 508.7,
+        "cgroup_file_mapped_mib": 497.5,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 863.9,
+        "proc_VmRSS_mib": 863.9,
+        "proc_RssAnon_mib": 347.2,
+        "proc_RssFile_mib": 516.7
+      },
+      "status": "ok"
+    },
+    {
+      "case": "threads=3",
+      "model": "Qwen3-0.6B-Q4_K_M.gguf",
+      "profile": "Profile B: 2C/4T, 4 GB, no swap",
+      "threads": 3,
+      "ctx": 4096,
+      "server_extra": [],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          4.06,
+          4.07,
+          3.85
+        ],
+        "top_cpu": [
+          "60.8 ffmpeg",
+          "10.3 ffmpeg",
+          "2.5 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 1093.1,
+        "cgroup_current_mib": 1091.7,
+        "cgroup_anon_mib": 709.3,
+        "cgroup_file_mib": 378.8,
+        "cgroup_file_mapped_mib": 370.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1098.2,
+        "proc_VmRSS_mib": 1098.2,
+        "proc_RssAnon_mib": 709.1,
+        "proc_RssFile_mib": 389.2
+      },
+      "decode_tps_median": 53.34,
+      "decode_tps_all": [
+        50.53,
+        53.34,
+        54.8
+      ],
+      "cpu_s_median": 3.57,
+      "mem_peak": {
+        "cgroup_peak_mib": 1097.0,
+        "cgroup_current_mib": 1095.3,
+        "cgroup_anon_mib": 713.3,
+        "cgroup_file_mib": 378.8,
+        "cgroup_file_mapped_mib": 370.4,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 1102.5,
+        "proc_VmRSS_mib": 1102.5,
+        "proc_RssAnon_mib": 713.1,
+        "proc_RssFile_mib": 389.4
+      },
+      "status": "ok"
+    },
+    {
+      "case": "kv f16 (A, long)",
+      "model": "Qwen3-0.6B-Q4_K_M.gguf",
+      "profile": "Profile A: 2 physical cores, 2 GB, no swap",
+      "threads": 2,
+      "ctx": 2048,
+      "server_extra": [],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          3.97,
+          4.05,
+          3.84
+        ],
+        "top_cpu": [
+          "60.8 ffmpeg",
+          "10.3 ffmpeg",
+          "2.5 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 867.1,
+        "cgroup_current_mib": 865.6,
+        "cgroup_anon_mib": 485.2,
+        "cgroup_file_mib": 378.4,
+        "cgroup_file_mapped_mib": 370.3,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 874.3,
+        "proc_VmRSS_mib": 874.3,
+        "proc_RssAnon_mib": 485.0,
+        "proc_RssFile_mib": 389.3
+      },
+      "decode_tps_median": 31.37,
+      "decode_tps_all": [
+        29.26,
+        31.37,
+        34.25
+      ],
+      "cpu_s_median": 9.77,
+      "mem_peak": {
+        "cgroup_peak_mib": 896.6,
+        "cgroup_current_mib": 895.2,
+        "cgroup_anon_mib": 514.5,
+        "cgroup_file_mib": 378.4,
+        "cgroup_file_mapped_mib": 370.3,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 903.8,
+        "proc_VmRSS_mib": 903.8,
+        "proc_RssAnon_mib": 514.3,
+        "proc_RssFile_mib": 389.5
+      },
+      "status": "ok"
+    },
+    {
+      "case": "kv q8_0 (A, long)",
+      "model": "Qwen3-0.6B-Q4_K_M.gguf",
+      "profile": "Profile A: 2 physical cores, 2 GB, no swap",
+      "threads": 2,
+      "ctx": 2048,
+      "server_extra": [
+        "-ctk",
+        "q8_0",
+        "-ctv",
+        "q8_0"
+      ],
+      "request_extra": null,
+      "noise": {
+        "loadavg_1_5_15": [
+          5.08,
+          4.31,
+          3.94
+        ],
+        "top_cpu": [
+          "60.8 ffmpeg",
+          "10.3 ffmpeg",
+          "2.5 minio"
+        ]
+      },
+      "mem_after_load": {
+        "cgroup_peak_mib": 763.0,
+        "cgroup_current_mib": 761.5,
+        "cgroup_anon_mib": 380.8,
+        "cgroup_file_mib": 378.4,
+        "cgroup_file_mapped_mib": 371.0,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 770.5,
+        "proc_VmRSS_mib": 770.5,
+        "proc_RssAnon_mib": 380.6,
+        "proc_RssFile_mib": 389.9
+      },
+      "decode_tps_median": 33.99,
+      "decode_tps_all": [
+        32.91,
+        34.52,
+        33.99
+      ],
+      "cpu_s_median": 12.67,
+      "mem_peak": {
+        "cgroup_peak_mib": 792.0,
+        "cgroup_current_mib": 790.7,
+        "cgroup_anon_mib": 410.0,
+        "cgroup_file_mib": 378.4,
+        "cgroup_file_mapped_mib": 371.0,
+        "oom": 0,
+        "oom_kill": 0,
+        "proc_VmHWM_mib": 800.0,
+        "proc_VmRSS_mib": 800.0,
+        "proc_RssAnon_mib": 409.8,
+        "proc_RssFile_mib": 390.1
+      },
+      "status": "ok"
+    }
+  ]
+}

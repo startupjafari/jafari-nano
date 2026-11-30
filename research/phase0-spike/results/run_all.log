@@ -1,0 +1,60 @@
+SmolLM2-135M-Instruct-Q4_K_M.gguf: 105 MB in 1s
+gemma-3-270m-it-Q8_0.gguf: 292 MB in 0s
+LFM2-350M-Q4_K_M.gguf: 229 MB in 0s
+Qwen3-0.6B-Q4_K_M.gguf: 397 MB in 0s
+Qwen3-0.6B-Q8_0.gguf: 639 MB in 0s
+LFM2-1.2B-Q4_K_M.gguf: 731 MB in 1s
+gemma-3-1b-it-Q4_K_M.gguf: 806 MB in 0s
+Qwen3-1.7B-Q4_K_M.gguf: 1107 MB in 0s
+Qwen3.5-0.8B-Q4_K_M.gguf: 533 MB in 0s
+LFM3-1.7B-Q4_K_M.gguf: 1100 MB in 94s
+Qwen3.5-2B-Q4_K_M.gguf: 1281 MB in 133s
+Qwen3.5-4B-Q4_K_M.gguf: 2741 MB in 501s
+[B] SmolLM2-135M-Instruct-Q4_K_M.gguf: ok decode=142.5 t/s peak=280.6 MiB (53s)
+[B] gemma-3-270m-it-Q8_0.gguf: ok decode=70.8 t/s peak=397.0 MiB (60s)
+[B] LFM2-350M-Q4_K_M.gguf: ok decode=86.0 t/s peak=475.8 MiB (62s)
+[B] Qwen3-0.6B-Q4_K_M.gguf: ok decode=48.4 t/s peak=1123.8 MiB (115s)
+[B] Qwen3-0.6B-Q8_0.gguf: ok decode=32.7 t/s peak=1154.0 MiB (169s)
+[B] LFM2-1.2B-Q4_K_M.gguf: ok decode=28.3 t/s peak=1348.7 MiB (198s)
+[B] gemma-3-1b-it-Q4_K_M.gguf: ok decode=23.2 t/s peak=1022.0 MiB (234s)
+[B] Qwen3-1.7B-Q4_K_M.gguf: ok decode=18.6 t/s peak=2276.4 MiB (362s)
+[B] Qwen3.5-0.8B-Q4_K_M.gguf: ok decode=15.3 t/s peak=911.3 MiB (180s)
+[B] LFM3-1.7B-Q4_K_M.gguf: ok decode=17.9 t/s peak=1949.2 MiB (289s)
+[B] Qwen3.5-2B-Q4_K_M.gguf: ok decode=13.4 t/s peak=1990.2 MiB (320s)
+[B] Qwen3.5-4B-Q4_K_M.gguf: ok decode=6.6 t/s peak=4096.0 MiB (733s)
+wrote /home/mehmanjafari/projects-me/jafari-nano/research/phase0-spike/results/B.json
+[A] SmolLM2-135M-Instruct-Q4_K_M.gguf: ok decode=138.3 t/s peak=200.9 MiB (27s)
+[A] gemma-3-270m-it-Q8_0.gguf: ok decode=71.5 t/s peak=391.3 MiB (26s)
+[A] LFM2-350M-Q4_K_M.gguf: ok decode=88.4 t/s peak=448.3 MiB (27s)
+[A] Qwen3-0.6B-Q4_K_M.gguf: ok decode=45.7 t/s peak=898.3 MiB (51s)
+[A] Qwen3-0.6B-Q8_0.gguf: ok decode=29.3 t/s peak=925.5 MiB (72s)
+[A] LFM2-1.2B-Q4_K_M.gguf: ok decode=27.4 t/s peak=1317.6 MiB (82s)
+[A] gemma-3-1b-it-Q4_K_M.gguf: ok decode=22.5 t/s peak=1011.3 MiB (98s)
+[A] Qwen3-1.7B-Q4_K_M.gguf: ok decode=18.1 t/s peak=2048.0 MiB (121s)
+[A] Qwen3.5-0.8B-Q4_K_M.gguf: ok decode=33.4 t/s peak=886.7 MiB (58s)
+[A] LFM3-1.7B-Q4_K_M.gguf: ok decode=17.1 t/s peak=1911.6 MiB (118s)
+[A] Qwen3.5-2B-Q4_K_M.gguf: ok decode=13.9 t/s peak=1956.9 MiB (125s)
+[A] Qwen3.5-4B-Q4_K_M.gguf: skipped decode=None t/s peak=None MiB (0s)
+wrote /home/mehmanjafari/projects-me/jafari-nano/research/phase0-spike/results/A.json
+[A1] SmolLM2-135M-Instruct-Q4_K_M.gguf: ok decode=95.8 t/s peak=197.2 MiB (46s)
+[A1] gemma-3-270m-it-Q8_0.gguf: ok decode=40.6 t/s peak=390.8 MiB (43s)
+[A1] LFM2-350M-Q4_K_M.gguf: ok decode=51.7 t/s peak=447.4 MiB (45s)
+[A1] Qwen3-0.6B-Q4_K_M.gguf: ok decode=28.7 t/s peak=898.0 MiB (85s)
+[A1] Qwen3-0.6B-Q8_0.gguf: ok decode=18.5 t/s peak=924.5 MiB (124s)
+[A1] LFM2-1.2B-Q4_K_M.gguf: ok decode=15.9 t/s peak=1315.2 MiB (141s)
+[A1] gemma-3-1b-it-Q4_K_M.gguf: ok decode=14.2 t/s peak=1010.6 MiB (161s)
+[A1] Qwen3-1.7B-Q4_K_M.gguf: ok decode=10.8 t/s peak=2048.0 MiB (212s)
+[A1] Qwen3.5-0.8B-Q4_K_M.gguf: ok decode=21.5 t/s peak=886.8 MiB (92s)
+[A1] LFM3-1.7B-Q4_K_M.gguf: ok decode=10.4 t/s peak=1916.5 MiB (202s)
+[A1] Qwen3.5-2B-Q4_K_M.gguf: ok decode=8.3 t/s peak=1955.6 MiB (214s)
+[A1] Qwen3.5-4B-Q4_K_M.gguf: skipped decode=None t/s peak=None MiB (0s)
+wrote /home/mehmanjafari/projects-me/jafari-nano/research/phase0-spike/results/A1.json
+SmolLM2-135M-Instruct-Q4_K_M.gguf: 2/28 (algorithmic 0/13, language 2/15, ru 0/17, en 2/11) median 470 ms
+gemma-3-270m-it-Q8_0.gguf: 7/28 (algorithmic 1/13, language 6/15, ru 3/17, en 4/11) median 118 ms
+LFM2-350M-Q4_K_M.gguf: 4/28 (algorithmic 0/13, language 4/15, ru 0/17, en 4/11) median 188 ms
+Qwen3-0.6B-Q4_K_M.gguf: 17/28 (algorithmic 8/13, language 9/15, ru 9/17, en 8/11) median 433 ms
+Qwen3-0.6B-Q8_0.gguf: 16/28 (algorithmic 7/13, language 9/15, ru 9/17, en 7/11) median 677 ms
+LFM2-1.2B-Q4_K_M.gguf: 13/28 (algorithmic 6/13, language 7/15, ru 6/17, en 7/11) median 517 ms
+gemma-3-1b-it-Q4_K_M.gguf: 14/28 (algorithmic 1/13, language 13/15, ru 8/17, en 6/11) median 581 ms
+Qwen3-1.7B-Q4_K_M.gguf: 20/28 (algorithmic 8/13, language 12/15, ru 12/17, en 8/11) median 1448 ms
+wrote /home/mehmanjafari/projects-me/jafari-nano/research/phase0-spike/results/quality_pilot.json

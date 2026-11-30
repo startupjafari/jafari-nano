@@ -1,0 +1,22 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Python research
+__pycache__/
+*.pyc
+.venv/
+.ipynb_checkpoints/
+
+# Model weights, runtimes and large artifacts never go into git
+*.gguf
+*.onnx
+*.safetensors
+/models/
+/runtimes/
+research/phase0-spike/docker-ctx/libgomp.so.1
+
+# Local
+.env
+*.log
+!research/phase0-spike/results/*.log

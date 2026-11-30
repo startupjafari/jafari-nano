@@ -1,0 +1,15 @@
+repack(default)              Qwen3.5-0.8B-Q4_K_M.gguf     decode=31.35 anon=322.4 file=541.9 ok
+no-repack                    Qwen3.5-0.8B-Q4_K_M.gguf     decode=32.4 anon=161.5 file=507.9 ok
+repack(default)              Qwen3-0.6B-Q4_K_M.gguf       decode=47.13 anon=709.2 file=378.3 ok
+no-repack                    Qwen3-0.6B-Q4_K_M.gguf       decode=44.84 anon=504.4 file=378.3 ok
+repack(default)              Qwen3.5-4B-Q4_K_M.gguf       decode=6.53 anon=1572.9 file=2501.7 ok
+no-repack                    Qwen3.5-4B-Q4_K_M.gguf       decode=7.25 anon=274.9 file=2622.1 ok
+sampler(default)             Qwen3.5-0.8B-Q4_K_M.gguf     decode=32.38 anon=322.4 file=511.1 ok
+sampler(top_k=1 only)        Qwen3.5-0.8B-Q4_K_M.gguf     decode=34.73 anon=322.4 file=508.3 ok
+sampler(default)             Qwen3-0.6B-Q4_K_M.gguf       decode=47.93 anon=709.2 file=378.6 ok
+sampler(top_k=1 only)        Qwen3-0.6B-Q4_K_M.gguf       decode=48.69 anon=709.2 file=382.3 ok
+threads=3                    Qwen3.5-0.8B-Q4_K_M.gguf     decode=38.22 anon=322.4 file=508.7 ok
+threads=3                    Qwen3-0.6B-Q4_K_M.gguf       decode=53.34 anon=709.3 file=378.8 ok
+kv f16 (A, long)             Qwen3-0.6B-Q4_K_M.gguf       decode=31.37 anon=485.2 file=378.4 ok
+kv q8_0 (A, long)            Qwen3-0.6B-Q4_K_M.gguf       decode=33.99 anon=380.8 file=378.4 ok
+wrote /home/mehmanjafari/projects-me/jafari-nano/research/phase0-spike/results/diag.json

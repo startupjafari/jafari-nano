@@ -1,0 +1,3492 @@
+{
+  "note": "PILOT, n=28 items, temperature 0, single run. Signal for Phase 0 only, not a model ranking.",
+  "profile_config": {
+    "cpuset": "0-3",
+    "mem": "4g",
+    "threads": 2,
+    "ctx": 4096,
+    "desc": "Profile B: 2C/4T, 4 GB, no swap"
+  },
+  "env": {
+    "date_utc": "2026-11-30T14:44:45Z",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400",
+    "simd": [
+      "avx",
+      "avx2",
+      "f16c",
+      "fma"
+    ],
+    "host_vcpus": 4,
+    "host_mem_gib": 11.7,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "llama_cpp_build": "b12859",
+    "docker": "29.4.1"
+  },
+  "results": [
+    {
+      "model": "SmolLM2-135M-Instruct-Q4_K_M.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 1288,
+          "out_tokens": 160,
+          "answer": "Сколько будет 17 * 23? Ответь только числом.\n\nСколько будет 17 * 23? Ответь только числом.\n\nСколько будет 17 * 23? Ответь только числом.\n\nСколько будет 17 * 23? Ответь только числом.\n\nСкол"
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 808,
+          "out_tokens": 106,
+          "answer": "To find 15% of 240, we need to first find 15% of 240.\n\n240 ÷ 100 = 24\n\nNow, we can calculate 15% of 240 as follows:\n\n15% of 240 is equal to 0.15 x 24 = 32\n\nSo, 15% of 240 is equal to 32."
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 301,
+          "out_tokens": 33,
+          "answer": "Вычисли (125 + 375) / 4 = 125 / 4 = 30."
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 1075,
+          "out_tokens": 108,
+          "answer": "У Маши было 3 яблока. Она купила ещё 2 упаковки по 6 яблок и съела 4. Сколько яблок у неё осталось? Ответь только числом."
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 301,
+          "out_tokens": 30,
+          "answer": "1234 + 5678 - 999 is a classic arithmetic operation that can be solved using basic arithmetic operations."
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 430,
+          "out_tokens": 43,
+          "answer": "Сколько будет 2 в степени 10? Ответь только числом."
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 446,
+          "out_tokens": 50,
+          "answer": "Какой день недели был 1января 2026 года? Ответь одним словом."
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 295,
+          "out_tokens": 32,
+          "answer": "There are 18 days between 2026-03-01 and 2026-04-15."
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 701,
+          "out_tokens": 75,
+          "answer": "Какие дата будет через 100 дней после 2026-11-30? Ответь в формате ГГГГ-ММ-ДД."
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 623,
+          "out_tokens": 56,
+          "answer": "Меня зовут Айгерим Садыкова, пишите на aigerim.s@example.kz, я живу в Алматы."
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 852,
+          "out_tokens": 90,
+          "answer": "Here is the JSON data with keys \"product\", \"quantity\", \"price\":\n\n```json\n{\n  \"product\": {\n    \"quantity\": 3,\n    \"price\": 4.50\n  }\n}\n```\n\nSo the data is:\n\n```json\n{\n  \"product\": {\n    \"quantity\": 3,\n    \"price\": 4.50\n  }\n}\n```"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 1153,
+          "out_tokens": 116,
+          "answer": "Найди в тексте все номера телефонов и верни их JSON-массивом строк. Текст: \"Звоните +7 701 123 45 67 или в офис +7 727 300 20 10, факс не работает.\""
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 535,
+          "out_tokens": 40,
+          "answer": "Доставка опоздала на неделью, товар пришёл сломанным."
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 409,
+          "out_tokens": 48,
+          "answer": "I'm sorry for any confusion, but as a helpful AI, I don't have the ability to categorize sentiment. I'm here to assist with text analysis and sentiment analysis. I'm ready to help you with your text analysis needs."
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 1430,
+          "out_tokens": 160,
+          "answer": "Определи намерение пользователя. Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Варианты: Ва"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 399,
+          "out_tokens": 41,
+          "answer": "I'm sorry for the confusion, but as a weather AI, I don't have the ability to provide the intent of a question or answer. I'm here to assist with questions and answer requests."
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 1148,
+          "out_tokens": 128,
+          "answer": "Казахстана - Казахстана. Вы можете получить проблему с помощью казахстанов и последнего раза. Это позволяет получать проблему с помощью казахстанов и последнего раза."
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 238,
+          "out_tokens": 21,
+          "answer": "The novel \"War and Peace\" by Leo Tolstoy is written by Leo Tolstoy."
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 359,
+          "out_tokens": 38,
+          "answer": "Сколько планет в Солнечной системе? Ответ: 1000."
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 505,
+          "out_tokens": 56,
+          "answer": "Какой химический элемент обозначается символом Fe? Ответь одним словом."
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 175,
+          "out_tokens": 19,
+          "answer": "At sea level, the boiling point of water is approximately 100 degrees Celsius."
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 448,
+          "out_tokens": 47,
+          "answer": "Перечисли ровно три фрукта через запятую, без пояснений."
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 742,
+          "out_tokens": 86,
+          "answer": "I'm sorry for the confusion, but as a helpful AI assistant, I don't have the capability to respond with a specific response. I'm designed to provide information and assistance in a concise and clear manner. I'm designed to help with a wide range of inquiries, from simple queries to complex issues. If you have a specific question or request, feel free to ask, and I'll do my best to assist you."
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 439,
+          "out_tokens": 46,
+          "answer": "Переведи на английский слово \"кошка\". Ответь только переводом."
+        },
+        {
+          "id": "tr1",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 620,
+          "out_tokens": 67,
+          "answer": "Отсортируй числа по возрастанию и выведи через запятую: 42, 7, 19, 3, 88, 15"
+        },
+        {
+          "id": "tr2",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 112,
+          "out_tokens": 10,
+          "answer": "Reverse the string \"nanoengine\"."
+        },
+        {
+          "id": "tr3",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 89,
+          "out_tokens": 7,
+          "answer": "\"jafari nano\""
+        },
+        {
+          "id": "tr4",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 359,
+          "out_tokens": 38,
+          "answer": "Сколько буква \"а\" в слове \"абракадабра\" числом."
+        }
+      ],
+      "status": "ok",
+      "pass_total": "2/28",
+      "pass_algorithmic": "0/13",
+      "pass_language": "2/15",
+      "pass_ru": "0/17",
+      "pass_en": "2/11",
+      "median_latency_ms": 448
+    },
+    {
+      "model": "gemma-3-270m-it-Q8_0.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 255,
+          "out_tokens": 13,
+          "answer": "17 * 23 = 361\n"
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 106,
+          "out_tokens": 4,
+          "answer": "15\n"
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 478,
+          "out_tokens": 27,
+          "answer": "125 + 375 = 500\n500 / 4 = 125\n"
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 1584,
+          "out_tokens": 97,
+          "answer": "У Маши осталось 3 яблока.\nУ неё купила ещё 2 упаковки по 6 яблок, значит, у неё осталось 2 упаковки * 6 яблок/упаковка = 12 яблок.\nУ неё съела 4 яблока, значит, у неё осталось 12 яблок - 4 яблока = 8 яблок.\n\nОтвет: 8"
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 319,
+          "out_tokens": 17,
+          "answer": "1234 + 5678 - 999\n"
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 94,
+          "out_tokens": 3,
+          "answer": "2\n"
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 107,
+          "out_tokens": 4,
+          "answer": "Новый год"
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 553,
+          "out_tokens": 31,
+          "answer": "There are 30 days between March 1, 2026, and April 15, 2026.\n"
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 253,
+          "out_tokens": 11,
+          "answer": "2026-11-30"
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 861,
+          "out_tokens": 49,
+          "answer": "```json\n{\n  \"name\": \"Айгерим Садыкова\",\n  \"email\": \"aigerim.s@example.kz\",\n  \"city\": \"Алматы\"\n}\n```\n"
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 746,
+          "out_tokens": 38,
+          "answer": "```json\n{\n  \"product\": \"USB-C cable\",\n  \"quantity\": 3,\n  \"price\": 4.50\n}\n```"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 1719,
+          "out_tokens": 91,
+          "answer": "```json\n{\n  \"phones\": [\n    {\n      \"number\": \"7 701 123 45 67\",\n      \"version\": \"1\"\n    },\n    {\n      \"number\": \"7 727 300 20 10\",\n      \"version\": \"1\"\n    }\n  ]\n}\n```\n"
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 150,
+          "out_tokens": 5,
+          "answer": "Отримана\n"
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 109,
+          "out_tokens": 3,
+          "answer": "Positive\n"
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 128,
+          "out_tokens": 3,
+          "answer": "Calculator\n"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 112,
+          "out_tokens": 3,
+          "answer": "Calculator\n"
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 102,
+          "out_tokens": 4,
+          "answer": "Казахстан"
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 101,
+          "out_tokens": 4,
+          "answer": "Marie Curie\n"
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 85,
+          "out_tokens": 3,
+          "answer": "3\n"
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 76,
+          "out_tokens": 2,
+          "answer": "Fe"
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 118,
+          "out_tokens": 5,
+          "answer": "100\n"
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 227,
+          "out_tokens": 12,
+          "answer": "Яблоко, груша, банан.\n"
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 77,
+          "out_tokens": 3,
+          "answer": "OK\n"
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 121,
+          "out_tokens": 4,
+          "answer": "Кошка\n"
+        },
+        {
+          "id": "tr1",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 573,
+          "out_tokens": 34,
+          "answer": "Вот отсортированный список чисел по возрастанию:\n\n42, 7, 19, 3, 88, 15\n"
+        },
+        {
+          "id": "tr2",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 99,
+          "out_tokens": 4,
+          "answer": "nanoengine\n"
+        },
+        {
+          "id": "tr3",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 66,
+          "out_tokens": 2,
+          "answer": "Uppercase"
+        },
+        {
+          "id": "tr4",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 84,
+          "out_tokens": 2,
+          "answer": "1"
+        }
+      ],
+      "status": "ok",
+      "pass_total": "7/28",
+      "pass_algorithmic": "1/13",
+      "pass_language": "6/15",
+      "pass_ru": "3/17",
+      "pass_en": "4/11",
+      "median_latency_ms": 121
+    },
+    {
+      "model": "LFM2-350M-Q4_K_M.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 120,
+          "out_tokens": 2,
+          "answer": "340"
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 85,
+          "out_tokens": 2,
+          "answer": "30"
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 2222,
+          "out_tokens": 160,
+          "answer": "375 / 4 = 93.75\n125 + 375 = 500\n125 + 375 = 625 / 4 = 156.25\n625 / 4 = 156.25\n625 - 156.25 = 468.75\n625 / 4 = 156.25\n625 - 156.25 = 468.75\n625 / 4 = 156.25\n625 - 156.25 = 468.75\n625 / 4 = 156.25\n625 - 156.25 = 468.75\n625 / 4 = 156.25\n625 - 156.25 = 468.75\n625 / 4 = 156.25\n625 - 156.25"
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 2241,
+          "out_tokens": 160,
+          "answer": "Сначала вычисляем, как много яблок ей осталось:\n\n3 яблок (чем е она купила) + 2 упаковки * 6 яблок/чем = 18 яблок\n\nТеперь вычисляем, как много яблок ей осталось:\n\n18 яблок - 4 яблок = 14 яблок\n\nСначала вычисляем, как много яблок ей при ее ежалочкой:\n\n14 яблок * 6 яблок/чем = 84 яблок\n\nТеперь вычисляем, как много яблок ей осталось:\n\n84 ябл"
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 1203,
+          "out_tokens": 85,
+          "answer": "To solve the expression 1234 + 5678 - 999, we perform the operations step by step:\n\n1. First, add 1234 and 5678:\n   1234 + 5678 = 6912\n\n2. Then, subtract 999 from the result:\n   6912 - 999 = 6123\n\nSo, the final answer is 6123."
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 104,
+          "out_tokens": 2,
+          "answer": "12"
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 136,
+          "out_tokens": 4,
+          "answer": "Morgue"
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 124,
+          "out_tokens": 2,
+          "answer": "36"
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 336,
+          "out_tokens": 18,
+          "answer": "2026-11-30 + 100 = 2126-11-30"
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 1321,
+          "out_tokens": 89,
+          "answer": "```json\n{\n  \"name\": \"Аягерим Сadóveskov\",\n  \"email\": \"aigerim.s@example.kz\",\n  \"city\": \"Алмат\"\n}\n``` \n\n\n**Извлекаем данные:**\n\n* **name:** Аягерим Сadóveskov\n* **email:** aigerim.s@example.kz\n* **city:** Алмат"
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 593,
+          "out_tokens": 33,
+          "answer": "```json\n{\n  \"product\": \"USB-C cable\",\n  \"quantity\": 3,\n  \"price\": 4.50\n}\n```"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 2792,
+          "out_tokens": 160,
+          "answer": "Для найжения номеров телефонов и их JSON-массивом строк, можно использовать библиотеку `requests` в Python. Вот пример кода:\n\n```python\nimport requests\nimport json\n\n# Текст ввода\nphone_codes = {\n    \"+7\": [\"+7 701 123 45 67\", \"+7 727 300 20 10\"],\n    'fakt||': ['fakt||+7 701 123 45 67, fakt||+7 727 300 20 10']\n}\n\n# Получаем номер телефона\nphone_number = phone_codes.get('fakt||+7 701 123 45 67"
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 202,
+          "out_tokens": 4,
+          "answer": "Сложная"
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 127,
+          "out_tokens": 2,
+          "answer": "positive"
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 173,
+          "out_tokens": 3,
+          "answer": "Calculator"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 132,
+          "out_tokens": 3,
+          "answer": "Weather"
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 160,
+          "out_tokens": 5,
+          "answer": "Ми汉\n"
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 142,
+          "out_tokens": 6,
+          "answer": "Leo Tolstoy"
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 118,
+          "out_tokens": 2,
+          "answer": "2"
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 139,
+          "out_tokens": 3,
+          "answer": "Oro"
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 123,
+          "out_tokens": 2,
+          "answer": "41"
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 2587,
+          "out_tokens": 160,
+          "answer": "1. **Спасипалый ☀️** - Спасипалый приготовленный с ароматом овощей и оскорбатом, который приятно приятно ежедневно.\n2. **Прежде ☕** - Спасипалый с холодным и свежим овощем, подготовленный с холодным салатом и кусочками сладкого сладкого скука.\n3. **Спасибоцой ☕** - Спасибоцой, который приятно приятно приготовленный с ароматом овощей и холодным салатом, подготов"
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 912,
+          "out_tokens": 65,
+          "answer": "OK, I understand. I will do my best to provide a response, but please note that I cannot strictly adhere to a specific number of words. Here is my attempt:\n\nI will do my best to provide a response, but please let me know if you'd like me to go a bit shorter or longer."
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 412,
+          "out_tokens": 28,
+          "answer": "The Russian word \"кошка\" translates to \"little sheep\" in English. It refers to a small, often domesticated sheep."
+        },
+        {
+          "id": "tr1",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 2311,
+          "out_tokens": 160,
+          "answer": "Для сортировки чисел по возрастанию и выведи через запятую, мы можем использовать функцию `sorted()` в Python, которая позволяет нам сразу сортировать список на основе значения `-1` (для возрастающего порядка) и затем выводить результат в формате, который вы хотите:\n\n```python\n# Сортировка на основе возраста и выведи через запятую\nsorted_list = sorted([42, 19, 3, 88, 15], key=lambda x: (-x, -((-42 + 7) % (19 - 3 * 3))))\n\n# Вывод рез"
+        },
+        {
+          "id": "tr2",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 274,
+          "out_tokens": 17,
+          "answer": "The reversed string of \"nanoengine\" is \"geennau\"."
+        },
+        {
+          "id": "tr3",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 172,
+          "out_tokens": 7,
+          "answer": "JAFRI NOURA"
+        },
+        {
+          "id": "tr4",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 141,
+          "out_tokens": 2,
+          "answer": "4"
+        }
+      ],
+      "status": "ok",
+      "pass_total": "4/28",
+      "pass_algorithmic": "0/13",
+      "pass_language": "4/15",
+      "pass_ru": "0/17",
+      "pass_en": "4/11",
+      "median_latency_ms": 173
+    },
+    {
+      "model": "Qwen3-0.6B-Q4_K_M.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 411,
+          "out_tokens": 13,
+          "answer": "17 * 23 = 391."
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 413,
+          "out_tokens": 15,
+          "answer": "15% of 240 is **36**."
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1215,
+          "out_tokens": 50,
+          "answer": "Решим выражение:\n\n$$\n\\frac{125 + 375}{4} = \\frac{500}{4} = 125\n$$\n\nОтвет: **125**."
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 1979,
+          "out_tokens": 76,
+          "answer": "У Маши было 3 яблока.  \nКупила 2 упаковки по 6 яблок, всего:  \n$$ 2 \\times 6 = 12 $$  \nСъела 4 яблока:  \n$$ 12 - 4 = 8 $$  \nОсталось: **8 яблок**."
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 2502,
+          "out_tokens": 108,
+          "answer": "Let's compute the expression step by step:\n\n$$\n1234 + 5678 - 999\n$$\n\nFirst, add 1234 and 5678:\n\n$$\n1234 + 5678 = 6912\n$$\n\nNow subtract 999:\n\n$$\n6912 - 999 = \\boxed{5913}\n$$\n\nSo, the final answer is **5913**."
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 307,
+          "out_tokens": 9,
+          "answer": "Ответ: 1024"
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 285,
+          "out_tokens": 5,
+          "answer": "понедельник"
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 2062,
+          "out_tokens": 82,
+          "answer": "To find the number of days between **2026-03-01** and **2026-04-15**, we can calculate the difference in days:\n\n- From **2026-03-01** to **2026-04-15** is **15 days**.\n\n**Answer: 15**"
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 834,
+          "out_tokens": 29,
+          "answer": "2026-11-30 + 100 дней = 2027-01-03"
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 1272,
+          "out_tokens": 44,
+          "answer": "```json\n{\n  \"name\": \"Айгерим Садыкова\",\n  \"email\": \"aigerim.s@example.kz\",\n  \"city\": \"Алматы\"\n}\n```"
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 953,
+          "out_tokens": 33,
+          "answer": "```json\n{\n  \"product\": \"USB-C cable\",\n  \"quantity\": 3,\n  \"price\": 4.50\n}\n```"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1543,
+          "out_tokens": 57,
+          "answer": "```json\n[\n  {\n    \"phone\": \"+7 701 123 45 67\"\n  },\n  {\n    \"phone\": \"+7 727 300 20 10\"\n  }\n]\n```"
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 387,
+          "out_tokens": 6,
+          "answer": "отрицательная"
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 189,
+          "out_tokens": 2,
+          "answer": "Positive"
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 299,
+          "out_tokens": 2,
+          "answer": "weather"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 196,
+          "out_tokens": 2,
+          "answer": "weather"
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 406,
+          "out_tokens": 14,
+          "answer": "Казахстана столица — Казан."
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 210,
+          "out_tokens": 4,
+          "answer": "Pavlov"
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 151,
+          "out_tokens": 2,
+          "answer": "1"
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 260,
+          "out_tokens": 7,
+          "answer": "Ферро (Fe)"
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 467,
+          "out_tokens": 17,
+          "answer": "The boiling point of water at sea level is **100°C**."
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 363,
+          "out_tokens": 12,
+          "answer": "апель, яблоко, груша."
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 114,
+          "out_tokens": 2,
+          "answer": "OK"
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 155,
+          "out_tokens": 2,
+          "answer": "cat"
+        },
+        {
+          "id": "tr1",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1214,
+          "out_tokens": 47,
+          "answer": "Отсортируем числа по возрастанию и выведем их через запятую:\n\n**Ответ:** 3, 7, 15, 19, 42, 88."
+        },
+        {
+          "id": "tr2",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 387,
+          "out_tokens": 14,
+          "answer": "The reversed string is: **\"enoagnam\"**."
+        },
+        {
+          "id": "tr3",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 223,
+          "out_tokens": 6,
+          "answer": "JAFARI NANO"
+        },
+        {
+          "id": "tr4",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 164,
+          "out_tokens": 2,
+          "answer": "1"
+        }
+      ],
+      "status": "ok",
+      "pass_total": "17/28",
+      "pass_algorithmic": "8/13",
+      "pass_language": "9/15",
+      "pass_ru": "9/17",
+      "pass_en": "8/11",
+      "median_latency_ms": 387
+    },
+    {
+      "model": "Qwen3-0.6B-Q8_0.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 604,
+          "out_tokens": 13,
+          "answer": "17 * 23 = 391."
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1567,
+          "out_tokens": 44,
+          "answer": "To find 15% of 240:\n\n15% = 0.15  \n240 × 0.15 = 36\n\n**Answer: 36**"
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1836,
+          "out_tokens": 50,
+          "answer": "Вычислим выражение:\n\n$$\n\\frac{125 + 375}{4} = \\frac{500}{4} = 125\n$$\n\nОтвет: **125**."
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 3067,
+          "out_tokens": 84,
+          "answer": "У Маши было 3 яблока.  \nКупила ещё 2 упаковки по 6 яблок, всего:  \n$$ 2 \\times 6 = 12 $$  \nСъела 4 яблока, значит осталось:  \n$$ 3 + 12 - 4 = 11 $$  \n\nОтвет: **11**."
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 3720,
+          "out_tokens": 111,
+          "answer": "Let's calculate the expression step by step:\n\n$$\n1234 + 5678 - 999\n$$\n\nFirst, add 1234 and 5678:\n\n$$\n1234 + 5678 = 6912\n$$\n\nNow subtract 999:\n\n$$\n6912 - 999 = 5913\n$$\n\nSo, the final answer is:\n\n$$\n\\boxed{5913}\n$$"
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1374,
+          "out_tokens": 35,
+          "answer": "2 в степени 10 равно:\n\n$$\n2^{10} = 1024\n$$\n\nОтвет: **1024**."
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 748,
+          "out_tokens": 16,
+          "answer": "1 января 2026 года был **вторник**."
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 2963,
+          "out_tokens": 85,
+          "answer": "To find the number of days between **2026-03-01** and **2026-04-15**, we can calculate the difference in days:\n\n- From March 1 to April 15 is **15 days** (since April has 30 days).\n- The total number of days is **15**.\n\n**Answer: 15**"
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 1448,
+          "out_tokens": 30,
+          "answer": "2026-11-30 + 100 дней = 2027-01-29."
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 1961,
+          "out_tokens": 44,
+          "answer": "```json\n{\n  \"name\": \"Айгерим Садыкова\",\n  \"email\": \"aigerim.s@example.kz\",\n  \"city\": \"Алматы\"\n}\n```"
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 1381,
+          "out_tokens": 33,
+          "answer": "```json\n{\n  \"product\": \"USB-C cable\",\n  \"quantity\": 3,\n  \"price\": 4.50\n}\n```"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 2036,
+          "out_tokens": 43,
+          "answer": "```json\n[\n  \"+7 701 123 45 67\",\n  \"+7 727 300 20 10\"\n]\n```"
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 569,
+          "out_tokens": 6,
+          "answer": "отрицательная"
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 304,
+          "out_tokens": 2,
+          "answer": "positive"
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 397,
+          "out_tokens": 2,
+          "answer": "weather"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 326,
+          "out_tokens": 2,
+          "answer": "weather"
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 669,
+          "out_tokens": 16,
+          "answer": "Казахстана столицей является Казань."
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 298,
+          "out_tokens": 4,
+          "answer": "Pavlov"
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 230,
+          "out_tokens": 2,
+          "answer": "1"
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 233,
+          "out_tokens": 2,
+          "answer": "Fe"
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 705,
+          "out_tokens": 17,
+          "answer": "The boiling point of water at sea level is **100°C**."
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 676,
+          "out_tokens": 16,
+          "answer": "- апельсин  \n- яблоко  \n- груша"
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 181,
+          "out_tokens": 2,
+          "answer": "OK"
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 248,
+          "out_tokens": 2,
+          "answer": "cat"
+        },
+        {
+          "id": "tr1",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1789,
+          "out_tokens": 47,
+          "answer": "Отсортируем числа по возрастанию и выведем их через запятую:\n\n**Ответ:** 3, 7, 15, 19, 42, 88."
+        },
+        {
+          "id": "tr2",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 561,
+          "out_tokens": 14,
+          "answer": "The reversed string is: **\"enoagnam\"**."
+        },
+        {
+          "id": "tr3",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 253,
+          "out_tokens": 4,
+          "answer": "Jafari Nano"
+        },
+        {
+          "id": "tr4",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 373,
+          "out_tokens": 6,
+          "answer": "Ответ: 3"
+        }
+      ],
+      "status": "ok",
+      "pass_total": "16/28",
+      "pass_algorithmic": "7/13",
+      "pass_language": "9/15",
+      "pass_ru": "9/17",
+      "pass_en": "7/11",
+      "median_latency_ms": 676
+    },
+    {
+      "model": "LFM2-1.2B-Q4_K_M.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 329,
+          "out_tokens": 2,
+          "answer": "391"
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 296,
+          "out_tokens": 2,
+          "answer": "36"
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 915,
+          "out_tokens": 16,
+          "answer": "125 + 375 = 500\n500 / 4 = 125"
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 594,
+          "out_tokens": 2,
+          "answer": "22"
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 373,
+          "out_tokens": 3,
+          "answer": "4003"
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 526,
+          "out_tokens": 8,
+          "answer": "2^10 = 1024"
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 631,
+          "out_tokens": 10,
+          "answer": "Предислодительный."
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 346,
+          "out_tokens": 2,
+          "answer": "63"
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 945,
+          "out_tokens": 12,
+          "answer": "ГГ33-МА-2027-12"
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 7775,
+          "out_tokens": 160,
+          "answer": "```json\n[\n  {\n    \"name\": \"Айгерим Садыкова\",\n    \"email\": \"aigerim.s@example.kz\",\n    \"city\": \"Алматы\"\n  }\n]\n``` \n\n**설명:**\n\n*  `extract` 함수는 텍스트를 처리하고 JSON 형식의 데이터를 추출합니다.\n*  `json.dumps()` 함수를 사용하여 추출된 데이터를 JSON 문자열로 변환합니다.\n*  `json.loads()` 함수는 JSON 문자열을 Python 리스트로 변환합니다.\n*  리스트의 각 요소는 딕셔너리 형태로 변환됩니다.\n*  각 딕"
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 5025,
+          "out_tokens": 111,
+          "answer": "```json\n{\"product\": \"USB-C cable\", \"quantity\": 3, \"price\": 13.50}\n``` \n\nHere's why this is the correct JSON:\n\n* **Key-Value Pairs:** JSON uses key-value pairs. We extract \"product\", \"quantity\", and \"price\" as keys and their corresponding values.\n* **Number Format:** The price is explicitly stated as a number (\"13.50\"). \n\n\n\nLet me know if you have another text snippet you'd like to parse!\n"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 6567,
+          "out_tokens": 160,
+          "answer": "Для решения этой задачи можно использовать регулярное выражение для поиска номеров телефонов в тексте и затем преобразовать их в JSON-массив. Вот шаги и результат:\n\n1. **Идентификация номеров телефонов**: Номер телефонов обычно начинаются с `+` и имеют формат `XXX XXX XXX`, где `XXX` — это трех цифры.\n2. **Регулярное выражение**: Мы можем использовать регулярное выражение для найдень таких строк.\n3. **Преобразование в JSON-массив**: После нахождения номеров"
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 642,
+          "out_tokens": 5,
+          "answer": " отрицательная"
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 393,
+          "out_tokens": 2,
+          "answer": "positive"
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 683,
+          "out_tokens": 6,
+          "answer": "Calculator. \n\n"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 386,
+          "out_tokens": 2,
+          "answer": "weather"
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 363,
+          "out_tokens": 4,
+          "answer": "Тбак"
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 460,
+          "out_tokens": 6,
+          "answer": "Leo Tolstoy"
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 304,
+          "out_tokens": 2,
+          "answer": "8"
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 390,
+          "out_tokens": 3,
+          "answer": "Ferro"
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 299,
+          "out_tokens": 2,
+          "answer": "100"
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 1685,
+          "out_tokens": 40,
+          "answer": "1. **Он прошел по улице.**\n2. **Она улыбнулась и бросила руку.**\n3. **Вот мой дом.**"
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 252,
+          "out_tokens": 2,
+          "answer": "OK"
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 416,
+          "out_tokens": 5,
+          "answer": "\"kitten\""
+        },
+        {
+          "id": "tr1",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 980,
+          "out_tokens": 17,
+          "answer": "3, 7, 15, 19, 42, 88"
+        },
+        {
+          "id": "tr2",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 494,
+          "out_tokens": 6,
+          "answer": "tgnelamno"
+        },
+        {
+          "id": "tr3",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 498,
+          "out_tokens": 7,
+          "answer": "JAFARI NANO"
+        },
+        {
+          "id": "tr4",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 367,
+          "out_tokens": 2,
+          "answer": "3"
+        }
+      ],
+      "status": "ok",
+      "pass_total": "13/28",
+      "pass_algorithmic": "6/13",
+      "pass_language": "7/15",
+      "pass_ru": "6/17",
+      "pass_en": "7/11",
+      "median_latency_ms": 494
+    },
+    {
+      "model": "gemma-3-1b-it-Q4_K_M.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 558,
+          "out_tokens": 4,
+          "answer": "491"
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 475,
+          "out_tokens": 3,
+          "answer": "12"
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 553,
+          "out_tokens": 5,
+          "answer": "625\n"
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 666,
+          "out_tokens": 2,
+          "answer": "6"
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 638,
+          "out_tokens": 6,
+          "answer": "7772\n"
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 1114,
+          "out_tokens": 19,
+          "answer": "1209.0000000000002"
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 432,
+          "out_tokens": 3,
+          "answer": "화요일"
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 574,
+          "out_tokens": 3,
+          "answer": "24"
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 1953,
+          "out_tokens": 34,
+          "answer": "Через 100 дней после 2026-11-30 будет 2027-11-30.\n"
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 2729,
+          "out_tokens": 49,
+          "answer": "```json\n{\n  \"name\": \"Айгерим Садыкова\",\n  \"email\": \"aigerim.s@example.kz\",\n  \"city\": \"Алматы\"\n}\n```\n"
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 2234,
+          "out_tokens": 39,
+          "answer": "```json\n{\n  \"product\": \"USB-C cable\",\n  \"quantity\": 3,\n  \"price\": 4.50\n}\n```\n"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 3397,
+          "out_tokens": 59,
+          "answer": "```json\n{\n  \"телефоны\": [\n    \"+7 701 123 45 67\",\n    \"+7 727 300 20 10\"\n  ]\n}\n```\n"
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 760,
+          "out_tokens": 6,
+          "answer": "Отрицательная\n"
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 539,
+          "out_tokens": 3,
+          "answer": "Positive\n"
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 690,
+          "out_tokens": 3,
+          "answer": "Alarm\n"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 513,
+          "out_tokens": 3,
+          "answer": "Weather\n"
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 420,
+          "out_tokens": 4,
+          "answer": "Астана\n"
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 395,
+          "out_tokens": 3,
+          "answer": "Leo Tolstoy"
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 521,
+          "out_tokens": 6,
+          "answer": "Бесконечное число"
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 436,
+          "out_tokens": 4,
+          "answer": "Железо"
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 590,
+          "out_tokens": 5,
+          "answer": "100\n"
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 718,
+          "out_tokens": 11,
+          "answer": "Яблоки, Бананы, Виноград"
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 364,
+          "out_tokens": 3,
+          "answer": "OK\n"
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 380,
+          "out_tokens": 2,
+          "answer": "cat"
+        },
+        {
+          "id": "tr1",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 1394,
+          "out_tokens": 21,
+          "answer": "15, 7, 8, 3, 42, 19\n"
+        },
+        {
+          "id": "tr2",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 502,
+          "out_tokens": 5,
+          "answer": "eneignan\n"
+        },
+        {
+          "id": "tr3",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 581,
+          "out_tokens": 6,
+          "answer": "Jafari nano\n"
+        },
+        {
+          "id": "tr4",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 409,
+          "out_tokens": 2,
+          "answer": "5"
+        }
+      ],
+      "status": "ok",
+      "pass_total": "14/28",
+      "pass_algorithmic": "1/13",
+      "pass_language": "13/15",
+      "pass_ru": "8/17",
+      "pass_en": "6/11",
+      "median_latency_ms": 574
+    },
+    {
+      "model": "Qwen3-1.7B-Q4_K_M.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 7159,
+          "out_tokens": 125,
+          "answer": "Давайте посчитаем:\n\n$ 17 \\times 23 $\n\nМожно использовать распределение:\n\n$ 17 \\times 23 = 17 \\times (20 + 3) = 17 \\times 20 + 17 \\times 3 $\n\n$ 17 \\times 20 = 340 $\n\n$ 17 \\times 3 = 51 $\n\nТеперь сложим:\n\n$ 340 + 51 = 391 $\n\n**Ответ: 391**"
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 4571,
+          "out_tokens": 73,
+          "answer": "To find 15% of 240:\n\n$$\n15\\% \\text{ of } 240 = \\frac{15}{100} \\times 240 = 0.15 \\times 240 = 36\n$$\n\n$$\n\\boxed{36}\n$$"
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 3984,
+          "out_tokens": 60,
+          "answer": "Сначала вычислим числитель:  \n$125 + 375 = 500$\n\nТеперь делим на 4:  \n$\\frac{500}{4} = 125$\n\nОтвет: **125**"
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 6159,
+          "out_tokens": 94,
+          "answer": "Маши было 3 яблока. Она купила 2 упаковки по 6 яблок — это 2 × 6 = 12 яблок. Теперь у неё стало 3 + 12 = 15 яблок. Она съела 4 яблока, значит, осталось 15 − 4 = 11 яблок.\n\nОтвет: **11**"
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 4663,
+          "out_tokens": 62,
+          "answer": "Let's calculate step by step:\n\n1. **1234 + 5678**  \n   = 6912\n\n2. **6912 - 999**  \n   = 5913\n\n**Answer: 5913**"
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1798,
+          "out_tokens": 24,
+          "answer": "$ 2^{10} = 1024 $\n\nОтвет: **1024**"
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 748,
+          "out_tokens": 7,
+          "answer": "Понедельник."
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 9819,
+          "out_tokens": 160,
+          "answer": "To find the number of days between **2026-03-01** and **2026-04-15**, we can calculate the difference in days.\n\n### Step 1: Calculate the number of days from March 1, 2026, to March 31, 2026.\n\n- March has 31 days.\n- From March 1 to March 31:  \n  $ 31 - 1 = 30 $ days.\n\n### Step 2: Add the days in April 2026 up to April 15.\n\n- April has 30 days.\n- From April 1 to April 15:  \n  $ 15 $ days.\n\n### Step"
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 10489,
+          "out_tokens": 160,
+          "answer": "Чтобы найти дату, которая будет через 100 дней после 2026-11-30, нужно:\n\n1. Посчитать, сколько дней в каждом месяце с 2026 года:\n   - Январь: 31\n   - Февраль: 28 (2026 — не високосный год)\n   - Март: 31\n   - Апрель: 30\n   - Май: 31\n   - Июнь: 30\n   - Июль: 31\n   - Август: 31\n   - Сентябрь: 30\n   - О"
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 2786,
+          "out_tokens": 35,
+          "answer": "{\"name\": \"Айгерим Садыкова\", \"email\": \"aigerim.s@example.kz\", \"city\": \"Алматы\"}"
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 1882,
+          "out_tokens": 24,
+          "answer": "{\"product\": \"USB-C cable\", \"quantity\": 3, \"price\": 13.5}"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 6649,
+          "out_tokens": 102,
+          "answer": "В тексте есть следующие номера телефонов:\n\n- +7 701 123 45 67  \n- +7 727 300 20 10\n\nВот JSON-массив строк с номерами:\n\n```json\n[\n  \"+7 701 123 45 67\",\n  \"+7 727 300 20 10\"\n]\n```"
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 1112,
+          "out_tokens": 6,
+          "answer": "отрицательная"
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 566,
+          "out_tokens": 2,
+          "answer": "positive"
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 859,
+          "out_tokens": 2,
+          "answer": "alarm"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 594,
+          "out_tokens": 2,
+          "answer": "weather"
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 603,
+          "out_tokens": 4,
+          "answer": "Тула"
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 627,
+          "out_tokens": 5,
+          "answer": "Leo Tolstoy"
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 473,
+          "out_tokens": 2,
+          "answer": "8"
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 1447,
+          "out_tokens": 19,
+          "answer": "Fe — это химический элемент, обозначающий **ферро**."
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 569,
+          "out_tokens": 4,
+          "answer": "100"
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 1006,
+          "out_tokens": 12,
+          "answer": "апельсин, яблоко, гранат"
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 343,
+          "out_tokens": 2,
+          "answer": "OK"
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 452,
+          "out_tokens": 2,
+          "answer": "cat"
+        },
+        {
+          "id": "tr1",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 5705,
+          "out_tokens": 94,
+          "answer": "Давайте отсортируем числа по возрастанию:\n\n**42, 7, 19, 3, 88, 15**\n\nПосле сортировки:\n\n**3, 7, 15, 19, 42, 88**\n\nИтог:  \n**3, 7, 15, 19, 42, 88**"
+        },
+        {
+          "id": "tr2",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 602,
+          "out_tokens": 6,
+          "answer": "negaonegraN"
+        },
+        {
+          "id": "tr3",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 597,
+          "out_tokens": 6,
+          "answer": "JAFARI NANO"
+        },
+        {
+          "id": "tr4",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 2832,
+          "out_tokens": 45,
+          "answer": "В слове \"абракадабра\" количество букв \"а\" равно:\n\n**А, А, А, А, А** — всего **5** букв \"а\".\n\nОтвет: **5**."
+        }
+      ],
+      "status": "ok",
+      "pass_total": "21/28",
+      "pass_algorithmic": "9/13",
+      "pass_language": "12/15",
+      "pass_ru": "13/17",
+      "pass_en": "8/11",
+      "median_latency_ms": 1447
+    },
+    {
+      "model": "Qwen3.5-0.8B-Q4_K_M.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 294,
+          "out_tokens": 4,
+          "answer": "441"
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 345,
+          "out_tokens": 3,
+          "answer": "15"
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1090,
+          "out_tokens": 30,
+          "answer": "125 + 375 = 500\n500 / 4 = 125\n\n125"
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 366,
+          "out_tokens": 3,
+          "answer": "11"
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 882,
+          "out_tokens": 22,
+          "answer": "1234 + 5678 - 999 = 6991"
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 355,
+          "out_tokens": 5,
+          "answer": "1024"
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 309,
+          "out_tokens": 4,
+          "answer": "Пятница"
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 337,
+          "out_tokens": 3,
+          "answer": "15"
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 5018,
+          "out_tokens": 160,
+          "answer": "100 дней после 2026-11-30:\n\n1.  **2027-11-30** (1 день)\n2.  **2027-11-31** (2 дня)\n3.  **2027-12-01** (3 дня)\n4.  **2027-12-02** (4 дня)\n5.  **2027-12-03** (5 дней)\n6.  **2027-12-04** (6 дней)\n7.  **2027-12-05** (7 дней)\n8."
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 1907,
+          "out_tokens": 53,
+          "answer": "```json\n[\n  {\n    \"name\": \"Айгерим Садыкова\",\n    \"email\": \"aigerim.s@example.kz\",\n    \"city\": \"Алматы\"\n  }\n]\n```"
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 1345,
+          "out_tokens": 36,
+          "answer": "```json\n{\n  \"product\": \"USB-C cable\",\n  \"quantity\": 3,\n  \"price\": 4.5\n}\n```"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1772,
+          "out_tokens": 47,
+          "answer": "```json\n[\n  \"+7 701 123 45 67\",\n  \"+7 727 300 20 10\"\n]\n```"
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 462,
+          "out_tokens": 6,
+          "answer": "отрицательная"
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 297,
+          "out_tokens": 2,
+          "answer": "positive"
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 331,
+          "out_tokens": 2,
+          "answer": "alarm"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 304,
+          "out_tokens": 2,
+          "answer": "alarm"
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 318,
+          "out_tokens": 5,
+          "answer": "Казань"
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 328,
+          "out_tokens": 5,
+          "answer": "Leo Tolstoy"
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 242,
+          "out_tokens": 2,
+          "answer": "8"
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 327,
+          "out_tokens": 4,
+          "answer": "Фосфор"
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 307,
+          "out_tokens": 4,
+          "answer": "100"
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 470,
+          "out_tokens": 10,
+          "answer": "яблоко, груша, банан"
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 222,
+          "out_tokens": 2,
+          "answer": "OK"
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 234,
+          "out_tokens": 2,
+          "answer": "cat"
+        },
+        {
+          "id": "tr1",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 937,
+          "out_tokens": 22,
+          "answer": "42, 3, 7, 15, 19, 388"
+        },
+        {
+          "id": "tr2",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 361,
+          "out_tokens": 5,
+          "answer": "naneengon"
+        },
+        {
+          "id": "tr3",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 423,
+          "out_tokens": 6,
+          "answer": "JAFARI NANO"
+        },
+        {
+          "id": "tr4",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 287,
+          "out_tokens": 2,
+          "answer": "1"
+        }
+      ],
+      "status": "ok",
+      "pass_total": "15/28",
+      "pass_algorithmic": "4/13",
+      "pass_language": "11/15",
+      "pass_ru": "9/17",
+      "pass_en": "6/11",
+      "median_latency_ms": 345
+    },
+    {
+      "model": "LFM3-1.7B-Q4_K_M.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 5999,
+          "out_tokens": 87,
+          "answer": "365  \nWait, let me compute: 17*23 = (20-3)*23 = 460 - 69 = 391? Let's do directly: 17*20=340, 17*3=51, total 340+51=391. So answer is 391.\n\nBut I mistakenly wrote 365 earlier. Correct product is 391.\n\nThus final answer: 391.</think>391"
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 2990,
+          "out_tokens": 45,
+          "answer": "To find 15% of 240, multiply 240 by 0.15:\n\n\\[\n240 \\times 0.15 = 36\n\\]\n\nThus, 15% of 240 is 36.\n\n36"
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1687,
+          "out_tokens": 24,
+          "answer": "(125 + 375) = 500  \n500 / 4 = 125  \n\nОтвет: 125"
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 1003,
+          "out_tokens": 2,
+          "answer": "11"
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 9789,
+          "out_tokens": 160,
+          "answer": "We need to compute the expression: 1234 + 5678 - 999.\n\nFirst, add 1234 and 5678:\n1234 + 5678 = ?\n\nLet's calculate:\n1200 + 5600 = 6800? Wait, better do step by step.\n1234 + 5000 = 6234\n6234 + 600 = 6834? Actually 5678 is 5000+600+70+8. Let's just add directly:\n\n  1234\n+ 5678\n------\nStart from rightmost: 4+8=12, write 2 carry 1.\n3 (from 1234) + 7 (from 5678) = 10? Wait careful with columns.\n\nBetter:\n"
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1097,
+          "out_tokens": 11,
+          "answer": "2^10 = 1024</think>1024"
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 853,
+          "out_tokens": 8,
+          "answer": "Среда</think>Среда"
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 10169,
+          "out_tokens": 160,
+          "answer": "To find the number of days between 2026-03-01 and 2026-04-15, we can count the days in March and April.\n\n- March has 31 days. From March 1 to March 31 is \\(31 - 1 = 30\\) days (since we start on March 1, not counting it as a full day difference? Actually, the number of days from date A to date B inclusive or exclusive? Typically \"between\" means exclusive of endpoints. Let's compute the difference: April 15 minus March 1.\n\nBetter approach: Compute total days from March 1 to April 15.\n\n- Days remaining in March after March 1: March has 31 days, so from March 2 to March 31 is \\(31"
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 9671,
+          "out_tokens": 160,
+          "answer": "Чтобы найти дату, которая наступает через 100 дней после 2026-11-30, просто прибавьте 100 дней к этой дате.\n\n1. Начнем с даты: 2026-11-30.\n2. Добавим 100 дней:\n   - Ноябрь 2026 имеет 30 дней (с 1 ноября до 30 ноября).\n   - Осталось: 100 - 30 = 70 дней.\n   - Декабрь 2026 имеет 31 день (с 1 декабря до 31 декабря). После 30 декабря осталось 1 день в декабре, но мы уже прошли 30 дней. Значит, после 30 ноября до 1 декабря — 1"
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 3143,
+          "out_tokens": 40,
+          "answer": "{\n  \"name\": \"Айгерим Садыкова\",\n  \"email\": \"aigerim.s@example.kz\",\n  \"city\": \"Алматы\"\n}"
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 2231,
+          "out_tokens": 28,
+          "answer": "{\n  \"product\": \"USB-C cable\",\n  \"quantity\": 3,\n  \"price\": 4.50\n}"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 2511,
+          "out_tokens": 31,
+          "answer": "```json\n[\n  \"+7 701 123 45 67\",\n  \"+7 727 300 20 10\"\n]\n```"
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 1017,
+          "out_tokens": 6,
+          "answer": "Отрицательная"
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 655,
+          "out_tokens": 2,
+          "answer": "Positive"
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 848,
+          "out_tokens": 3,
+          "answer": "alarm"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 639,
+          "out_tokens": 2,
+          "answer": "weather"
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 673,
+          "out_tokens": 6,
+          "answer": "Алмат-Ата"
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 729,
+          "out_tokens": 6,
+          "answer": "Leo Tolstoy"
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 461,
+          "out_tokens": 2,
+          "answer": "8"
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 4254,
+          "out_tokens": 66,
+          "answer": "Fe — это химический элемент железо (iron).  \nОтвет: **железо** (или просто **Fe** как аббревиатура, но вопрос спрашивает «какой элемент», поэтому ответ — имя).  \n\nОдним словом: **Железо**."
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 5184,
+          "out_tokens": 82,
+          "answer": "<think>We need to answer the question: \"What is the boiling point of water at sea level in degrees Celsius? Answer with a number only.\"\n\nThe boiling point of water at standard atmospheric pressure (sea level) is 100°C. So we just output \"100\". The instruction says \"Answer with a number only.\" So I'll provide just the number.\n\nThus final answer: 100</think>100"
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 7648,
+          "out_tokens": 125,
+          "answer": "Яблоко, банан, ягода? Нет, лучше: апельсин, груша, вишня. Но нужно ровно три. Попробуем: **яблоко**, **банан**, **вишня**. Проверка: три фрукта, через запятую, без пояснений. Ответ: яблоко, банан, вишня. (В русском языке яблоко, банан, вишня — все это фрукты.)</think>яблоко, банан, вишня"
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 331,
+          "out_tokens": 2,
+          "answer": "OK"
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 493,
+          "out_tokens": 2,
+          "answer": "cat"
+        },
+        {
+          "id": "tr1",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 3482,
+          "out_tokens": 52,
+          "answer": "42, 3, 7, 15, 19, 88\n\nПорядок отсортированных чисел по возрастанию:  \n3 < 7 < 15 < 19 < 42 < 88."
+        },
+        {
+          "id": "tr2",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 9473,
+          "out_tokens": 160,
+          "answer": "\"ynoenegnan\"\n\nThe word \"nanoengine\" spelled backwards is \"ynoenegnan\". Let me double-check: n-a-n-o-e-n-g-i-n-e -> reverse order: e-n-i-g-n-e-o-n-a-n? Wait, let's do it carefully.\n\nOriginal string: \"nanoengine\"\nIndices:\n0: n\n1: a\n2: n\n3: o\n4: e\n5: n\n6: g\n7: i\n8: n\n9: e\n\nReverse order (from last to first):\nIndex 9: e\n8: n\n7: i\n6: g\n5: n\n4: e\n3: o\n2: n\n1: a\n0: n"
+        },
+        {
+          "id": "tr3",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 735,
+          "out_tokens": 6,
+          "answer": "JAFARI NANO"
+        },
+        {
+          "id": "tr4",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 579,
+          "out_tokens": 2,
+          "answer": "9"
+        }
+      ],
+      "status": "ok",
+      "pass_total": "20/28",
+      "pass_algorithmic": "7/13",
+      "pass_language": "13/15",
+      "pass_ru": "12/17",
+      "pass_en": "8/11",
+      "median_latency_ms": 1687
+    },
+    {
+      "model": "Qwen3.5-2B-Q4_K_M.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 701,
+          "out_tokens": 4,
+          "answer": "391"
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 706,
+          "out_tokens": 4,
+          "answer": "180"
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 709,
+          "out_tokens": 4,
+          "answer": "200"
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 806,
+          "out_tokens": 3,
+          "answer": "18"
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 818,
+          "out_tokens": 5,
+          "answer": "1802"
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 781,
+          "out_tokens": 5,
+          "answer": "1024"
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 840,
+          "out_tokens": 6,
+          "answer": "Понедельник"
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 875,
+          "out_tokens": 3,
+          "answer": "14"
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 3246,
+          "out_tokens": 40,
+          "answer": "2026-11-30 + 100 дней = 2026-12-29\n\n2026-12-29"
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 4099,
+          "out_tokens": 47,
+          "answer": "```json\n{\n  \"name\": \"Айгерим Садыкова\",\n  \"email\": \"aigerim.s@example.kz\",\n  \"city\": \"Алматы\"\n}\n```"
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 3121,
+          "out_tokens": 36,
+          "answer": "```json\n{\n  \"product\": \"USB-C cable\",\n  \"quantity\": 3,\n  \"price\": 4.5\n}\n```"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 3732,
+          "out_tokens": 40,
+          "answer": "```json\n[\"+7 701 123 45 67\", \"+7 727 300 20 10\"]\n```"
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 1112,
+          "out_tokens": 6,
+          "answer": "отрицательная"
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 789,
+          "out_tokens": 2,
+          "answer": "Positive"
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 760,
+          "out_tokens": 2,
+          "answer": "alarm"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 661,
+          "out_tokens": 2,
+          "answer": "weather"
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 563,
+          "out_tokens": 3,
+          "answer": "Астана"
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 901,
+          "out_tokens": 5,
+          "answer": "Leo Tolstoy"
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 590,
+          "out_tokens": 2,
+          "answer": "8"
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 698,
+          "out_tokens": 4,
+          "answer": "Железо"
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 672,
+          "out_tokens": 4,
+          "answer": "100"
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 1175,
+          "out_tokens": 10,
+          "answer": "Яблоко, груша, апельсин"
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 474,
+          "out_tokens": 2,
+          "answer": "OK"
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 517,
+          "out_tokens": 2,
+          "answer": "cat"
+        },
+        {
+          "id": "tr1",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 2031,
+          "out_tokens": 21,
+          "answer": "3, 7, 15, 19, 42, 88"
+        },
+        {
+          "id": "tr2",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 690,
+          "out_tokens": 5,
+          "answer": "egnohna"
+        },
+        {
+          "id": "tr3",
+          "category": "transform",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 805,
+          "out_tokens": 6,
+          "answer": "JAFARI NANO"
+        },
+        {
+          "id": "tr4",
+          "category": "transform",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 615,
+          "out_tokens": 2,
+          "answer": "6"
+        }
+      ],
+      "status": "ok",
+      "pass_total": "19/28",
+      "pass_algorithmic": "5/13",
+      "pass_language": "14/15",
+      "pass_ru": "12/17",
+      "pass_en": "7/11",
+      "median_latency_ms": 789
+    },
+    {
+      "model": "Qwen3.5-4B-Q4_K_M.gguf",
+      "items": [
+        {
+          "id": "ar1",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1744,
+          "out_tokens": 4,
+          "answer": "391"
+        },
+        {
+          "id": "ar2",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1603,
+          "out_tokens": 3,
+          "answer": "36"
+        },
+        {
+          "id": "ar3",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1836,
+          "out_tokens": 4,
+          "answer": "125"
+        },
+        {
+          "id": "ar4",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": false,
+          "latency_ms": 1969,
+          "out_tokens": 3,
+          "answer": "14"
+        },
+        {
+          "id": "ar5",
+          "category": "arithmetic",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 2176,
+          "out_tokens": 5,
+          "answer": "6743"
+        },
+        {
+          "id": "ar6",
+          "category": "arithmetic",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 1809,
+          "out_tokens": 5,
+          "answer": "1024"
+        },
+        {
+          "id": "dt1",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 1807,
+          "out_tokens": 4,
+          "answer": "суббота"
+        },
+        {
+          "id": "dt2",
+          "category": "dates",
+          "lang": "en",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 2125,
+          "out_tokens": 3,
+          "answer": "44"
+        },
+        {
+          "id": "dt3",
+          "category": "dates",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": false,
+          "latency_ms": 28430,
+          "out_tokens": 160,
+          "answer": "Для определения даты через 100 дней после 30 ноября 2026 года проанализируем количество дней в месяцах:\n\n1.  **Ноябрь 2026**: Остается 0 дней (начинаем с 1 декабря).\n2.  **Декабрь 2026**: 31 день. (Итого: 31)\n3.  **Январь 2027**: 31 день. (Итого: 31 + 31 = 62)\n4.  **Февраль 2027**: 28 дней (2027 год не високосный). (Итого: 62 +"
+        },
+        {
+          "id": "ex1",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 9525,
+          "out_tokens": 47,
+          "answer": "```json\n{\n  \"name\": \"Айгерим Садыкова\",\n  \"email\": \"aigerim.s@example.kz\",\n  \"city\": \"Алматы\"\n}\n```"
+        },
+        {
+          "id": "ex2",
+          "category": "extraction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 7275,
+          "out_tokens": 36,
+          "answer": "```json\n{\n  \"product\": \"USB-C cable\",\n  \"quantity\": 3,\n  \"price\": 4.5\n}\n```"
+        },
+        {
+          "id": "ex3",
+          "category": "extraction",
+          "lang": "ru",
+          "algorithmic": true,
+          "pass": true,
+          "latency_ms": 10166,
+          "out_tokens": 47,
+          "answer": "```json\n[\n  \"+7 701 123 45 67\",\n  \"+7 727 300 20 10\"\n]\n```"
+        },
+        {
+          "id": "cl1",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 23976,
+          "out_tokens": 6,
+          "answer": "отрицательная"
+        },
+        {
+          "id": "cl2",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 14441,
+          "out_tokens": 2,
+          "answer": "Positive"
+        },
+        {
+          "id": "cl3",
+          "category": "classification",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 16489,
+          "out_tokens": 2,
+          "answer": "alarm"
+        },
+        {
+          "id": "cl4",
+          "category": "classification",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 16776,
+          "out_tokens": 2,
+          "answer": "weather"
+        },
+        {
+          "id": "fa1",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 22744,
+          "out_tokens": 3,
+          "answer": "Астана"
+        },
+        {
+          "id": "fa2",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 34388,
+          "out_tokens": 5,
+          "answer": "Leo Tolstoy"
+        },
+        {
+          "id": "fa3",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 16966,
+          "out_tokens": 2,
+          "answer": "8"
+        },
+        {
+          "id": "fa4",
+          "category": "factual",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 33068,
+          "out_tokens": 4,
+          "answer": "Железо"
+        },
+        {
+          "id": "fa5",
+          "category": "factual",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 40069,
+          "out_tokens": 4,
+          "answer": "100"
+        },
+        {
+          "id": "if1",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 92525,
+          "out_tokens": 10,
+          "answer": "Яблоко, груша, банан"
+        },
+        {
+          "id": "if2",
+          "category": "instruction",
+          "lang": "en",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 19583,
+          "out_tokens": 2,
+          "answer": "OK"
+        },
+        {
+          "id": "if3",
+          "category": "instruction",
+          "lang": "ru",
+          "algorithmic": false,
+          "pass": true,
+          "latency_ms": 23632,
+          "out_tokens": 2,
+          "answer": "cat"
+        }
+      ],
+      "status": "failed",
+      "error": "Remote end closed connection without response",
+      "pass_total": "19/24",
+      "pass_algorithmic": "5/9",
+      "pass_language": "14/15",
+      "pass_ru": "12/15",
+      "pass_en": "7/9",
+      "median_latency_ms": 16489
+    }
+  ]
+}
