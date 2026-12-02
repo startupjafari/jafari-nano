@@ -15,7 +15,7 @@ use tracing_subscriber::{EnvFilter, Layer, Registry};
 
 type BoxedLayer = Box<dyn Layer<Registry> + Send + Sync>;
 
-pub const LOG_FILE: &str = "jafari-nano.log";
+pub use nano_api::admin::LOG_FILE;
 
 /// Check a filter string without installing it (`config validate`, `doctor`).
 pub fn validate_filter(filter: &str) -> Result<(), String> {

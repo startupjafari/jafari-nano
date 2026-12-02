@@ -1,0 +1,55 @@
+# Jafari Nano as a systemd *user* service (headless server, Linux).
+#
+#   install -Dm644 jafari-nano.service ~/.config/systemd/user/jafari-nano.service
+#   systemctl --user daemon-reload && systemctl --user enable --now jafari-nano
+#   loginctl enable-linger "$USER"      # keep running without a login session
+#
+# See docs/api/SERVICE.md (API keys, external bind, GPU, logs, Windows/macOS).
+[Unit]
+Description=Jafari Nano local AI engine (HTTP API, loopback by default)
+Documentation=https://github.com/startupjafari/jafari-nano/blob/main/docs/api/SERVICE.md
+After=network.target
+
+[Service]
+Type=simple
+# Adjust to where the binary is installed (setup scripts rewrite this line).
+ExecStart=%h/.local/bin/jafari-nano serve
+# SIGTERM = graceful shutdown: stop accepting, drain in-flight requests (10 s), cancel the
+# rest, stop the engine, unload models (llama-server children exit with the daemon).
+KillSignal=SIGTERM
+KillMode=mixed
+TimeoutStopSec=45
+Restart=on-failure
+RestartSec=5
+# Files the daemon creates (daemon.json, api_keys.json, diagnose bundles) are private.
+UMask=0077
+
+# --- Hardening (all of these work in user units on systemd >= 247 with user namespaces) ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# The data dir (nano.db, models, runtimes, logs, bench results). Add the model/runtime
+# directories here if config.toml points elsewhere (inference.models_dir / runtime_dir).
+ReadWritePaths=%h/.local/share/jafari-nano
+PrivateTmp=yes
+# CPU-only. For GPU offload (Vulkan/CUDA llama.cpp builds) remove this line.
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+# TCP for the API and remote providers (only when inference.allow_remote), UNIX for logging.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Optional resource caps; the engine's own limits come from resources.* in config.toml.
+#MemoryHigh=6G
+#CPUQuota=300%
+
+[Install]
+WantedBy=default.target

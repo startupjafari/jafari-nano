@@ -14,8 +14,22 @@ path = "src/main.rs"
 
 [dependencies]
 nano-core.workspace = true
-# Path dependency until the coordinator adds it to [workspace.dependencies].
 nano-resources.workspace = true
+# Phase 11: the daemon (`serve`) and the in-process fallback of client commands.
+nano-api.workspace = true
+# Client mode (talk to a running daemon). `tls` installs the rustls provider that
+# nano-infer's default `tls` feature requires for every reqwest client in the binary.
+nano-client = { workspace = true, features = ["tls"] }
+# `models add` (registry import as the invoking user), runtime discovery.
+nano-infer.workspace = true
+# `knowledge add` in-process, the hidden `__pdf-worker` subprocess entry point.
+nano-knowledge.workspace = true
+# `benchmark ...` embeds the nano-bench command tree.
+nano-bench.workspace = true
+# `optimize ...` (Phase 9): recommendations, autotune, apply.
+nano-optimize.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true

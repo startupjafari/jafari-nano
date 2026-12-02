@@ -54,6 +54,259 @@ pub enum Command {
     Doctor,
     /// Detected hardware and the limits this process really has (cgroup-aware).
     Hardware(HardwareArgs),
+
+    /// Run the HTTP API daemon in the foreground (one per data directory).
+    Serve(ServeArgs),
+    /// Stop the running daemon (SIGTERM, graceful: in-flight requests drain, models unload).
+    Stop(StopArgs),
+    /// Is a daemon running for this data directory? Address, uptime, loaded models.
+    Status,
+    /// Model registry: list, add, remove, inspect, load, unload.
+    #[command(subcommand)]
+    Models(ModelsCommand),
+    /// Installed llama.cpp runtimes and the supervisor status.
+    #[command(subcommand)]
+    Runtimes(RuntimesCommand),
+    /// Interactive chat (streaming; Ctrl-C cancels the answer, Ctrl-D or /exit quits).
+    Chat(ChatArgs),
+    /// Answer one request and exit.
+    Run(RunArgs),
+    /// Benchmarks: `list`, `run`, `compare`, and every `nano-bench` suite/tool.
+    Benchmark(BenchmarkArgs),
+    /// Local knowledge base: add documents, list, search.
+    #[command(subcommand)]
+    Knowledge(KnowledgeCommand),
+    /// Cache statistics.
+    #[command(subcommand)]
+    Cache(StatsCommand),
+    /// Session memory statistics.
+    #[command(subcommand)]
+    Memory(StatsCommand),
+    /// Show the log file (`<data_dir>/logs/jafari-nano.log`, needs `logging.to_file`).
+    Logs(LogsArgs),
+    /// Write a support bundle: doctor, redacted config, daemon status, recent errors.
+    Diagnose(DiagnoseArgs),
+    /// Performance optimization: recommend, autotune (measured A/B), apply to the overlay.
+    #[command(subcommand)]
+    Optimize(nano_optimize::OptimizeCommand),
+    /// API keys for `api.require_auth` (stored hashed; a key is shown once).
+    #[command(subcommand, name = "api-keys")]
+    ApiKeys(ApiKeysCommand),
+    /// Internal: sandboxed PDF extraction worker (spawned by the knowledge store).
+    #[command(name = "__pdf-worker", hide = true)]
+    PdfWorker,
+}
+
+#[derive(Debug, Args)]
+pub struct ServeArgs {
+    /// Listen address (default `api.bind`, 127.0.0.1). Non-loopback needs
+    /// `api.allow_external = true` and `api.require_auth = true` in the config.
+    #[arg(long, value_name = "ADDR")]
+    pub bind: Option<String>,
+    /// Port (default `api.port`, 8690; 0 = any free port, see daemon.json).
+    #[arg(long)]
+    pub port: Option<u16>,
+}
+
+#[derive(Debug, Args)]
+pub struct StopArgs {
+    /// Seconds to wait for a graceful exit.
+    #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(1..=3600))]
+    pub timeout: u64,
+    /// Kill the daemon (SIGKILL) if it has not exited after --timeout.
+    #[arg(long)]
+    pub force: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ModelsCommand {
+    /// Registered models and their state.
+    List,
+    /// Register a local GGUF file (hashes it; copies into the models dir by default).
+    Add(ModelsAddArgs),
+    /// Unregister a model (unloads it first when the daemon has it loaded).
+    Remove {
+        id: String,
+        /// Also delete the weights if the registry owns them.
+        #[arg(long)]
+        delete_file: bool,
+    },
+    /// Details, license and whether it fits this machine.
+    Inspect { id: String },
+    /// Load a model in the daemon (needs a running daemon).
+    Load { id: String },
+    /// Unload a model from the daemon.
+    Unload { id: String },
+    /// Accept the license of a model that requires it.
+    AcceptLicense { id: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum ImportModeArg {
+    Copy,
+    Hardlink,
+    Move,
+    InPlace,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum TierArg {
+    Small,
+    Standard,
+    Deep,
+}
+
+#[derive(Debug, Args)]
+pub struct ModelsAddArgs {
+    pub path: PathBuf,
+    /// Registry id (default: from the file name).
+    #[arg(long)]
+    pub id: Option<String>,
+    #[arg(long, value_enum, default_value_t = ImportModeArg::Copy)]
+    pub mode: ImportModeArg,
+    /// Expected SHA-256; the import fails on mismatch.
+    #[arg(long)]
+    pub sha256: Option<String>,
+    #[arg(long)]
+    pub name: Option<String>,
+    /// Neural tier the router may use it for.
+    #[arg(long, value_enum)]
+    pub tier: Option<TierArg>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RuntimesCommand {
+    /// llama.cpp builds under `inference.runtime_dir`.
+    List,
+    /// Active runtime, supervisor counters, loaded models.
+    Status,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum ModeArg {
+    Fast,
+    Standard,
+    Deep,
+}
+
+/// Options shared by `run` and `chat`.
+#[derive(Debug, Args)]
+pub struct GenArgs {
+    /// Quality/cost mode (default `engine.default_mode`).
+    #[arg(long, value_enum)]
+    pub mode: Option<ModeArg>,
+    /// Pin a registered model instead of letting the router choose (`auto`).
+    #[arg(long)]
+    pub model: Option<String>,
+    /// Cap on generated tokens.
+    #[arg(long)]
+    pub max_tokens: Option<u32>,
+    /// Knowledge collections to answer from (retrieval routes).
+    #[arg(long = "collection", value_name = "NAME")]
+    pub collections: Vec<String>,
+    /// Never use the daemon; run in this process.
+    #[arg(long)]
+    pub local: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct RunArgs {
+    /// The request text.
+    pub text: String,
+    #[command(flatten)]
+    pub gen_args: GenArgs,
+    /// Print tokens as they are generated.
+    #[arg(long)]
+    pub stream: bool,
+    /// Also show how the answer was produced: route, executor, model, decision, stats.
+    #[arg(long)]
+    pub explain: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ChatArgs {
+    #[command(flatten)]
+    pub gen_args: GenArgs,
+    /// System prompt.
+    #[arg(long)]
+    pub system: Option<String>,
+}
+
+#[derive(Debug, Args)]
+#[command(disable_help_flag = true)]
+pub struct BenchmarkArgs {
+    /// `list [--limit N] [--full]`, `run <suite> [...]`, `compare <a> <b> [...]`, or any
+    /// nano-bench command (`micro`, `runtime`, `service`, `cold-start`, `quality`, `show`,
+    /// `env`, `profiles`, `dataset`, `sample`, `rescore`). `benchmark --help` lists them.
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true, value_name = "ARGS")]
+    pub args: Vec<std::ffi::OsString>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum KnowledgeCommand {
+    /// Add files or directories (txt, md, html, docx, pdf, ...).
+    Add {
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+        #[arg(long, default_value = "default")]
+        collection: String,
+        /// Keep an existing document with the same source name instead of replacing it.
+        #[arg(long)]
+        no_replace: bool,
+    },
+    /// Documents and index statistics.
+    List {
+        #[arg(long)]
+        collection: Option<String>,
+    },
+    /// Search (hybrid BM25 + dense when an embedder is installed).
+    Search {
+        query: String,
+        #[arg(short = 'k', long, default_value_t = 5, value_parser = clap::value_parser!(u32).range(1..=50))]
+        k: u32,
+        #[arg(long)]
+        collection: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum StatsCommand {
+    /// Counters (from the daemon when it runs, else this process' view of the store).
+    Stats,
+}
+
+#[derive(Debug, Args)]
+pub struct LogsArgs {
+    /// Number of lines from the end.
+    #[arg(short = 'n', long, default_value_t = 100)]
+    pub lines: usize,
+    /// Keep printing new lines (Ctrl-C to stop).
+    #[arg(short, long)]
+    pub follow: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct DiagnoseArgs {
+    /// Output file (default `<data_dir>/diagnose-<unix time>.json`).
+    #[arg(long, value_name = "PATH")]
+    pub out: Option<PathBuf>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ApiKeysCommand {
+    /// Create a key; the secret is printed once.
+    Create {
+        name: String,
+        /// Tenant the key's requests belong to (knowledge, jobs are scoped per tenant).
+        #[arg(long)]
+        tenant: Option<String>,
+        /// May manage keys and read logs/config/optimization advice over the API.
+        #[arg(long)]
+        admin: bool,
+    },
+    List,
+    /// Revoke a key by id (takes effect in a running daemon immediately).
+    Revoke { id: String },
 }
 
 #[derive(Debug, Subcommand)]
@@ -107,5 +360,23 @@ mod tests {
         assert!(matches!(cli.command, Command::Config(ConfigCommand::Show(ConfigShowArgs { sources: true }))));
         assert!(Cli::try_parse_from(["jafari-nano", "-v", "--log-level", "info", "info"]).is_err());
         assert!(Cli::try_parse_from(["jafari-nano", "hardware", "--count", "2"]).is_err(), "--count needs --watch");
+    }
+
+    #[test]
+    fn phase11_commands_parse() {
+        let cli = Cli::try_parse_from(["jafari-nano", "run", "2+2", "--mode", "fast", "--explain", "--json"]).unwrap();
+        assert!(cli.global.json);
+        assert!(matches!(cli.command, Command::Run(RunArgs { explain: true, .. })));
+        let cli = Cli::try_parse_from(["jafari-nano", "benchmark", "compare", "a.json", "b.json", "--json"]).unwrap();
+        match cli.command {
+            Command::Benchmark(b) => assert_eq!(b.args.len(), 4, "passthrough keeps every argument"),
+            _ => panic!("benchmark"),
+        }
+        assert!(Cli::try_parse_from(["jafari-nano", "api-keys", "create", "ci"]).is_ok());
+        assert!(Cli::try_parse_from(["jafari-nano", "__pdf-worker"]).is_ok());
+        assert!(Cli::try_parse_from(["jafari-nano", "serve", "--port", "0"]).is_ok());
+        let cli = Cli::try_parse_from(["jafari-nano", "--config", "x.toml", "optimize", "recommend", "--json"]).unwrap();
+        assert!(cli.global.json && cli.global.config.is_some());
+        assert!(matches!(cli.command, Command::Optimize(_)));
     }
 }

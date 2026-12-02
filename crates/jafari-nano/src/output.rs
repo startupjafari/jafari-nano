@@ -35,6 +35,15 @@ impl Report {
         self.exit_code = code;
         self
     }
+
+    /// The machine-readable value (`diagnose` embeds other reports).
+    pub fn json(&self) -> Option<&serde_json::Value> {
+        self.json.as_ref()
+    }
+
+    pub fn exit_code(&self) -> i32 {
+        self.exit_code
+    }
 }
 
 /// Print a report; returns its exit code.

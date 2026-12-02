@@ -49,7 +49,6 @@ sha2 = "0.11"
 # TLS is enabled only by crates that talk to remote endpoints (must build without cmake).
 reqwest = { version = "0.13", default-features = false, features = ["json", "stream"] }
 axum = "0.8"
-tower = "0.5"
 tower-http = "0.6"
 futures-util = "0.3"
 # Unicode-aware regex (regex-lite `\w`/`\b` are ASCII-only and break Cyrillic).

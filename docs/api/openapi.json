@@ -1,0 +1,4319 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Jafari Nano API",
+    "version": "1.0.0",
+    "description": "Local AI engine API (Phase 11). Binds 127.0.0.1:8690 by default. Errors: `{\"error\": {code, message, retryable, type, request_id}}`. Every response carries `X-Request-Id`. See docs/api/README.md."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8690"
+    }
+  ],
+  "security": [
+    {
+      "bearer": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "service"
+    },
+    {
+      "name": "openai"
+    },
+    {
+      "name": "system"
+    },
+    {
+      "name": "models"
+    },
+    {
+      "name": "runtimes"
+    },
+    {
+      "name": "engine"
+    },
+    {
+      "name": "benchmark"
+    },
+    {
+      "name": "knowledge"
+    },
+    {
+      "name": "memory"
+    },
+    {
+      "name": "jobs"
+    },
+    {
+      "name": "admin"
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Liveness",
+        "tags": [
+          "service"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        },
+        "description": "Never needs auth; not rate limited.",
+        "security": []
+      }
+    },
+    "/ready": {
+      "get": {
+        "operationId": "ready",
+        "summary": "Readiness",
+        "tags": [
+          "service"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ready"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not ready (shutting down or registry unreadable).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ready"
+                }
+              }
+            }
+          }
+        },
+        "description": "Never needs auth. 503 while shutting down.",
+        "security": []
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics",
+        "summary": "Prometheus metrics",
+        "tags": [
+          "service"
+        ],
+        "responses": {
+          "200": {
+            "description": "Prometheus text exposition 0.0.4.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Needs auth when auth is on; not rate limited."
+      }
+    },
+    "/openapi.json": {
+      "get": {
+        "operationId": "openapi",
+        "summary": "This document",
+        "tags": [
+          "service"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/v1/models": {
+      "get": {
+        "operationId": "openaiModels",
+        "summary": "List models (OpenAI format)",
+        "tags": [
+          "openai"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenAiModelList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Registered LLMs, `auto` (the router, only when an engine is attached) and the static embedder if installed."
+      }
+    },
+    "/v1/chat/completions": {
+      "post": {
+        "operationId": "chatCompletions",
+        "summary": "Chat completion (router-driven)",
+        "tags": [
+          "openai"
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON (`stream: false`) or SSE (`stream: true`). Header `X-Nano-Ignored-Params` lists accepted-but-not-applied parameters.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatCompletion"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "`data: <ChatCompletionChunk|Completion JSON>` events, then `data: [DONE]`."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "499": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "504": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Mounted only when an engine is attached. `jafari-nano serve` attaches the Nano engine (router + Adaptive Compute): `auto` is routed (ALGORITHMIC / RETRIEVAL / NEURAL / HYBRID), the decision is in `nano.provenance.decision`. In the fallback without the router (`/ready` → `capabilities.router = false`) only pinned models are served and `model: auto` is `unsupported`. Cancel: close the connection, or `POST /api/v1/requests/{X-Request-Id}/cancel`.",
+        "parameters": [
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Client-chosen id (≤64 chars [A-Za-z0-9._-]) used for cancellation."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatCompletionRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/completions": {
+      "post": {
+        "operationId": "completions",
+        "summary": "Text completion (one prompt = one task)",
+        "tags": [
+          "openai"
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON or SSE.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Completion"
+                }
+              },
+              "text/event-stream": {
+                "schema": {
+                  "type": "string",
+                  "description": "`data: <ChatCompletionChunk|Completion JSON>` events, then `data: [DONE]`."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "499": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          },
+          "504": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Mounted only when an engine is attached. `echo`, `suffix`, `logprobs`, `best_of`>1 and batched prompts are `unsupported`.",
+        "parameters": [
+          {
+            "name": "x-request-id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletionRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/embeddings": {
+      "post": {
+        "operationId": "embeddings",
+        "summary": "Embeddings (static embedder)",
+        "tags": [
+          "openai"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbeddingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Uses the installed static embedder (no neural model). `not_found` when none is installed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbeddingsRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/system": {
+      "get": {
+        "operationId": "system",
+        "summary": "Daemon status",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/System"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/hardware": {
+      "get": {
+        "operationId": "hardware",
+        "summary": "Hardware report",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hardware"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/models": {
+      "get": {
+        "operationId": "listModels",
+        "summary": "List registered models",
+        "tags": [
+          "models"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "addModel",
+        "summary": "Register a local GGUF (job)",
+        "tags": [
+          "models"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted: a job was created; poll `/api/v1/jobs/{id}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Only files already inside `inference.models_dir` (the CLI imports other paths itself).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddModel"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{id}": {
+      "get": {
+        "operationId": "getModel",
+        "summary": "Model detail + compatibility",
+        "tags": [
+          "models"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "removeModel",
+        "summary": "Unregister a model",
+        "tags": [
+          "models"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Removed"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Unloads it first if loaded.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "delete_file",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Also delete the weights if the registry owns them."
+          }
+        ]
+      }
+    },
+    "/api/v1/models/{id}/load": {
+      "post": {
+        "operationId": "loadModel",
+        "summary": "Load a model (job)",
+        "tags": [
+          "models"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted: a job was created; poll `/api/v1/jobs/{id}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/models/{id}/unload": {
+      "post": {
+        "operationId": "unloadModel",
+        "summary": "Unload a model",
+        "tags": [
+          "models"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Unloaded"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/runtimes": {
+      "get": {
+        "operationId": "runtimes",
+        "summary": "Installed llama.cpp runtimes",
+        "tags": [
+          "runtimes"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Runtimes"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/runtimes/status": {
+      "get": {
+        "operationId": "runtimeStatus",
+        "summary": "Runtime supervisor status",
+        "tags": [
+          "runtimes"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/router/stats": {
+      "get": {
+        "operationId": "routerStats",
+        "summary": "Router statistics and recent decisions",
+        "tags": [
+          "engine"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RouterStats"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Mounted only when an engine is attached; `unsupported` (501) for the pinned-model fallback without the router.",
+        "parameters": [
+          {
+            "name": "recent",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 0,
+              "maximum": 1000
+            },
+            "description": "Latest decisions to include."
+          }
+        ]
+      }
+    },
+    "/api/v1/stats": {
+      "get": {
+        "operationId": "engineStats",
+        "summary": "Engine statistics",
+        "tags": [
+          "engine"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngineStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Requests, errors by code, routes, latency window, tokens/s, queue, cache hit rates, loaded models. `unsupported` (501) for the pinned-model fallback."
+      }
+    },
+    "/api/v1/benchmark": {
+      "get": {
+        "operationId": "listBenchmarks",
+        "summary": "Benchmark results",
+        "tags": [
+          "benchmark"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BenchList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "description": "Newest first."
+          },
+          {
+            "name": "full",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Include full schema-v1 documents."
+          }
+        ]
+      }
+    },
+    "/api/v1/benchmark/run": {
+      "post": {
+        "operationId": "runBenchmark",
+        "summary": "Run a benchmark (job)",
+        "tags": [
+          "benchmark"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted: a job was created; poll `/api/v1/jobs/{id}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BenchRun"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/knowledge": {
+      "get": {
+        "operationId": "knowledge",
+        "summary": "Knowledge base overview",
+        "tags": [
+          "knowledge"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeOverview"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Filter by collection."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 200
+            },
+            "description": "Max documents listed."
+          }
+        ]
+      }
+    },
+    "/api/v1/knowledge/search": {
+      "get": {
+        "operationId": "searchKnowledge",
+        "summary": "Search the knowledge base",
+        "tags": [
+          "knowledge"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResults"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Query (≤ 4096 bytes)."
+          },
+          {
+            "name": "k",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 5,
+              "minimum": 1,
+              "maximum": 50
+            },
+            "description": "Results."
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Restrict to a collection."
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "bm25",
+                "dense",
+                "hybrid"
+              ]
+            },
+            "description": "Default hybrid."
+          }
+        ]
+      }
+    },
+    "/api/v1/knowledge/documents": {
+      "post": {
+        "operationId": "addDocuments",
+        "summary": "Add documents (job)",
+        "tags": [
+          "knowledge"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted: a job was created; poll `/api/v1/jobs/{id}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "JSON (`AddDocument`) or a raw file body with `?source=name.ext`.",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw upload: file name (extension selects the parser)."
+          },
+          {
+            "name": "collection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Raw upload: collection."
+          },
+          {
+            "name": "replace",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Raw upload: replace a document with the same source."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddDocument"
+              }
+            },
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cache/stats": {
+      "get": {
+        "operationId": "cacheStats",
+        "summary": "Cache statistics",
+        "tags": [
+          "memory"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CacheStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/memory/stats": {
+      "get": {
+        "operationId": "memoryStats",
+        "summary": "Session memory statistics",
+        "tags": [
+          "memory"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MemoryStats"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/jobs": {
+      "get": {
+        "operationId": "listJobs",
+        "summary": "List jobs",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "queued",
+                "running",
+                "succeeded",
+                "failed",
+                "cancelled"
+              ]
+            },
+            "description": "Filter."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1,
+              "maximum": 1000
+            },
+            "description": "Newest first."
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}": {
+      "get": {
+        "operationId": "getJob",
+        "summary": "Job status",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/cancel": {
+      "post": {
+        "operationId": "cancelJob",
+        "summary": "Cancel a job",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/requests/{id}/cancel": {
+      "post": {
+        "operationId": "cancelRequest",
+        "summary": "Cancel a running completion",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cancelled"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "`id` is the request's `X-Request-Id`.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/knowledge/documents/{id}": {
+      "delete": {
+        "operationId": "deleteDocument",
+        "summary": "Delete a document",
+        "tags": [
+          "knowledge"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Removes the document with its chunks and vectors (caller's tenant). Returns what was deleted.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/knowledge/collections": {
+      "get": {
+        "operationId": "listCollections",
+        "summary": "Collections of the caller's tenant",
+        "tags": [
+          "knowledge"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Collections"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/knowledge/collections/{name}": {
+      "delete": {
+        "operationId": "deleteCollection",
+        "summary": "Delete a collection",
+        "tags": [
+          "knowledge"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "collection": {
+                      "type": "string"
+                    },
+                    "deleted_documents": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "collection",
+                    "deleted_documents"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Every document of the caller's tenant in it; 404 when it has none.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/memory/sessions": {
+      "get": {
+        "operationId": "listSessions",
+        "summary": "Memory sessions of the caller's tenant",
+        "tags": [
+          "memory"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sessions"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/memory/sessions/{id}": {
+      "get": {
+        "operationId": "getSession",
+        "summary": "Session messages and summary",
+        "tags": [
+          "memory"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteSession",
+        "summary": "Delete a session",
+        "tags": [
+          "memory"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/memory/facts": {
+      "get": {
+        "operationId": "listFacts",
+        "summary": "Remembered facts of the caller's tenant",
+        "tags": [
+          "memory"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Facts"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/memory/facts/{id}": {
+      "delete": {
+        "operationId": "deleteFact",
+        "summary": "Forget a fact",
+        "tags": [
+          "memory"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer"
+                    },
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "deleted"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/memory/clear": {
+      "post": {
+        "operationId": "clearMemory",
+        "summary": "Delete all memory of the caller's tenant",
+        "tags": [
+          "memory"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClearReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Sessions, messages, facts and knowledge references. No request body."
+      }
+    },
+    "/api/v1/keys": {
+      "get": {
+        "operationId": "listKeys",
+        "summary": "API keys",
+        "tags": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). Never returns secrets or hashes."
+      },
+      "post": {
+        "operationId": "createKey",
+        "summary": "Create an API key",
+        "tags": [
+          "admin"
+        ],
+        "responses": {
+          "201": {
+            "description": "Created; `key` is shown only here.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedKey"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateKey"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/keys/{id}": {
+      "delete": {
+        "operationId": "revokeKey",
+        "summary": "Revoke an API key",
+        "tags": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). Revoked keys stay listed (audit) and never authenticate again.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/logs": {
+      "get": {
+        "operationId": "logs",
+        "summary": "Daemon log tail",
+        "tags": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Logs"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). Redacted. `unsupported` (501) when file logging is off (`logging.to_file = false`).",
+        "parameters": [
+          {
+            "name": "tail",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 200,
+              "minimum": 1,
+              "maximum": 5000
+            },
+            "description": "Lines from the end."
+          }
+        ]
+      }
+    },
+    "/api/v1/config": {
+      "get": {
+        "operationId": "config",
+        "summary": "Effective configuration",
+        "tags": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). With the source of every value; secrets and home paths redacted. Read-only."
+      }
+    },
+    "/api/v1/optimize/recommendations": {
+      "get": {
+        "operationId": "optimizeRecommendations",
+        "summary": "Optimization recommendations",
+        "tags": [
+          "admin"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recommendations"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). nano-optimize `recommend` for this machine (read-only; `jafari-nano optimize apply` applies). Hashes the model file for the autotune lookup: the first call for a large model takes seconds.",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "GGUF file name in the models dir (default `inference.default_model`)."
+          },
+          {
+            "name": "workload",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "short",
+                "mixed",
+                "long"
+              ],
+              "default": "mixed"
+            },
+            "description": "Prompt-length profile."
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "API key `jnk_...` (only when `api.require_auth = true`)."
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Structured error.",
+        "headers": {
+          "Retry-After": {
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Seconds (429, 503)."
+          },
+          "X-Request-Id": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "Stable machine-readable code (see the table in docs/api/README.md).",
+                "enum": [
+                  "invalid_input",
+                  "not_applicable",
+                  "not_found",
+                  "resource_exhausted",
+                  "timeout",
+                  "cancelled",
+                  "unsupported",
+                  "backend_error",
+                  "integrity_failed",
+                  "permission_denied",
+                  "rate_limited",
+                  "not_ready",
+                  "io_error",
+                  "internal"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryable": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string",
+                "description": "OpenAI-style error type (invalid_request_error, authentication_error, rate_limit_error, server_error, ...)."
+              },
+              "request_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable",
+              "type"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      },
+      "Health": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "version": {
+            "type": "string"
+          },
+          "uptime_secs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "uptime_secs"
+        ]
+      },
+      "Ready": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "description": "`ready`, `not_ready` or `shutting_down`."
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "chat": {
+                "type": "boolean",
+                "description": "chat/completion endpoints are mounted"
+              },
+              "router": {
+                "type": "boolean",
+                "description": "`model: auto` is served by the Nano Router; otherwise only pinned models"
+              },
+              "local_inference": {
+                "type": "boolean"
+              },
+              "embeddings": {
+                "type": "boolean"
+              },
+              "auth_required": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "chat",
+              "router",
+              "local_inference",
+              "embeddings",
+              "auth_required"
+            ]
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "ready",
+          "status",
+          "capabilities",
+          "notes"
+        ]
+      },
+      "ErrorBody": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "retryable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "retryable"
+        ]
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`benchmark_run`, `knowledge_ingest`, `model_add`, `model_load`."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed",
+              "cancelled"
+            ]
+          },
+          "progress": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "started_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "finished_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "cancel_requested": {
+            "type": "boolean"
+          },
+          "result": {
+            "description": "Kind-specific result (only when succeeded)."
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ErrorBody"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "created_at",
+          "cancel_requested"
+        ]
+      },
+      "JobList": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            }
+          }
+        },
+        "required": [
+          "jobs"
+        ]
+      },
+      "System": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "started_at": {
+            "type": "integer"
+          },
+          "uptime_secs": {
+            "type": "integer"
+          },
+          "platform": {
+            "type": "object"
+          },
+          "hardware_profile": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ]
+          },
+          "resource_profile": {
+            "type": "string"
+          },
+          "limits": {
+            "type": "object"
+          },
+          "api": {
+            "type": "object",
+            "properties": {
+              "bind": {
+                "type": "string"
+              },
+              "port": {
+                "type": "integer"
+              },
+              "auth_required": {
+                "type": "boolean"
+              },
+              "max_body_kb": {
+                "type": "integer"
+              },
+              "rate_limit_per_minute": {
+                "type": "integer"
+              },
+              "max_concurrent_requests": {
+                "type": "integer"
+              },
+              "request_timeout_secs": {
+                "type": "integer"
+              }
+            }
+          },
+          "data_dir": {
+            "type": "string"
+          },
+          "process": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Measured RSS/CPU of the daemon process (null when unavailable)."
+          },
+          "models_loaded": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "inference_queue_depth": {
+            "type": "integer"
+          },
+          "engine_attached": {
+            "type": "boolean"
+          },
+          "engine": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`nano-engine` (router) or `pinned-model` (no routing)."
+          },
+          "local_backend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runtime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runtime_note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "jobs": {
+            "type": "object",
+            "properties": {
+              "queued": {
+                "type": "integer"
+              },
+              "running": {
+                "type": "integer"
+              }
+            }
+          },
+          "requests_in_flight": {
+            "type": "integer"
+          },
+          "http_requests_total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "version",
+          "pid",
+          "uptime_secs",
+          "hardware_profile",
+          "api",
+          "engine_attached"
+        ],
+        "description": "Daemon status for dashboards (Jafari Terminal)."
+      },
+      "Hardware": {
+        "type": "object",
+        "description": "Same document as `jafari-nano hardware --json`: snapshot, os, cgroup, topology, notes + derived fields.",
+        "properties": {
+          "snapshot": {
+            "type": "object"
+          },
+          "os": {
+            "type": "object"
+          },
+          "usable_cores": {
+            "type": "number"
+          },
+          "default_threads": {
+            "type": "integer"
+          },
+          "effective_ram_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "hardware_profile": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot",
+          "usable_cores",
+          "hardware_profile"
+        ]
+      },
+      "ModelStatus": {
+        "type": "object",
+        "description": "Registry record + lifecycle state (+ runtime info when loaded).",
+        "properties": {
+          "record": {
+            "type": "object"
+          },
+          "state": {
+            "type": "object",
+            "description": "`{\"state\": \"ready\"|\"loaded\"|..., \"detail\": ...}`"
+          },
+          "loaded": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "record",
+          "state"
+        ]
+      },
+      "ModelList": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModelStatus"
+            }
+          }
+        },
+        "required": [
+          "models"
+        ]
+      },
+      "ModelDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ModelStatus"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "compatibility": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "compatibility_error": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ErrorBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "AddModel": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "GGUF path on the daemon host, inside `inference.models_dir`."
+          },
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "copy",
+              "hardlink",
+              "move",
+              "in_place"
+            ],
+            "default": "in_place"
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tier": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "small",
+              "standard",
+              "deep"
+            ]
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "Removed": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "string"
+          },
+          "was_loaded": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed",
+          "was_loaded"
+        ]
+      },
+      "Unloaded": {
+        "type": "object",
+        "properties": {
+          "unloaded": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "unloaded"
+        ]
+      },
+      "Runtimes": {
+        "type": "object",
+        "properties": {
+          "runtime_dir": {
+            "type": "string"
+          },
+          "active": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runtimes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "runtime_dir",
+          "runtimes"
+        ]
+      },
+      "RuntimeStatus": {
+        "type": "object",
+        "properties": {
+          "local_backend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "runtime": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stats": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "llama-server supervisor counters (spawns, crashes, restarts, cancel kills)."
+          },
+          "loaded": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "inference_queue_depth": {
+            "type": "integer"
+          },
+          "max_parallel_inference": {
+            "type": "integer"
+          },
+          "queue_capacity": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "loaded",
+          "inference_queue_depth",
+          "max_parallel_inference",
+          "queue_capacity"
+        ]
+      },
+      "RouterDecisionStats": {
+        "type": "object",
+        "properties": {
+          "decisions": {
+            "type": "integer"
+          },
+          "by_route": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "by_class": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "by_stage": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "by_detector": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "escalations": {
+            "type": "integer"
+          },
+          "replans": {
+            "type": "integer"
+          },
+          "latency": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "integer"
+              },
+              "p50_us": {
+                "type": "number"
+              },
+              "p99_us": {
+                "type": "number"
+              },
+              "max_us": {
+                "type": "number"
+              }
+            }
+          },
+          "history_len": {
+            "type": "integer"
+          },
+          "history_capacity": {
+            "type": "integer"
+          },
+          "classifier_id": {
+            "type": "string"
+          },
+          "classifier_bytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "decisions",
+          "by_route",
+          "by_class",
+          "by_stage"
+        ],
+        "description": "Router decision statistics (nano-router `RouterStats`)."
+      },
+      "DecisionRecord": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer"
+          },
+          "unix_ms": {
+            "type": "integer"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "tenant": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "preview": {
+            "type": "string",
+            "description": "First 48 characters of the request text."
+          },
+          "class": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string",
+            "enum": [
+              "algorithmic",
+              "specialist",
+              "retrieval",
+              "neural",
+              "hybrid"
+            ]
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "complexity": {
+            "type": "number"
+          },
+          "decided_by": {
+            "type": "string"
+          },
+          "latency_us": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "seq",
+          "unix_ms",
+          "request_id",
+          "tenant",
+          "class",
+          "route",
+          "decided_by"
+        ],
+        "description": "One router decision (nano-router history)."
+      },
+      "RouterStats": {
+        "type": "object",
+        "properties": {
+          "router": {
+            "$ref": "#/components/schemas/RouterDecisionStats"
+          },
+          "recent": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DecisionRecord"
+            }
+          }
+        },
+        "required": [
+          "router",
+          "recent"
+        ],
+        "description": "Router statistics and the latest decisions, newest first. A non-admin key sees only its tenant's decisions."
+      },
+      "EngineStats": {
+        "type": "object",
+        "properties": {
+          "uptime_s": {
+            "type": "number"
+          },
+          "hardware_profile": {
+            "type": "string"
+          },
+          "requests": {
+            "type": "integer"
+          },
+          "succeeded": {
+            "type": "integer"
+          },
+          "errors": {
+            "type": "integer"
+          },
+          "errors_by_code": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Errors by code (`cancelled`, `timeout`, ...)."
+          },
+          "by_route": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Final route of successful responses (`cache` for cache hits)."
+          },
+          "cache_hits": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "escalations": {
+            "type": "integer"
+          },
+          "replans": {
+            "type": "integer"
+          },
+          "degraded": {
+            "type": "integer"
+          },
+          "latency": {
+            "type": "object",
+            "properties": {
+              "n": {
+                "type": "integer"
+              },
+              "avg_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "p50_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "p95_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "description": "Window of the last 1024 successful requests."
+          },
+          "prompt_tokens": {
+            "type": "integer"
+          },
+          "completion_tokens": {
+            "type": "integer"
+          },
+          "decode_tokens_per_s_avg": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "cpu_ms_avg": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Only requests that ran alone are measured."
+          },
+          "cpu_measured_requests": {
+            "type": "integer"
+          },
+          "in_flight": {
+            "type": "integer"
+          },
+          "queue_depth": {
+            "type": "integer"
+          },
+          "queue_capacity": {
+            "type": "integer"
+          },
+          "max_parallel_inference": {
+            "type": "integer"
+          },
+          "cache": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Per-layer hits/misses/entries (nano-memory `CacheStats`)."
+          },
+          "loaded_models": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "router": {
+            "$ref": "#/components/schemas/RouterDecisionStats"
+          }
+        },
+        "required": [
+          "requests",
+          "succeeded",
+          "errors",
+          "errors_by_code",
+          "by_route",
+          "escalations",
+          "replans",
+          "latency",
+          "in_flight",
+          "queue_depth",
+          "router"
+        ],
+        "description": "Engine counters since start (nano-engine `EngineStats`)."
+      },
+      "KeyInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string",
+            "description": "Non-secret start of the key: `jnk_<id>_`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "tenant": {
+            "type": "string"
+          },
+          "admin": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "revoked_at": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_used_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Last authentication seen by this daemon (in memory, unix s)."
+          }
+        },
+        "required": [
+          "id",
+          "prefix",
+          "name",
+          "tenant",
+          "admin",
+          "created_at"
+        ],
+        "description": "An API key without its secret."
+      },
+      "KeyList": {
+        "type": "object",
+        "properties": {
+          "require_auth": {
+            "type": "boolean"
+          },
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/KeyInfo"
+            }
+          }
+        },
+        "required": [
+          "require_auth",
+          "keys"
+        ]
+      },
+      "CreateKey": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "1-64 letters, digits, spaces or `_-.`."
+          },
+          "tenant": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "admin": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "CreatedKey": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The secret key, shown only in this response."
+          },
+          "info": {
+            "$ref": "#/components/schemas/KeyInfo"
+          }
+        },
+        "required": [
+          "key",
+          "info"
+        ]
+      },
+      "Logs": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "file_bytes": {
+            "type": "integer"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "redaction": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "file",
+          "lines",
+          "redaction"
+        ]
+      },
+      "ConfigView": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "config": {
+            "type": "object",
+            "description": "Effective configuration (config.toml schema)."
+          },
+          "sources": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "file",
+                    "env",
+                    "cli"
+                  ]
+                },
+                "detail": {}
+              }
+            },
+            "description": "Dotted key → where its value came from."
+          },
+          "redaction": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "config",
+          "sources",
+          "redaction"
+        ]
+      },
+      "Recommendations": {
+        "type": "object",
+        "description": "nano-optimize `Report`: machine, hardware profile, limits, workload, model, `recommendations[]` (id, param, config_key, current, proposed, expected, evidence, confidence, risk, status, rationale, warnings), notes, energy."
+      },
+      "Sessions": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "type": "string"
+          },
+          "sessions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "session": {
+                  "type": "string"
+                },
+                "created_ms": {
+                  "type": "integer"
+                },
+                "last_active_ms": {
+                  "type": "integer"
+                },
+                "messages": {
+                  "type": "integer"
+                },
+                "tokens": {
+                  "type": "integer"
+                },
+                "has_summary": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "tenant",
+          "sessions"
+        ]
+      },
+      "SessionDetail": {
+        "type": "object",
+        "properties": {
+          "info": {
+            "type": "object"
+          },
+          "summary": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "seq": {
+                  "type": "integer"
+                },
+                "role": {
+                  "type": "string"
+                },
+                "content": {
+                  "type": "string"
+                },
+                "tokens": {
+                  "type": "integer"
+                },
+                "created_ms": {
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "info",
+          "messages"
+        ]
+      },
+      "Facts": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "type": "string"
+          },
+          "facts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "importance": {
+                  "type": "number"
+                },
+                "access_count": {
+                  "type": "integer"
+                },
+                "created_ms": {
+                  "type": "integer"
+                },
+                "last_access_ms": {
+                  "type": "integer"
+                },
+                "source_session": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "score": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "tenant",
+          "facts"
+        ]
+      },
+      "ClearReport": {
+        "type": "object",
+        "properties": {
+          "sessions": {
+            "type": "integer"
+          },
+          "messages": {
+            "type": "integer"
+          },
+          "facts": {
+            "type": "integer"
+          },
+          "knowledge_refs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "sessions",
+          "messages",
+          "facts",
+          "knowledge_refs"
+        ]
+      },
+      "Collections": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "type": "string"
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "documents": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "documents"
+              ]
+            }
+          }
+        },
+        "required": [
+          "tenant",
+          "collections"
+        ]
+      },
+      "DocumentInfo": {
+        "type": "object",
+        "description": "nano-knowledge `DocumentInfo` (id, tenant, collection, source, doc_type, content_hash, sizes, chunks, timestamps)."
+      },
+      "BenchSummary": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string"
+          },
+          "suite": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "created_utc": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "noisy": {
+            "type": "boolean"
+          },
+          "metrics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "result": {
+            "type": "object",
+            "description": "Full schema-v1 result (only with `full=true`)."
+          }
+        },
+        "required": [
+          "file",
+          "suite",
+          "name",
+          "created_utc",
+          "status",
+          "noisy",
+          "metrics"
+        ]
+      },
+      "BenchList": {
+        "type": "object",
+        "properties": {
+          "results_dir": {
+            "type": "string"
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BenchSummary"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "results_dir",
+          "results",
+          "skipped"
+        ]
+      },
+      "BenchRun": {
+        "type": "object",
+        "properties": {
+          "suite": {
+            "type": "string",
+            "enum": [
+              "micro"
+            ],
+            "default": "micro",
+            "description": "Only `micro` runs in the daemon; other suites start their own llama-server and are CLI-only (`unsupported`)."
+          },
+          "filter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rounds": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "iters": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "warmup_ms": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "KnowledgeOverview": {
+        "type": "object",
+        "properties": {
+          "tenant": {
+            "type": "string"
+          },
+          "stats": {
+            "type": "object"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "total_documents": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "tenant",
+          "stats",
+          "documents",
+          "total_documents"
+        ]
+      },
+      "SearchResults": {
+        "type": "object",
+        "description": "Ranked chunks with scores and citations (nano-knowledge `SearchResults`)."
+      },
+      "AddDocument": {
+        "type": "object",
+        "properties": {
+          "collection": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "File name/title; path components are stripped."
+          },
+          "content": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "UTF-8 text (txt, md, html)."
+          },
+          "content_base64": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Any supported format (docx, pdf, ...)."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "File or directory on the daemon host inside `knowledge.ingest_roots`."
+          },
+          "replace": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "description": "Exactly one of `content`, `content_base64`, `path`.",
+        "additionalProperties": false
+      },
+      "CacheStats": {
+        "type": "object",
+        "description": "`engine` = these are the engine's caches; plus per-layer hits/misses/entries.",
+        "properties": {
+          "engine": {
+            "type": "boolean"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "engine",
+          "layers"
+        ]
+      },
+      "MemoryStats": {
+        "type": "object",
+        "description": "Session memory counters (nano-memory `MemoryStats`)."
+      },
+      "Cancelled": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "cancelled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "cancelled"
+        ]
+      },
+      "NanoExt": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "standard",
+              "deep"
+            ]
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "use_memory": {
+            "type": "boolean"
+          },
+          "force_route": {
+            "type": "string",
+            "enum": [
+              "cache",
+              "algorithmic",
+              "specialist",
+              "retrieval",
+              "neural",
+              "hybrid"
+            ]
+          },
+          "allow_neural": {
+            "type": "boolean"
+          },
+          "max_latency_ms": {
+            "type": "integer"
+          }
+        },
+        "description": "Jafari Nano extension: router controls.",
+        "additionalProperties": false
+      },
+      "ChatMessage": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "developer",
+              "user",
+              "assistant"
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "enum": [
+                        "text"
+                      ]
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "text"
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "ChatCompletionRequest": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "default": "auto",
+            "description": "`auto` = the router decides; a registered model id pins it."
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChatMessage"
+            }
+          },
+          "stream": {
+            "type": "boolean"
+          },
+          "stream_options": {
+            "type": "object",
+            "properties": {
+              "include_usage": {
+                "type": "boolean"
+              }
+            }
+          },
+          "max_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "max_completion_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "n": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "temperature": {
+            "type": "number",
+            "description": "Accepted, not applied (reported in X-Nano-Ignored-Params)."
+          },
+          "top_p": {
+            "type": "number"
+          },
+          "stop": {},
+          "seed": {
+            "type": "integer"
+          },
+          "presence_penalty": {
+            "type": "number"
+          },
+          "frequency_penalty": {
+            "type": "number"
+          },
+          "logit_bias": {
+            "type": "object"
+          },
+          "user": {
+            "type": "string"
+          },
+          "nano": {
+            "$ref": "#/components/schemas/NanoExt"
+          }
+        },
+        "required": [
+          "messages"
+        ]
+      },
+      "Usage": {
+        "type": "object",
+        "properties": {
+          "prompt_tokens": {
+            "type": "integer"
+          },
+          "completion_tokens": {
+            "type": "integer"
+          },
+          "total_tokens": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "prompt_tokens",
+          "completion_tokens",
+          "total_tokens"
+        ]
+      },
+      "NanoResult": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string"
+          },
+          "provenance": {
+            "type": "object",
+            "description": "route, executor, model, cache_layer, decision, escalations, degraded."
+          },
+          "stats": {
+            "type": "object",
+            "description": "Measured: total_ms, ttft_ms, queue_ms, cpu_ms, tokens, decode_tokens_per_s."
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "output_type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "json",
+              "chunks"
+            ]
+          },
+          "ignored_params": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "final_output": {
+            "type": "string",
+            "description": "Streaming only: the final answer when an escalation replaced a streamed draft."
+          }
+        }
+      },
+      "ChatCompletion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "chat.completion"
+            ]
+          },
+          "created": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "system_fingerprint": {
+            "type": "null"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "message": {
+                  "type": "object",
+                  "properties": {
+                    "role": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "role",
+                    "content"
+                  ]
+                },
+                "logprobs": {
+                  "type": "null"
+                },
+                "finish_reason": {
+                  "type": "string",
+                  "enum": [
+                    "stop",
+                    "length"
+                  ]
+                }
+              },
+              "required": [
+                "index",
+                "message",
+                "finish_reason"
+              ]
+            }
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          },
+          "nano": {
+            "$ref": "#/components/schemas/NanoResult"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "created",
+          "model",
+          "choices"
+        ]
+      },
+      "ChatCompletionChunk": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "chat.completion.chunk"
+            ]
+          },
+          "created": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "delta": {
+                  "type": "object",
+                  "properties": {
+                    "role": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "logprobs": {
+                  "type": "null"
+                },
+                "finish_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "stop",
+                    "length"
+                  ]
+                }
+              },
+              "required": [
+                "index",
+                "delta"
+              ]
+            }
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          },
+          "nano": {
+            "$ref": "#/components/schemas/NanoResult"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "created",
+          "model",
+          "choices"
+        ],
+        "description": "One `data:` event. The stream ends with `data: [DONE]`; a failure after the start is `data: {\"error\": {...}}` then `[DONE]`."
+      },
+      "CompletionRequest": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "default": "auto"
+          },
+          "prompt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 1
+              }
+            ]
+          },
+          "stream": {
+            "type": "boolean"
+          },
+          "stream_options": {
+            "type": "object",
+            "properties": {
+              "include_usage": {
+                "type": "boolean"
+              }
+            }
+          },
+          "max_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "n": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "temperature": {
+            "type": "number"
+          },
+          "top_p": {
+            "type": "number"
+          },
+          "stop": {},
+          "seed": {
+            "type": "integer"
+          },
+          "user": {
+            "type": "string"
+          },
+          "nano": {
+            "$ref": "#/components/schemas/NanoExt"
+          }
+        },
+        "required": [
+          "prompt"
+        ]
+      },
+      "Completion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string",
+            "enum": [
+              "text_completion"
+            ]
+          },
+          "created": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "logprobs": {
+                  "type": "null"
+                },
+                "finish_reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "index",
+                "text"
+              ]
+            }
+          },
+          "usage": {
+            "$ref": "#/components/schemas/Usage"
+          },
+          "nano": {
+            "$ref": "#/components/schemas/NanoResult"
+          }
+        },
+        "required": [
+          "id",
+          "object",
+          "created",
+          "model",
+          "choices"
+        ],
+        "description": "Also the shape of each streamed `data:` event."
+      },
+      "EmbeddingsRequest": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "`static` or the embedder id from /v1/models."
+          },
+          "input": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "Up to 2048 strings."
+          },
+          "encoding_format": {
+            "type": "string",
+            "enum": [
+              "float",
+              "base64"
+            ],
+            "default": "float"
+          },
+          "dimensions": {
+            "type": "integer",
+            "description": "Must equal the embedder dimension (no truncation)."
+          },
+          "user": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "model",
+          "input"
+        ]
+      },
+      "EmbeddingsResponse": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "list"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "object": {
+                  "type": "string",
+                  "enum": [
+                    "embedding"
+                  ]
+                },
+                "index": {
+                  "type": "integer"
+                },
+                "embedding": {
+                  "anyOf": [
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      }
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "object",
+                "index",
+                "embedding"
+              ]
+            }
+          },
+          "model": {
+            "type": "string"
+          },
+          "usage": {
+            "type": "object",
+            "properties": {
+              "prompt_tokens": {
+                "type": "integer"
+              },
+              "total_tokens": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "prompt_tokens",
+              "total_tokens"
+            ]
+          }
+        },
+        "required": [
+          "object",
+          "data",
+          "model",
+          "usage"
+        ]
+      },
+      "OpenAiModelList": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "enum": [
+              "list"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "object": {
+                  "type": "string",
+                  "enum": [
+                    "model"
+                  ]
+                },
+                "created": {
+                  "type": "integer"
+                },
+                "owned_by": {
+                  "type": "string"
+                },
+                "nano": {
+                  "type": "object",
+                  "description": "kind (router|llm|embedder), state, tier, dimension."
+                }
+              },
+              "required": [
+                "id",
+                "object",
+                "created",
+                "owned_by"
+              ]
+            }
+          }
+        },
+        "required": [
+          "object",
+          "data"
+        ]
+      }
+    }
+  }
+}

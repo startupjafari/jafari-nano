@@ -1,0 +1,39 @@
+[package]
+name = "nano-engine"
+description = "Jafari Nano engine orchestrator (Phase 6): normalize → cache → route → plan → execute → validate → escalate → post."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nano-core.workspace = true
+# Router (Stage 1/2) and the Adaptive Compute planner.
+nano-router.workspace = true
+# ALGORITHMIC executor and the deterministic validators.
+nano-algo.workspace = true
+# Model Registry/Manager and the llama-server backend for NEURAL steps.
+nano-infer.workspace = true
+# Exact/semantic cache and session memory.
+nano-memory.workspace = true
+# Resource snapshots for routing/planning and per-request CPU accounting.
+nano-resources.workspace = true
+tokio.workspace = true
+# CancellationToken (re-exported by nano-core) needs the crate for child tokens only.
+tokio-util.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+# MockBackend + synthetic GGUF files for the engine tests (never in production builds).
+nano-infer = { workspace = true, features = ["test-util"] }
+# Phase 6 eval harness (`examples/engine_eval.rs`): dataset loader and answer checkers.
+nano-bench.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

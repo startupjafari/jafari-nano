@@ -1,0 +1,165 @@
+//! Router behaviour through the public API: Stage 1/Stage 2 decisions, explainability,
+//! forced routes, availability, history, and the Phase 4 accuracy gate on the held-out
+//! router test split (regression guard for the built-in classifier).
+
+use nano_algo::AlgoExecutor;
+use nano_algo::common::Module;
+use nano_core::config::RouterConfig;
+use nano_core::normalize::normalize;
+use nano_core::{
+    HardwareProfile, NormalizedRequest, Request, ResourceSnapshot, RouteKind, Router, TaskClass, TenantId,
+};
+use nano_router::{Availability, NanoRouter, algorithmic_handler, class_route, is_algorithmic};
+use std::collections::BTreeSet;
+
+fn avail() -> Availability {
+    Availability { neural: true, retrieval: true, rerank: false, specialists: BTreeSet::new() }
+}
+
+fn router(a: Availability) -> NanoRouter {
+    NanoRouter::new(&RouterConfig::default(), a).expect("built-in classifier")
+}
+
+fn req(text: &str) -> NormalizedRequest {
+    normalize(Request::prompt(text), &HardwareProfile::B.limits())
+}
+
+#[test]
+fn detector_decisions_are_certain_and_explained() {
+    let r = router(avail());
+    let d = r.decide(&req("Сколько будет 19 * 13? Ответь только числом."));
+    assert_eq!(d.route, RouteKind::Algorithmic);
+    assert_eq!(d.class, TaskClass::Arith);
+    assert_eq!(d.decided_by, "detector:arith");
+    assert_eq!(d.confidence, 1.0);
+    assert_eq!(algorithmic_handler(&d), "arith");
+    assert!(d.reasons.iter().any(|x| x.starts_with("complexity")), "{:?}", d.reasons);
+    assert!(!d.alternatives.is_empty(), "Stage 2 alternatives are reported even when a detector decides");
+}
+
+#[test]
+fn classifier_decisions_carry_probabilities() {
+    let r = router(avail());
+    let d = r.decide(&req("Переведи на английский: «Кошка спит на диване.»"));
+    assert_eq!(d.class, TaskClass::Translate);
+    assert_eq!(d.route, RouteKind::Neural);
+    assert_eq!(d.decided_by, "classifier");
+    assert!(d.confidence > 0.5 && d.confidence <= 1.0);
+    assert!(d.reasons[0].starts_with("classifier: translate p="), "{:?}", d.reasons);
+    let mut last = d.confidence;
+    for (_, p) in &d.alternatives {
+        assert!(*p <= last, "alternatives are ranked");
+        last = *p;
+    }
+}
+
+#[test]
+fn word_problems_never_take_the_algorithmic_route_directly() {
+    // R-04: a math word problem has no grammar in the Algorithmic Engine; the classifier
+    // alone must not send it there (HYBRID/NEURAL is decided by the planner).
+    let r = router(avail());
+    let d = r.decide(&req("У Маши было 5 яблок, она купила ещё 3 пакета по 4 яблока. Сколько яблок у Маши?"));
+    assert_eq!(d.class, TaskClass::MathWord, "{:?}", d.reasons);
+    assert_ne!(d.route, RouteKind::Algorithmic);
+}
+
+#[test]
+fn forced_route_is_obeyed_and_explained() {
+    let r = router(avail());
+    let mut q = Request::prompt("Сколько будет 2 + 2?");
+    q.force_route = Some(RouteKind::Neural);
+    let d = r.decide(&normalize(q, &HardwareProfile::B.limits()));
+    assert_eq!(d.route, RouteKind::Neural);
+    assert_eq!(d.decided_by, "forced");
+    assert!(d.reasons.iter().any(|x| x.contains("route forced")), "{:?}", d.reasons);
+}
+
+#[test]
+fn unavailable_components_are_routed_around() {
+    let none = Availability { neural: false, retrieval: false, rerank: false, specialists: BTreeSet::new() };
+    let r = router(none);
+    let d = r.decide(&req("Найди в базе знаний заметки про отпуск"));
+    // An explicit search stays a search (a model must not invent search results); the
+    // decision says why it will fail.
+    assert_eq!(d.class, TaskClass::Search);
+    assert_eq!(d.route, RouteKind::Retrieval);
+    assert!(d.reasons.iter().any(|x| x.contains("search cannot run")), "{:?}", d.reasons);
+    // A question about "our handbook" degrades to answering without documents.
+    let d = r.decide(&req("Сколько дней отпуска положено согласно нашему регламенту?"));
+    assert_eq!(d.class, TaskClass::DocQa);
+    assert_eq!(d.route, RouteKind::Neural);
+    assert!(d.reasons.iter().any(|x| x.contains("no generative model")), "{:?}", d.reasons);
+    // ALGORITHMIC needs neither.
+    assert_eq!(r.decide(&req("Переведи 5 км в мили")).route, RouteKind::Algorithmic);
+}
+
+#[test]
+fn history_is_bounded_and_aggregated() {
+    let cfg = RouterConfig { history_size: 3, ..RouterConfig::default() };
+    let r = NanoRouter::new(&cfg, avail()).unwrap();
+    let snap = ResourceSnapshot::default();
+    for (i, t) in
+        ["Сколько будет 2 + 3?", "Переведи на английский: «дом»", "Сколько будет 7 * 6?", "Напиши стих про осень"]
+            .iter()
+            .enumerate()
+    {
+        let mut q = Request::prompt(*t);
+        q.tenant = TenantId::new(if i % 2 == 0 { "a" } else { "b" });
+        r.route(&normalize(q, &HardwareProfile::B.limits()), &snap);
+    }
+    assert_eq!(r.history(10, None).len(), 3, "bounded by history_size");
+    assert!(r.history(10, Some("a")).iter().all(|d| d.tenant == "a"));
+    let s = r.stats();
+    assert_eq!(s.decisions, 4, "stats count every decision, not only the retained ones");
+    assert_eq!(s.by_route.get("algorithmic"), Some(&2));
+    assert!(s.classifier_bytes > 0 && s.classifier_bytes <= 10 * 1024 * 1024, "classifier ≤ 10 MB");
+    // `decide` does not record.
+    r.decide(&req("Сколько будет 1 + 1?"));
+    assert_eq!(r.stats().decisions, 4);
+}
+
+/// Phase 4 exit gate on `datasets/router/test.jsonl` (held-out templates, hard negatives):
+/// false ALGORITHMIC ≤ 0.5 % and effective route accuracy ≥ 95 % (an algorithmic-class
+/// task routed elsewhere counts as correct only if the class module itself refuses it).
+#[test]
+fn router_test_split_meets_the_exit_criteria() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../datasets/router/test.jsonl");
+    let raw = std::fs::read_to_string(path).expect("datasets/router/test.jsonl");
+    let a = avail();
+    let r = router(a.clone());
+    let algo = AlgoExecutor::new();
+    let (mut n, mut ok, mut eff, mut non_algo, mut false_algo) = (0usize, 0usize, 0usize, 0usize, 0usize);
+    for line in raw.lines().filter(|l| !l.trim().is_empty()) {
+        let v: serde_json::Value = serde_json::from_str(line).unwrap();
+        let input = v["input"].as_str().unwrap();
+        let text = match v["context"].as_str() {
+            Some(c) if !c.is_empty() => format!("{c}\n\n{input}"),
+            _ => input.to_string(),
+        };
+        let class: TaskClass = serde_json::from_value(v["class"].clone()).unwrap();
+        let want = class_route(class, &a).0;
+        let q = req(&text);
+        let d = r.decide(&q);
+        n += 1;
+        ok += usize::from(d.route == want);
+        if is_algorithmic(class) {
+            let refused = d.route != RouteKind::Algorithmic
+                && !Module::ALL
+                    .iter()
+                    .find(|m| m.class() == class)
+                    .is_some_and(|m| algo.run(m.as_str(), &q.text, q.language).is_ok());
+            eff += usize::from(d.route == want || refused);
+        } else {
+            non_algo += 1;
+            false_algo += usize::from(d.route == RouteKind::Algorithmic);
+            eff += usize::from(d.route == want);
+        }
+    }
+    assert!(n >= 1000, "test split has {n} rows");
+    let strict = ok as f64 / n as f64;
+    let effective = eff as f64 / n as f64;
+    let fa = false_algo as f64 / non_algo as f64;
+    eprintln!("router test: n={n} strict={strict:.4} effective={effective:.4} false_algorithmic={fa:.4}");
+    assert!(fa <= 0.005, "false ALGORITHMIC {fa:.4} > 0.5 %");
+    assert!(effective >= 0.95, "effective route accuracy {effective:.4} < 95 %");
+}

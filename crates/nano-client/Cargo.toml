@@ -1,0 +1,28 @@
+[package]
+name = "nano-client"
+description = "Rust SDK for the Jafari Nano HTTP API (TD-028): async, SSE streaming, typed errors. No engine logic."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# HTTPS to a remote Nano (rustls + ring: builds without cmake). Loopback needs no TLS.
+tls = ["reqwest/rustls-no-provider", "dep:rustls"]
+
+[dependencies]
+futures-util.workspace = true
+reqwest = { workspace = true, features = ["query"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true
