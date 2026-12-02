@@ -408,6 +408,21 @@ impl NanoConfig {
             merge(&mut tree, file_tree);
         }
 
+        // Optimization overlay (Phase 9 safe auto-apply): `<data_dir>/optimize/overrides.toml`,
+        // between the file and env. It exists only after `jafari-nano optimize apply`.
+        let env: Vec<(String, String)> = env.into_iter().collect();
+        let overlay = overlay_path(&tree, &env);
+        if overlay.is_file() {
+            let raw = std::fs::read_to_string(&overlay)
+                .map_err(|e| NanoError::config("<overlay>", format!("{}: {e}", overlay.display())))?;
+            let over: toml::Value = toml::from_str(&raw)
+                .map_err(|e| NanoError::config("<overlay>", format!("{}: {e}", overlay.display())))?;
+            collect_leaves(&over, "", &mut |p| {
+                sources.insert(p, ValueSource::File(overlay.clone()));
+            });
+            merge(&mut tree, over);
+        }
+
         for (key, raw) in env {
             let Some(rest) = key.strip_prefix(ENV_PREFIX) else { continue };
             // Only `SECTION__KEY` variables are config keys. Single-level names such as
@@ -562,6 +577,17 @@ impl NanoConfig {
     pub fn db_path(&self) -> PathBuf {
         self.data_dir().join("nano.db")
     }
+}
+
+/// Location of the optimization overlay for the data dir that the file/env select.
+pub fn overlay_path_for(data_dir: &Path) -> PathBuf {
+    data_dir.join("optimize").join("overrides.toml")
+}
+
+fn overlay_path(tree: &toml::Value, env: &[(String, String)]) -> PathBuf {
+    let from_env = env.iter().find(|(k, _)| k == "JAFARI_NANO_ENGINE__DATA_DIR").map(|(_, v)| PathBuf::from(v));
+    let from_tree = tree.get("engine").and_then(|e| e.get("data_dir")).and_then(|v| v.as_str()).map(PathBuf::from);
+    overlay_path_for(&from_env.or(from_tree).unwrap_or_else(default_data_dir))
 }
 
 /// Deserialize the merged tree, naming the offending dotted field on type errors
@@ -734,6 +760,27 @@ mod tests {
             NanoConfig::load_with_env(None, env(&[("JAFARI_NANO_CONFIG", "/x"), ("JAFARI_NANO_LOG", "debug")]))
                 .unwrap();
         assert_eq!(loaded.config, NanoConfig::default());
+    }
+
+    #[test]
+    fn optimization_overlay_sits_between_file_and_env() {
+        let dir = tempfile_dir();
+        let cfg = dir.join("config.toml");
+        std::fs::write(
+            &cfg,
+            format!("[engine]\ndata_dir = {:?}\n[resources]\nthreads = 2\n", dir.display().to_string()),
+        )
+        .unwrap();
+        std::fs::create_dir_all(dir.join("optimize")).unwrap();
+        let ov = overlay_path_for(&dir);
+        std::fs::write(&ov, "[resources]\nthreads = 3\n[inference]\nkv_cache_type = \"q8_0\"\n").unwrap();
+        let loaded = NanoConfig::load_with_env(Some(&cfg), env(&[])).unwrap();
+        assert_eq!(loaded.config.resources.threads, Some(3));
+        assert_eq!(loaded.config.inference.kv_cache_type, "q8_0");
+        assert_eq!(loaded.sources["resources.threads"], ValueSource::File(ov.clone()));
+        let loaded = NanoConfig::load_with_env(Some(&cfg), env(&[("JAFARI_NANO_RESOURCES__THREADS", "1")])).unwrap();
+        assert_eq!(loaded.config.resources.threads, Some(1));
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]
