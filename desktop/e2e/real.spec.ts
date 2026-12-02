@@ -3,8 +3,9 @@ import { expect, test } from '@playwright/test';
 import { expectConnected, go, openApp, SECTIONS, settled, shot } from './helpers';
 
 /**
- * Against the real `jafari-nano serve` (isolated data dir, engine `pinned-model`, no
- * model unless NANO_E2E_RUNTIME_DIR/NANO_E2E_MODELS_DIR are given). Screenshots: `real-*`.
+ * Against the real `jafari-nano serve` (isolated data dir, engine `nano-engine` — the
+ * Phase 6 orchestrator — no model unless NANO_E2E_RUNTIME_DIR/NANO_E2E_MODELS_DIR are
+ * given). Screenshots: `real-*`.
  */
 const REAL = process.env.NANO_E2E_REAL_URL;
 const INFERENCE = !!process.env.NANO_E2E_REAL_INFERENCE;
@@ -28,15 +29,17 @@ test.describe('real jafari-nano serve', () => {
     await openApp(page, REAL!);
     await expectConnected(page);
     await settled(page);
-    await expect(page.getByRole('group', { name: 'Движок' })).toContainText('без роутера');
+    await expect(page.getByRole('group', { name: 'Движок' })).toContainText('Nano Router');
     // No engine statistics endpoint and no inference yet: no invented token rate.
     await expect(page.getByRole('group', { name: 'Токенов в секунду' })).toContainText('—');
   });
 
-  test('router is honestly unavailable with the pinned-model engine', async ({ page }) => {
+  test('router shows real Nano Router statistics', async ({ page }) => {
     await openApp(page, REAL!, 'router');
     await expectConnected(page);
-    await expect(page.locator('[data-unavailable]')).toContainText('pinned-model');
+    await settled(page);
+    await expect(page.locator('[data-unavailable]')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Решений' })).toBeVisible();
   });
 
   test('knowledge: index a text document as a job, then find it with BM25', async ({ page }) => {
