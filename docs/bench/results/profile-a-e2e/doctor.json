@@ -1,0 +1,155 @@
+{
+  "checks": [
+    {
+      "id": "platform",
+      "status": "ok",
+      "summary": "linux x86_64, Ubuntu 24.04.5 LTS, kernel 6.18.58.1-microsoft-standard-WSL2, WSL, container: docker"
+    },
+    {
+      "id": "config",
+      "status": "ok",
+      "summary": "valid (built-in defaults, 3 env override(s))"
+    },
+    {
+      "id": "cpu.simd",
+      "status": "ok",
+      "summary": "AVX2+FMA available (sse4_2 avx avx2 fma f16c bmi2)"
+    },
+    {
+      "id": "cpu.cores",
+      "status": "ok",
+      "summary": "2 physical core(s) in 2 allowed CPU(s) (4 on host), quota none, usable 2"
+    },
+    {
+      "id": "cpu.threads",
+      "status": "ok",
+      "summary": "2 inference thread(s) (default) on 2C/2T (TD-014)"
+    },
+    {
+      "id": "memory",
+      "status": "ok",
+      "summary": "available 2.00 GiB (host 11.68 GiB, cgroup limit 2.00 GiB)"
+    },
+    {
+      "id": "cgroup",
+      "status": "ok",
+      "summary": "v2 /: memory.max 2.00 GiB, memory.current 2.58 MiB, memory.peak 4.90 MiB, cpu.max max"
+    },
+    {
+      "id": "profile",
+      "status": "ok",
+      "summary": "detected A (2 vCPU / 2 GB) from 2.00 GiB and 2 usable cores; effective A (2 vCPU / 2 GB), policy balanced, RAM budget 1400 MB, context 2048 tokens"
+    },
+    {
+      "id": "load",
+      "status": "ok",
+      "summary": "1-minute load 0.60 (host-wide)"
+    },
+    {
+      "id": "gpu",
+      "status": "info",
+      "summary": "no GPU detected: CPU inference"
+    },
+    {
+      "id": "data_dir",
+      "status": "ok",
+      "summary": "/out/data is writable"
+    },
+    {
+      "id": "runtime",
+      "status": "ok",
+      "summary": "llama-server found: /home/jn/.cache/jafari-nano/runtimes/llama-b12859/llama-b12859/llama-server"
+    }
+  ],
+  "config_file": null,
+  "default_threads": 2,
+  "ok": true,
+  "paths": {
+    "data_dir": "/out/data",
+    "models_dir": "/home/jn/.cache/jafari-nano/models",
+    "runtime_dir": "/home/jn/.cache/jafari-nano/runtimes"
+  },
+  "profile": {
+    "classified_ram_bytes": 2147483648,
+    "configured": null,
+    "detected": "A",
+    "effective": "A",
+    "limits": {
+      "max_context_tokens": 2048,
+      "max_loaded_models": 1,
+      "max_neural_tier": "small",
+      "max_parallel_inference": 1,
+      "queue_capacity": 16,
+      "ram_budget_mb": 1400,
+      "runtime_cache_ram_mb": 0
+    },
+    "ram_unknown": false,
+    "resource_profile": "balanced",
+    "usable_cores": 2.0
+  },
+  "resources": {
+    "cgroup": {
+      "cpu_quota_cores": null,
+      "cpu_usage_usec": 37211,
+      "cpuset_cpus_effective": "0,2",
+      "memory_current_bytes": 2703360,
+      "memory_max_bytes": 2147483648,
+      "memory_peak_bytes": 5136384,
+      "path": "/",
+      "version": 2
+    },
+    "notes": [],
+    "os": {
+      "arch": "x86_64",
+      "container": "docker",
+      "distro": "Ubuntu 24.04.5 LTS",
+      "kernel": "6.18.58.1-microsoft-standard-WSL2",
+      "os": "linux",
+      "wsl": true
+    },
+    "snapshot": {
+      "affinity_cores": 2,
+      "cpu": {
+        "arch": "x86_64",
+        "features": [
+          "sse4_2",
+          "avx",
+          "avx2",
+          "fma",
+          "f16c",
+          "bmi2"
+        ],
+        "model_name": "12th Gen Intel(R) Core(TM) i5-12400"
+      },
+      "cpu_quota_cores": null,
+      "gpus": [],
+      "host_ram_total_bytes": 12545736704,
+      "load_avg_1m": 0.6000000238418579,
+      "logical_cores": 4,
+      "physical_cores": 2,
+      "ram_available_bytes": 2144780288,
+      "ram_limit_bytes": 2147483648
+    },
+    "topology": {
+      "affinity": [
+        0,
+        2
+      ],
+      "method": "thread_siblings_list",
+      "smt_in_affinity": false
+    },
+    "unknown": []
+  },
+  "runtimes": [
+    "/home/jn/.cache/jafari-nano/runtimes/llama-b12859/llama-b12859/llama-server"
+  ],
+  "summary": {
+    "fail": 0,
+    "info": 1,
+    "ok": 11,
+    "warn": 0
+  },
+  "threads": 2,
+  "usable_cores": 2.0,
+  "version": "0.1.0"
+}

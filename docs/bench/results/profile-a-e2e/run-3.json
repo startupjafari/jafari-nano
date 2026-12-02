@@ -1,0 +1,54 @@
+{
+  "citations": [],
+  "finish_reason": "stop",
+  "model": "jafari-nano:algorithmic",
+  "provenance": {
+    "cache_layer": null,
+    "decision": {
+      "alternatives": [
+        [
+          "translate",
+          0.047972626984119415
+        ],
+        [
+          "chat_simple",
+          0.02262493222951889
+        ],
+        [
+          "text_transform",
+          0.018008895218372345
+        ]
+      ],
+      "class": "unit_convert",
+      "complexity": 0.14498309791088104,
+      "confidence": 1.0,
+      "decided_by": "detector:units",
+      "reasons": [
+        "units: the whole input matches a deterministic grammar (answer: 8.04672 км)",
+        "complexity 0.14 (length 0.30, steps 0.00, numbers 0.17, code/formula 0.0)",
+        "class: unit_convert",
+        "mode: standard",
+        "attempt: algorithmic (units)",
+        "algorithmic unit_convert: 80% correct, 80% answered (n=30, engine-eval-20261202T181257Z)"
+      ],
+      "route": "algorithmic"
+    },
+    "degraded": false,
+    "escalations": [],
+    "executor": "algo.units",
+    "model": null,
+    "route": "algorithmic"
+  },
+  "request_id": "cli-61-30eba01e",
+  "stats": {
+    "completion_tokens": 0,
+    "cpu_ms": 0.0,
+    "decode_tokens_per_s": null,
+    "prompt_tokens": 0,
+    "queue_ms": 0.0,
+    "total_ms": 0.250199,
+    "ttft_ms": null
+  },
+  "text": "8.04672 км",
+  "via": "daemon http://127.0.0.1:8690"
+}

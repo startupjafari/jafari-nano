@@ -59,14 +59,14 @@
 | Параметр | Ключ конфига | Когда предлагается | Чем верифицируется | Evidence |
 |---|---|---|---|---|
 | threads (TD-014) | `resources.threads` | Только по autotune этой машины и модели: кандидат значимо лучше базы. Без autotune — заметка; «все логические» без замера — `unverified` → физ. ядра | Значимый A/B decode из llama-bench | autotune, P0-THREADS-LB, P9-THREADS-SMOKE |
-| threads_batch | нет (advisory) | Лучший по prefill, если отличается от `-t` | Значимый A/B prefill | autotune |
-| batch (ubatch) | нет (advisory) | Только если в autotune был `--ubatch` | Значимый A/B prefill | autotune |
+| threads_batch | `resources.threads_batch` | Лучший по prefill, если отличается от `-t` | Значимый A/B prefill | autotune |
+| batch (ubatch) | `inference.ubatch_size` | Только если в autotune был `--ubatch` | Значимый A/B prefill | autotune |
 | no_repack (TD-015) | `inference.no_repack` | Включить, если RAM тесная (профиль ≤ B или repack > 60 % бюджета) или если без repack decode не хуже. Выключить, если с repack decode значимо быстрее и RAM свободна | Значимая экономия anon (≥ max(16 MiB, 3 %)) или значимая дельта decode | autotune, P9-REPACK-SMOKE, P0-DIAG-NOREPACK |
 | kv_cache_type (TD-015) | `inference.kv_cache_type` | q8_0 — если f16 не влезает в бюджет, а q8_0 влезает, либо RAM тесная (> 85 %), экономия существенна и нагрузка не Long. Иначе f16 | q8_0 — измеренной экономией anon; f16 — измеренным ростом CPU/падением pp на длинном промпте | autotune, P9-KV-SMOKE, P9-PROFILE-A-KV, P0-DIAG-KVQ8, LIT-KVQ8-PPL, P5-FOOTPRINT |
-| context | нет (advisory) | Уменьшить, если не влезает в бюджет. Увеличить ×2 для Long, если ≤ 80 % бюджета | Всегда `unverified`; влияет на качество | P5-FOOTPRINT, P0-CTX-ANON |
-| cache_ram | нет (advisory) | Ограничить по остатку бюджета после модели | `unverified` (оценка) | P0-CACHE-RAM-DEFAULT, P0-PREFIX-CACHE |
+| context | `inference.context_tokens` (только с гейтом качества) | Уменьшить, если не влезает в бюджет. Увеличить ×2 для Long, если ≤ 80 % бюджета | Всегда `unverified`; влияет на качество | P5-FOOTPRINT, P0-CTX-ANON |
+| cache_ram | `inference.cache_ram_mb` | Ограничить по остатку бюджета после модели | `unverified` (оценка) | P0-CACHE-RAM-DEFAULT, P0-PREFIX-CACHE |
 | model per tier | `inference.models_by_tier.<tier>` | Из таблиц quality (nano-bench v1, один и тот же датасет по sha) — самая дешёвая по CPU-s/correct модель, прошедшая гейт против лучшей | Гейт качества; риск всегда `high` | результаты quality, P2-B0-DEV |
-| parallel_slots | нет (advisory) | Только C/D, всегда `unverified` | — | LIT-PARALLEL-SLOTS |
+| parallel_slots | `inference.parallel_slots` (только после A/B на C/D) | Только C/D, всегда `unverified` | — | LIT-PARALLEL-SLOTS |
 
 Оценки памяти берёт откалиброванный `nano_infer::footprint::estimate` (Phase 5). Лимиты
 те же, что выдаёт `ModelManager::plan_limits`.
@@ -192,10 +192,10 @@ lock перехватывается.
 
 | Критерий (ROADMAP) | Статус | Комментарий |
 |---|---|---|
-| Каждая рекомендация подтверждена A/B-измерением | ⚠️ **механизм ✅, на этом стенде — smoke** | Каждая рекомендация несёт evidence. `verified` выдаётся только по значимому A/B на этой машине и модели, остальное — `unverified` и не применяется. Тест `assert_exit_criterion` на всех правилах. Сами A/B (§3) сняты на шумном стенде: все `noisy`, поэтому без `--allow-noisy` применить нечего |
+| Каждая рекомендация подтверждена A/B-измерением | ✅ механизм; ⚠️ на этом стенде все записи `noisy` (§3.9: старт в тишине, но подпрогоны поднимают loadavg на 2C/4T) | Каждая рекомендация несёт evidence. `verified` выдаётся только по значимому A/B на этой машине и модели, остальное — `unverified` и не применяется. Тест `assert_exit_criterion` на всех правилах. Сами A/B (§3) сняты на шумном стенде: все `noisy`, поэтому без `--allow-noisy` применить нечего |
 | Автоприменение (если включено) — с журналом и откатом | ✅ | Выключено по умолчанию. Overlay + hash-цепочка + бэкап + `rollback` одной командой. Round-trip через настоящий `NanoConfig::load_with_env` (тест и сквозной прогон §3.7) |
 | Изменение, ухудшающее качество, не применяется автоматически никогда (ARCHITECTURE §6.10) | ✅ | KV/контекст/модель — только с пройденным гейтом для этого значения. Тест `quality_relevant_changes_are_never_applied_without_a_passing_ab` |
-| Рекомендации по потокам, контексту, квантизации (вкл. KV q8_0), repack, модели, cache-ram | ✅ | §1.3. threads_batch, ubatch, context, cache_ram, parallel_slots — advisory: нет ключей конфига (§8) |
+| Рекомендации по потокам, контексту, квантизации (вкл. KV q8_0), repack, модели, cache-ram | ✅ | §1.3. После интеграции у всех параметров есть ключи конфига: `resources.threads_batch`, `inference.{ubatch_size, context_tokens, cache_ram_mb, parallel_slots}`; nano-infer применяет их в пределах профиля. Context и parallel_slots по-прежнему `unverified`, автоматически не применяются |
 | Прогоны на реальном железе (VPS, ARM SBC) | ❌ | Железа нет. Только WSL2 и эмуляция Profile A в Docker |
 
 ## 3. Замеры (smoke)
@@ -365,6 +365,35 @@ target/release/nano-optimize recommend --model Qwen3-0.6B-Q4_K_M.gguf
 `<data_dir>/optimize/autotune/`. `recommend` и `apply` подхватят её автоматически.
 `apply --yes` без `--allow-noisy` применит только нешумные verified-рекомендации.
 
+### 3.9 Официальный A/B координатора (2026-12-02)
+
+Команда из §3.8, `--require-quiet`: каждый autotune стартовал при loadavg < 0.5 (0.49 и
+0.46). Записи — [`docs/bench/results/phase9-official/`](../bench/results/phase9-official/).
+
+| | Qwen3.5-0.8B (гибрид) | Qwen3-0.6B (dense) |
+|---|---|---|
+| decode t=2 / 3 / 4, t/s | 33.5 / 42.2 / **47.2** (CV 2.2–2.9 %) | 46.7 / 59.5 / **69.8** (CV 1.7–6.0 %) |
+| prefill t=2 / 3 / 4, t/s | 225 / 274 / **391** (CV 6–10 %) | 299 / 384 / **513** (CV 7–11 %) |
+| KV q8_0, короткий промпт | anon −10 MiB, без значимых изменений | anon −105 MiB, без значимых изменений |
+| KV q8_0, длинный промпт (pp1536) | anon −9 MiB; CPU +16.7 %, TTFT +18.7 % (Regressed) | anon −105 MiB; CPU **+86.7 %**, TTFT **+106 %** (Regressed) |
+| `--no-repack` | anon 342 → 181 MiB; decode −5.8 % (значимо) | anon 502 → 298 MiB; decode −9.6 % (значимо) |
+| cold / warm ready, unload | 2357 / 386 / 173 мс | 1432 / 337 / 145 мс |
+| гейт качества KV q8_0 (38 задач) | ❌ −2.6 п.п. (18 → 17) | ✅ 20 → 22 |
+
+- **Потоки.** На тихом хосте t=4 (все логические) лучше на обеих моделях: decode +41 / +49 %
+  к t=2. Это подтверждает ревизию TD-014 (TD-039): оптимум зависит от фоновой нагрузки, под
+  нагрузкой Phase 0 видел обратное. `recommend` предлагает `resources.threads = 4` и
+  `resources.threads_batch = 4` с предупреждением о конкуренции.
+- **KV q8_0** — только при нехватке RAM (TD-039): на длинных промптах цена CPU велика, а у
+  гибридной модели и экономия мала. `recommend` оставляет f16 (RAM не связывает).
+- **repack.** На профиле C (RAM свободна) `recommend` предлагает вернуть repack: decode
+  лучше на 6–10 %. На A/B `--no-repack` остаётся по умолчанию.
+- **Ограничение методики.** Каждый подпрогон сам загружает оба физических ядра, поэтому
+  следующий подпрогон стартует при loadavg ≈ 2 и помечается `noisy` (TD-040 смотрит на
+  loadavg до прогона). На хосте 2C/4T все записи формально `noisy`; применить их можно
+  только с `--allow-noisy`. CV decode при этом 1.7–6 %. Решение — пауза до остывания
+  между подпрогонами или отдельная машина для замеров.
+
 ## 4. Тесты
 
 `cargo test -p nano-optimize`: **50 unit-тестов**, зелёные.
@@ -434,8 +463,10 @@ target/release/nano-optimize recommend --model Qwen3-0.6B-Q4_K_M.gguf
 - **Истинно холодный старт.** Вытесняется только page cache гостя. Кэш хоста Windows
   (vhdx) может держать файл, поэтому cold ready, вероятно, занижен относительно
   bare-metal.
-- **Автоприменение context/cache_ram/threads_batch/ubatch/parallel_slots** — нет
-  ключей конфига (§8). Эти рекомендации advisory.
+- **Автоприменение context/cache_ram/threads_batch/ubatch/parallel_slots** — на момент
+  отчёта ключей не было (§8). Координатор добавил ключи в `nano-core`, `nano-infer` их
+  применяет, `nano-optimize` пишет их в overlay. Context и parallel_slots остаются
+  `unverified` и автоматически не применяются.
 
 ## 7. Черновики TD (номера и статус — у координатора)
 
@@ -454,8 +485,8 @@ target/release/nano-optimize recommend --model Qwen3-0.6B-Q4_K_M.gguf
     bootstrap-CI), затем наименьшее число потоков в пределах шума от лучшего.
   - «Все логические» допускаются только по замеру, с предупреждением о конкуренции.
     Перемер — при смене фоновой нагрузки.
-  - `-tb` подбирается отдельно: prefill масштабируется на SMT лучше decode. Нужен
-    ключ конфига (§8).
+  - `-tb` подбирается отдельно: prefill масштабируется на SMT лучше decode. Ключ
+    `resources.threads_batch` добавлен при интеграции.
 - **Проверка.** Тихое окно (§3.8) и машина без HT.
 
 ### TD-015 (дополнение): KV q8_0 — только когда RAM — ограничение

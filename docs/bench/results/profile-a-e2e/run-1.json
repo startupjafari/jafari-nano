@@ -1,0 +1,54 @@
+{
+  "citations": [],
+  "finish_reason": "stop",
+  "model": "jafari-nano:algorithmic",
+  "provenance": {
+    "cache_layer": null,
+    "decision": {
+      "alternatives": [
+        [
+          "date_time",
+          0.0014840045478194952
+        ],
+        [
+          "chat_simple",
+          0.00006964581552892923
+        ],
+        [
+          "reasoning",
+          0.000016595218767179176
+        ]
+      ],
+      "class": "arith",
+      "complexity": 0.1662592589855194,
+      "confidence": 1.0,
+      "decided_by": "detector:arith",
+      "reasons": [
+        "arith: the whole input matches a deterministic grammar (answer: 416.5)",
+        "complexity 0.17 (length 0.29, steps 0.00, numbers 0.33, code/formula 0.0)",
+        "class: arith",
+        "mode: standard",
+        "attempt: algorithmic (arith)",
+        "algorithmic arith: 100% correct, 100% answered (n=36, engine-eval-20261202T181257Z)"
+      ],
+      "route": "algorithmic"
+    },
+    "degraded": false,
+    "escalations": [],
+    "executor": "algo.arith",
+    "model": null,
+    "route": "algorithmic"
+  },
+  "request_id": "cli-49-209d6a7a",
+  "stats": {
+    "completion_tokens": 0,
+    "cpu_ms": 10.0,
+    "decode_tokens_per_s": null,
+    "prompt_tokens": 0,
+    "queue_ms": 0.0,
+    "total_ms": 0.995996,
+    "ttft_ms": null
+  },
+  "text": "416.5",
+  "via": "daemon http://127.0.0.1:8690"
+}

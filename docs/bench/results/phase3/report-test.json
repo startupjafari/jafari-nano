@@ -81,7 +81,7 @@
   },
   "failures": [],
   "files": [
-    "/home/mehmanjafari/projects-me/jafari-nano/datasets/algo/test.jsonl"
+    "~/projects-me/jafari-nano/datasets/algo/test.jsonl"
   ],
   "latency_ms": {
     "answered_p50": 0.033199,

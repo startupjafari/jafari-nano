@@ -153,12 +153,12 @@
   },
   "failures": [],
   "files": [
-    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/arith.jsonl",
-    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/date_time.jsonl",
-    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/unit_convert.jsonl",
-    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/json_ops.jsonl",
-    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/text_transform.jsonl",
-    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/regex_extract.jsonl"
+    "~/projects-me/jafari-nano/datasets/quality/jafari-mix/arith.jsonl",
+    "~/projects-me/jafari-nano/datasets/quality/jafari-mix/date_time.jsonl",
+    "~/projects-me/jafari-nano/datasets/quality/jafari-mix/unit_convert.jsonl",
+    "~/projects-me/jafari-nano/datasets/quality/jafari-mix/json_ops.jsonl",
+    "~/projects-me/jafari-nano/datasets/quality/jafari-mix/text_transform.jsonl",
+    "~/projects-me/jafari-nano/datasets/quality/jafari-mix/regex_extract.jsonl"
   ],
   "latency_ms": {
     "answered_p50": 0.0237,

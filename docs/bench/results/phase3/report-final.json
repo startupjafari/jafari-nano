@@ -225,9 +225,9 @@
   },
   "failures": [],
   "files": [
-    "/home/mehmanjafari/projects-me/jafari-nano/datasets/algo/dev.jsonl",
-    "/home/mehmanjafari/projects-me/jafari-nano/datasets/algo/test.jsonl",
-    "/home/mehmanjafari/projects-me/jafari-nano/datasets/algo/traps.jsonl"
+    "~/projects-me/jafari-nano/datasets/algo/dev.jsonl",
+    "~/projects-me/jafari-nano/datasets/algo/test.jsonl",
+    "~/projects-me/jafari-nano/datasets/algo/traps.jsonl"
   ],
   "latency_ms": {
     "answered_p50": 0.032499,

@@ -288,6 +288,21 @@ Release-сборка: `cargo build -p jafari-nano --release`, бинарник 2
 - **Нагрузка на стенд.** Замеры шли при loadavg 6–7 и с llama-server'ами других агентов: задержки — верхняя оценка.
 - **`GET /api/v1/optimize/recommendations`** хеширует файл модели для поиска autotune: первый вызов на большой модели занимает секунды. Эндпоинт только для admin.
 
+### 8.1 Исправлено при финальной проверке (координатор, 2026-12-02)
+
+- **Клиенты без системных CA-сертификатов.** reqwest 0.13 с rustls проверяет сертификаты
+  через `rustls-platform-verifier`, которому нужны системные корни даже для клиента,
+  ходящего только по `http://`. В минимальном контейнере без `ca-certificates`
+  клиентский режим CLI падал с `invalid input: builder error`, а `nano-bench` в
+  Docker-профилях — с той же ошибкой. Исправление: у клиентов только для plain HTTP
+  (loopback в `nano-infer`, `http://` в `nano-client`, `nano-bench`) пустой набор корней
+  `tls_certs_only([])`, так что `https` по-прежнему отклоняется, а не принимается молча.
+  Регрессионный тест `clients_work_without_system_ca_certificates`
+  (`crates/jafari-nano/tests/daemon.rs`) без исправления падает.
+- **`nano-bench` без crypto-провайдера.** При сборке вместе с `jafari-nano` reqwest
+  унифицируется с `rustls-no-provider`, и создание клиента паниковало. `nano-bench` теперь
+  явно включает TLS и ставит провайдер `ring`.
+
 ## 9. Запросы к другим владельцам
 
 1. **nano-engine.** При отмене и таймауте шага сначала вызывать `step_cancel.cancel()` и дождаться `exec.execute` с ограничением по времени (как делает nano-infer), а не ронять future. Тогда у llama-server будет подтверждённая остановка или kill.

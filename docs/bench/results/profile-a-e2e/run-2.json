@@ -1,0 +1,54 @@
+{
+  "citations": [],
+  "finish_reason": "stop",
+  "model": "jafari-nano:algorithmic",
+  "provenance": {
+    "cache_layer": null,
+    "decision": {
+      "alternatives": [
+        [
+          "reasoning",
+          0.000292596232611686
+        ],
+        [
+          "summarize",
+          0.0001956847991095856
+        ],
+        [
+          "arith",
+          0.00008588648779550567
+        ]
+      ],
+      "class": "date_time",
+      "complexity": 0.19092264771461487,
+      "confidence": 1.0,
+      "decided_by": "detector:datetime",
+      "reasons": [
+        "datetime: the whole input matches a deterministic grammar (answer: понедельник)",
+        "complexity 0.19 (length 0.35, steps 0.00, numbers 0.33, code/formula 0.0)",
+        "class: date_time",
+        "mode: standard",
+        "attempt: algorithmic (datetime)",
+        "algorithmic date_time: 100% correct, 100% answered (n=30, engine-eval-20261202T181257Z)"
+      ],
+      "route": "algorithmic"
+    },
+    "degraded": false,
+    "escalations": [],
+    "executor": "algo.datetime",
+    "model": null,
+    "route": "algorithmic"
+  },
+  "request_id": "cli-55-28c6730c",
+  "stats": {
+    "completion_tokens": 0,
+    "cpu_ms": 0.0,
+    "decode_tokens_per_s": null,
+    "prompt_tokens": 0,
+    "queue_ms": 0.0,
+    "total_ms": 0.28329899999999997,
+    "ttft_ms": null
+  },
+  "text": "понедельник",
+  "via": "daemon http://127.0.0.1:8690"
+}

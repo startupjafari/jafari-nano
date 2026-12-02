@@ -1,0 +1,54 @@
+{
+  "citations": [],
+  "finish_reason": "stop",
+  "model": "qwen3.5-0.8b",
+  "provenance": {
+    "cache_layer": null,
+    "decision": {
+      "alternatives": [
+        [
+          "similarity",
+          0.24759453535079956
+        ],
+        [
+          "summarize",
+          0.04212568327784538
+        ],
+        [
+          "reasoning",
+          0.016323272138834
+        ]
+      ],
+      "class": "chat_simple",
+      "complexity": 0.15814559161663055,
+      "confidence": 0.6455005407333374,
+      "decided_by": "classifier",
+      "reasons": [
+        "classifier: chat_simple p=0.646",
+        "complexity 0.16 (length 0.40, steps 0.00, numbers 0.00, code/formula 0.0)",
+        "class: chat_simple",
+        "mode: standard",
+        "Standard mode: best measured quality for chat_simple: neural:small (table: neural:small 80%; source b0-smoke-0.8b)",
+        "attempt: neural:small"
+      ],
+      "route": "neural"
+    },
+    "degraded": false,
+    "escalations": [],
+    "executor": "llama-server:qwen3.5-0.8b",
+    "model": "qwen3.5-0.8b",
+    "route": "neural"
+  },
+  "request_id": "cli-90-f7ae22c",
+  "stats": {
+    "completion_tokens": 58,
+    "cpu_ms": 3850.0,
+    "decode_tokens_per_s": 33.9386393057199,
+    "prompt_tokens": 32,
+    "queue_ms": 0.0029,
+    "total_ms": 1925.714125,
+    "ttft_ms": 1925.712725
+  },
+  "text": "Фотосинтез — это биохимический процесс, в ходе которого растения и водоростки используют солнечный свет, воду и CO₂ для создания органических веществ и кислорода. Этот процесс позволяет растениям получать энергию и строительные блоки для роста и развития.",
+  "via": "daemon http://127.0.0.1:8690"
+}

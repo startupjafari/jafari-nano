@@ -1,0 +1,54 @@
+{
+  "citations": [],
+  "finish_reason": "stop",
+  "model": "qwen3.5-0.8b",
+  "provenance": {
+    "cache_layer": null,
+    "decision": {
+      "alternatives": [
+        [
+          "multi_step",
+          0.001822367892600596
+        ],
+        [
+          "chat_simple",
+          0.00010872861457755788
+        ],
+        [
+          "text_transform",
+          0.00008159115532180294
+        ]
+      ],
+      "class": "translate",
+      "complexity": 0.14456802606582642,
+      "confidence": 0.9974132180213928,
+      "decided_by": "classifier",
+      "reasons": [
+        "classifier: translate p=0.997",
+        "complexity 0.14 (length 0.36, steps 0.00, numbers 0.00, code/formula 0.0)",
+        "class: translate",
+        "mode: standard",
+        "Standard mode: best measured quality for translate: neural:small (table: neural:small 88%; source b0-smoke-0.8b)",
+        "attempt: neural:small"
+      ],
+      "route": "neural"
+    },
+    "degraded": false,
+    "escalations": [],
+    "executor": "llama-server:qwen3.5-0.8b",
+    "model": "qwen3.5-0.8b",
+    "route": "neural"
+  },
+  "request_id": "cli-68-38852751",
+  "stats": {
+    "completion_tokens": 9,
+    "cpu_ms": 1450.0,
+    "decode_tokens_per_s": 37.61903149436632,
+    "prompt_tokens": 28,
+    "queue_ms": 0.0029,
+    "total_ms": 1246.364521,
+    "ttft_ms": 1246.362621
+  },
+  "text": "The cat is sleeping on the sofa.",
+  "via": "daemon http://127.0.0.1:8690"
+}

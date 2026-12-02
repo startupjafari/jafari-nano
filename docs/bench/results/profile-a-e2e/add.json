@@ -1,0 +1,47 @@
+{
+  "added_at": 1796237946,
+  "file_stat": {
+    "inode": 51109,
+    "mtime_ns": 1796043870777214771,
+    "size": 532517120
+  },
+  "footprints": [],
+  "install": "in_place",
+  "last_error": null,
+  "license_accepted": false,
+  "path": "/home/jn/.cache/jafari-nano/models/Qwen3.5-0.8B-Q4_K_M.gguf",
+  "spec": {
+    "architecture": "qwen35",
+    "capabilities": [
+      "chat",
+      "completion",
+      "tokenize",
+      "streaming",
+      "grammar"
+    ],
+    "context_length": 262144,
+    "display_name": "Qwen3.5-0.8B",
+    "format": "gguf",
+    "id": "qwen3.5-0.8b",
+    "kv_bytes_per_token": 12288,
+    "license": {
+      "name": "Apache-2.0",
+      "requires_acceptance": false,
+      "spdx": "Apache-2.0"
+    },
+    "n_layers": 24,
+    "parameters": 752393024,
+    "quantization": "Q4_K_M",
+    "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+    "size_bytes": 532517120,
+    "source": {
+      "kind": "local",
+      "path": "/home/jn/.cache/jafari-nano/models/Qwen3.5-0.8B-Q4_K_M.gguf"
+    },
+    "tier": "small"
+  },
+  "state": {
+    "state": "ready"
+  },
+  "updated_at": 1796237946
+}
