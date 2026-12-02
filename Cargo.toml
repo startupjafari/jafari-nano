@@ -1,0 +1,48 @@
+[workspace]
+resolver = "3"
+# Every crate under crates/ is a workspace member. Research code (Python) and the
+# Phase 0 spike stay outside the product workspace.
+members = ["crates/*"]
+exclude = ["research"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+nano-core = { path = "crates/nano-core" }
+
+# Shared third-party crates (TD-019: each one is justified in TECHNICAL_DECISIONS).
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs", "process", "signal"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+async-trait = "0.1"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+toml = "0.9"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
+unicode-normalization = "0.1"
+uuid = { version = "1.29", features = ["v4"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "deny"
+unimplemented = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "unwind"
+
+[profile.dev.package."*"]
+opt-level = 1

@@ -1,0 +1,712 @@
+//! Configuration (TD-012): built-in defaults → `config.toml` → `JAFARI_NANO_*` env.
+//!
+//! - Env keys use `__` between levels: `JAFARI_NANO_API__PORT=9000` → `api.port`.
+//! - Every value's source is tracked so `jafari-nano config show` can print it.
+//! - Validation names the offending field. Config is immutable at runtime.
+//! - Unsafe combinations are rejected (e.g. non-loopback bind without auth).
+
+use crate::error::{NanoError, NanoResult};
+use crate::profile::{HardwareProfile, ProfileLimits, ResourceProfile};
+use crate::resources::DevicePreference;
+use crate::task::{Mode, NeuralTier, TaskClass};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+pub const ENV_PREFIX: &str = "JAFARI_NANO_";
+/// Default API port. Chosen to avoid llama-server (8080) and Ollama (11434).
+pub const DEFAULT_API_PORT: u16 = 8690;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct NanoConfig {
+    pub engine: EngineConfig,
+    pub resources: ResourcesConfig,
+    pub inference: InferenceConfig,
+    pub router: RouterConfig,
+    pub knowledge: KnowledgeConfig,
+    pub memory: MemoryConfig,
+    pub cache: CacheConfig,
+    pub api: ApiConfig,
+    pub logging: LoggingConfig,
+    pub bench: BenchConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct EngineConfig {
+    /// `None` = detect from effective limits (cgroup-aware).
+    pub hardware_profile: Option<HardwareProfile>,
+    pub resource_profile: ResourceProfile,
+    pub default_mode: Mode,
+    /// Data directory (`nano.db`, `models/`, `runtimes/`, `logs/`, `bench/`).
+    /// `None` = platform default ([`default_data_dir`]).
+    pub data_dir: Option<PathBuf>,
+}
+
+impl Default for EngineConfig {
+    fn default() -> Self {
+        EngineConfig {
+            hardware_profile: None,
+            resource_profile: ResourceProfile::Balanced,
+            default_mode: Mode::Standard,
+            data_dir: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ResourcesConfig {
+    /// Used when `engine.resource_profile = "custom"`.
+    pub custom: Option<ProfileLimits>,
+    pub device: DevicePreference,
+    /// Inference threads; `None` = physical cores in the affinity set (TD-014).
+    pub threads: Option<u32>,
+    /// VRAM the engine may use; `None` = 90 % of free VRAM at load time.
+    pub max_vram_mb: Option<u64>,
+    /// Unload a model after this many idle seconds (0 = never).
+    pub unload_idle_secs: u64,
+    /// Refuse to start work when available RAM drops below this.
+    pub min_free_ram_mb: u64,
+}
+
+impl Default for ResourcesConfig {
+    fn default() -> Self {
+        ResourcesConfig {
+            custom: None,
+            device: DevicePreference::Auto,
+            threads: None,
+            max_vram_mb: None,
+            unload_idle_secs: 600,
+            min_free_ram_mb: 128,
+        }
+    }
+}
+
+/// A remote OpenAI-compatible provider (ТЗ §2.3). Off unless configured and allowed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProviderConfig {
+    pub name: String,
+    /// Base URL up to `/v1`, e.g. `http://127.0.0.1:11434/v1` (Ollama) or a remote API.
+    pub base_url: String,
+    /// Name of the env var holding the API key. Keys are never stored in the config file.
+    pub api_key_env: Option<String>,
+    /// Remote model names exposed as Nano models `<name>/<model>`.
+    pub models: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct InferenceConfig {
+    /// Directory with pinned llama.cpp builds; `None` = `<data_dir>/runtimes`.
+    pub runtime_dir: Option<PathBuf>,
+    /// `None` = `<data_dir>/models`.
+    pub models_dir: Option<PathBuf>,
+    pub default_model: Option<String>,
+    /// Model per task class, e.g. `summarize = "qwen3.5-2b-q4_k_m"`.
+    pub models_by_class: BTreeMap<TaskClass, String>,
+    /// Model per tier when no class mapping exists.
+    pub models_by_tier: BTreeMap<NeuralTier, String>,
+    pub load_timeout_secs: u64,
+    pub request_timeout_secs: u64,
+    /// llama.cpp `--no-repack` (Phase 0: −1.3 GiB on 4B, no speed loss).
+    pub no_repack: bool,
+    /// `f16` | `q8_0`.
+    pub kv_cache_type: String,
+    /// Allow remote providers at all. Requests must also allow them.
+    pub allow_remote: bool,
+    pub providers: Vec<ProviderConfig>,
+}
+
+impl Default for InferenceConfig {
+    fn default() -> Self {
+        InferenceConfig {
+            runtime_dir: None,
+            models_dir: None,
+            default_model: None,
+            models_by_class: BTreeMap::new(),
+            models_by_tier: BTreeMap::new(),
+            load_timeout_secs: 120,
+            request_timeout_secs: 300,
+            no_repack: true,
+            kv_cache_type: "f16".to_string(),
+            allow_remote: false,
+            providers: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct RouterConfig {
+    /// Minimum classifier probability to send a request to ALGORITHMIC when no detector
+    /// fired. Conservative on purpose (R-04: a wrong exact answer sounds confident).
+    pub algorithmic_min_confidence: f32,
+    /// Below this probability the router falls back to the neural route of the
+    /// most likely class.
+    pub min_confidence: f32,
+    /// Classifier weights; `None` = built-in weights.
+    pub classifier_path: Option<PathBuf>,
+    /// Keep the last N decisions in memory for the Router UI/API.
+    pub history_size: usize,
+}
+
+impl Default for RouterConfig {
+    fn default() -> Self {
+        RouterConfig {
+            algorithmic_min_confidence: 0.98,
+            min_confidence: 0.5,
+            classifier_path: None,
+            history_size: 1000,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct KnowledgeConfig {
+    pub max_file_mb: u64,
+    pub max_total_mb: u64,
+    pub chunk_tokens: u32,
+    pub chunk_overlap_tokens: u32,
+    /// Embedder id from the registry; `static` = built-in model2vec-format embedder.
+    pub embedder: String,
+    pub embedder_path: Option<PathBuf>,
+    /// Parse PDFs in a child process (crash/OOM isolation).
+    pub pdf_subprocess: bool,
+}
+
+impl Default for KnowledgeConfig {
+    fn default() -> Self {
+        KnowledgeConfig {
+            max_file_mb: 50,
+            max_total_mb: 2048,
+            chunk_tokens: 300,
+            chunk_overlap_tokens: 40,
+            embedder: "static".to_string(),
+            embedder_path: None,
+            pdf_subprocess: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MemoryConfig {
+    pub enabled: bool,
+    pub session_ttl_secs: u64,
+    pub max_session_messages: u32,
+    /// Older messages beyond this many tokens are summarized/compressed.
+    pub max_session_tokens: u32,
+    pub max_facts_per_tenant: u32,
+    pub fact_ttl_secs: u64,
+    pub max_db_mb: u64,
+}
+
+impl Default for MemoryConfig {
+    fn default() -> Self {
+        MemoryConfig {
+            enabled: true,
+            session_ttl_secs: 7 * 24 * 3600,
+            max_session_messages: 200,
+            max_session_tokens: 2048,
+            max_facts_per_tenant: 1000,
+            fact_ttl_secs: 90 * 24 * 3600,
+            max_db_mb: 256,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CacheLayerConfig {
+    pub enabled: bool,
+    pub ttl_secs: u64,
+    pub max_entries: u64,
+    pub max_mb: u64,
+}
+
+impl Default for CacheLayerConfig {
+    fn default() -> Self {
+        CacheLayerConfig { enabled: true, ttl_secs: 24 * 3600, max_entries: 10_000, max_mb: 64 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SemanticCacheConfig {
+    /// Off by default (TD-017).
+    pub enabled: bool,
+    pub ttl_secs: u64,
+    pub max_entries: u64,
+    /// Cosine similarity threshold; calibrated on the trap set in Phase 8.
+    pub threshold: f32,
+    /// Only these classes may be served from the semantic cache.
+    pub allowed_classes: Vec<TaskClass>,
+}
+
+impl Default for SemanticCacheConfig {
+    fn default() -> Self {
+        SemanticCacheConfig {
+            enabled: false,
+            ttl_secs: 3600,
+            max_entries: 2000,
+            threshold: 0.95,
+            allowed_classes: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct CacheConfig {
+    pub exact: CacheLayerConfig,
+    pub retrieval: CacheLayerConfig,
+    pub computation: CacheLayerConfig,
+    pub semantic: SemanticCacheConfig,
+    /// Prompt/KV-prefix reuse in the runtime (llama-server `cache_prompt`).
+    pub prompt_cache: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ApiConfig {
+    /// Loopback by default. Anything else requires `allow_external = true` and auth.
+    pub bind: String,
+    pub port: u16,
+    pub allow_external: bool,
+    /// Require `Authorization: Bearer <key>`. Forced on for non-loopback binds.
+    pub require_auth: bool,
+    /// File with hashed API keys; `None` = `<data_dir>/api_keys.json`.
+    pub api_keys_file: Option<PathBuf>,
+    pub max_body_kb: u64,
+    pub rate_limit_per_minute: u32,
+    pub max_concurrent_requests: u32,
+    pub request_timeout_secs: u64,
+    pub cors_origins: Vec<String>,
+}
+
+impl Default for ApiConfig {
+    fn default() -> Self {
+        ApiConfig {
+            bind: "127.0.0.1".to_string(),
+            port: DEFAULT_API_PORT,
+            allow_external: false,
+            require_auth: false,
+            api_keys_file: None,
+            max_body_kb: 1024,
+            rate_limit_per_minute: 120,
+            max_concurrent_requests: 16,
+            request_timeout_secs: 300,
+            cors_origins: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LogFormat {
+    #[default]
+    Human,
+    Json,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct LoggingConfig {
+    /// `tracing` env-filter syntax, e.g. `info,nano_infer=debug`.
+    pub level: String,
+    pub format: LogFormat,
+    /// Also write to `<data_dir>/logs/`.
+    pub to_file: bool,
+}
+
+impl Default for LoggingConfig {
+    fn default() -> Self {
+        LoggingConfig { level: "info".to_string(), format: LogFormat::Human, to_file: false }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default, deny_unknown_fields)]
+pub struct BenchConfig {
+    /// `None` = `<data_dir>/bench`.
+    pub results_dir: Option<PathBuf>,
+}
+
+/// Where a configuration value came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "kind", content = "detail")]
+pub enum ValueSource {
+    Default,
+    File(PathBuf),
+    Env(String),
+}
+
+/// A loaded, validated config plus the source of every leaf value (dotted path → source).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoadedConfig {
+    pub config: NanoConfig,
+    pub file: Option<PathBuf>,
+    pub sources: BTreeMap<String, ValueSource>,
+}
+
+impl NanoConfig {
+    /// Load defaults → optional file → env (`std::env::vars`), then validate.
+    pub fn load(file: Option<&Path>) -> NanoResult<LoadedConfig> {
+        Self::load_with_env(file, std::env::vars())
+    }
+
+    /// Like [`NanoConfig::load`] with an explicit environment (testable).
+    pub fn load_with_env(
+        file: Option<&Path>,
+        env: impl IntoIterator<Item = (String, String)>,
+    ) -> NanoResult<LoadedConfig> {
+        let mut tree = toml::Value::try_from(NanoConfig::default())
+            .map_err(|e| NanoError::Internal(format!("default config not serializable: {e}")))?;
+        let mut sources = BTreeMap::new();
+        collect_leaves(&tree, "", &mut |path| {
+            sources.insert(path, ValueSource::Default);
+        });
+
+        if let Some(path) = file {
+            let raw = std::fs::read_to_string(path)
+                .map_err(|e| NanoError::config("<file>", format!("{}: {e}", path.display())))?;
+            let file_tree: toml::Value =
+                toml::from_str(&raw).map_err(|e| NanoError::config("<file>", format!("{}: {e}", path.display())))?;
+            collect_leaves(&file_tree, "", &mut |p| {
+                sources.insert(p, ValueSource::File(path.to_path_buf()));
+            });
+            merge(&mut tree, file_tree);
+        }
+
+        for (key, raw) in env {
+            let Some(rest) = key.strip_prefix(ENV_PREFIX) else { continue };
+            let dotted = rest.split("__").map(|s| s.to_ascii_lowercase()).collect::<Vec<_>>().join(".");
+            if dotted.is_empty() {
+                continue;
+            }
+            set_path(&mut tree, &dotted, parse_env_value(&raw))?;
+            sources.insert(dotted, ValueSource::Env(key));
+        }
+
+        let config: NanoConfig = tree.try_into().map_err(|e: toml::de::Error| {
+            NanoError::config(e.message().split('`').nth(1).unwrap_or("<config>").to_string(), e.message().to_string())
+        })?;
+        config.validate()?;
+        Ok(LoadedConfig { config, file: file.map(Path::to_path_buf), sources })
+    }
+
+    /// Parse a TOML string over defaults (no env). Used by tests and `config validate`.
+    pub fn from_toml_str(raw: &str) -> NanoResult<NanoConfig> {
+        let mut tree = toml::Value::try_from(NanoConfig::default()).map_err(|e| NanoError::Internal(e.to_string()))?;
+        let file_tree: toml::Value = toml::from_str(raw).map_err(|e| NanoError::config("<file>", e.to_string()))?;
+        merge(&mut tree, file_tree);
+        let config: NanoConfig =
+            tree.try_into().map_err(|e: toml::de::Error| NanoError::config("<file>", e.message().to_string()))?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Reject invalid and unsafe values. Errors name the field.
+    pub fn validate(&self) -> NanoResult<()> {
+        let api = &self.api;
+        let loopback = is_loopback(&api.bind);
+        if !loopback && !api.allow_external {
+            return Err(NanoError::config(
+                "api.bind",
+                format!("`{}` is not a loopback address; set api.allow_external = true to expose the API", api.bind),
+            ));
+        }
+        if !loopback && !api.require_auth {
+            return Err(NanoError::config(
+                "api.require_auth",
+                "must be true when the API listens on a non-loopback address",
+            ));
+        }
+        if api.port == 0 {
+            return Err(NanoError::config("api.port", "must be 1..=65535"));
+        }
+        positive("api.max_body_kb", api.max_body_kb)?;
+        positive("api.max_concurrent_requests", api.max_concurrent_requests as u64)?;
+        positive("api.request_timeout_secs", api.request_timeout_secs)?;
+
+        if let Some(t) = self.resources.threads {
+            positive("resources.threads", t as u64)?;
+        }
+        if self.engine.resource_profile == ResourceProfile::Custom {
+            let Some(c) = &self.resources.custom else {
+                return Err(NanoError::config(
+                    "resources.custom",
+                    "required when engine.resource_profile = \"custom\"",
+                ));
+            };
+            positive("resources.custom.ram_budget_mb", c.ram_budget_mb)?;
+            positive("resources.custom.max_loaded_models", c.max_loaded_models as u64)?;
+            positive("resources.custom.max_parallel_inference", c.max_parallel_inference as u64)?;
+            positive("resources.custom.queue_capacity", c.queue_capacity as u64)?;
+            if c.max_context_tokens < 256 {
+                return Err(NanoError::config("resources.custom.max_context_tokens", "must be >= 256"));
+            }
+        }
+
+        let inf = &self.inference;
+        positive("inference.load_timeout_secs", inf.load_timeout_secs)?;
+        positive("inference.request_timeout_secs", inf.request_timeout_secs)?;
+        if !matches!(inf.kv_cache_type.as_str(), "f16" | "q8_0") {
+            return Err(NanoError::config("inference.kv_cache_type", "must be \"f16\" or \"q8_0\""));
+        }
+        for (i, p) in inf.providers.iter().enumerate() {
+            if !(p.base_url.starts_with("http://") || p.base_url.starts_with("https://")) {
+                return Err(NanoError::config(
+                    format!("inference.providers[{i}].base_url"),
+                    "must start with http:// or https://",
+                ));
+            }
+            if p.name.is_empty() || p.name.contains('/') {
+                return Err(NanoError::config(
+                    format!("inference.providers[{i}].name"),
+                    "must be non-empty and contain no `/`",
+                ));
+            }
+        }
+
+        let r = &self.router;
+        unit("router.algorithmic_min_confidence", r.algorithmic_min_confidence)?;
+        unit("router.min_confidence", r.min_confidence)?;
+
+        let k = &self.knowledge;
+        positive("knowledge.max_file_mb", k.max_file_mb)?;
+        positive("knowledge.chunk_tokens", k.chunk_tokens as u64)?;
+        if k.chunk_overlap_tokens >= k.chunk_tokens {
+            return Err(NanoError::config(
+                "knowledge.chunk_overlap_tokens",
+                "must be smaller than knowledge.chunk_tokens",
+            ));
+        }
+
+        let s = &self.cache.semantic;
+        unit("cache.semantic.threshold", s.threshold)?;
+        if s.enabled && s.allowed_classes.is_empty() {
+            return Err(NanoError::config(
+                "cache.semantic.allowed_classes",
+                "must list classes when the semantic cache is enabled (TD-017)",
+            ));
+        }
+        if s.enabled && s.threshold < 0.85 {
+            return Err(NanoError::config("cache.semantic.threshold", "below 0.85 is unsafe (false hits)"));
+        }
+
+        if self.logging.level.trim().is_empty() {
+            return Err(NanoError::config("logging.level", "must not be empty"));
+        }
+        Ok(())
+    }
+
+    /// Effective limits: device class (configured or detected) + resource policy.
+    pub fn effective_limits(&self, detected: HardwareProfile) -> (HardwareProfile, ProfileLimits) {
+        let hw = self.engine.hardware_profile.unwrap_or(detected);
+        (hw, hw.limits().with_policy(self.engine.resource_profile, self.resources.custom))
+    }
+
+    pub fn data_dir(&self) -> PathBuf {
+        self.engine.data_dir.clone().unwrap_or_else(default_data_dir)
+    }
+
+    pub fn models_dir(&self) -> PathBuf {
+        self.inference.models_dir.clone().unwrap_or_else(|| self.data_dir().join("models"))
+    }
+
+    pub fn runtime_dir(&self) -> PathBuf {
+        self.inference.runtime_dir.clone().unwrap_or_else(|| self.data_dir().join("runtimes"))
+    }
+
+    pub fn db_path(&self) -> PathBuf {
+        self.data_dir().join("nano.db")
+    }
+}
+
+fn positive(field: &str, v: u64) -> NanoResult<()> {
+    if v == 0 { Err(NanoError::config(field, "must be > 0")) } else { Ok(()) }
+}
+
+fn unit(field: &str, v: f32) -> NanoResult<()> {
+    if (0.0..=1.0).contains(&v) { Ok(()) } else { Err(NanoError::config(field, "must be within 0.0..=1.0")) }
+}
+
+/// True for `127.0.0.0/8`, `::1` and `localhost`.
+pub fn is_loopback(bind: &str) -> bool {
+    if bind.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    bind.trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse::<std::net::IpAddr>()
+        .map(|ip| ip.is_loopback())
+        .unwrap_or(false)
+}
+
+/// Platform data directory: `$XDG_DATA_HOME/jafari-nano` (Linux), `~/Library/Application
+/// Support/jafari-nano` (macOS), `%APPDATA%\jafari-nano` (Windows).
+pub fn default_data_dir() -> PathBuf {
+    platform_dir("XDG_DATA_HOME", ".local/share")
+}
+
+/// Default config file: `$XDG_CONFIG_HOME/jafari-nano/config.toml` and equivalents.
+pub fn default_config_path() -> PathBuf {
+    platform_dir("XDG_CONFIG_HOME", ".config").join("config.toml")
+}
+
+fn platform_dir(xdg_var: &str, home_rel: &str) -> PathBuf {
+    let base = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(PathBuf::from)
+    } else if cfg!(target_os = "macos") {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Application Support"))
+    } else {
+        std::env::var_os(xdg_var)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(home_rel)))
+    };
+    base.unwrap_or_else(|| PathBuf::from(".")).join("jafari-nano")
+}
+
+fn merge(base: &mut toml::Value, over: toml::Value) {
+    match (base, over) {
+        (toml::Value::Table(b), toml::Value::Table(o)) => {
+            for (k, v) in o {
+                match b.get_mut(&k) {
+                    Some(existing) if existing.is_table() && v.is_table() => merge(existing, v),
+                    _ => {
+                        b.insert(k, v);
+                    }
+                }
+            }
+        }
+        (b, o) => *b = o,
+    }
+}
+
+fn collect_leaves(v: &toml::Value, prefix: &str, f: &mut dyn FnMut(String)) {
+    match v {
+        toml::Value::Table(t) => {
+            for (k, child) in t {
+                let p = if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") };
+                collect_leaves(child, &p, f);
+            }
+        }
+        _ => f(prefix.to_string()),
+    }
+}
+
+fn set_path(tree: &mut toml::Value, dotted: &str, value: toml::Value) -> NanoResult<()> {
+    let mut cur = tree;
+    let parts: Vec<&str> = dotted.split('.').collect();
+    for (i, part) in parts.iter().enumerate() {
+        let toml::Value::Table(t) = cur else {
+            return Err(NanoError::config(dotted, "path goes through a non-table value"));
+        };
+        if i == parts.len() - 1 {
+            t.insert((*part).to_string(), value);
+            return Ok(());
+        }
+        cur = t.entry((*part).to_string()).or_insert_with(|| toml::Value::Table(toml::map::Map::new()));
+    }
+    Ok(())
+}
+
+/// Env values are parsed as TOML scalars/arrays when possible (`true`, `42`, `[1,2]`),
+/// otherwise taken as plain strings.
+fn parse_env_value(raw: &str) -> toml::Value {
+    toml::from_str::<toml::Table>(&format!("v = {raw}"))
+        .ok()
+        .and_then(|mut t| t.remove("v"))
+        .unwrap_or_else(|| toml::Value::String(raw.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn env(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn defaults_are_valid_and_safe() {
+        let c = NanoConfig::default();
+        c.validate().unwrap();
+        assert_eq!(c.api.bind, "127.0.0.1");
+        assert!(!c.api.allow_external);
+        assert!(!c.cache.semantic.enabled);
+        assert!(!c.inference.allow_remote);
+        assert!(c.inference.no_repack);
+    }
+
+    #[test]
+    fn file_then_env_with_sources() {
+        let dir = tempfile_dir();
+        let path = dir.join("config.toml");
+        std::fs::write(&path, "[api]\nport = 9000\n[engine]\nresource_profile = \"low_resource\"\n").unwrap();
+        let loaded = NanoConfig::load_with_env(
+            Some(&path),
+            env(&[("JAFARI_NANO_API__PORT", "9100"), ("JAFARI_NANO_LOGGING__FORMAT", "json"), ("OTHER", "x")]),
+        )
+        .unwrap();
+        assert_eq!(loaded.config.api.port, 9100);
+        assert_eq!(loaded.config.logging.format, LogFormat::Json);
+        assert_eq!(loaded.config.engine.resource_profile, ResourceProfile::LowResource);
+        assert_eq!(loaded.sources["api.port"], ValueSource::Env("JAFARI_NANO_API__PORT".into()));
+        assert_eq!(loaded.sources["engine.resource_profile"], ValueSource::File(path.clone()));
+        assert_eq!(loaded.sources["api.bind"], ValueSource::Default);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn external_bind_requires_opt_in_and_auth() {
+        let e = NanoConfig::from_toml_str("[api]\nbind = \"0.0.0.0\"\n").unwrap_err();
+        assert!(e.to_string().contains("api.bind"));
+        let e = NanoConfig::from_toml_str("[api]\nbind = \"0.0.0.0\"\nallow_external = true\n").unwrap_err();
+        assert!(e.to_string().contains("api.require_auth"));
+        NanoConfig::from_toml_str("[api]\nbind = \"0.0.0.0\"\nallow_external = true\nrequire_auth = true\n").unwrap();
+        NanoConfig::from_toml_str("[api]\nbind = \"::1\"\n").unwrap();
+    }
+
+    #[test]
+    fn unknown_fields_are_rejected() {
+        assert!(NanoConfig::from_toml_str("[api]\nprot = 1\n").is_err());
+    }
+
+    #[test]
+    fn semantic_cache_guards() {
+        let e = NanoConfig::from_toml_str("[cache.semantic]\nenabled = true\n").unwrap_err();
+        assert!(e.to_string().contains("allowed_classes"));
+        let e = NanoConfig::from_toml_str(
+            "[cache.semantic]\nenabled = true\nallowed_classes = [\"chat_simple\"]\nthreshold = 0.5\n",
+        )
+        .unwrap_err();
+        assert!(e.to_string().contains("threshold"));
+    }
+
+    #[test]
+    fn custom_profile_requires_limits() {
+        let e = NanoConfig::from_toml_str("[engine]\nresource_profile = \"custom\"\n").unwrap_err();
+        assert!(e.to_string().contains("resources.custom"));
+    }
+
+    #[test]
+    fn effective_limits_use_detected_profile() {
+        let c = NanoConfig::default();
+        let (hw, l) = c.effective_limits(HardwareProfile::A);
+        assert_eq!(hw, HardwareProfile::A);
+        assert_eq!(l.ram_budget_mb, 1400);
+    }
+
+    fn tempfile_dir() -> PathBuf {
+        let d = std::env::temp_dir().join(format!("nano-core-cfg-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+}
