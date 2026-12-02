@@ -244,7 +244,9 @@ fn list(cfg: &nano_core::NanoConfig, bench_dir: &std::path::Path, a: ListArgs) -
             None => {
                 let (results, skipped) =
                     nano_api::routes::system::list_results(bench_dir, a.limit.clamp(1, 1000), a.full)?;
-                Ok(serde_json::json!({ "results_dir": PathBuf::from(bench_dir), "results": results, "skipped": skipped }))
+                Ok(
+                    serde_json::json!({ "results_dir": PathBuf::from(bench_dir), "results": results, "skipped": skipped }),
+                )
             }
         }
     })??;

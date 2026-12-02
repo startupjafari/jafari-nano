@@ -94,7 +94,9 @@ async fn logs_and_config_are_redacted() {
     let key = format!("jnk_0123abcd_{}", "a".repeat(64));
     std::fs::write(
         &path,
-        format!("first line\nINFO loaded {home}/models/x.gguf\nWARN provider http://user:pw@example.org/v1 key {key}\n"),
+        format!(
+            "first line\nINFO loaded {home}/models/x.gguf\nWARN provider http://user:pw@example.org/v1 key {key}\n"
+        ),
     )
     .unwrap();
     let logs = c.logs(2).await.unwrap();
@@ -177,7 +179,8 @@ async fn knowledge_documents_and_collections_can_be_deleted() {
     let keys = KeyStore::for_config(&h.server.state().services.config);
     let a = h.client(Some(keys.create("a", Some("tenant-a")).unwrap().key));
     let b = h.client(Some(keys.create("b", Some("tenant-b")).unwrap().key));
-    for (collection, source, text) in [("notes", "n.txt", "Jafari Nano runs on a CPU."), ("docs", "d.txt", "Routing.")] {
+    for (collection, source, text) in [("notes", "n.txt", "Jafari Nano runs on a CPU."), ("docs", "d.txt", "Routing.")]
+    {
         let doc = nano_client::AddDocument {
             collection: Some(collection.into()),
             source: Some(source.into()),
@@ -185,7 +188,9 @@ async fn knowledge_documents_and_collections_can_be_deleted() {
             ..Default::default()
         };
         let job = a.add_document(&doc).await.unwrap();
-        assert!(a.wait_job(&job.id, Duration::from_millis(20), Some(Duration::from_secs(20))).await.unwrap().succeeded());
+        assert!(
+            a.wait_job(&job.id, Duration::from_millis(20), Some(Duration::from_secs(20))).await.unwrap().succeeded()
+        );
     }
     let cols = a.collections().await.unwrap();
     let mut names: Vec<(String, u64)> = cols["collections"]
@@ -217,8 +222,20 @@ async fn engine_stats_and_recent_decisions_respect_tenants() {
     let admin = h.client(Some(keys.create_with("ops", None, true).unwrap().key));
     let a = h.client(Some(keys.create("a", Some("tenant-a")).unwrap().key));
     let b = h.client(Some(keys.create("b", Some("tenant-b")).unwrap().key));
-    assert_eq!(a.chat(&nano_client::ChatRequest::user("Сколько будет 2 + 3? Ответь только числом."), None).await.unwrap().text(), "5");
-    assert_eq!(b.chat(&nano_client::ChatRequest::user("Сколько будет 7 * 6? Ответь только числом."), None).await.unwrap().text(), "42");
+    assert_eq!(
+        a.chat(&nano_client::ChatRequest::user("Сколько будет 2 + 3? Ответь только числом."), None)
+            .await
+            .unwrap()
+            .text(),
+        "5"
+    );
+    assert_eq!(
+        b.chat(&nano_client::ChatRequest::user("Сколько будет 7 * 6? Ответь только числом."), None)
+            .await
+            .unwrap()
+            .text(),
+        "42"
+    );
 
     let tenants = |v: &Json| -> Vec<String> {
         v["recent"].as_array().unwrap().iter().map(|d| d["tenant"].as_str().unwrap().to_string()).collect()

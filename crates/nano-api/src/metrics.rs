@@ -10,7 +10,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
 
 /// Upper bounds of the latency histogram, seconds.
-pub const BUCKETS: [f64; 15] = [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.0];
+pub const BUCKETS: [f64; 15] =
+    [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 120.0];
 
 #[derive(Debug, Clone, Default)]
 struct Histogram {
@@ -99,7 +100,11 @@ impl Metrics {
                     h.counts[i] as f64,
                 );
             }
-            out.sample("nano_http_request_duration_seconds_bucket", &[("route", route), ("le", "+Inf")], h.count as f64);
+            out.sample(
+                "nano_http_request_duration_seconds_bucket",
+                &[("route", route), ("le", "+Inf")],
+                h.count as f64,
+            );
             out.sample("nano_http_request_duration_seconds_sum", &[("route", route)], h.sum);
             out.sample("nano_http_request_duration_seconds_count", &[("route", route)], h.count as f64);
         }

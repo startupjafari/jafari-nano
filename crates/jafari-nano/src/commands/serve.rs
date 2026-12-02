@@ -19,8 +19,11 @@ fn now_unix() -> i64 {
 pub fn serve(ctx: &Context, args: &ServeArgs) -> NanoResult<Report> {
     let loaded = ctx.config()?;
     let mut cfg = loaded.config.clone();
-    let mut origin =
-        nano_api::admin::ConfigOrigin { file: loaded.file.clone(), sources: loaded.sources.clone(), ..Default::default() };
+    let mut origin = nano_api::admin::ConfigOrigin {
+        file: loaded.file.clone(),
+        sources: loaded.sources.clone(),
+        ..Default::default()
+    };
     if let Some(b) = &args.bind {
         cfg.api.bind = b.clone();
         origin.cli.insert("api.bind".into(), "--bind".into());
@@ -39,7 +42,9 @@ pub fn serve(ctx: &Context, args: &ServeArgs) -> NanoResult<Report> {
         let services = local::services_with(cfg.clone(), Some(origin))?;
         let server = ApiServer::new(services.clone(), ServerOptions::default());
         if cfg.api.require_auth && server.state().keys.active_count() == 0 {
-            tracing::warn!("api.require_auth = true but no API key exists: create one with `jafari-nano api-keys create <name>`");
+            tracing::warn!(
+                "api.require_auth = true but no API key exists: create one with `jafari-nano api-keys create <name>`"
+            );
         }
         let listener = ApiServer::bind(&cfg).await?;
         let addr = listener.local_addr()?;
@@ -130,7 +135,8 @@ pub fn stop(ctx: &Context, args: &StopArgs) -> NanoResult<Report> {
     let pid = match (held, info.as_ref(), daemon::lock_pid(&data_dir)) {
         (false, info, _) => {
             let removed = info.is_some() && std::fs::remove_file(DaemonInfo::path(&data_dir)).is_ok();
-            let r = StopResult { was_running: false, pid: None, signal: "none", waited_ms: 0, removed_stale_file: removed };
+            let r =
+                StopResult { was_running: false, pid: None, signal: "none", waited_ms: 0, removed_stale_file: removed };
             return Report::new(&r, "not running".into());
         }
         // The lock file names its holder (written right after locking).

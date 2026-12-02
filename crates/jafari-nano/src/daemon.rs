@@ -168,7 +168,8 @@ fn strip<'a>(msg: &'a str, prefix: &str) -> &'a str {
 }
 
 fn not_found_kind(msg: &str) -> &'static str {
-    const KINDS: [&str; 9] = ["model", "job", "request", "route", "document", "collection", "embedder", "runtime", "file"];
+    const KINDS: [&str; 9] =
+        ["model", "job", "request", "route", "document", "collection", "embedder", "runtime", "file"];
     let first = msg.split_whitespace().next().unwrap_or("");
     KINDS.iter().find(|k| **k == first).copied().unwrap_or("resource")
 }
@@ -178,7 +179,9 @@ fn not_found_kind(msg: &str) -> &'static str {
 pub fn from_client(e: ClientError) -> NanoError {
     match e {
         ClientError::Api { code, message, retry_after_secs, .. } => match code.as_str() {
-            "invalid_input" | "not_applicable" => NanoError::InvalidInput(strip(&message, "invalid input: ").to_string()),
+            "invalid_input" | "not_applicable" => {
+                NanoError::InvalidInput(strip(&message, "invalid input: ").to_string())
+            }
             "not_found" => {
                 let id = message.split('`').nth(1).unwrap_or(&message).to_string();
                 NanoError::NotFound { kind: not_found_kind(&message), id }
@@ -197,7 +200,9 @@ pub fn from_client(e: ClientError) -> NanoError {
             "not_ready" => NanoError::NotReady(strip(&message, "not ready: ").to_string()),
             _ => NanoError::Internal(message),
         },
-        ClientError::Connect { url, message } => NanoError::NotReady(format!("cannot reach the daemon at {url}: {message}")),
+        ClientError::Connect { url, message } => {
+            NanoError::NotReady(format!("cannot reach the daemon at {url}: {message}"))
+        }
         ClientError::Timeout => NanoError::Timeout(0),
         ClientError::Transport(m) => NanoError::backend("http", m),
         ClientError::Decode(m) => NanoError::Internal(format!("unexpected daemon response: {m}")),

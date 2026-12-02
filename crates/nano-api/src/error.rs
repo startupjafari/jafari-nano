@@ -198,9 +198,8 @@ fn json_rejection(e: JsonRejection) -> ApiError {
         return ApiError::too_large(format!("request body is too large: {}", e.body_text()));
     }
     match e {
-        JsonRejection::MissingJsonContentType(_) => {
-            ApiError::invalid("expected `Content-Type: application/json`").with_status(StatusCode::UNSUPPORTED_MEDIA_TYPE)
-        }
+        JsonRejection::MissingJsonContentType(_) => ApiError::invalid("expected `Content-Type: application/json`")
+            .with_status(StatusCode::UNSUPPORTED_MEDIA_TYPE),
         other => ApiError::invalid(other.body_text()),
     }
 }

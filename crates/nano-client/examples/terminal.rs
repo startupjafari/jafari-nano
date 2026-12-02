@@ -44,7 +44,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return Ok(());
             }
             let log = std::fs::File::create(std::env::temp_dir().join("jafari-nano-serve.log"))?;
-            let child = Command::new(bin()).arg("serve").stdin(Stdio::null()).stdout(Stdio::null()).stderr(log).spawn()?;
+            let child =
+                Command::new(bin()).arg("serve").stdin(Stdio::null()).stdout(Stdio::null()).stderr(log).spawn()?;
             let start = Instant::now();
             while start.elapsed() < Duration::from_secs(30) {
                 if let Some((info, client)) = running().await {

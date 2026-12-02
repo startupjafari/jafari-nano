@@ -110,7 +110,11 @@ impl InFlight {
     pub fn list(&self) -> Vec<InFlightInfo> {
         let m = self.map.lock().unwrap_or_else(|e| e.into_inner());
         m.iter()
-            .map(|(id, e)| InFlightInfo { id: id.clone(), kind: e.kind, elapsed_ms: e.started.elapsed().as_millis() as u64 })
+            .map(|(id, e)| InFlightInfo {
+                id: id.clone(),
+                kind: e.kind,
+                elapsed_ms: e.started.elapsed().as_millis() as u64,
+            })
             .collect()
     }
 }

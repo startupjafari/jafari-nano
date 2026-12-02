@@ -46,13 +46,8 @@ impl Env {
     }
 
     fn serve(&self) -> Daemon {
-        let child = self
-            .cmd()
-            .args(["serve", "--port", "0"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
+        let child =
+            self.cmd().args(["serve", "--port", "0"]).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
         let info = wait_for(&self.data_dir().join("daemon.json"), Duration::from_secs(20));
         Daemon { child: Some(child), info }
     }
@@ -244,7 +239,8 @@ fn http_clients_can_be_created_in_the_binary() {
     assert_eq!(code(&out), 7, "unreachable daemon → not_ready: {}", String::from_utf8_lossy(&out.stderr));
     assert_eq!(json(&out)["error"]["code"], "not_ready");
     let env = Env::new();
-    let out = env.run(&["benchmark", "service", "--endpoint", "http://127.0.0.1:1", "--repeats", "1", "--max-repeats", "1"]);
+    let out =
+        env.run(&["benchmark", "service", "--endpoint", "http://127.0.0.1:1", "--repeats", "1", "--max-repeats", "1"]);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_ne!(code(&out), 101, "panicked: {stderr}");
     assert!(!stderr.contains("crypto provider"), "{stderr}");
@@ -325,7 +321,8 @@ fn benchmark_passthrough() {
 /// SmolLM2-135M-Instruct-Q4_K_M.gguf); skipped otherwise.
 #[test]
 fn run_through_daemon_uses_one_model_instance() {
-    let (Some(llama), Some(models)) = (std::env::var_os("NANO_TEST_LLAMA_DIR"), std::env::var_os("NANO_TEST_MODELS_DIR"))
+    let (Some(llama), Some(models)) =
+        (std::env::var_os("NANO_TEST_LLAMA_DIR"), std::env::var_os("NANO_TEST_MODELS_DIR"))
     else {
         eprintln!("skipped: NANO_TEST_LLAMA_DIR / NANO_TEST_MODELS_DIR not set");
         return;
@@ -364,6 +361,9 @@ fn run_through_daemon_uses_one_model_instance() {
     assert_eq!(code(&out), 0);
     std::thread::sleep(Duration::from_millis(300));
     let children = Command::new("ps").args(["-o", "comm=", "--ppid", &d.pid().to_string()]).output().unwrap();
-    assert!(!String::from_utf8_lossy(&children.stdout).contains("llama-server"), "llama-server stopped with the daemon");
+    assert!(
+        !String::from_utf8_lossy(&children.stdout).contains("llama-server"),
+        "llama-server stopped with the daemon"
+    );
     drop(d);
 }

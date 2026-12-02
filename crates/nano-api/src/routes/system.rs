@@ -225,7 +225,10 @@ pub struct BenchList {
 }
 
 /// Result files in `bench.results_dir` (default `<data_dir>/bench`), newest first.
-pub async fn bench_list(State(s): State<AppState>, ApiQuery(q): ApiQuery<BenchListQuery>) -> ApiResult<axum::Json<BenchList>> {
+pub async fn bench_list(
+    State(s): State<AppState>,
+    ApiQuery(q): ApiQuery<BenchListQuery>,
+) -> ApiResult<axum::Json<BenchList>> {
     let dir = s.services.bench_dir();
     let d = dir.clone();
     let (results, skipped) = blocking(move || list_results(&d, q.limit.clamp(1, 1000), q.full)).await?;

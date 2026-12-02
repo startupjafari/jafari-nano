@@ -217,11 +217,7 @@ impl NanoClient {
             _ => rb,
         };
         let resp = rb.send().await.map_err(|e| ClientError::from_reqwest(e, &self.base))?;
-        if resp.status().is_success() {
-            Ok(resp)
-        } else {
-            Err(api_error(resp).await)
-        }
+        if resp.status().is_success() { Ok(resp) } else { Err(api_error(resp).await) }
     }
 
     async fn json<T: DeserializeOwned>(&self, rb: RequestBuilder) -> ClientResult<T> {
@@ -326,8 +322,11 @@ impl NanoClient {
 
     /// Benchmark result files (`full = true` includes the schema-v1 documents).
     pub async fn benchmarks(&self, limit: usize, full: bool) -> ClientResult<serde_json::Value> {
-        self.json(self.request(Method::GET, "/api/v1/benchmark").query(&[("limit", limit.to_string()), ("full", full.to_string())]))
-            .await
+        self.json(
+            self.request(Method::GET, "/api/v1/benchmark")
+                .query(&[("limit", limit.to_string()), ("full", full.to_string())]),
+        )
+        .await
     }
 
     pub async fn run_benchmark(&self, req: &BenchRun) -> ClientResult<Job> {
@@ -517,7 +516,11 @@ impl NanoClient {
 
     /// Streaming chat completion (SSE). Dropping the stream closes the connection, which
     /// cancels the generation on the server.
-    pub async fn chat_stream(&self, req: &ChatRequest, request_id: Option<&str>) -> ClientResult<EventStream<ChatChunk>> {
+    pub async fn chat_stream(
+        &self,
+        req: &ChatRequest,
+        request_id: Option<&str>,
+    ) -> ClientResult<EventStream<ChatChunk>> {
         let mut body = req.clone();
         body.stream = true;
         let mut rb = self.request(Method::POST, "/v1/chat/completions").json(&body);

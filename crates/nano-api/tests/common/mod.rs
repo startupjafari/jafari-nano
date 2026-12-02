@@ -192,7 +192,9 @@ impl Harness {
         } else if setup.pinned {
             services.set_engine(Arc::new(nano_api::PinnedModelEngine::new(services.models.clone()))).expect("engine");
         } else if let Some(why) = setup.fallback {
-            services.set_engine(Arc::new(nano_api::PinnedModelEngine::fallback(services.models.clone(), why))).expect("engine");
+            services
+                .set_engine(Arc::new(nano_api::PinnedModelEngine::fallback(services.models.clone(), why)))
+                .expect("engine");
         } else if setup.orchestrator {
             nano_api::attach_orchestrator(&services).expect("orchestrator");
         }
@@ -228,7 +230,11 @@ impl Harness {
             let _ = tx.send(());
         }
         let task = self.task.take().expect("task");
-        tokio::time::timeout(Duration::from_secs(30), task).await.expect("shutdown in time").expect("join").expect("serve")
+        tokio::time::timeout(Duration::from_secs(30), task)
+            .await
+            .expect("shutdown in time")
+            .expect("join")
+            .expect("serve")
     }
 
     pub fn trigger_shutdown(&mut self) -> tokio::task::JoinHandle<NanoResult<ShutdownReport>> {
@@ -244,7 +250,8 @@ pub async fn sse_payloads(resp: reqwest::Response) -> Vec<String> {
     let body = resp.text().await.expect("body");
     let mut out = Vec::new();
     for block in body.split("\n\n") {
-        let data: Vec<&str> = block.lines().filter_map(|l| l.strip_prefix("data: ").or(l.strip_prefix("data:"))).collect();
+        let data: Vec<&str> =
+            block.lines().filter_map(|l| l.strip_prefix("data: ").or(l.strip_prefix("data:"))).collect();
         if !data.is_empty() {
             out.push(data.join("\n"));
         }

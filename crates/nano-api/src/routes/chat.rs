@@ -311,7 +311,8 @@ pub async fn chat_completions(
     let messages = convert_messages(req.messages)?;
     let max_tokens = req.max_completion_tokens.or(req.max_tokens);
     let default_mode = s.services.config.engine.default_mode;
-    let request = build_request(&request_id, &caller, messages, pinned.clone(), max_tokens, req.stream, req.nano, default_mode)?;
+    let request =
+        build_request(&request_id, &caller, messages, pinned.clone(), max_tokens, req.stream, req.nano, default_mode)?;
     let include_usage = req.stream_options.is_some_and(|o| o.include_usage);
     run(s, Prepared { request, kind: ChunkKind::Chat, include_usage, ignored, pinned }, permit.map(|p| p.0)).await
 }

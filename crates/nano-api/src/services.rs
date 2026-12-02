@@ -128,8 +128,8 @@ impl Services {
         };
         let local_backend = local.as_ref().map(|e| e.backend.id().to_string());
 
-        let mut builder = ModelManager::builder(ManagerConfig::from_config(&config, limits), registry.clone())
-            .snapshots(snapshots);
+        let mut builder =
+            ModelManager::builder(ManagerConfig::from_config(&config, limits), registry.clone()).snapshots(snapshots);
         if let Some(entry) = local {
             builder = builder.local_backend(entry);
         }
@@ -229,8 +229,7 @@ impl Services {
         if self.config.knowledge.embedder != "static" {
             return None;
         }
-        let dir =
-            StaticEmbedder::resolve_dir(self.config.knowledge.embedder_path.as_deref(), Some(&self.data_dir()))?;
+        let dir = StaticEmbedder::resolve_dir(self.config.knowledge.embedder_path.as_deref(), Some(&self.data_dir()))?;
         if !dir.join("model.safetensors").is_file() {
             return None;
         }

@@ -16,10 +16,13 @@ pub fn logs(ctx: &Context, args: &LogsArgs) -> NanoResult<Report> {
     let cfg = &ctx.config()?.config;
     let path = log_path(cfg);
     if !path.exists() {
-        return Err(NanoError::NotFound { kind: "file", id: format!(
-            "{} (file logging is off: set logging.to_file = true, or read the daemon's stderr / journal)",
-            path.display()
-        ) });
+        return Err(NanoError::NotFound {
+            kind: "file",
+            id: format!(
+                "{} (file logging is off: set logging.to_file = true, or read the daemon's stderr / journal)",
+                path.display()
+            ),
+        });
     }
     let (lines, mut pos) = tail(&path, args.lines)?;
     if !args.follow {
@@ -117,7 +120,10 @@ pub fn diagnose(ctx: &Context, args: &DiagnoseArgs) -> NanoResult<Report> {
         .kv("daemon running", bundle["daemon"]["running"].as_bool().unwrap_or(false))
         .kv("recent errors", bundle["recent_errors"].as_array().map_or(0, |a| a.len()))
         .line("Review it before sharing; secrets are redacted, paths keep their structure.");
-    Report::new(&serde_json::json!({ "file": out, "bytes": body.len(), "sections": ["config", "environment", "doctor", "daemon", "recent_errors"] }), t.finish())
+    Report::new(
+        &serde_json::json!({ "file": out, "bytes": body.len(), "sections": ["config", "environment", "doctor", "daemon", "recent_errors"] }),
+        t.finish(),
+    )
 }
 
 pub fn api_keys(ctx: &Context, cmd: &ApiKeysCommand) -> NanoResult<Report> {

@@ -83,7 +83,8 @@ pub fn redact_str(s: &str, home: Option<&str>) -> String {
     let mut from = 0;
     while let Some(off) = s[from..].find("://") {
         let i = from + off;
-        let auth_end = s[i + 3..].find(|c: char| c == '/' || c.is_whitespace() || c == '"').map_or(s.len(), |e| i + 3 + e);
+        let auth_end =
+            s[i + 3..].find(|c: char| c == '/' || c.is_whitespace() || c == '"').map_or(s.len(), |e| i + 3 + e);
         if let Some(at) = s[i + 3..auth_end].rfind('@') {
             s = format!("{}://***@{}", &s[..i], &s[i + 4 + at..]);
             from = i + 7;
@@ -188,10 +189,8 @@ mod tests {
         assert_eq!(v["a"]["api_key"], "<redacted>");
         assert_eq!(v["a"]["api_key_env"], "OPENAI_KEY");
         assert_eq!(v["a"]["api_keys_file"], "/k");
-        let origin = ConfigOrigin {
-            cli: [("api.port".to_string(), "--port".to_string())].into(),
-            ..ConfigOrigin::default()
-        };
+        let origin =
+            ConfigOrigin { cli: [("api.port".to_string(), "--port".to_string())].into(), ..ConfigOrigin::default() };
         let view = config_view(&NanoConfig::default(), &origin).unwrap();
         assert_eq!(view.sources["api.port"]["kind"], "cli");
         assert_eq!(view.config["api"]["port"], 8690);

@@ -54,7 +54,8 @@ async fn real_model_chat_stream_cancel_and_overhead() {
     let c = nano_client::NanoClient::new(&base, None).unwrap();
 
     // `auto` + arithmetic: routed to the Algorithmic Engine, no model is loaded.
-    let r = c.chat(&nano_client::ChatRequest::user("Сколько будет 19 * 13? Ответь только числом."), None).await.unwrap();
+    let r =
+        c.chat(&nano_client::ChatRequest::user("Сколько будет 19 * 13? Ответь только числом."), None).await.unwrap();
     assert_eq!(r.text(), "247");
     assert_eq!(r.nano.as_ref().unwrap()["provenance"]["route"], "algorithmic");
     assert!(services.models.loaded().is_empty());
@@ -117,8 +118,9 @@ async fn real_model_chat_stream_cancel_and_overhead() {
 
     // Cancellation by disconnect: a long generation stops when the client goes away.
     // Fast mode streams live (other modes buffer until validation, Phase 6 §2.1).
-    let mut long =
-        nano_client::ChatRequest::user("Write a very long story about a lighthouse keeper.").max_tokens(400).mode("fast");
+    let mut long = nano_client::ChatRequest::user("Write a very long story about a lighthouse keeper.")
+        .max_tokens(400)
+        .mode("fast");
     long.model = "smol".into();
     let before = services.llama.as_ref().unwrap().stats();
     let engine = services.engine().unwrap().clone();
@@ -157,7 +159,10 @@ async fn real_model_chat_stream_cancel_and_overhead() {
     let report = tokio::time::timeout(Duration::from_secs(60), task).await.unwrap().unwrap().unwrap();
     assert!(services.models.loaded().is_empty(), "unloaded on shutdown: {report:?}");
     let stats = services.engine().unwrap().stats().unwrap();
-    eprintln!("engine: requests {} by_route {} errors_by_code {}", stats["requests"], stats["by_route"], stats["errors_by_code"]);
+    eprintln!(
+        "engine: requests {} by_route {} errors_by_code {}",
+        stats["requests"], stats["by_route"], stats["errors_by_code"]
+    );
 }
 
 async fn wait_until(mut f: impl FnMut() -> bool, timeout: Duration) -> bool {
@@ -183,11 +188,13 @@ fn cpu_ticks(pid: u32) -> Option<u64> {
 /// includes those 400 ms of observation).
 async fn wait_cpu_idle(pid: u32, timeout: Duration) -> Option<f64> {
     let t = Instant::now();
-    let mut prev = cpu_ticks(pid)?;
+    // An exited process does not compute: the backend may kill a runtime that did not
+    // confirm a graceful cancel in time (confirm-then-kill, nano-infer).
+    let Some(mut prev) = cpu_ticks(pid) else { return Some(0.0) };
     let mut idle = 0;
     while t.elapsed() < timeout {
         tokio::time::sleep(Duration::from_millis(200)).await;
-        let cur = cpu_ticks(pid)?;
+        let Some(cur) = cpu_ticks(pid) else { return Some(t.elapsed().as_secs_f64() * 1000.0) };
         // 200 ms = 20 ticks at USER_HZ 100; 20 % = 4 ticks.
         idle = if cur.saturating_sub(prev) < 4 { idle + 1 } else { 0 };
         prev = cur;

@@ -124,7 +124,10 @@ pub fn run(ctx: &Context, cmd: &ModelsCommand) -> NanoResult<Report> {
             let mgr = local::registry_manager(&cfg)?;
             let id = ModelId::new(id.clone());
             mgr.registry().accept_license(&id, true)?;
-            Report::new(&serde_json::json!({ "id": id, "license_accepted": true }), format!("license of `{id}` accepted"))
+            Report::new(
+                &serde_json::json!({ "id": id, "license_accepted": true }),
+                format!("license of `{id}` accepted"),
+            )
         }
         _ => rt::block_on(async {
             match daemon::connect(&cfg).await? {

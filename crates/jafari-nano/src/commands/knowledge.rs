@@ -102,7 +102,12 @@ async fn add_remote(c: &NanoClient, paths: &[PathBuf], collection: &str, replace
     Ok(serde_json::json!({ "collection": collection, "documents": documents, "errors": errors }))
 }
 
-async fn add_local(cfg: &nano_core::NanoConfig, paths: &[PathBuf], collection: &str, replace: bool) -> NanoResult<Value> {
+async fn add_local(
+    cfg: &nano_core::NanoConfig,
+    paths: &[PathBuf],
+    collection: &str,
+    replace: bool,
+) -> NanoResult<Value> {
     let services = local::services(cfg.clone())?;
     let store = services.knowledge().await?;
     let tenant = TenantId::local();
@@ -243,7 +248,11 @@ pub fn cache(ctx: &Context, _cmd: &StatsCommand) -> NanoResult<Report> {
             }
         };
         let mut t = Text::new();
-        t.section(if v["engine"] == true { "cache (engine)" } else { "cache (not wired to an engine yet: persisted entries; counters cover this process only)" });
+        t.section(if v["engine"] == true {
+            "cache (engine)"
+        } else {
+            "cache (not wired to an engine yet: persisted entries; counters cover this process only)"
+        });
         for l in v["layers"].as_array().into_iter().flatten() {
             t.kv(
                 l["layer"].as_str().unwrap_or("?"),

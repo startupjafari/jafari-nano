@@ -64,7 +64,9 @@ pub async fn ready(State(s): State<AppState>) -> Response {
     if !chat {
         notes.push("engine not attached: chat/completion endpoints are not mounted".into());
     } else if !router {
-        notes.push("Nano Router not attached: chat/completions serve pinned models only (`model: auto` is unsupported)".into());
+        notes.push(
+            "Nano Router not attached: chat/completions serve pinned models only (`model: auto` is unsupported)".into(),
+        );
         if let Some(why) = s.services.engine().and_then(|e| e.fallback_reason()) {
             notes.push(format!("the Nano engine could not be built: {why}"));
         }

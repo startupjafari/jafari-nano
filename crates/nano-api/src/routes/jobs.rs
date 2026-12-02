@@ -37,7 +37,8 @@ pub async fn list(
     ApiQuery(q): ApiQuery<JobsQuery>,
 ) -> axum::Json<JobList> {
     let tenant = caller_of(caller).tenant;
-    let jobs = s.jobs.list(q.state, usize::MAX).into_iter().filter(|j| visible(j, &tenant)).take(q.limit.clamp(1, 1000));
+    let jobs =
+        s.jobs.list(q.state, usize::MAX).into_iter().filter(|j| visible(j, &tenant)).take(q.limit.clamp(1, 1000));
     axum::Json(JobList { jobs: jobs.collect() })
 }
 

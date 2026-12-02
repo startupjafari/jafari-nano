@@ -269,7 +269,9 @@ fn explain(a: &Answer) -> String {
                 }
             }
         }
-        None if p["cache_layer"].is_string() => out.push_str("decision:    none (answered from the cache before routing)\n"),
+        None if p["cache_layer"].is_string() => {
+            out.push_str("decision:    none (answered from the cache before routing)\n")
+        }
         None => out.push_str("decision:    none (no router attached; model pinned)\n"),
     }
     if let Some(cl) = p["cache_layer"].as_str() {

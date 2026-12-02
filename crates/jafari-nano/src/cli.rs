@@ -306,7 +306,9 @@ pub enum ApiKeysCommand {
     },
     List,
     /// Revoke a key by id (takes effect in a running daemon immediately).
-    Revoke { id: String },
+    Revoke {
+        id: String,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -375,7 +377,8 @@ mod tests {
         assert!(Cli::try_parse_from(["jafari-nano", "api-keys", "create", "ci"]).is_ok());
         assert!(Cli::try_parse_from(["jafari-nano", "__pdf-worker"]).is_ok());
         assert!(Cli::try_parse_from(["jafari-nano", "serve", "--port", "0"]).is_ok());
-        let cli = Cli::try_parse_from(["jafari-nano", "--config", "x.toml", "optimize", "recommend", "--json"]).unwrap();
+        let cli =
+            Cli::try_parse_from(["jafari-nano", "--config", "x.toml", "optimize", "recommend", "--json"]).unwrap();
         assert!(cli.global.json && cli.global.config.is_some());
         assert!(matches!(cli.command, Command::Optimize(_)));
     }

@@ -112,7 +112,10 @@ mod tests {
         let mut p = SseParser::default();
         assert!(p.push(b"data: {\"a\"").is_empty());
         assert!(p.push(b":1}\n").is_empty());
-        assert_eq!(p.push(b"\n: keep-alive\n\ndata: [DONE]\r\n\r\n"), vec!["{\"a\":1}".to_string(), "[DONE]".to_string()]);
+        assert_eq!(
+            p.push(b"\n: keep-alive\n\ndata: [DONE]\r\n\r\n"),
+            vec!["{\"a\":1}".to_string(), "[DONE]".to_string()]
+        );
     }
 
     #[test]

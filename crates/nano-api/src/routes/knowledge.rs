@@ -142,7 +142,8 @@ pub async fn add_documents(
         .is_some_and(|v| v.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"));
     let limit = s.upload_limit;
     let (collection, payload, replace) = if is_json {
-        let d: AddDocument = serde_json::from_slice(&body).map_err(|e| ApiError::invalid(format!("invalid JSON: {e}")))?;
+        let d: AddDocument =
+            serde_json::from_slice(&body).map_err(|e| ApiError::invalid(format!("invalid JSON: {e}")))?;
         let collection = d.collection.or(q.collection).unwrap_or_else(|| DEFAULT_COLLECTION.to_string());
         let replace = d.replace.unwrap_or(true);
         let payload = match (d.content, d.content_base64, d.path) {
@@ -150,7 +151,9 @@ pub async fn add_documents(
                 Payload::Bytes { source: d.source.unwrap_or_else(|| "document.txt".into()), bytes: text.into_bytes() }
             }
             (None, Some(b), None) => Payload::Bytes {
-                source: d.source.ok_or_else(|| ApiError::invalid("`source` (file name) is required with `content_base64`"))?,
+                source: d
+                    .source
+                    .ok_or_else(|| ApiError::invalid("`source` (file name) is required with `content_base64`"))?,
                 bytes: b64::decode(&b).ok_or_else(|| ApiError::invalid("`content_base64` is not valid base64"))?,
             },
             (None, None, Some(p)) => Payload::Path(p),

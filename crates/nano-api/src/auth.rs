@@ -224,9 +224,8 @@ impl KeyStore {
     fn read_file(&self) -> NanoResult<KeyFile> {
         match std::fs::read(&self.path) {
             Ok(raw) => {
-                let f: KeyFile = serde_json::from_slice(&raw).map_err(|e| {
-                    NanoError::config("api.api_keys_file", format!("{}: {e}", self.path.display()))
-                })?;
+                let f: KeyFile = serde_json::from_slice(&raw)
+                    .map_err(|e| NanoError::config("api.api_keys_file", format!("{}: {e}", self.path.display())))?;
                 if f.version != FILE_VERSION {
                     return Err(NanoError::config(
                         "api.api_keys_file",
@@ -304,10 +303,11 @@ impl KeyStore {
     /// Revoke by id. Revoked keys stay in the file (audit) and never authenticate again.
     pub fn revoke(&self, id: &str) -> NanoResult<KeyInfo> {
         let mut f = self.read_file()?;
-        let k = f.keys.iter_mut().find(|k| k.id == id).ok_or_else(|| NanoError::NotFound {
-            kind: "api key",
-            id: id.to_string(),
-        })?;
+        let k = f
+            .keys
+            .iter_mut()
+            .find(|k| k.id == id)
+            .ok_or_else(|| NanoError::NotFound { kind: "api key", id: id.to_string() })?;
         if k.revoked_at.is_none() {
             k.revoked_at = Some(now_secs());
         }

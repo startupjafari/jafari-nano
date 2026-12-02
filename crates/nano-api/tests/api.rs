@@ -48,7 +48,8 @@ async fn health_ready_and_request_id() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn engine_routes_absent_without_engine() {
     let h = Harness::start(Setup::default()).await;
-    let (status, body) = json(h.http().post(h.url("/v1/chat/completions")).json(&chat_body(false)).send().await.unwrap()).await;
+    let (status, body) =
+        json(h.http().post(h.url("/v1/chat/completions")).json(&chat_body(false)).send().await.unwrap()).await;
     assert_eq!(status, 404);
     assert_eq!(body["error"]["code"], "not_found");
     assert!(body["error"]["request_id"].is_string());
@@ -70,7 +71,12 @@ async fn system_and_metrics() {
     assert_eq!(r.status(), 200);
     assert!(r.headers()["content-type"].to_str().unwrap().starts_with("text/plain"));
     let text = r.text().await.unwrap();
-    for name in ["nano_http_requests_total", "nano_http_request_duration_seconds_bucket", "nano_process_resident_memory_bytes", "nano_uptime_seconds"] {
+    for name in [
+        "nano_http_requests_total",
+        "nano_http_request_duration_seconds_bucket",
+        "nano_process_resident_memory_bytes",
+        "nano_uptime_seconds",
+    ] {
         assert!(text.contains(name), "missing metric {name}:\n{text}");
     }
     assert!(text.contains("route=\"/api/v1/system\""), "requests are labelled by matched route");
@@ -94,9 +100,11 @@ async fn auth_missing_invalid_revoked() {
     let (_, body) = json(r).await;
     assert_eq!(body["error"]["code"], "permission_denied");
 
-    let (status, _) = json(http.get(h.url("/api/v1/system")).bearer_auth("jnk_00000000_deadbeef").send().await.unwrap()).await;
+    let (status, _) =
+        json(http.get(h.url("/api/v1/system")).bearer_auth("jnk_00000000_deadbeef").send().await.unwrap()).await;
     assert_eq!(status, 401);
-    let (status, _) = json(http.get(h.url("/api/v1/system")).header("authorization", "Basic abc").send().await.unwrap()).await;
+    let (status, _) =
+        json(http.get(h.url("/api/v1/system")).header("authorization", "Basic abc").send().await.unwrap()).await;
     assert_eq!(status, 401);
 
     let created = keys.create("test", None).unwrap();
@@ -174,7 +182,9 @@ async fn rate_limit_returns_429_with_retry_after() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn oversized_body_is_413() {
-    let h = Harness::start(Setup::default().engine(Arc::new(TestEngine::new(&["x"]))).config(|c| c.api.max_body_kb = 1)).await;
+    let h =
+        Harness::start(Setup::default().engine(Arc::new(TestEngine::new(&["x"]))).config(|c| c.api.max_body_kb = 1))
+            .await;
     let big = "a".repeat(4096);
     let body = serde_json::json!({ "messages": [{ "role": "user", "content": big }] });
     let (status, body) = json(h.http().post(h.url("/v1/chat/completions")).json(&body).send().await.unwrap()).await;
@@ -199,7 +209,8 @@ async fn invalid_input_is_structured() {
     assert_eq!((status, body["error"]["code"].as_str()), (501, Some("unsupported")));
     let (status, _) = json(post(r#"{"messages": [{"role":"user","content":"x"}], "tools": []}"#).await.unwrap()).await;
     assert_eq!(status, 501);
-    let (status, body) = json(post(r#"{"model": "no-such-model", "messages": [{"role":"user","content":"x"}]}"#).await.unwrap()).await;
+    let (status, body) =
+        json(post(r#"{"model": "no-such-model", "messages": [{"role":"user","content":"x"}]}"#).await.unwrap()).await;
     assert_eq!((status, body["error"]["code"].as_str()), (404, Some("not_found")));
     let (status, _) = json(
         http.post(h.url("/v1/chat/completions")).header("content-type", "text/plain").body("{}").send().await.unwrap(),
@@ -233,7 +244,10 @@ async fn concurrency_limit_sheds_load() {
     assert_eq!(http.get(h.url("/metrics")).send().await.unwrap().status(), 200);
     drop(stream);
     let st = h.server.state().clone();
-    assert!(wait_until(|| st.concurrency.available_permits() == 1, Duration::from_secs(5)).await, "slot released on disconnect");
+    assert!(
+        wait_until(|| st.concurrency.available_permits() == 1, Duration::from_secs(5)).await,
+        "slot released on disconnect"
+    );
     assert_eq!(http.get(h.url("/api/v1/jobs")).send().await.unwrap().status(), 200);
     h.shutdown().await;
 }
@@ -324,7 +338,8 @@ async fn engine_error_mid_stream_is_an_error_event() {
     assert_eq!(err["error"]["code"], "backend_error");
     assert!(err["error"]["request_id"].is_string());
     // Non-streaming: proper status.
-    let (status, body) = json(h.http().post(h.url("/v1/chat/completions")).json(&chat_body(false)).send().await.unwrap()).await;
+    let (status, body) =
+        json(h.http().post(h.url("/v1/chat/completions")).json(&chat_body(false)).send().await.unwrap()).await;
     assert_eq!((status, body["error"]["code"].as_str()), (502, Some("backend_error")));
     // Typed client error.
     let e = h.client(None).chat(&nano_client::ChatRequest::user("x"), None).await.unwrap_err();
@@ -343,7 +358,10 @@ async fn client_disconnect_cancels_generation() {
     let _ = r.chunk().await.unwrap();
     drop(r);
     let e2 = engine.clone();
-    assert!(wait_until(|| e2.cancelled.load(Ordering::SeqCst) == 1, Duration::from_secs(5)).await, "engine saw the cancel");
+    assert!(
+        wait_until(|| e2.cancelled.load(Ordering::SeqCst) == 1, Duration::from_secs(5)).await,
+        "engine saw the cancel"
+    );
     let st = h.server.state().clone();
     assert!(wait_until(|| st.requests.is_empty(), Duration::from_secs(5)).await, "request unregistered");
     h.shutdown().await;
@@ -364,7 +382,12 @@ async fn cancel_endpoint_stops_stream_and_blocking_call() {
     let _ = r.chunk().await.unwrap();
     // Same id twice is refused while in flight.
     let (status, _) = json(
-        http.post(h.url("/v1/chat/completions")).header("x-request-id", "req-stream-1").json(&chat_body(false)).send().await.unwrap(),
+        http.post(h.url("/v1/chat/completions"))
+            .header("x-request-id", "req-stream-1")
+            .json(&chat_body(false))
+            .send()
+            .await
+            .unwrap(),
     )
     .await;
     assert_eq!(status, 400);
@@ -399,7 +422,8 @@ async fn request_timeout_is_504_or_timeout_event() {
     let opts = ServerOptions { request_timeout: Some(Duration::from_millis(300)), ..Default::default() };
     let h = Harness::start(Setup::default().engine(engine.clone()).options(opts)).await;
     let t = std::time::Instant::now();
-    let (status, body) = json(h.http().post(h.url("/v1/chat/completions")).json(&chat_body(false)).send().await.unwrap()).await;
+    let (status, body) =
+        json(h.http().post(h.url("/v1/chat/completions")).json(&chat_body(false)).send().await.unwrap()).await;
     assert_eq!((status, body["error"]["code"].as_str()), (504, Some("timeout")));
     assert!(t.elapsed() < Duration::from_secs(5));
     let r = h.http().post(h.url("/v1/chat/completions")).json(&chat_body(true)).send().await.unwrap();
@@ -407,7 +431,10 @@ async fn request_timeout_is_504_or_timeout_event() {
     let err: Json = serde_json::from_str(&events[events.len() - 2]).unwrap();
     assert_eq!(err["error"]["code"], "timeout");
     let e2 = engine.clone();
-    assert!(wait_until(|| e2.cancelled.load(Ordering::SeqCst) == 2, Duration::from_secs(5)).await, "timed-out work is cancelled");
+    assert!(
+        wait_until(|| e2.cancelled.load(Ordering::SeqCst) == 2, Duration::from_secs(5)).await,
+        "timed-out work is cancelled"
+    );
     h.shutdown().await;
 }
 
@@ -420,7 +447,11 @@ async fn model_load_unload_through_jobs() {
     let path = nano_infer::testing::write_synthetic_model(&models_dir, "tiny.gguf");
     let c = h.client(None);
     let job = c
-        .add_model(&nano_client::AddModel { path: path.display().to_string(), id: Some("tiny".into()), ..Default::default() })
+        .add_model(&nano_client::AddModel {
+            path: path.display().to_string(),
+            id: Some("tiny".into()),
+            ..Default::default()
+        })
         .await
         .unwrap();
     let job = c.wait_job(&job.id, Duration::from_millis(20), Some(Duration::from_secs(20))).await.unwrap();
@@ -469,7 +500,8 @@ async fn job_cancel_before_start() {
             Err(nano_core::NanoError::Cancelled)
         })
         .unwrap();
-    let queued = c.add_model(&nano_client::AddModel { path: p.display().to_string(), ..Default::default() }).await.unwrap();
+    let queued =
+        c.add_model(&nano_client::AddModel { path: p.display().to_string(), ..Default::default() }).await.unwrap();
     assert_eq!(c.job(&queued.id).await.unwrap().state, "queued");
     let j = c.cancel_job(&queued.id).await.unwrap();
     assert!(j.cancel_requested);
@@ -484,7 +516,8 @@ async fn job_cancel_before_start() {
 async fn unsupported_and_unavailable_features() {
     let h = Harness::start(Setup::default()).await;
     let c = h.client(None);
-    let e = c.run_benchmark(&nano_client::BenchRun { suite: "runtime".into(), ..Default::default() }).await.unwrap_err();
+    let e =
+        c.run_benchmark(&nano_client::BenchRun { suite: "runtime".into(), ..Default::default() }).await.unwrap_err();
     assert_eq!((e.code(), e.status()), ("unsupported", Some(501)));
     // Real vectors from an installed static embedder, or a structured error — never fakes.
     match c.embeddings(&nano_client::EmbeddingsRequest::new(vec!["привет".into(), "hello".into()])).await {
@@ -496,7 +529,10 @@ async fn unsupported_and_unavailable_features() {
             assert!((norm - 1.0).abs() < 1e-3 || norm > 0.0, "norm {norm}");
             assert!(r.model.starts_with("static:"), "{}", r.model);
             let e = c
-                .embeddings(&nano_client::EmbeddingsRequest { dimensions: Some(7), ..nano_client::EmbeddingsRequest::new(vec!["x".into()]) })
+                .embeddings(&nano_client::EmbeddingsRequest {
+                    dimensions: Some(7),
+                    ..nano_client::EmbeddingsRequest::new(vec!["x".into()])
+                })
                 .await
                 .unwrap_err();
             assert_eq!(e.code(), "unsupported", "no dimension truncation");
@@ -551,7 +587,10 @@ async fn graceful_shutdown_drains_then_cancels() {
     let models_dir = h.server.state().services.config.models_dir();
     let p = nano_infer::testing::write_synthetic_model(&models_dir, "g.gguf");
     let c = h.client(None);
-    let j = c.add_model(&nano_client::AddModel { path: p.display().to_string(), id: Some("g".into()), ..Default::default() }).await.unwrap();
+    let j = c
+        .add_model(&nano_client::AddModel { path: p.display().to_string(), id: Some("g".into()), ..Default::default() })
+        .await
+        .unwrap();
     c.wait_job(&j.id, Duration::from_millis(20), Some(Duration::from_secs(20))).await.unwrap();
     let j = c.load_model("g").await.unwrap();
     c.wait_job(&j.id, Duration::from_millis(20), Some(Duration::from_secs(20))).await.unwrap();
@@ -602,7 +641,14 @@ async fn pinned_model_engine_serves_pinned_models_only() {
 
     let models_dir = h.server.state().services.config.models_dir();
     let p = nano_infer::testing::write_synthetic_model(&models_dir, "pin.gguf");
-    let j = c.add_model(&nano_client::AddModel { path: p.display().to_string(), id: Some("pin".into()), ..Default::default() }).await.unwrap();
+    let j = c
+        .add_model(&nano_client::AddModel {
+            path: p.display().to_string(),
+            id: Some("pin".into()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
     assert!(c.wait_job(&j.id, Duration::from_millis(20), Some(Duration::from_secs(20))).await.unwrap().succeeded());
     let mut req = nano_client::ChatRequest::user("hi");
     req.model = "pin".into();
@@ -684,7 +730,9 @@ async fn orchestrator_routes_auto_requests_and_observes_cancellation() {
 
     let stats = c.stats().await.unwrap();
     assert!(stats["requests"].as_u64().unwrap() >= 4, "{stats}");
-    assert!(stats["by_route"]["algorithmic"].as_u64().unwrap_or(0) + stats["by_route"]["cache"].as_u64().unwrap_or(0) >= 2);
+    assert!(
+        stats["by_route"]["algorithmic"].as_u64().unwrap_or(0) + stats["by_route"]["cache"].as_u64().unwrap_or(0) >= 2
+    );
     assert_eq!(stats["by_route"]["neural"], 1);
     assert!(stats["latency"]["p50_ms"].is_number() && stats["queue_capacity"].is_number(), "{stats}");
     let rs = c.router_stats().await.unwrap();
