@@ -1,0 +1,388 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/startupjafari/jafari-nano/docs/bench/schema-v1.json",
+  "title": "Jafari Nano benchmark result v1",
+  "description": "One JSON file per run, written by `nano-bench` (crates/nano-bench/src/schema.rs is the Rust source of truth; tests/schema.rs checks that serialized results conform to this file). Metric definitions are normative in docs/BENCHMARK_PLAN.md §3. Option<T> fields are always present and `null` when unknown; only `extra` and `series[].cgroup_current_mib` may be omitted.",
+  "type": "object",
+  "required": [
+    "schema", "suite", "suite_version", "name", "created_utc", "engine", "runtime", "profile", "env", "noise",
+    "model", "repeats", "metric_defs_ref", "metrics", "resources", "quality", "noisy", "noisy_reasons", "status",
+    "error", "notes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "jafari-nano.bench.v1" },
+    "suite": { "enum": ["micro", "runtime", "service", "cold_start", "quality"] },
+    "suite_version": { "type": "string" },
+    "name": { "type": "string", "description": "Scenario inside the suite, e.g. `service.short_long`, `quality.b0`." },
+    "created_utc": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$" },
+    "engine": { "$ref": "#/$defs/EngineInfo" },
+    "runtime": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/RuntimeInfo" }] },
+    "profile": { "$ref": "#/$defs/ProfileInfo" },
+    "env": { "$ref": "#/$defs/Environment" },
+    "noise": { "$ref": "#/$defs/Noise" },
+    "model": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ModelInfo" }] },
+    "repeats": { "$ref": "#/$defs/RepeatPolicy" },
+    "metric_defs_ref": { "type": "string" },
+    "metrics": {
+      "type": "object",
+      "description": "Metric name (e.g. `server.tg_tps`, `long.ttft_ms`, `accuracy`) → metric.",
+      "additionalProperties": { "$ref": "#/$defs/Metric" }
+    },
+    "resources": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ResourceReport" }] },
+    "quality": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/QualityReport" }] },
+    "noisy": { "type": "boolean", "description": "A key metric over the CV threshold, or a loaded host." },
+    "noisy_reasons": { "type": "array", "items": { "type": "string" } },
+    "status": { "enum": ["ok", "partial", "failed", "skipped"] },
+    "error": { "type": ["string", "null"] },
+    "notes": { "type": "array", "items": { "type": "string" } },
+    "extra": { "description": "Scenario-specific structured data (e.g. raw llama-bench rows). Omitted when empty." }
+  },
+  "$defs": {
+    "OptNumber": { "type": ["number", "null"] },
+    "OptString": { "type": ["string", "null"] },
+    "OptUint": { "type": ["integer", "null"], "minimum": 0 },
+    "Uint": { "type": "integer", "minimum": 0 },
+    "EngineInfo": {
+      "type": "object",
+      "required": ["git_sha", "dirty", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "git_sha": { "$ref": "#/$defs/OptString" },
+        "dirty": { "type": ["boolean", "null"] },
+        "version": { "type": "string", "description": "nano-bench crate version." }
+      }
+    },
+    "RuntimeInfo": {
+      "type": "object",
+      "description": "Backend identification and the exact argument list (TD-015); the API key is redacted.",
+      "required": ["backend", "build", "version", "binary", "args", "endpoint"],
+      "additionalProperties": false,
+      "properties": {
+        "backend": { "type": "string" },
+        "build": { "$ref": "#/$defs/OptString" },
+        "version": { "$ref": "#/$defs/OptString" },
+        "binary": { "$ref": "#/$defs/OptString" },
+        "args": { "type": "array", "items": { "type": "string" } },
+        "endpoint": { "$ref": "#/$defs/OptString" }
+      }
+    },
+    "ProfileInfo": {
+      "type": "object",
+      "description": "Hardware profile (A1/A/B). `emulated` = Docker cgroup limits on a bigger host.",
+      "required": ["id", "emulated", "cpuset", "mem_limit_mib", "threads", "ctx"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/OptString" },
+        "emulated": { "type": "boolean" },
+        "cpuset": { "$ref": "#/$defs/OptString" },
+        "mem_limit_mib": { "$ref": "#/$defs/OptUint" },
+        "threads": { "$ref": "#/$defs/OptUint" },
+        "ctx": { "$ref": "#/$defs/OptUint" }
+      }
+    },
+    "CgroupLimitsInfo": {
+      "type": "object",
+      "required": ["path", "memory_max_mib", "memory_swap_max_mib", "cpu_quota_cores", "cpuset_effective"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string" },
+        "memory_max_mib": { "$ref": "#/$defs/OptUint" },
+        "memory_swap_max_mib": { "$ref": "#/$defs/OptUint" },
+        "cpu_quota_cores": { "$ref": "#/$defs/OptNumber" },
+        "cpuset_effective": { "$ref": "#/$defs/OptString" }
+      }
+    },
+    "Environment": {
+      "type": "object",
+      "required": [
+        "cpu", "simd", "arch", "kernel", "virtualized", "host_logical_cpus", "host_mem_mib", "affinity_cpus",
+        "physical_cores", "cgroup", "docker_version"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cpu": { "type": "string" },
+        "simd": { "type": "array", "items": { "type": "string" } },
+        "arch": { "type": "string" },
+        "kernel": { "type": "string" },
+        "virtualized": { "enum": ["none", "wsl2", "container", "wsl2+container"] },
+        "host_logical_cpus": { "$ref": "#/$defs/Uint" },
+        "host_mem_mib": { "$ref": "#/$defs/Uint" },
+        "affinity_cpus": { "type": "array", "items": { "$ref": "#/$defs/Uint" } },
+        "physical_cores": { "$ref": "#/$defs/Uint", "description": "Physical cores in the affinity mask (TD-014)." },
+        "cgroup": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/CgroupLimitsInfo" }] },
+        "docker_version": { "$ref": "#/$defs/OptString" }
+      }
+    },
+    "NoisePoint": {
+      "type": "object",
+      "required": ["loadavg", "top_cpu"],
+      "additionalProperties": false,
+      "properties": {
+        "loadavg": {
+          "type": "array",
+          "description": "1/5/15-minute load average; null when unreadable (counts as loaded).",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/OptNumber" }
+        },
+        "top_cpu": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "Noise": {
+      "type": "object",
+      "required": ["before", "after", "max_quiet_load", "noisy_host"],
+      "additionalProperties": false,
+      "properties": {
+        "before": { "$ref": "#/$defs/NoisePoint" },
+        "after": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/NoisePoint" }] },
+        "max_quiet_load": { "type": "number" },
+        "noisy_host": { "type": "boolean" }
+      }
+    },
+    "ModelInfo": {
+      "type": "object",
+      "required": ["id", "file", "sha256", "size_bytes", "quant"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "file": { "type": "string" },
+        "sha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
+        "size_bytes": { "$ref": "#/$defs/OptUint" },
+        "quant": { "$ref": "#/$defs/OptString" }
+      }
+    },
+    "RepeatPolicy": {
+      "type": "object",
+      "description": "Repeat policy actually applied (BENCHMARK_PLAN §5.3).",
+      "required": ["warmup", "repeats", "max_repeats", "cv_threshold", "key_metrics"],
+      "additionalProperties": false,
+      "properties": {
+        "warmup": { "$ref": "#/$defs/Uint" },
+        "repeats": { "$ref": "#/$defs/Uint" },
+        "max_repeats": { "$ref": "#/$defs/Uint" },
+        "cv_threshold": { "type": "number" },
+        "key_metrics": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "Metric": {
+      "type": "object",
+      "description": "Summary statistics (flattened) plus the raw finite samples they were computed from. Percentiles: linear interpolation (R type 7).",
+      "required": [
+        "def", "unit", "better", "n", "mean", "median", "stdev", "cv", "iqr", "min", "max", "p95", "p99", "noisy",
+        "samples"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "def": {
+          "enum": [
+            "cold_start", "warm_start", "model_load", "ttft", "total_latency", "decode_tps", "prefill_tps",
+            "cpu_seconds", "cpu_utilization", "peak_ram", "avg_ram", "quality", "cpu_seconds_per_correct",
+            "stability", "op_latency"
+          ]
+        },
+        "unit": { "type": "string" },
+        "better": { "enum": ["higher", "lower"] },
+        "n": { "$ref": "#/$defs/Uint" },
+        "mean": { "type": "number" },
+        "median": { "type": "number" },
+        "stdev": { "type": "number", "description": "Sample standard deviation (n − 1); 0 for n < 2." },
+        "cv": { "type": "number", "description": "stdev / |mean|." },
+        "iqr": { "type": "number" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "p95": { "type": "number" },
+        "p99": { "type": "number" },
+        "noisy": { "type": "boolean", "description": "n ≥ 2 and cv > repeats.cv_threshold." },
+        "samples": { "type": "array", "items": { "type": "number" } }
+      }
+    },
+    "Summary": {
+      "type": "object",
+      "required": ["n", "mean", "median", "stdev", "cv", "iqr", "min", "max", "p95", "p99"],
+      "additionalProperties": false,
+      "properties": {
+        "n": { "$ref": "#/$defs/Uint" },
+        "mean": { "type": "number" },
+        "median": { "type": "number" },
+        "stdev": { "type": "number" },
+        "cv": { "type": "number" },
+        "iqr": { "type": "number" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "p95": { "type": "number" },
+        "p99": { "type": "number" }
+      }
+    },
+    "Sample": {
+      "type": "object",
+      "description": "One 10 Hz sample of the measured process tree.",
+      "required": ["t_ms", "rss_mib", "anon_mib", "file_mib", "cpu_s", "procs"],
+      "additionalProperties": false,
+      "properties": {
+        "t_ms": { "type": "number" },
+        "rss_mib": { "type": "number", "description": "Σ VmRSS over the process tree." },
+        "anon_mib": { "type": "number" },
+        "file_mib": { "type": "number" },
+        "cpu_s": { "type": "number", "description": "Cumulative utime+stime of the tree since the root started." },
+        "procs": { "$ref": "#/$defs/Uint" },
+        "cgroup_current_mib": { "type": "number", "description": "memory.current; only when the cgroup is dedicated." }
+      }
+    },
+    "CgroupReport": {
+      "type": "object",
+      "required": [
+        "path", "dedicated", "peak_mib", "avg_current_mib", "anon_mib_at_peak_sample", "file_mib_at_peak_sample",
+        "cpu_s", "oom_kills"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string" },
+        "dedicated": {
+          "type": "boolean",
+          "description": "cgroup.procs ⊆ measured tree ∪ measurer; numbers below are null otherwise."
+        },
+        "peak_mib": { "$ref": "#/$defs/OptNumber" },
+        "avg_current_mib": { "$ref": "#/$defs/OptNumber" },
+        "anon_mib_at_peak_sample": { "$ref": "#/$defs/OptNumber" },
+        "file_mib_at_peak_sample": { "$ref": "#/$defs/OptNumber" },
+        "cpu_s": { "$ref": "#/$defs/OptNumber" },
+        "oom_kills": { "$ref": "#/$defs/OptUint" }
+      }
+    },
+    "ResourceReport": {
+      "type": "object",
+      "required": [
+        "root_pid", "interval_ms", "wall_s", "n_samples", "peak_rss_mib", "avg_rss_mib", "vm_hwm_sum_mib",
+        "peak_anon_mib", "peak_file_mib", "cpu_s", "cpu_cores_avg", "cgroup", "series"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "root_pid": { "$ref": "#/$defs/Uint" },
+        "interval_ms": { "type": "number" },
+        "wall_s": { "type": "number" },
+        "n_samples": { "$ref": "#/$defs/Uint", "description": "Samples taken (series may be downsampled)." },
+        "peak_rss_mib": { "type": "number", "description": "Max over samples of Σ VmRSS." },
+        "avg_rss_mib": { "type": "number" },
+        "vm_hwm_sum_mib": { "type": "number", "description": "Σ over processes of the last seen VmHWM (upper bound)." },
+        "peak_anon_mib": { "type": "number" },
+        "peak_file_mib": { "type": "number" },
+        "cpu_s": { "type": "number" },
+        "cpu_cores_avg": { "type": "number" },
+        "cgroup": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/CgroupReport" }] },
+        "series": { "type": "array", "items": { "$ref": "#/$defs/Sample" } }
+      }
+    },
+    "GenSettings": {
+      "type": "object",
+      "required": ["model_alias", "temperature", "max_tokens", "seed", "thinking", "system_prompt", "cache_prompt"],
+      "additionalProperties": false,
+      "properties": {
+        "model_alias": { "type": "string" },
+        "temperature": { "type": "number" },
+        "max_tokens": { "$ref": "#/$defs/Uint" },
+        "seed": { "$ref": "#/$defs/Uint" },
+        "thinking": { "type": "string" },
+        "system_prompt": { "$ref": "#/$defs/OptString" },
+        "cache_prompt": { "type": "boolean" }
+      }
+    },
+    "TaskOutcome": {
+      "type": "object",
+      "required": [
+        "id", "class", "lang", "split", "trap", "pass", "detail", "answer", "latency_ms", "cpu_s", "prompt_tokens",
+        "completion_tokens", "finish_reason", "error"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "class": { "type": "string" },
+        "lang": { "type": "string", "description": "ru | en for the bundled datasets." },
+        "split": { "enum": ["dev", "test"] },
+        "trap": { "type": "boolean" },
+        "pass": { "type": "boolean" },
+        "detail": { "type": "string", "description": "Checker explanation of the verdict." },
+        "answer": { "type": "string" },
+        "latency_ms": { "type": "number" },
+        "cpu_s": { "$ref": "#/$defs/OptNumber" },
+        "prompt_tokens": { "$ref": "#/$defs/OptUint" },
+        "completion_tokens": { "$ref": "#/$defs/OptUint" },
+        "finish_reason": { "$ref": "#/$defs/OptString" },
+        "error": { "$ref": "#/$defs/OptString" }
+      }
+    },
+    "Score": {
+      "type": "object",
+      "required": [
+        "n", "correct", "errors", "accuracy", "ci95_low", "ci95_high", "cpu_s", "cpu_s_per_correct",
+        "latency_ms_median", "completion_tokens"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "n": { "$ref": "#/$defs/Uint" },
+        "correct": { "$ref": "#/$defs/Uint" },
+        "errors": { "$ref": "#/$defs/Uint", "description": "Transport/runtime errors (counted as incorrect)." },
+        "accuracy": { "type": "number" },
+        "ci95_low": { "type": "number", "description": "Wilson score interval, z = 1.96." },
+        "ci95_high": { "type": "number" },
+        "cpu_s": { "$ref": "#/$defs/OptNumber" },
+        "cpu_s_per_correct": { "$ref": "#/$defs/OptNumber" },
+        "latency_ms_median": { "type": "number" },
+        "completion_tokens": { "$ref": "#/$defs/Uint" }
+      }
+    },
+    "Cost": {
+      "type": "object",
+      "required": [
+        "cpu_source", "cpu_s_total", "cpu_s_per_task", "cpu_s_per_correct", "wall_s_total", "latency_ms",
+        "prompt_tokens_total", "completion_tokens_total", "peak_rss_mib", "vm_hwm_mib", "cgroup_peak_mib",
+        "cgroup_cpu_s_total"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "cpu_source": { "type": "string" },
+        "cpu_s_total": { "$ref": "#/$defs/OptNumber" },
+        "cpu_s_per_task": { "$ref": "#/$defs/Summary" },
+        "cpu_s_per_correct": { "$ref": "#/$defs/OptNumber" },
+        "wall_s_total": { "type": "number" },
+        "latency_ms": { "$ref": "#/$defs/Summary" },
+        "prompt_tokens_total": { "$ref": "#/$defs/Uint" },
+        "completion_tokens_total": { "$ref": "#/$defs/Uint" },
+        "peak_rss_mib": { "$ref": "#/$defs/OptNumber" },
+        "vm_hwm_mib": { "$ref": "#/$defs/OptNumber" },
+        "cgroup_peak_mib": { "$ref": "#/$defs/OptNumber" },
+        "cgroup_cpu_s_total": { "$ref": "#/$defs/OptNumber" }
+      }
+    },
+    "DatasetInfo": {
+      "type": "object",
+      "required": ["files", "sha256", "n_selected", "filter"],
+      "additionalProperties": false,
+      "properties": {
+        "files": { "type": "array", "items": { "type": "string" } },
+        "sha256": { "type": "string", "description": "sha256 over the concatenated file bytes in (sorted) path order." },
+        "n_selected": { "$ref": "#/$defs/Uint" },
+        "filter": { "type": "string" }
+      }
+    },
+    "QualityReport": {
+      "type": "object",
+      "required": [
+        "dataset", "endpoint", "generation", "overall", "by_class", "by_lang", "by_split", "traps", "cost", "tasks"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "dataset": { "$ref": "#/$defs/DatasetInfo" },
+        "endpoint": { "type": "string" },
+        "generation": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/GenSettings" }] },
+        "overall": { "$ref": "#/$defs/Score" },
+        "by_class": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Score" } },
+        "by_lang": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Score" } },
+        "by_split": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Score" } },
+        "traps": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/Score" }] },
+        "cost": { "$ref": "#/$defs/Cost" },
+        "tasks": { "type": "array", "items": { "$ref": "#/$defs/TaskOutcome" } }
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+[package]
+name = "nano-bench"
+description = "Jafari Nano benchmark engine: resource sampler, micro/runtime/service/cold-start scenarios, schema v1 results, compare, quality runner and baseline B-0."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "nano-bench"
+path = "src/main.rs"
+
+# Test helper: allocates and touches N MiB, used to verify the RSS sampler (±5 %).
+[[bin]]
+name = "nano-bench-alloc-helper"
+path = "src/bin/alloc_helper.rs"
+
+[dependencies]
+nano-core.workspace = true
+clap.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+# Regex check type of the dataset contract (`check.type = "regex"`) and answer parsing.
+regex.workspace = true
+# NFKC for case-sensitive `exact` checks (already used by nano-core).
+unicode-normalization.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

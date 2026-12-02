@@ -42,6 +42,8 @@ axum = "0.8"
 tower = "0.5"
 tower-http = "0.6"
 futures-util = "0.3"
+# Unicode-aware regex (regex-lite `\w`/`\b` are ASCII-only and break Cyrillic).
+regex = "1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
