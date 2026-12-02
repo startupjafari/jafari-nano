@@ -15,6 +15,9 @@ use std::path::{Path, PathBuf};
 pub enum Split {
     Dev,
     Test,
+    /// Trap set of the Algorithmic Engine (`datasets/algo/traps.jsonl`): only a correct
+    /// answer or a structural refusal (NotApplicable) passes (Phase 3).
+    Traps,
 }
 
 impl Split {
@@ -22,6 +25,7 @@ impl Split {
         match self {
             Split::Dev => "dev",
             Split::Test => "test",
+            Split::Traps => "traps",
         }
     }
 }
@@ -32,7 +36,8 @@ impl std::str::FromStr for Split {
         match s {
             "dev" => Ok(Split::Dev),
             "test" => Ok(Split::Test),
-            other => Err(format!("unknown split `{other}` (dev|test)")),
+            "traps" => Ok(Split::Traps),
+            other => Err(format!("unknown split `{other}` (dev|test|traps)")),
         }
     }
 }
@@ -72,6 +77,66 @@ pub enum Check {
     /// The correct behaviour is to decline (engine returns NotApplicable). Any text
     /// answer fails; an explicit NotApplicable passes.
     NotApplicable {},
+    /// Every sub-check passes (e.g. required facts + length + language). Sub-checks that
+    /// need a reference (`exact`, `numeric`, `json_equal`, `choice`) use the task's `expected`.
+    AllOf { checks: Vec<Check> },
+    /// At least one sub-check passes (alternative acceptable answer shapes).
+    AnyOf { checks: Vec<Check> },
+    /// None of the values occurs in the answer (same matching as `contains_*`): forbidden
+    /// content such as an unconfirmed number or an untranslated source word.
+    NotContains { values: Vec<String> },
+    /// Answer length within `[min, max]` (inclusive; either bound optional).
+    Length {
+        unit: LengthUnit,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<u32>,
+    },
+    /// The answer is written in `lang` (share of Cyrillic among letters, see checker).
+    Lang { lang: Language },
+    /// Python code in the answer passes the `tests` (assert statements) when run in a
+    /// sandbox (bubblewrap: no network, read-only system, no home; time and memory limits).
+    CodeTests {
+        tests: String,
+        #[serde(default = "default_code_timeout", skip_serializing_if = "is_default_code_timeout")]
+        timeout_s: f64,
+    },
+}
+
+/// Unit of a [`Check::Length`] bound.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LengthUnit {
+    /// Whitespace-separated tokens containing at least one letter or digit.
+    Words,
+    /// Unicode scalar values of the cleaned answer.
+    Chars,
+    /// Sentences: runs ending with `.`, `!`, `?` or `…` (a trailing run without one counts).
+    Sentences,
+    /// Non-empty lines.
+    Lines,
+}
+
+impl LengthUnit {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            LengthUnit::Words => "words",
+            LengthUnit::Chars => "chars",
+            LengthUnit::Sentences => "sentences",
+            LengthUnit::Lines => "lines",
+        }
+    }
+}
+
+pub const DEFAULT_CODE_TIMEOUT_S: f64 = 10.0;
+
+fn default_code_timeout() -> f64 {
+    DEFAULT_CODE_TIMEOUT_S
+}
+
+fn is_default_code_timeout(t: &f64) -> bool {
+    *t == DEFAULT_CODE_TIMEOUT_S
 }
 
 fn is_false(b: &bool) -> bool {
@@ -89,7 +154,24 @@ impl Check {
             Check::JsonEqual { .. } => "json_equal",
             Check::Choice { .. } => "choice",
             Check::NotApplicable {} => "not_applicable",
+            Check::AllOf { .. } => "all_of",
+            Check::AnyOf { .. } => "any_of",
+            Check::NotContains { .. } => "not_contains",
+            Check::Length { .. } => "length",
+            Check::Lang { .. } => "lang",
+            Check::CodeTests { .. } => "code_tests",
         }
+    }
+
+    /// This check and all nested sub-checks (pre-order).
+    pub fn flatten(&self) -> Vec<&Check> {
+        let mut out = vec![self];
+        if let Check::AllOf { checks } | Check::AnyOf { checks } = self {
+            for c in checks {
+                out.extend(c.flatten());
+            }
+        }
+        out
     }
 }
 
@@ -112,6 +194,17 @@ pub struct Task {
     pub trap: bool,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Knowledge collection the task is about, as a path under `datasets/` (e.g.
+    /// `knowledge/corpus`). B-0 inserts the first N KB of it when `context` is empty
+    /// (BENCHMARK_PLAN §7); the Nano pipeline searches it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<String>,
+    /// Documents of the collection that contain the answer (file names).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<String>,
+    /// Reference answer for the LLM judge when `expected` is not a natural-language answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reference: Option<String>,
 }
 
 fn de_expected<'de, D: Deserializer<'de>>(d: D) -> Result<String, D::Error> {
@@ -131,6 +224,148 @@ impl Task {
             None => self.input.clone(),
         }
     }
+
+    /// Reference answer for the judge: `reference`, else `expected`.
+    pub fn reference_answer(&self) -> &str {
+        self.reference.as_deref().unwrap_or(&self.expected)
+    }
+
+    /// True when the task needs the knowledge collection and carries no context of its own.
+    pub fn needs_collection(&self) -> bool {
+        self.collection.is_some() && self.context.as_deref().is_none_or(|c| c.trim().is_empty())
+    }
+
+    /// The B-0 prompt: [`Task::prompt`], or for a collection task without context the naive
+    /// collection context (see [`naive_contexts`]), a blank line, then the input.
+    pub fn prompt_with(&self, naive: &NaiveContexts) -> String {
+        if self.needs_collection()
+            && let Some(ctx) = self.collection.as_ref().and_then(|c| naive.get(c))
+        {
+            return format!("{ctx}\n\n{}", self.input);
+        }
+        self.prompt()
+    }
+}
+
+/// Naive B-0 context per collection name.
+pub type NaiveContexts = std::collections::BTreeMap<String, String>;
+
+/// Build the naive context of every collection that `tasks` need (collections are paths
+/// relative to `root`, normally `datasets/`).
+pub fn naive_contexts(tasks: &[Task], root: &Path, max_bytes: usize) -> Result<NaiveContexts, String> {
+    let mut m = NaiveContexts::new();
+    for t in tasks.iter().filter(|t| t.needs_collection()) {
+        let Some(c) = t.collection.as_deref() else { continue };
+        if !m.contains_key(c) {
+            m.insert(c.to_string(), naive_collection_context(&root.join(c), max_bytes)?);
+        }
+    }
+    Ok(m)
+}
+
+/// Naive B-0 context for collection tasks (BENCHMARK_PLAN §7): the files of the collection
+/// in name order, each headed by `### <file name>`, concatenated and cut to the first
+/// `max_bytes` (at a char boundary). No retrieval, no cleaning.
+pub fn naive_collection_context(dir: &Path, max_bytes: usize) -> Result<String, String> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_file())
+        .collect();
+    files.sort();
+    let mut out = String::new();
+    for f in files {
+        let body = std::fs::read_to_string(&f).map_err(|e| format!("{}: {e}", f.display()))?;
+        let name = f.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        out.push_str(&format!("### {name}\n{}\n\n", body.trim()));
+        if out.len() >= max_bytes {
+            break;
+        }
+    }
+    if out.len() > max_bytes {
+        let mut cut = max_bytes;
+        while !out.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        out.truncate(cut);
+    }
+    Ok(out.trim_end().to_string())
+}
+
+/// File name of the frozen-split manifest (R-06).
+pub const MANIFEST_NAME: &str = "MANIFEST.sha256";
+
+/// `sha256sum`-compatible manifest (`<hex>  <name>` per line, sorted by name) of every
+/// `*.jsonl` file directly inside `dir`. `sha256sum -c MANIFEST.sha256` run in `dir`
+/// verifies it without nano-bench.
+pub fn manifest(dir: &Path) -> Result<String, String> {
+    let mut out = String::new();
+    for (name, path) in jsonl_in(dir)? {
+        let h = crate::llama::sha256_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        out.push_str(&format!("{h}  {name}\n"));
+    }
+    if out.is_empty() {
+        return Err(format!("{}: no *.jsonl files", dir.display()));
+    }
+    Ok(out)
+}
+
+fn jsonl_in(dir: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    let mut v: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
+        .map_err(|e| format!("{}: {e}", dir.display()))?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_file() && p.extension().is_some_and(|x| x == "jsonl"))
+        .map(|p| (p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), p))
+        .collect();
+    v.sort();
+    Ok(v)
+}
+
+/// Result of comparing a directory with its manifest.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct ManifestCheck {
+    pub ok: Vec<String>,
+    /// Listed files whose hash differs (tampering or an unrecorded regeneration).
+    pub changed: Vec<String>,
+    /// Listed files that are gone.
+    pub missing: Vec<String>,
+    /// `*.jsonl` files present but not listed.
+    pub extra: Vec<String>,
+}
+
+impl ManifestCheck {
+    pub fn passed(&self) -> bool {
+        self.changed.is_empty() && self.missing.is_empty() && self.extra.is_empty() && !self.ok.is_empty()
+    }
+}
+
+/// Compare `dir` with `dir/MANIFEST.sha256`.
+pub fn verify_manifest(dir: &Path) -> Result<ManifestCheck, String> {
+    let mpath = dir.join(MANIFEST_NAME);
+    let text = std::fs::read_to_string(&mpath).map_err(|e| format!("{}: {e}", mpath.display()))?;
+    let mut listed = BTreeMap::new();
+    for (n, line) in text.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let (hash, name) = line
+            .split_once("  ")
+            .ok_or_else(|| format!("{}:{}: expected `<sha256>  <file>`", mpath.display(), n + 1))?;
+        listed.insert(name.trim().to_string(), hash.trim().to_lowercase());
+    }
+    let mut r = ManifestCheck::default();
+    let present: BTreeMap<String, PathBuf> = jsonl_in(dir)?.into_iter().collect();
+    for (name, hash) in &listed {
+        match present.get(name) {
+            None => r.missing.push(name.clone()),
+            Some(p) => {
+                let h = crate::llama::sha256_file(p).map_err(|e| format!("{}: {e}", p.display()))?;
+                if &h == hash { r.ok.push(name.clone()) } else { r.changed.push(name.clone()) }
+            }
+        }
+    }
+    r.extra = present.keys().filter(|n| !listed.contains_key(*n)).cloned().collect();
+    Ok(r)
 }
 
 /// A loaded set of tasks with provenance.
@@ -199,36 +434,47 @@ pub struct Filter {
     pub splits: Vec<Split>,
     pub classes: Vec<TaskClass>,
     pub langs: Vec<Language>,
-    /// Keep at most N tasks per class (first N in file order).
+    /// Keep at most N tasks per class: languages are taken round-robin (first tasks of each
+    /// language in file order), so a limited run stays RU/EN balanced.
     pub limit_per_class: Option<usize>,
     pub ids: Vec<String>,
 }
 
 impl Filter {
     pub fn apply(&self, tasks: &[Task]) -> Vec<Task> {
-        let mut per_class: BTreeMap<TaskClass, usize> = BTreeMap::new();
-        let mut out = Vec::new();
-        for t in tasks {
-            if !self.splits.is_empty() && !self.splits.contains(&t.split) {
-                continue;
-            }
-            if !self.classes.is_empty() && !self.classes.contains(&t.class) {
-                continue;
-            }
-            if !self.langs.is_empty() && !self.langs.contains(&t.lang) {
-                continue;
-            }
-            if !self.ids.is_empty() && !self.ids.iter().any(|i| i == &t.id) {
-                continue;
-            }
-            let c = per_class.entry(t.class).or_insert(0);
-            if self.limit_per_class.is_some_and(|l| *c >= l) {
-                continue;
-            }
-            *c += 1;
-            out.push(t.clone());
+        let matched: Vec<usize> = (0..tasks.len())
+            .filter(|&i| {
+                let t = &tasks[i];
+                (self.splits.is_empty() || self.splits.contains(&t.split))
+                    && (self.classes.is_empty() || self.classes.contains(&t.class))
+                    && (self.langs.is_empty() || self.langs.contains(&t.lang))
+                    && (self.ids.is_empty() || self.ids.iter().any(|x| x == &t.id))
+            })
+            .collect();
+        let Some(limit) = self.limit_per_class else {
+            return matched.into_iter().map(|i| tasks[i].clone()).collect();
+        };
+        // class → language → indexes in file order
+        let mut groups: BTreeMap<TaskClass, BTreeMap<String, std::collections::VecDeque<usize>>> = BTreeMap::new();
+        for &i in &matched {
+            let lang = serde_json::to_string(&tasks[i].lang).unwrap_or_default();
+            groups.entry(tasks[i].class).or_default().entry(lang).or_default().push_back(i);
         }
-        out
+        let mut keep = std::collections::BTreeSet::new();
+        for by_lang in groups.values_mut() {
+            let mut taken = 0;
+            while taken < limit && by_lang.values().any(|q| !q.is_empty()) {
+                for q in by_lang.values_mut() {
+                    if taken < limit
+                        && let Some(i) = q.pop_front()
+                    {
+                        keep.insert(i);
+                        taken += 1;
+                    }
+                }
+            }
+        }
+        matched.into_iter().filter(|i| keep.contains(i)).map(|i| tasks[i].clone()).collect()
     }
 }
 
@@ -242,6 +488,49 @@ pub struct ValidationReport {
     pub by_lang: BTreeMap<String, usize>,
     pub by_check: BTreeMap<String, usize>,
     pub traps: usize,
+}
+
+/// Parameter sanity of one (sub-)check.
+fn check_params(c: &Check, t: &Task) -> Result<(), String> {
+    match c {
+        Check::Choice { options } if options.len() < 2 => Err("choice needs ≥ 2 options".into()),
+        Check::ContainsAll { values } | Check::ContainsAny { values } | Check::NotContains { values }
+            if values.is_empty() || values.iter().any(|v| v.trim().is_empty()) =>
+        {
+            Err(format!("{} needs non-empty values", c.type_name()))
+        }
+        Check::Regex { pattern } => regex::Regex::new(pattern).map(|_| ()).map_err(|e| format!("bad regex: {e}")),
+        Check::Numeric { tolerance } if !tolerance.is_finite() || *tolerance < 0.0 => {
+            Err("tolerance must be finite and ≥ 0".into())
+        }
+        Check::JsonEqual { .. } if serde_json::from_str::<serde_json::Value>(&t.expected).is_err() => {
+            Err("expected is not valid JSON".into())
+        }
+        Check::AllOf { checks } | Check::AnyOf { checks } if checks.is_empty() => {
+            Err(format!("{} needs ≥ 1 sub-check", c.type_name()))
+        }
+        Check::AllOf { checks } | Check::AnyOf { checks }
+            if checks.iter().any(|s| matches!(s, Check::NotApplicable {})) =>
+        {
+            Err("not_applicable cannot be nested".into())
+        }
+        Check::Length { min, max, .. } => match (min, max) {
+            (None, None) => Err("length needs min or max".into()),
+            (Some(a), Some(b)) if a > b => Err(format!("length min {a} > max {b}")),
+            _ => Ok(()),
+        },
+        Check::Lang { lang } if !matches!(lang, Language::Ru | Language::En) => Err("lang must be ru or en".into()),
+        Check::CodeTests { tests, timeout_s } => {
+            if tests.trim().is_empty() {
+                Err("code_tests needs tests".into())
+            } else if !timeout_s.is_finite() || *timeout_s <= 0.0 || *timeout_s > 120.0 {
+                Err("code_tests timeout_s must be in (0, 120]".into())
+            } else {
+                Ok(())
+            }
+        }
+        _ => Ok(()),
+    }
 }
 
 /// Validate a dataset: unique ids, well-formed checks, and **self-consistency** — the
@@ -269,37 +558,16 @@ pub fn validate(ds: &Dataset) -> ValidationReport {
         if t.trap {
             r.traps += 1;
         }
-        match &t.check {
-            Check::Choice { options } => {
-                if options.len() < 2 {
-                    r.errors.push(format!("{}: choice needs ≥ 2 options", t.id));
-                }
+        for c in t.check.flatten() {
+            if let Err(e) = check_params(c, t) {
+                r.errors.push(format!("{}: {e}", t.id));
             }
-            Check::ContainsAll { values } | Check::ContainsAny { values } => {
-                if values.is_empty() || values.iter().any(|v| v.trim().is_empty()) {
-                    r.errors.push(format!("{}: contains_* needs non-empty values", t.id));
-                }
-            }
-            Check::Regex { pattern } => {
-                if let Err(e) = regex::Regex::new(pattern) {
-                    r.errors.push(format!("{}: bad regex: {e}", t.id));
-                }
-            }
-            Check::Numeric { tolerance } => {
-                if !tolerance.is_finite() || *tolerance < 0.0 {
-                    r.errors.push(format!("{}: tolerance must be finite and ≥ 0", t.id));
-                }
-            }
-            Check::JsonEqual { .. } => {
-                if serde_json::from_str::<serde_json::Value>(&t.expected).is_err() {
-                    r.errors.push(format!("{}: expected is not valid JSON", t.id));
-                }
-            }
-            Check::Exact { .. } | Check::NotApplicable {} => {}
         }
         if !matches!(t.check, Check::NotApplicable {}) {
             let v = checker::check(t, &Answer::Text(&t.expected));
-            if !v.pass {
+            if v.ungraded {
+                r.warnings.push(format!("{}: self-check not run: {}", t.id, v.detail));
+            } else if !v.pass {
                 r.errors.push(format!("{}: expected answer fails its own check: {}", t.id, v.detail));
             }
         }
@@ -342,6 +610,13 @@ mod tests {
             r#"{"type":"json_equal","unordered_arrays":true}"#,
             r#"{"type":"choice","options":["x","y"]}"#,
             r#"{"type":"not_applicable"}"#,
+            r#"{"type":"all_of","checks":[{"type":"contains_any","values":["a"]},{"type":"length","unit":"words","max":5}]}"#,
+            r#"{"type":"any_of","checks":[{"type":"numeric","tolerance":0}]}"#,
+            r#"{"type":"not_contains","values":["x"]}"#,
+            r#"{"type":"length","unit":"sentences","min":1,"max":2}"#,
+            r#"{"type":"lang","lang":"en"}"#,
+            r#"{"type":"code_tests","tests":"assert f() == 1"}"#,
+            r#"{"type":"code_tests","tests":"assert f() == 1","timeout_s":3.0}"#,
         ] {
             let c: Check = serde_json::from_str(c).unwrap_or_else(|e| panic!("{c}: {e}"));
             let back = serde_json::to_string(&c).unwrap();
@@ -364,6 +639,81 @@ mod tests {
         assert_eq!(f.apply(&tasks).len(), 2);
         let f = Filter { splits: vec![Split::Test], ..Default::default() };
         assert!(f.apply(&tasks).is_empty());
+    }
+
+    #[test]
+    fn traps_split_and_optional_fields() {
+        let line = LINE.replace(r#""split":"dev""#, r#""split":"traps""#).replace(
+            r#""tags":[]"#,
+            r#""tags":[],"collection":"knowledge/corpus","sources":["ru_otpusk.md"],"reference":"4""#,
+        );
+        let t: Task = serde_json::from_str(&line).unwrap();
+        assert_eq!(t.split, Split::Traps);
+        assert_eq!("traps".parse::<Split>().unwrap(), Split::Traps);
+        assert_eq!(t.collection.as_deref(), Some("knowledge/corpus"));
+        assert!(t.needs_collection());
+        assert_eq!(t.reference_answer(), "4");
+        // Optional fields are not written when empty, so v1 lines stay byte-identical.
+        let plain: Task = serde_json::from_str(LINE).unwrap();
+        let back = serde_json::to_string(&plain).unwrap();
+        assert!(!back.contains("collection") && !back.contains("reference"), "{back}");
+    }
+
+    #[test]
+    fn nested_params_are_validated() {
+        let bad = LINE.replace(
+            r#"{"type":"numeric","tolerance":0}"#,
+            r#"{"type":"all_of","checks":[{"type":"numeric","tolerance":0},{"type":"length","unit":"words","min":5,"max":2}]}"#,
+        );
+        let t: Task = serde_json::from_str(&bad).unwrap();
+        let r = validate(&Dataset { tasks: vec![t], ..Default::default() });
+        assert!(r.errors.iter().any(|e| e.contains("min 5 > max 2")), "{:?}", r.errors);
+    }
+
+    #[test]
+    fn manifest_detects_changes_missing_and_extra_files() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("a.jsonl"), "{}\n").unwrap();
+        std::fs::write(d.path().join("b.jsonl"), "{}\n").unwrap();
+        let m = manifest(d.path()).unwrap();
+        assert_eq!(m.lines().count(), 2);
+        assert!(m.lines().next().unwrap().ends_with("  a.jsonl"));
+        std::fs::write(d.path().join(MANIFEST_NAME), &m).unwrap();
+        assert!(verify_manifest(d.path()).unwrap().passed());
+        std::fs::write(d.path().join("a.jsonl"), "{\"x\":1}\n").unwrap();
+        std::fs::remove_file(d.path().join("b.jsonl")).unwrap();
+        std::fs::write(d.path().join("c.jsonl"), "{}\n").unwrap();
+        let r = verify_manifest(d.path()).unwrap();
+        assert!(!r.passed());
+        assert_eq!(
+            (r.changed, r.missing, r.extra),
+            (vec!["a.jsonl".into()], vec!["b.jsonl".into()], vec!["c.jsonl".into()])
+        );
+    }
+
+    #[test]
+    fn limit_per_class_alternates_languages() {
+        let mk = |id: &str, lang: &str| -> Task {
+            serde_json::from_value(serde_json::json!({"id": id, "suite": "s", "split": "dev", "class": "arith",
+                "lang": lang, "input": "1+1", "expected": "2", "check": {"type": "numeric"}}))
+            .unwrap()
+        };
+        let tasks = vec![mk("a", "ru"), mk("b", "ru"), mk("c", "ru"), mk("d", "en"), mk("e", "en")];
+        let f = Filter { limit_per_class: Some(3), ..Default::default() };
+        let ids: Vec<String> = f.apply(&tasks).into_iter().map(|t| t.id).collect();
+        // Languages in name order (en, ru), one task each per round: 2 EN + 1 RU.
+        assert_eq!(ids, ["a", "d", "e"]);
+    }
+
+    #[test]
+    fn naive_context_is_cut_at_a_char_boundary() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("b.md"), "второй").unwrap();
+        std::fs::write(dir.path().join("a.md"), "первый документ").unwrap();
+        let all = naive_collection_context(dir.path(), 10_000).unwrap();
+        assert!(all.starts_with("### a.md\nпервый документ") && all.contains("### b.md\nвторой"), "{all}");
+        let cut = naive_collection_context(dir.path(), 15).unwrap();
+        assert!(cut.len() <= 15 && cut.starts_with("### a.md"), "{cut}");
     }
 
     #[test]

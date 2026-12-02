@@ -32,9 +32,12 @@ pub struct QualityOpts {
     /// Restrict to languages (ru|en, repeatable).
     #[arg(long = "lang")]
     pub langs: Vec<String>,
-    /// At most N tasks per class.
+    /// At most N tasks per class (RU/EN taken round-robin).
     #[arg(long)]
     pub limit_per_class: Option<usize>,
+    /// Only the task ids listed in this file (one per line).
+    #[arg(long)]
+    pub ids_file: Option<PathBuf>,
     #[arg(long, default_value_t = 256)]
     pub max_tokens: u32,
     #[arg(long, default_value_t = 0.0)]
@@ -46,6 +49,13 @@ pub struct QualityOpts {
     pub system_prompt: Option<String>,
     #[arg(long, default_value = "local")]
     pub model_alias: String,
+    /// B-0 naive retrieval (BENCHMARK_PLAN §7): a task that names a knowledge collection but
+    /// carries no context gets the first N KB of the collection's files (name order).
+    #[arg(long, default_value_t = 8)]
+    pub naive_context_kb: usize,
+    /// Directory that task `collection` paths are relative to.
+    #[arg(long, default_value = "datasets")]
+    pub collections_root: PathBuf,
     /// Print every task verdict to stderr.
     #[arg(long)]
     pub verbose: bool,
@@ -75,9 +85,20 @@ pub async fn run(o: &QualityOpts) -> BenchResultT<BenchResult> {
         classes: parse_list::<TaskClass>(&o.classes, "class")?,
         langs: parse_list::<Language>(&o.langs, "lang")?,
         limit_per_class: o.limit_per_class,
-        ids: Vec::new(),
+        ids: match &o.ids_file {
+            Some(p) => std::fs::read_to_string(p)
+                .map_err(|e| crate::error::BenchError::Config(format!("{}: {e}", p.display())))?
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .map(String::from)
+                .collect(),
+            None => Vec::new(),
+        },
     };
     let tasks = filter.apply(&ds.tasks);
+    let naive = dataset::naive_contexts(&tasks, &o.collections_root, o.naive_context_kb * 1024)
+        .map_err(crate::error::BenchError::Dataset)?;
     if tasks.is_empty() {
         r.status = crate::schema::Status::Skipped;
         r.error = Some("no tasks selected".into());
@@ -114,7 +135,17 @@ pub async fn run(o: &QualityOpts) -> BenchResultT<BenchResult> {
     let pid = sess.pid();
     let verbose = o.verbose;
     let t0 = std::time::Instant::now();
-    let outcomes = quality::run_tasks(&sess.http, &tasks, &settings, pid, |i, n, t| {
+    // Every outcome is appended as it arrives, so an interrupted run keeps its answers
+    // (`<result>.tasks.jsonl`, one TaskOutcome per line).
+    let partial_path = path.with_extension("tasks.jsonl");
+    let mut partial = std::fs::File::create(&partial_path)
+        .map_err(|e| eprintln!("[nano-bench] {}: {e} (no per-task log)", partial_path.display()))
+        .ok();
+    let outcomes = quality::run_tasks(&sess.http, &tasks, &settings, &naive, pid, |i, n, t| {
+        if let Some(f) = partial.as_mut() {
+            use std::io::Write as _;
+            let _ = serde_json::to_writer(&mut *f, t).map(|()| f.write_all(b"\n"));
+        }
         if verbose {
             eprintln!("[{i}/{n}] {} {} {}", t.id, if t.pass { "PASS" } else { "FAIL" }, t.detail);
         } else if i % 25 == 0 || i == n {
@@ -135,8 +166,8 @@ pub async fn run(o: &QualityOpts) -> BenchResultT<BenchResult> {
         sha256: ds.sha256.clone(),
         n_selected: tasks.len(),
         filter: format!(
-            "splits={:?} classes={:?} langs={:?} limit_per_class={:?}",
-            o.splits, o.classes, o.langs, o.limit_per_class
+            "splits={:?} classes={:?} langs={:?} limit_per_class={:?} naive_context_kb={}",
+            o.splits, o.classes, o.langs, o.limit_per_class, o.naive_context_kb
         ),
     };
     q.endpoint = sess.http.base().to_string();

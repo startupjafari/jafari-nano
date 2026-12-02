@@ -115,6 +115,9 @@ pub fn builtin() -> Vec<MicroCase> {
             check,
             trap: false,
             tags: vec![],
+            collection: None,
+            sources: vec![],
+            reference: None,
         }
     }
 

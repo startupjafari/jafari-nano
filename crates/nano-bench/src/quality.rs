@@ -219,13 +219,14 @@ pub async fn run_tasks(
     http: &Http,
     tasks: &[Task],
     settings: &GenSettings,
+    naive: &crate::dataset::NaiveContexts,
     cpu_pid: Option<u32>,
     mut progress: impl FnMut(usize, usize, &TaskOutcome),
 ) -> Vec<TaskOutcome> {
     let mut out = Vec::with_capacity(tasks.len());
     for (i, t) in tasks.iter().enumerate() {
         let cpu0 = cpu_pid.and_then(crate::procfs::cpu_seconds_of);
-        let res = http.chat(&settings.body(&t.prompt())).await;
+        let res = http.chat(&settings.body(&t.prompt_with(naive))).await;
         let cpu1 = cpu_pid.and_then(crate::procfs::cpu_seconds_of);
         let cpu_s = match (cpu0, cpu1) {
             (Some(a), Some(b)) => Some((b - a).max(0.0)),

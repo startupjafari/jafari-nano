@@ -78,10 +78,10 @@ def lang_of(j: int) -> str:
 
 # ---------------------------------------------------------------- arith
 
-def gen_arith(rng: random.Random):
+def gen_arith(rng, n=N_PER_CLASS):
     out = []
     kinds = ["mul", "addsub", "div", "percent", "power", "paren", "decimal", "precedence", "negative", "remainder"]
-    for j in range(N_PER_CLASS):
+    for j in range(n):
         lang, kind = lang_of(j), kinds[(j // 2) % len(kinds)]
         q_ru, q_en = "Ответь только числом.", "Answer with a number only."
         trap = False
@@ -146,14 +146,14 @@ def rand_date(rng, y0=2000, y1=2035):
     return dt.date.fromordinal(rng.randint(start, end))
 
 
-def gen_date_time(rng):
+def gen_date_time(rng, n=N_PER_CLASS):
     out = []
     kinds = ["weekday", "days_between", "add_days", "leap", "time_add", "month_days", "day_of_year"]
     months_ru_gen = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре",
                      "октябре", "ноябре", "декабре"]
     months_en = ["January", "February", "March", "April", "May", "June", "July", "August", "September",
                  "October", "November", "December"]
-    for j in range(N_PER_CLASS):
+    for j in range(n):
         lang, kind = lang_of(j), kinds[(j // 2) % len(kinds)]
         if kind == "weekday":
             d = rand_date(rng)
@@ -214,10 +214,10 @@ def gen_date_time(rng):
 
 # ---------------------------------------------------------------- unit_convert
 
-def gen_unit_convert(rng):
+def gen_unit_convert(rng, n=N_PER_CLASS):
     out = []
     kinds = ["km_m", "kg_g", "h_min", "mi_km", "lb_kg", "c_f", "f_c", "in_cm", "binary", "kmh_ms", "hm_min", "ml_l"]
-    for j in range(N_PER_CLASS):
+    for j in range(n):
         lang, kind = lang_of(j), kinds[(j // 2) % len(kinds)]
         num_only = "Ответь только числом." if lang == "ru" else "Answer with a number only."
         round2 = "Округли до сотых." if lang == "ru" else "Round to two decimal places."
@@ -294,10 +294,10 @@ PRODUCTS_RU = ["чайник", "лампа", "кружка", "блокнот", "
 PRODUCTS_EN = ["kettle", "lamp", "mug", "notebook", "backpack", "umbrella", "headphones", "cable"]
 
 
-def gen_json_ops(rng):
+def gen_json_ops(rng, n=N_PER_CLASS):
     out = []
     kinds = ["get", "count", "sum", "filter", "add", "remove", "rename", "nested", "argmax", "keys"]
-    for j in range(N_PER_CLASS):
+    for j in range(n):
         lang, kind = lang_of(j), kinds[(j // 2) % len(kinds)]
         names = NAMES_RU if lang == "ru" else NAMES_EN
         cities = CITIES_RU if lang == "ru" else CITIES_EN
@@ -392,12 +392,12 @@ WORDS_EN = ["river", "garden", "window", "planet", "silver", "orange", "bridge",
             "pencil", "market", "island", "button", "ladder", "harbor", "violet", "summer"]
 
 
-def gen_text_transform(rng):
+def gen_text_transform(rng, n=N_PER_CLASS):
     out = []
     kinds = ["upper", "lower", "reverse", "count_letter", "count_words", "sort_words", "remove_spaces", "title",
              "replace", "length", "acronym"]
     cs = {"type": "exact", "case_sensitive": True}
-    for j in range(N_PER_CLASS):
+    for j in range(n):
         lang, kind = lang_of(j), kinds[(j // 2) % len(kinds)]
         words = WORDS_RU if lang == "ru" else WORDS_EN
         phrase = " ".join(rng.sample(words, rng.randint(2, 4)))
@@ -483,11 +483,11 @@ def rand_phone(rng):
     return fmt_, "+" + e
 
 
-def gen_regex_extract(rng):
+def gen_regex_extract(rng, n=N_PER_CLASS):
     out = []
     kinds = ["emails", "phones", "urls", "numbers", "dates", "hashtags", "first_email", "count_emails", "money"]
     unordered = {"type": "json_equal", "unordered_arrays": True}
-    for j in range(N_PER_CLASS):
+    for j in range(n):
         lang, kind = lang_of(j), kinds[(j // 2) % len(kinds)]
         names = NAMES_RU if lang == "ru" else NAMES_EN
         if kind in ("emails", "first_email", "count_emails"):
@@ -680,11 +680,11 @@ SURNAMES_EN = ["Smith", "Johnson", "Brown", "Taylor", "Wilson", "Clark"]
 COMPANIES = ["Acme Corp", "Northwind", "BlueRiver Labs", "Kaspian Soft", "Orbita Systems", "GreenLeaf Foods"]
 
 
-def gen_extract_structured(rng):
+def gen_extract_structured(rng, n=N_PER_CLASS):
     out = []
     kinds = ["person", "order", "meeting", "company"]
     chk = {"type": "json_equal", "normalize_strings": True}
-    for j in range(N_PER_CLASS):
+    for j in range(n):
         lang, kind = lang_of(j), kinds[(j // 2) % len(kinds)]
         if kind == "person":
             age = rng.randint(19, 65)
@@ -855,6 +855,9 @@ def gen_chat_simple(_rng):
 COMP_LAT = ["NovaTech", "Altyn Soft", "BrightPath", "Kepler Robotics", "Silk Data", "Orion Foods", "Arman Logistics",
             "Zenit Energy", "Tulpar Motors", "Aqua Systems"]
 CITY_INDECL_RU = ["Алматы", "Тбилиси", "Баку", "Сочи", "Осло", "Хельсинки", "Торонто", "Токио", "Чикаго", "Мюнхен"]
+# "Мюнхен" is declinable: the text says "в городе Мюнхен", a summary says "в Мюнхене".
+CITY_LOC_RU = {"Мюнхен": "Мюнхене"}
+CITY_FORMS_RU = {"Мюнхен": ["Мюнхен", "Мюнхене", "Мюнхена", "Мюнхеном", "Мюнхену"]}
 CITY_EN2 = ["Almaty", "Tbilisi", "Baku", "Oslo", "Helsinki", "Toronto", "Tokyo", "Chicago", "Munich", "Lisbon"]
 PRODUCT_LAT = ["Atlas X2", "Nimbus 7", "Vega Pro", "Sirius Mini", "Polaris S", "Lyra One"]
 
@@ -874,38 +877,39 @@ FILLER_EN = [
 ]
 
 
-def gen_summarize(rng):
+def gen_summarize(rng, n=N_PER_CLASS):
     out = []
-    for j in range(N_PER_CLASS):
+    for j in range(n):
         lang = lang_of(j)
         kind = (j // 2) % 5
         comp = rng.choice(COMP_LAT)
-        n = rng.randint(12, 480)
+        cnt = rng.randint(12, 480)
         fill = rng.sample(FILLER_RU if lang == "ru" else FILLER_EN, 2)
         if lang == "ru":
             city = rng.choice(CITY_INDECL_RU)
+            city_loc = CITY_LOC_RU.get(city, city)
             prod = rng.choice(PRODUCT_LAT)
             year = rng.randint(2024, 2028)
             core = [
-                (f"Компания {comp} открыла новый офис в городе {city}. В нём будут работать {n} "
-                 f"{ru_plural(n, 'человек', 'человека', 'человек')}.",
-                 f"{comp} открыла офис в {city}, где будут работать {n} {ru_plural(n, 'человек', 'человека', 'человек')}.",
-                 [comp, city, str(n)]),
-                (f"Компания {comp} представила в городе {city} устройство {prod}. Первая партия составит {n} "
-                 f"{ru_plural(n, 'штуку', 'штуки', 'штук')}.",
-                 f"{comp} показала {prod} в {city}, первая партия — {n} {ru_plural(n, 'штука', 'штуки', 'штук')}.",
-                 [comp, prod, str(n)]),
+                (f"Компания {comp} открыла новый офис в городе {city}. В нём будут работать {cnt} "
+                 f"{ru_plural(cnt, 'человек', 'человека', 'человек')}.",
+                 f"{comp} открыла офис в {city_loc}, где будут работать {cnt} {ru_plural(cnt, 'человек', 'человека', 'человек')}.",
+                 [comp, city, str(cnt)]),
+                (f"Компания {comp} представила в городе {city} устройство {prod}. Первая партия составит {cnt} "
+                 f"{ru_plural(cnt, 'штуку', 'штуки', 'штук')}.",
+                 f"{comp} показала {prod} в {city_loc}, первая партия — {cnt} {ru_plural(cnt, 'штука', 'штуки', 'штук')}.",
+                 [comp, prod, str(cnt)]),
                 (f"В городе {city} компания {comp} построила склад. Проект планируют завершить в {year} году, "
-                 f"на складе появится {n} рабочих мест.",
-                 f"{comp} строит склад в {city}: {n} рабочих мест, завершение в {year} году.", [comp, city, str(n)]),
+                 f"на складе появится {cnt} рабочих мест.",
+                 f"{comp} строит склад в {city_loc}: {cnt} рабочих мест, завершение в {year} году.", [comp, city, str(cnt)]),
                 (f"Компания {comp} провела в городе {city} бесплатные курсы программирования. "
-                 f"Обучение прошли {n} студентов.",
-                 f"{comp} обучила {n} студентов программированию в {city}.", [comp, city, str(n)]),
-                (f"Стартап {comp} привлёк инвестиции на развитие сервиса {prod}. Сервисом уже пользуются {n} "
+                 f"Обучение прошли {cnt} студентов.",
+                 f"{comp} обучила {cnt} студентов программированию в {city_loc}.", [comp, city, str(cnt)]),
+                (f"Стартап {comp} привлёк инвестиции на развитие сервиса {prod}. Сервисом уже пользуются {cnt} "
                  f"компаний в городе {city}.",
-                 f"{comp} получила инвестиции для {prod}, которым пользуются {n} "
-                 f"{ru_plural(n, 'компания', 'компании', 'компаний')} в {city}.",
-                 [comp, prod, str(n)]),
+                 f"{comp} получила инвестиции для {prod}, которым пользуются {cnt} "
+                 f"{ru_plural(cnt, 'компания', 'компании', 'компаний')} в {city_loc}.",
+                 [comp, prod, str(cnt)]),
             ][kind]
             q = "Кратко перескажи текст в 1–2 предложениях, сохранив ключевые факты (кто, где, сколько)."
         else:
@@ -913,24 +917,49 @@ def gen_summarize(rng):
             prod = rng.choice(PRODUCT_LAT)
             year = rng.randint(2024, 2028)
             core = [
-                (f"{comp} has opened a new office in {city}. The office will employ {n} people.",
-                 f"{comp} opened an office in {city} for {n} employees.", [comp, city, str(n)]),
-                (f"{comp} presented the {prod} device in {city}. The first batch will be {n} units.",
-                 f"{comp} unveiled {prod} in {city} with a first batch of {n} units.", [comp, prod, str(n)]),
-                (f"{comp} is building a warehouse in {city}. The project is due in {year} and will create {n} jobs.",
-                 f"{comp}'s warehouse in {city} will create {n} jobs by {year}.", [comp, city, str(n)]),
-                (f"{comp} ran free programming courses in {city}. A total of {n} students completed the training.",
-                 f"{comp} trained {n} students in programming in {city}.", [comp, city, str(n)]),
-                (f"The startup {comp} raised funding to develop its {prod} service. {n} companies in {city} "
+                (f"{comp} has opened a new office in {city}. The office will employ {cnt} people.",
+                 f"{comp} opened an office in {city} for {cnt} employees.", [comp, city, str(cnt)]),
+                (f"{comp} presented the {prod} device in {city}. The first batch will be {cnt} units.",
+                 f"{comp} unveiled {prod} in {city} with a first batch of {cnt} units.", [comp, prod, str(cnt)]),
+                (f"{comp} is building a warehouse in {city}. The project is due in {year} and will create {cnt} jobs.",
+                 f"{comp}'s warehouse in {city} will create {cnt} jobs by {year}.", [comp, city, str(cnt)]),
+                (f"{comp} ran free programming courses in {city}. A total of {cnt} students completed the training.",
+                 f"{comp} trained {cnt} students in programming in {city}.", [comp, city, str(cnt)]),
+                (f"The startup {comp} raised funding to develop its {prod} service. {cnt} companies in {city} "
                  f"already use it.",
-                 f"{comp} raised money for {prod}, already used by {n} companies in {city}.", [comp, prod, str(n)]),
+                 f"{comp} raised money for {prod}, already used by {cnt} companies in {city}.", [comp, prod, str(cnt)]),
             ][kind]
             q = "Summarize the text in 1–2 sentences, keeping the key facts (who, where, how many)."
         text_, ref, facts = core
-        context = " ".join([fill[0], text_, fill[1]])
-        out.append(task("summarize", lang, q, ref, {"type": "contains_all", "values": facts}, context=context,
-                        tags=["key_facts"]))
+        parts = [fill[0], text_, fill[1]]
+        tags = ["key_facts"]
+        forbidden = []
+        if j >= N_PER_CLASS:
+            # v1 tasks (after the frozen v0 prefix, so v0 draws are unchanged): an
+            # unconfirmed figure that a faithful summary must not repeat.
+            m = cnt + rng.choice([100, 150, 200, 250, 300])
+            parts.insert(2, f"Ранее в прессе называлась цифра {m}, но компания её не подтвердила." if lang == "ru"
+                         else f"Earlier reports cited a figure of {m}, which the company has not confirmed.")
+            forbidden = [str(m)]
+            tags.append("distractor")
+        context = " ".join(parts)
+        out.append(task("summarize", lang, q, ref, summarize_check(facts, lang, forbidden), context=context,
+                        tags=tags))
     return out
+
+
+def summarize_check(facts, lang, forbidden=()):
+    """v1 check: every key fact, 4–45 words, at most 3 sentences, the task language and no
+    forbidden (unconfirmed) content."""
+    plain = [f for f in facts if f not in CITY_FORMS_RU]
+    checks = [{"type": "contains_all", "values": plain}]
+    checks += [{"type": "contains_any", "values": CITY_FORMS_RU[f]} for f in facts if f in CITY_FORMS_RU]
+    checks += [{"type": "length", "unit": "words", "min": 4, "max": 45},
+               {"type": "length", "unit": "sentences", "max": 3},
+               {"type": "lang", "lang": lang}]
+    if forbidden:
+        checks.append({"type": "not_contains", "values": list(forbidden)})
+    return {"type": "all_of", "checks": checks}
 
 
 # ---------------------------------------------------------------- translate (hand-written, verified)
@@ -1006,10 +1035,10 @@ def gen_translate(_rng):
 
 # ---------------------------------------------------------------- math_word
 
-def gen_math_word(rng):
+def gen_math_word(rng, n=N_PER_CLASS):
     out = []
     kinds = ["apples", "speed", "discount", "average", "age", "change", "area", "share", "growth", "perimeter"]
-    for j in range(N_PER_CLASS):
+    for j in range(n):
         lang, kind = lang_of(j), kinds[(j // 2) % len(kinds)]
         num_only = "Ответь только числом." if lang == "ru" else "Answer with a number only."
         name = rng.choice(NAMES_RU if lang == "ru" else NAMES_EN)
@@ -1070,6 +1099,8 @@ def gen_math_word(rng):
         elif kind == "growth":
             a = rng.randint(2, 40) * 50
             pct = rng.choice([4, 5, 8, 10, 12, 15, 20, 25, 30, 50])
+            while (a * pct) % 100:  # never taken for the v0 prefix (all v0 prices were whole)
+                a = rng.randint(2, 40) * 50
             b = a * (100 + pct) // 100
             assert Fraction(b - a, a) * 100 == pct
             v = pct
@@ -1100,10 +1131,10 @@ SYLL_EN = [("cats", "mammals", "Tom", "a cat", "a mammal"),
            ("dogs", "animals", "Rex", "a dog", "an animal")]
 
 
-def gen_reasoning(rng):
+def gen_reasoning(rng, n=N_PER_CLASS):
     out = []
     kinds = ["order", "syllogism", "sequence", "weekday_after", "legs", "queue", "cuts", "older"]
-    for j in range(N_PER_CLASS):
+    for j in range(n):
         lang, kind = lang_of(j), kinds[(j // 2) % len(kinds)]
         num_only = "Ответь только числом." if lang == "ru" else "Answer with a number only."
         if kind == "order":
@@ -1190,7 +1221,24 @@ def gen_reasoning(rng):
     return out
 
 
-# ---------------------------------------------------------------- main
+# ---------------------------------------------------------------- main (v1)
+#
+# v1 (Phase 10) layout and split policy:
+# - the 50 v0 tasks of each v0 class keep their ids and content and all go to **dev**
+#   (the v0 test split was already seen during Phases 3–4: nano-algo's OOD evaluation and
+#   regression tests used it), tagged "v0";
+# - new tasks are de-duplicated on (input, context) against v0 and each other, balanced
+#   RU/EN, then split dev/test by a seeded shuffle stratified by (lang, first tag);
+#   for translate and chat_simple, whose v0 dev already holds 50 tasks, all new tasks go
+#   to test;
+# - dev lives in jafari-mix/<class>.jsonl, the frozen test split in
+#   jafari-mix/test/<class>.jsonl (+ MANIFEST.sha256 written by `nano-bench dataset freeze`).
+
+import sys  # noqa: E402
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import v1_handwritten as hw  # noqa: E402
+import v1_templated as tp  # noqa: E402
 
 GENERATORS = [
     ("arith", gen_arith), ("date_time", gen_date_time), ("unit_convert", gen_unit_convert),
@@ -1199,6 +1247,116 @@ GENERATORS = [
     ("summarize", gen_summarize), ("translate", gen_translate), ("math_word", gen_math_word),
     ("reasoning", gen_reasoning),
 ]
+V0_CLASSES = [cls for cls, _ in GENERATORS]
+# Total tasks per class in v1 (v0 included).
+TARGET = {
+    "arith": 350, "date_time": 350, "unit_convert": 350, "json_ops": 350, "text_transform": 350,
+    "regex_extract": 350, "extract_structured": 350, "math_word": 350, "reasoning": 350, "classify": 350,
+    "summarize": 150, "translate": 100, "chat_simple": 100,
+    "similarity": 300, "multi_step": 300, "code": 260, "rewrite": 80, "doc_qa": 106, "search": 68,
+}
+ALL_NEW_TO_TEST = {"translate", "chat_simple"}
+# Hand-written classes: every unique new task is taken (the target above is informative).
+TAKE_ALL = {"translate", "chat_simple", "rewrite", "doc_qa", "search"}
+
+
+def translate_v0_with_second_group(rows):
+    """v1 check of the v0 translate pairs: two key-term groups + target language + length."""
+    pairs = [(ru, vals, ref, "en") for ru, vals, ref in RU_EN] + [(en, vals, ref, "ru") for en, vals, ref in EN_RU]
+    assert len(pairs) == len(rows)
+    for r, (src, vals, ref, target) in zip(rows, pairs):
+        assert src in r["input"], (src, r["input"])
+        r["check"] = hw.translate_check([vals, hw.TRANSLATE_V0_EXTRA[src]], target, ref)
+    return rows
+
+
+def v0_rows(cls):
+    gen = dict(GENERATORS)[cls]
+    rng = random.Random(f"{SEED}-{cls}")
+    rows = gen(rng) if cls in ("classify", "chat_simple", "translate") else gen(rng, N_PER_CLASS)
+    assert len(rows) == N_PER_CLASS, (cls, len(rows))
+    if cls == "translate":
+        translate_v0_with_second_group(rows)
+    return rows
+
+
+def new_candidates(cls, want):
+    """New (v1) tasks of a class, in generation order, possibly more than needed."""
+    over = 3 * want + 50
+    if cls in ("classify", "chat_simple", "translate"):
+        if cls == "classify":
+            return tp.gen_classify_more(random.Random(f"{SEED}-classify-v1"), over)
+        return hw.gen_chat_more() if cls == "chat_simple" else hw.gen_translate_more()
+    if cls in V0_CLASSES:
+        gen = dict(GENERATORS)[cls]
+        # Same RNG stream as v0: the first 50 are exactly the v0 tasks; skip them.
+        return gen(random.Random(f"{SEED}-{cls}"), N_PER_CLASS + over)[N_PER_CLASS:]
+    rng = random.Random(f"{SEED}-{cls}")
+    if cls == "similarity":
+        return tp.gen_similarity(rng, over)
+    if cls == "multi_step":
+        return tp.gen_multi_step(rng, over)
+    if cls == "code":
+        funcs = hw.gen_code_funcs()
+        return funcs + tp.gen_code_output(rng, 3 * (want - len(funcs)) + 50)
+    if cls == "rewrite":
+        return hw.gen_rewrite()
+    if cls == "doc_qa":
+        return hw.gen_doc_qa()
+    if cls == "search":
+        return hw.gen_search()
+    raise KeyError(cls)
+
+
+def pick_new(cls, cands, want, seen):
+    """De-duplicate and take `want` tasks, half RU and half EN (code: all function tasks)."""
+    quota = {"ru": want // 2, "en": want - want // 2}
+    if cls in TAKE_ALL:
+        quota = {"ru": len(cands), "en": len(cands)}
+    taken = []
+    for r in cands:
+        key = (r["input"], r["context"])
+        if key in seen or quota[r["lang"]] == 0:
+            continue
+        seen.add(key)
+        quota[r["lang"]] -= 1
+        taken.append(r)
+    if cls in TAKE_ALL:
+        if len(taken) != len(cands):
+            raise SystemExit(f"{cls}: duplicate hand-written tasks ({len(cands) - len(taken)})")
+    elif len(taken) != want:
+        raise SystemExit(f"{cls}: only {len(taken)} unique new tasks, want {want} (left {quota})")
+    return taken
+
+
+def stratified_split(cls, rows):
+    """dev/test per row: seeded shuffle inside (lang, first tag) groups, then alternate over
+    the concatenated groups (each group and the total balanced within ±1)."""
+    if cls in ALL_NEW_TO_TEST:
+        return ["test"] * len(rows)
+    groups = {}
+    for i, r in enumerate(rows):
+        groups.setdefault((r["lang"], r["tags"][0] if r["tags"] else ""), []).append(i)
+    rng = random.Random(f"{SEED}-{cls}-split-v1")
+    order = []
+    for key in sorted(groups):
+        idx = groups[key]
+        rng.shuffle(idx)
+        order.extend(idx)
+    split = [""] * len(rows)
+    for k, i in enumerate(order):
+        split[i] = "test" if k % 2 == 0 else "dev"
+    return split
+
+
+def record(cls, i, split, r):
+    rec = {"id": f"mix-{cls}-{i:04d}", "suite": SUITE, "split": split, "class": r["class"], "lang": r["lang"],
+           "input": r["input"], "context": r["context"], "expected": r["expected"], "check": r["check"],
+           "trap": r["trap"], "tags": r["tags"]}
+    for k in ("collection", "sources", "reference"):
+        if r.get(k):
+            rec[k] = r[k]
+    return rec
 
 
 def main():
@@ -1207,26 +1365,35 @@ def main():
     ap.add_argument("--out", default=str(here.parent / "jafari-mix"))
     args = ap.parse_args()
     out_dir = pathlib.Path(args.out)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    total = 0
-    for cls, gen in GENERATORS:
-        rng = random.Random(f"{SEED}-{cls}")
-        rows = gen(rng)
-        assert len(rows) == N_PER_CLASS, (cls, len(rows))
-        # Balanced dev/test split: seeded shuffle, alternate.
-        order = list(range(len(rows)))
-        random.Random(f"{SEED}-{cls}-split").shuffle(order)
-        split = {idx: ("dev" if k % 2 == 0 else "test") for k, idx in enumerate(order)}
-        lines = []
-        for i, r in enumerate(rows):
-            rec = {"id": f"mix-{cls}-{i + 1:04d}", "suite": SUITE, "split": split[i], "class": r["class"],
-                   "lang": r["lang"], "input": r["input"], "context": r["context"], "expected": r["expected"],
-                   "check": r["check"], "trap": r["trap"], "tags": r["tags"]}
-            lines.append(json.dumps(rec, ensure_ascii=False, separators=(",", ":")))
-        (out_dir / f"{cls}.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
-        total += len(rows)
-        print(f"{cls:20s} {len(rows)}")
-    print(f"total {total} → {out_dir}")
+    (out_dir / "test").mkdir(parents=True, exist_ok=True)
+    totals = {"dev": 0, "test": 0}
+    print(f"{'class':20s} {'dev':>5s} {'test':>5s}  ru/en")
+    for cls in TARGET:
+        recs = []
+        seen = set()
+        n = 0
+        if cls in V0_CLASSES:
+            for r in v0_rows(cls):
+                n += 1
+                seen.add((r["input"], r["context"]))
+                r["tags"] = r["tags"] + ["v0"]
+                recs.append(record(cls, n, "dev", r))
+        want = TARGET[cls] - n
+        new = pick_new(cls, new_candidates(cls, want), want, seen)
+        for r, sp in zip(new, stratified_split(cls, new)):
+            n += 1
+            recs.append(record(cls, n, sp, r))
+        for sp, path in (("dev", out_dir / f"{cls}.jsonl"), ("test", out_dir / "test" / f"{cls}.jsonl")):
+            lines = [json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in recs if x["split"] == sp]
+            if lines:
+                path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            elif path.exists():
+                path.unlink()
+            totals[sp] += len(lines)
+        dev = sum(x["split"] == "dev" for x in recs)
+        ru = sum(x["lang"] == "ru" for x in recs)
+        print(f"{cls:20s} {dev:5d} {len(recs) - dev:5d}  {ru}/{len(recs) - ru}")
+    print(f"total dev {totals['dev']} test {totals['test']} → {out_dir}")
 
 
 if __name__ == "__main__":

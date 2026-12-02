@@ -71,7 +71,7 @@
 5. **Маршрут** (`Router::route`, запись в историю), затем семантический кэш, если включён и есть эмбеддер.
 6. **План** (`Planner::plan`), затем исполнение шагов:
    - `ExecCtx{previous}` передаёт выходы предыдущих шагов (formalize → compute, retrieval → RAG);
-   - **отмена**: дочерний токен запроса, `cancel(request_id)`, корневой токен при shutdown;
+   - **отмена**: у каждого шага свой дочерний токен запроса; источники отмены — `cancel(request_id)` и корневой токен при shutdown. При отмене или таймауте движок отменяет токен шага и **дожидается** исполнителя до `CANCEL_GRACE` = 2 с, а не бросает его future. Так nano-infer подтверждает остановку и при необходимости убивает llama-server, застрявший в prompt processing (PHASE-5, «отмена»). Наружу возвращаются `Cancelled`/`Timeout`, как раньше;
    - **дедлайн** запроса и **таймаут шага** = min(остаток, `step.timeout_ms`);
    - нейронные шаги ждут семафор `max_parallel_inference`, ожидание считается в `queue_ms`.
 7. **Валидация** (`nano_algo::validate::all()`: `json_schema`, `arith_recompute`, `language_match`, `format_length`) → **эскалация** по плану планировщика. В provenance пишутся `Escalation{from, to, reason}`.
@@ -154,7 +154,7 @@
 
 ### 2.5 Тесты
 
-`cargo test -p nano-engine`: 8 unit (prompt, cpu, snapshot) + 12 интеграционных на `MockBackend` и фейковых исполнителях + 1 e2e с реальной моделью.
+`cargo test -p nano-engine`: 8 unit (prompt, cpu, snapshot) + 13 интеграционных на `MockBackend` и фейковых исполнителях + 1 e2e с реальной моделью.
 
 | Тест | Что проверяет |
 |---|---|
@@ -165,6 +165,7 @@
 | `validation_failure_escalates_to_the_next_tier` | «только числом» нарушено small → эскалация на standard; в Fast эскалации нет |
 | `plan_is_downgraded_under_memory_pressure` | Deep при 1200 MiB свободной RAM → small, `degraded` |
 | `cancel_stops_a_running_request` | `cancel(id)` → `Cancelled`, реестр очищен, счётчик ошибок |
+| `cancel_and_timeout_reach_the_backend` | отмена во время генерации и таймаут дедлайна доходят до cancel-токена backend'а (счётчик `cancels` мока); к возврату `run()` генерация уже завершена |
 | `deadline_is_enforced` | бюджет 150 мс: планировщик отказывает сразу по измеренному p95; без измерений движок обрывает по дедлайну < 2 с |
 | `full_queue_is_rejected` | parallel 1 + queue 1: третий запрос → `ResourceExhausted`; shutdown отменяет оба; после — `NotReady` |
 | `repeated_algorithmic_request_hits_the_exact_cache` | повтор алгоритмического → `cache_layer = exact`; нейронные ответы не кэшируются |
@@ -277,7 +278,7 @@ CARGO_BUILD_JOBS=2 cargo test -p nano-router -p nano-engine
 | Пайплайн сравнён с B-0 на Jafari Mix | сравнение есть | Fast против B-0 0.8B и 2B, 360/380 задач, §3.2 | ✅ (noisy, частично) |
 | Цель брифа: ≥ 3× меньше CPU-s на верный при качестве ≥ B-0 | ≥ 3× | 1.81× при +14.7 п.п. к B-0 0.8B; 2.14× при −3.3 п.п. к B-0 2B | ❌ на этом прогоне |
 | Политика: таблица качества/стоимости с провенансом, режимы, эскалация, downgrade | реализовано | `AdaptivePlanner` + тесты (§1, §2.5) | ✅ |
-| Оркестратор: конвейер, очередь, отмена, дедлайн, shutdown, статистика | реализовано | `Engine` + 12 тестов на моке + e2e на реальной модели | ✅ |
+| Оркестратор: конвейер, очередь, отмена, дедлайн, shutdown, статистика | реализовано | `Engine` + 13 тестов на моке + e2e на реальной модели | ✅ |
 
 ## 5. Зависимости
 

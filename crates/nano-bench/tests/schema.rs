@@ -200,10 +200,19 @@ fn committed_result_files_conform_to_schema_v1() {
             }
         }
     }
+    // Other phases keep their own report formats next to ours (algo-eval, router_eval,
+    // engine-eval); only files that declare result schema v1 are held to it.
+    let mut checked = 0;
     for p in &files {
         let v: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+        if v.get("schema").and_then(Value::as_str) != Some(nano_bench::schema::SCHEMA_ID) {
+            eprintln!("[schema] skip (not result schema v1): {}", p.display());
+            continue;
+        }
         check(&v, &p.display().to_string());
         BenchResult::read(p).unwrap_or_else(|e| panic!("{e}"));
+        checked += 1;
     }
-    eprintln!("[schema] {} committed result file(s) validated", files.len());
+    assert!(checked > 0 || files.is_empty(), "no result schema v1 file found under docs/bench/results");
+    eprintln!("[schema] {checked} committed result file(s) validated");
 }

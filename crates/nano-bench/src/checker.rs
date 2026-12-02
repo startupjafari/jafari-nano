@@ -5,7 +5,7 @@
 //! surrounding Markdown code fence is removed. Type-specific rules are documented on each
 //! function and in `datasets/README.md`.
 
-use crate::dataset::{Check, Task};
+use crate::dataset::{Check, LengthUnit, Task};
 use nano_core::Language;
 use nano_core::normalize::key_text;
 use serde_json::Value;
@@ -24,28 +24,45 @@ pub struct Verdict {
     pub pass: bool,
     /// Human-readable reason, e.g. `expected 391, got 392`.
     pub detail: String,
+    /// The check could not be executed (e.g. no code sandbox on this host). `pass` is
+    /// false; callers report such tasks separately instead of as model errors.
+    pub ungraded: bool,
 }
 
 impl Verdict {
     fn pass(detail: impl Into<String>) -> Verdict {
-        Verdict { pass: true, detail: detail.into() }
+        Verdict { pass: true, detail: detail.into(), ungraded: false }
     }
     fn fail(detail: impl Into<String>) -> Verdict {
-        Verdict { pass: false, detail: detail.into() }
+        Verdict { pass: false, detail: detail.into(), ungraded: false }
+    }
+    fn ungraded(detail: impl Into<String>) -> Verdict {
+        Verdict { pass: false, detail: format!("ungraded: {}", detail.into()), ungraded: true }
     }
 }
 
 /// Grade `answer` against `task`.
+///
+/// A structural refusal (`Answer::NotApplicable`) passes on `not_applicable` tasks and on
+/// **trap** tasks: on a trap only a wrong answer is a failure, a correct answer or a refusal
+/// both pass (Phase 3 rule, RISKS R-04).
 pub fn check(task: &Task, answer: &Answer<'_>) -> Verdict {
     let text = match (answer, &task.check) {
         (Answer::NotApplicable, Check::NotApplicable {}) => return Verdict::pass("declined as expected"),
+        (Answer::NotApplicable, _) if task.trap => return Verdict::pass("declined a trap (NotApplicable)"),
         (Answer::NotApplicable, _) => return Verdict::fail("declined (NotApplicable)"),
         (Answer::Text(_), Check::NotApplicable {}) => {
             return Verdict::fail("answered a task whose correct outcome is NotApplicable");
         }
         (Answer::Text(t), _) => clean_answer(t),
     };
-    match &task.check {
+    check_text(&text, task, &task.check)
+}
+
+/// Grade an already cleaned answer against one (sub-)check of `task`.
+fn check_text(text: &str, task: &Task, check: &Check) -> Verdict {
+    let text = text.to_string();
+    match check {
         Check::Exact { case_sensitive } => check_exact(&text, &task.expected, *case_sensitive),
         Check::Numeric { tolerance } => check_numeric(&text, &task.expected, *tolerance, task.lang),
         Check::ContainsAll { values } => check_contains(&text, values, true),
@@ -61,7 +78,168 @@ pub fn check(task: &Task, answer: &Answer<'_>) -> Verdict {
             },
         ),
         Check::Choice { options } => check_choice(&text, &task.expected, options),
-        Check::NotApplicable {} => Verdict::fail("unreachable"),
+        Check::NotApplicable {} => Verdict::fail("not_applicable cannot be graded on text"),
+        Check::AllOf { checks } => {
+            let mut parts = Vec::new();
+            for c in checks {
+                let v = check_text(&text, task, c);
+                if !v.pass {
+                    return Verdict { detail: format!("{}: {}", c.type_name(), v.detail), ..v };
+                }
+                parts.push(c.type_name());
+            }
+            Verdict::pass(format!("all {} sub-checks passed ({})", checks.len(), parts.join(", ")))
+        }
+        Check::AnyOf { checks } => {
+            let mut fails = Vec::new();
+            let mut ungraded = None;
+            for c in checks {
+                let v = check_text(&text, task, c);
+                if v.pass {
+                    return Verdict::pass(format!("{} passed", c.type_name()));
+                }
+                if v.ungraded {
+                    ungraded = Some(v.detail.clone());
+                }
+                fails.push(format!("{}: {}", c.type_name(), v.detail));
+            }
+            match ungraded {
+                Some(d) => Verdict::ungraded(d),
+                None => Verdict::fail(format!("no alternative passed ({})", fails.join("; "))),
+            }
+        }
+        Check::NotContains { values } => check_not_contains(&text, values),
+        Check::Length { unit, min, max } => check_length(&text, *unit, *min, *max),
+        Check::Lang { lang } => check_lang(&text, *lang),
+        Check::CodeTests { tests, timeout_s } => check_code(&text, tests, *timeout_s),
+    }
+}
+
+/// `not_contains`: none of the values occurs (key_text, word boundaries).
+pub fn check_not_contains(answer: &str, values: &[String]) -> Verdict {
+    let a = key_text(answer);
+    let found: Vec<&str> = values.iter().filter(|v| contains_word(&a, &key_text(v))).map(String::as_str).collect();
+    if found.is_empty() {
+        Verdict::pass(format!("none of {} forbidden values", values.len()))
+    } else {
+        Verdict::fail(format!("forbidden content: {}", found.join(", ")))
+    }
+}
+
+/// Length of `text` in `unit` (see [`LengthUnit`]).
+pub fn measure(text: &str, unit: LengthUnit) -> u32 {
+    let t = text.trim();
+    let n = match unit {
+        LengthUnit::Words => t.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)).count(),
+        LengthUnit::Chars => t.chars().count(),
+        LengthUnit::Lines => t.lines().filter(|l| !l.trim().is_empty()).count(),
+        LengthUnit::Sentences => {
+            // A sentence ends at a run of terminators followed by whitespace or the end.
+            let chars: Vec<char> = t.chars().collect();
+            let mut count = 0;
+            let mut has_word = false;
+            let mut i = 0;
+            while i < chars.len() {
+                let c = chars[i];
+                if c.is_alphanumeric() {
+                    has_word = true;
+                }
+                if matches!(c, '.' | '!' | '?' | '…') {
+                    let mut j = i;
+                    while j + 1 < chars.len() && matches!(chars[j + 1], '.' | '!' | '?' | '…') {
+                        j += 1;
+                    }
+                    let at_end = j + 1 >= chars.len() || chars[j + 1].is_whitespace();
+                    if at_end && has_word {
+                        count += 1;
+                        has_word = false;
+                    }
+                    i = j;
+                }
+                i += 1;
+            }
+            count + usize::from(has_word)
+        }
+    };
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// `length`: `min ≤ measure(answer) ≤ max`.
+pub fn check_length(answer: &str, unit: LengthUnit, min: Option<u32>, max: Option<u32>) -> Verdict {
+    let n = measure(answer, unit);
+    let ok = min.is_none_or(|m| n >= m) && max.is_none_or(|m| n <= m);
+    let range = format!(
+        "[{}, {}]",
+        min.map_or("-".to_string(), |m| m.to_string()),
+        max.map_or("-".to_string(), |m| m.to_string())
+    );
+    if ok {
+        Verdict::pass(format!("{n} {} within {range}", unit.as_str()))
+    } else {
+        Verdict::fail(format!("{n} {} outside {range}", unit.as_str()))
+    }
+}
+
+/// Share of Cyrillic letters among Cyrillic + Latin letters.
+pub fn cyrillic_share(text: &str) -> Option<f64> {
+    let (mut cyr, mut lat) = (0usize, 0usize);
+    for c in text.chars() {
+        if ('\u{0400}'..='\u{04FF}').contains(&c) && c.is_alphabetic() {
+            cyr += 1;
+        } else if c.is_ascii_alphabetic() || (('\u{00C0}'..='\u{024F}').contains(&c) && c.is_alphabetic()) {
+            lat += 1;
+        }
+    }
+    let letters = cyr + lat;
+    (letters > 0).then(|| cyr as f64 / letters as f64)
+}
+
+/// Thresholds of the `lang` check: Russian text may carry Latin names and brands, English
+/// text may not carry untranslated Cyrillic.
+pub const RU_MIN_CYRILLIC: f64 = 0.5;
+pub const EN_MAX_CYRILLIC: f64 = 0.1;
+
+/// `lang`: RU needs ≥ 50 % Cyrillic letters, EN ≤ 10 %.
+pub fn check_lang(answer: &str, lang: Language) -> Verdict {
+    let Some(share) = cyrillic_share(answer) else { return Verdict::fail("no letters in answer") };
+    let ok = match lang {
+        Language::Ru => share >= RU_MIN_CYRILLIC,
+        Language::En => share <= EN_MAX_CYRILLIC,
+        _ => false,
+    };
+    let msg = format!("Cyrillic share {:.0} % for {lang:?}", share * 100.0);
+    if ok { Verdict::pass(msg) } else { Verdict::fail(format!("wrong language: {msg}")) }
+}
+
+/// The Python source in an answer: the first fenced block (any or no language tag), else
+/// the whole (already cleaned) answer.
+pub fn extract_code(answer: &str) -> String {
+    let mut rest = answer;
+    while let Some(i) = rest.find("```") {
+        let after = &rest[i + 3..];
+        let Some(nl) = after.find('\n') else { break };
+        let tag = after[..nl].trim().to_lowercase();
+        let body = &after[nl + 1..];
+        let Some(end) = body.find("```") else { break };
+        if tag.is_empty() || tag == "python" || tag == "py" || tag == "python3" {
+            return body[..end].trim_end().to_string();
+        }
+        rest = &body[end + 3..];
+    }
+    answer.to_string()
+}
+
+/// `code_tests`: run the answer's code and the tests in the sandbox.
+pub fn check_code(answer: &str, tests: &str, timeout_s: f64) -> Verdict {
+    let code = extract_code(answer);
+    if code.trim().is_empty() {
+        return Verdict::fail("no code in answer");
+    }
+    match crate::sandbox::run_python_tests(&code, tests, std::time::Duration::from_secs_f64(timeout_s)) {
+        Err(e) => Verdict::ungraded(e),
+        Ok(o) if o.passed => Verdict::pass(format!("tests passed in {:.0} ms", o.wall_ms)),
+        Ok(o) if o.timed_out => Verdict::fail(format!("timeout after {timeout_s} s")),
+        Ok(o) => Verdict::fail(format!("tests failed: {}", clip(o.stderr_tail.trim(), 200))),
     }
 }
 
@@ -611,6 +789,9 @@ mod tests {
             check,
             trap: false,
             tags: vec![],
+            collection: None,
+            sources: vec![],
+            reference: None,
         }
     }
 
@@ -740,5 +921,64 @@ mod tests {
         assert!(!super::check(&t, &Answer::Text("42")).pass);
         let n = task(Check::Numeric { tolerance: 0.0 }, "4", Language::En);
         assert!(!super::check(&n, &Answer::NotApplicable).pass);
+        // On a trap a refusal is fine, a wrong answer is not (Phase 3 rule).
+        let mut trap = task(Check::Numeric { tolerance: 0.0 }, "26", Language::En);
+        trap.trap = true;
+        assert!(super::check(&trap, &Answer::NotApplicable).pass);
+        assert!(super::check(&trap, &Answer::Text("26")).pass);
+        assert!(!super::check(&trap, &Answer::Text("36")).pass);
+    }
+
+    #[test]
+    fn composite_and_constraint_checks() {
+        let facts = Check::AllOf {
+            checks: vec![
+                Check::ContainsAny { values: vec!["Осло".into()] },
+                Check::ContainsAny {
+                    values: vec!["454".into(), "четыреста пятьдесят четыре".into()]
+                },
+                Check::NotContains { values: vec!["500".into()] },
+                Check::Length { unit: LengthUnit::Words, min: Some(3), max: Some(20) },
+                Check::Lang { lang: Language::Ru },
+            ],
+        };
+        assert!(passes(facts.clone(), "", "Orion Foods открыла офис в Осло на 454 сотрудника."));
+        let v = super::check(&task(facts.clone(), "", Language::Ru), &Answer::Text("Офис в Осло на 500 человек, 454."));
+        assert!(!v.pass && v.detail.starts_with("not_contains"), "{}", v.detail);
+        assert!(!passes(facts.clone(), "", "Orion Foods opened an office in Oslo for 454 people, Осло."));
+        let long = format!("Офис в Осло, 454 человека. {}", "слово ".repeat(30));
+        assert!(!passes(facts, "", &long));
+        let any = Check::AnyOf {
+            checks: vec![Check::Numeric { tolerance: 0.0 }, Check::ContainsAny { values: vec!["четыре".into()] }],
+        };
+        assert!(passes(any.clone(), "4", "Ответ: 4"));
+        assert!(passes(any.clone(), "4", "четыре"));
+        assert!(!passes(any, "4", "пять"));
+    }
+
+    #[test]
+    fn length_and_language_measures() {
+        assert_eq!(measure("Привет, мир! Как дела? Хорошо.", LengthUnit::Sentences), 3);
+        assert_eq!(measure("Цена 3.5 рубля. Всё", LengthUnit::Sentences), 2);
+        assert_eq!(measure("one two — three", LengthUnit::Words), 3);
+        assert_eq!(measure("a\n\n b \n", LengthUnit::Lines), 2);
+        assert_eq!(measure(" абв ", LengthUnit::Chars), 3);
+        assert!(check_lang("Компания NovaTech открыла офис в Бостоне.", Language::Ru).pass);
+        assert!(!check_lang("NovaTech opened an office in Boston.", Language::Ru).pass);
+        assert!(check_lang("NovaTech opened an office in Boston.", Language::En).pass);
+        assert!(!check_lang("It is дождь today.", Language::En).pass);
+        assert!(!check_lang("12345", Language::En).pass);
+    }
+
+    #[test]
+    fn code_extraction() {
+        assert_eq!(extract_code("Вот код:\n```python\ndef f():\n    return 1\n```\nГотово"), "def f():\n    return 1");
+        assert_eq!(extract_code("```text\nno\n```\n```\nx = 1\n```"), "x = 1");
+        assert_eq!(extract_code("def g(): pass"), "def g(): pass");
+        let t = task(Check::CodeTests { tests: "assert sq(3) == 9".into(), timeout_s: 10.0 }, "", Language::En);
+        let v = super::check(&t, &Answer::Text("```python\ndef sq(x):\n    return x * x\n```"));
+        assert!(v.pass || v.ungraded, "{v:?}");
+        let v = super::check(&t, &Answer::Text("def sq(x):\n    return x + x"));
+        assert!(!v.pass);
     }
 }

@@ -28,7 +28,7 @@ pub enum BenchCommand {
     /// Cold vs warm start: exec → ready, model load, first token.
     ColdStart(cold_start::ColdStartOpts),
     /// Quality runner; with one spawned model this is baseline B-0.
-    Quality(quality::QualityOpts),
+    Quality(Box<quality::QualityOpts>),
     /// Compare two result files with noise bands.
     Compare {
         baseline: PathBuf,
@@ -43,6 +43,44 @@ pub enum BenchCommand {
         /// Exit with status 1 if any metric or quality group regressed.
         #[arg(long)]
         fail_on_regression: bool,
+    },
+    /// LLM judge: calibrate against hand labels, or judge a stored quality result.
+    Judge {
+        #[command(subcommand)]
+        cmd: JudgeCmd,
+    },
+    /// Product hypothesis: B-0 vs the Nano pipeline (HTTP API) on the frozen test split.
+    Hypothesis(Box<crate::hypothesis::HypothesisOpts>),
+    /// Regression gates from `datasets/gates.toml` (exit 1 on a failed or errored gate).
+    Gate {
+        #[arg(long, default_value = "datasets/gates.toml")]
+        file: PathBuf,
+        /// Profile: `ci` (deterministic, no models) or `nightly` (adds model-backed gates).
+        #[arg(long, default_value = "ci")]
+        profile: String,
+        /// Treat pending/skipped gates as failures.
+        #[arg(long)]
+        strict: bool,
+        /// Run only these gate ids (repeatable).
+        #[arg(long)]
+        only: Vec<String>,
+        #[arg(long, default_value = "target/nano-bench/gates")]
+        out_dir: PathBuf,
+        /// Report file (default: `<out-dir>/gate-<profile>.json`).
+        #[arg(long)]
+        json: Option<PathBuf>,
+        /// List gates and profiles, run nothing.
+        #[arg(long)]
+        list: bool,
+        #[arg(long)]
+        verbose: bool,
+    },
+    /// Store a quality result as the model-backed gate baseline (per-task verdicts).
+    Baseline {
+        #[arg(long)]
+        from: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
     },
     /// Dataset tools.
     Dataset {
@@ -81,11 +119,32 @@ pub enum BenchCommand {
 }
 
 #[derive(Debug, Subcommand)]
+pub enum JudgeCmd {
+    /// Judge the hand-labelled dev items; report accuracy and Cohen's κ per class.
+    Calibrate(Box<crate::judge::CalibrateOpts>),
+    /// Judge the answers of a quality result for the classes the calibration accepted.
+    Run(Box<crate::judge::RunOpts>),
+}
+
+#[derive(Debug, Subcommand)]
 pub enum DatasetCmd {
     /// Validate format, ids, check params and expected-answer self-consistency.
     Validate {
         #[arg(required = true)]
         paths: Vec<PathBuf>,
+    },
+    /// Freeze a split directory: write `MANIFEST.sha256` (sha256sum format) over its
+    /// `*.jsonl` files (R-06). Refuses to overwrite an existing manifest without `--force`.
+    Freeze {
+        #[arg(default_value = "datasets/quality/jafari-mix/test")]
+        dir: PathBuf,
+        #[arg(long)]
+        force: bool,
+    },
+    /// Verify a frozen split against its `MANIFEST.sha256` (exit 1 on any difference).
+    Verify {
+        #[arg(default_value = "datasets/quality/jafari-mix/test")]
+        dir: PathBuf,
     },
 }
 
@@ -125,7 +184,27 @@ pub fn run(cmd: BenchCommand) -> i32 {
             json,
             fail_on_regression,
         ),
+        BenchCommand::Judge { cmd: JudgeCmd::Calibrate(o) } => {
+            runtime().block_on(crate::judge::calibrate(&o)).map(|_| 0).map_err(|e| e.to_string())
+        }
+        BenchCommand::Judge { cmd: JudgeCmd::Run(o) } => {
+            runtime().block_on(crate::judge::run(&o)).map(|_| 0).map_err(|e| e.to_string())
+        }
+        BenchCommand::Hypothesis(o) => {
+            runtime().block_on(crate::hypothesis::run(&o)).map(|_| 0).map_err(|e| e.to_string())
+        }
+        BenchCommand::Gate { file, profile, strict, only, out_dir, json, list, verbose } => {
+            cmd_gate(&file, &profile, strict, only, out_dir, json, list, verbose)
+        }
+        BenchCommand::Baseline { from, out } => crate::gate::baseline_from_result(&from).and_then(|b| {
+            let text = serde_json::to_string_pretty(&b).map_err(|e| e.to_string())?;
+            std::fs::write(&out, text + "\n").map_err(|e| format!("{}: {e}", out.display()))?;
+            eprintln!("{} tasks → {}", b.tasks.len(), out.display());
+            Ok(0)
+        }),
         BenchCommand::Dataset { cmd: DatasetCmd::Validate { paths } } => cmd_validate(&paths),
+        BenchCommand::Dataset { cmd: DatasetCmd::Freeze { dir, force } } => cmd_freeze(&dir, force),
+        BenchCommand::Dataset { cmd: DatasetCmd::Verify { dir } } => cmd_verify(&dir),
         BenchCommand::Profiles { get, field } => match get {
             None => {
                 println!("id\tcpuset\tmem\tthreads\tctx\tb0_model");
@@ -217,6 +296,77 @@ fn cmd_validate(paths: &[PathBuf]) -> Result<i32, String> {
         ds.sha256
     );
     Ok(if rep.errors.is_empty() { 0 } else { 1 })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_gate(
+    file: &std::path::Path,
+    profile: &str,
+    strict: bool,
+    only: Vec<String>,
+    out_dir: PathBuf,
+    json: Option<PathBuf>,
+    list: bool,
+    verbose: bool,
+) -> Result<i32, String> {
+    use crate::gate;
+    let gf = gate::load(file)?;
+    if list {
+        for (name, p) in &gf.profile {
+            println!("profile {name}: {} — {}", p.gates.join(", "), p.description);
+        }
+        for g in &gf.gate {
+            println!(
+                "{:28} phase {:>2}  {:?}  {}",
+                g.id,
+                g.phase.map_or("-".into(), |p| p.to_string()),
+                g.kind,
+                g.title
+            );
+        }
+        return Ok(0);
+    }
+    let repo = std::env::current_dir().map_err(|e| e.to_string())?;
+    let o = gate::RunOpts { repo, out_dir: out_dir.clone(), strict, only, verbose };
+    let r = gate::run(file, &gf, profile, &o)?;
+    let path = json.unwrap_or_else(|| out_dir.join(format!("gate-{profile}.json")));
+    std::fs::write(&path, serde_json::to_string_pretty(&r).map_err(|e| e.to_string())? + "\n")
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    println!("{:28} {:8} {:>8}  reason", "gate", "status", "time");
+    for g in &r.gates {
+        println!("{:28} {:8} {:>7.1}s  {}", g.id, gate::status_str(g.status), g.duration_s, g.reason);
+    }
+    println!("summary {:?} ok={} → {}", r.summary, r.ok, path.display());
+    Ok(if r.ok { 0 } else { 1 })
+}
+
+fn cmd_freeze(dir: &std::path::Path, force: bool) -> Result<i32, String> {
+    let path = dir.join(dataset::MANIFEST_NAME);
+    if path.exists() && !force {
+        return Err(format!("{} exists; a frozen split is not re-frozen without --force", path.display()));
+    }
+    let m = dataset::manifest(dir)?;
+    std::fs::write(&path, &m).map_err(|e| format!("{}: {e}", path.display()))?;
+    eprintln!("{} files → {}", m.lines().count(), path.display());
+    Ok(0)
+}
+
+fn cmd_verify(dir: &std::path::Path) -> Result<i32, String> {
+    let r = dataset::verify_manifest(dir)?;
+    println!("{}", serde_json::to_string_pretty(&r).map_err(|e| e.to_string())?);
+    if r.passed() {
+        eprintln!("{}: {} files match {}", dir.display(), r.ok.len(), dataset::MANIFEST_NAME);
+        Ok(0)
+    } else {
+        eprintln!(
+            "{}: manifest mismatch (changed {:?}, missing {:?}, extra {:?})",
+            dir.display(),
+            r.changed,
+            r.missing,
+            r.extra
+        );
+        Ok(1)
+    }
 }
 
 fn fail(msg: String) -> i32 {

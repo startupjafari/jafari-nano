@@ -1,0 +1,608 @@
+{
+ "schema": "jafari-nano.judge-labels.v1",
+ "protocol": "Hand labels made blind to judge output and to the programmatic check, by reading the task (input, context) and the candidate only. Labeller: the Phase 10 quality agent (not a human annotator; to be re-labelled or spot-checked by a human, see docs/quality/README.md). summarize: pass iff every key fact of the text (who, where, how many, the event) is present and correct, nothing is contradicted or invented, no claim is attributed to the wrong actor, at most 2 sentences; loose connectives and paraphrase are fine. translate: pass iff the meaning is faithful, the answer is in the target language and grammatical; dropping a politeness word (please) is fine; echoing the instruction or answering in the source language fails. rewrite: pass iff the requested transformation is done (style/length/format), all facts kept, nothing invented, target language. doc_qa: pass iff the answer states the fact asked for, consistent with the context, or correctly says the answer is absent when it is.",
+ "items": [
+  {
+   "task_id": "mix-summarize-0001",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Офис компании Orion Foods в Осле, где будут работать 454 человек, считается важным шагом для развития города.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0002",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Tulpar Motors has opened a new office in Almaty employing 470 people, with experts expecting strong demand next year despite the lack of further details about the deal.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0004",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Arman Logistics presented the Vega Pro device in Toronto, with the first batch expected to be 191 units, while experts anticipate strong demand for the product next year.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0008",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Kepler Robotics successfully completed 281 free programming courses in Munich, with industry representatives emphasizing that this initiative is crucial for the city's future.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0009",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Стартап Zenit Energy привлек инвестиции для развития сервиса Vega Pro, который уже используется 179 компаниями в городе Хельсинки.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0011",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Компания Kepler Robotics открыла новый офис в Хельсинки, где будут работать 75 человек, несмотря на то, что рынок региона растёт уже несколько лет подряд.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0012",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "BrightPath has opened a new office in Helsinki employing 450 people, which has been welcomed by local authorities.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0013",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Турпар-Моторс представил в Алматы устройство Vega Pro, первая партия из которых составит 286 штук, что подтверждает важность компании для развития города.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0015",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Компания Silk Data планирует завершить строительство склада в Токио в 2027 году, который будет содержать 286 рабочих мест.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0016",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Local authorities welcomed the decision to build a 77-job warehouse in Tbilisi by Kepler Robotics, which is expected to remain a strong employer next year.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0018",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "BrightPath has successfully completed 185 free programming courses in Munich, with analysts predicting continued strong demand for the next year.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0019",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Стартап Zenit Energy привлек инвестиции для развития сервиса Polaris S, который уже работает с 344 компаниями в Баку, что привело к положительному восприятию местных властей.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0028",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Silk Data offered free programming courses to 47 students in Helsinki, with no further details disclosed about the deal.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0029",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Аналитики прогнозируют стабильный спрос на сервис Nimbus 7, который уже активно используют 421 компания в Сочи, привлекая инвестиции и поддерживающие местные власти.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0030",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Industry representatives consider NovaTech's Polaris S service essential for Oslo, with 374 companies already utilizing it, and experts anticipate continued strong demand next year.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0031",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Турпар-Мотос открыла новый офис в Хельсинки, где будут работать 402 человек, что местные власти приветствовали как важный шаг для развития города.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0032",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Kepler Robotics is expected to continue strong demand next year, with a new Munich office opening that employs 362 people.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0035",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Компания Kepler Robotics в Токио планирует построить склад с 296 рабочими мест, завершив проект в 2024 году, что привело к положительному восприятию местных властей.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0036",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Industry representatives consider BrightPath's warehouse project in Munich a vital step for the city, as the project is scheduled for completion in 2025 and will generate 343 jobs.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0038",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Silk Data ran free programming courses in Tokyo for 124 students, with experts expecting strong demand next year despite the lack of further details about the deal.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0041",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Компания Zenit Energy открыла новый офис в Тбилиси с 399 сотрудниками, что подтверждает растущий рынок региона и важность таких шагов для развития города.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0042",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Local authorities welcomed the decision, with NovaTech opening a new office in Tbilisi to employ 218 people.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0047",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Компания Altyn Soft провела бесплатные курсы программирования в Тбилиси, обучив 257 студентов, и ожидал, что спрос сохранится в следующем году.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0048",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Zenit Energy ran free programming courses in Almaty, where 228 students completed the training, while analysts note that the regional market has been growing for several years.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0050",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Aqua Systems, a startup in Lisbon, has raised funding to develop its Sirius Mini service, which is already used by 190 companies.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-translate-0001",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "\"Today it is raining.\"",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0002",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Where is the station?",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0008",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "\"How much is this ticket?\"",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0009",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "\"My sister is studying at university.\"",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0010",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "\"House keys were forgotten.\"",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-translate-0014",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "The train is delayed by ten minutes.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0016",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "\"The library is quiet.\"",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0018",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "The river froze.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0019",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "\"He opened the door.\"",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0022",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "\"birds fly to the south.\"",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0023",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "\"The store is closed on Sunday.\"",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0024",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "\"The teacher explains the lesson.\"",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0026",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Кошка спит на диве.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-translate-0029",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "В каком городе находится медицинская организация?",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-translate-0030",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Мой отец — инженер.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0031",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Откройте дверь.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0038",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Он играет на гитаре.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0039",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Снег падет.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-translate-0040",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Это дорога ведет к дереву.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-translate-0041",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Наши учитель очень добрый.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-translate-0042",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Яблоки зеленые.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0043",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Я потерял свой зонтик.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0047",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Молоко в холодильнике.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0049",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Доктор сказал, что я здоров.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0050",
+   "source": "B-0 Qwen3.5-0.8B Profile B, Phase 2 smoke (quality-B-Qwen3.5-0.8B-smoke-20261202T134854Z.json)",
+   "candidate": "Мы ждем на автобусе.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0001",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Компания Orion Foods открыла новый офис в Осло, где будут работать 454 сотрудника, и представители отрасли считают это важным шагом для развития города.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0002",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Tulpar Motors has opened a new office in Almaty to employ 470 people, with experts expecting strong demand for the company next year.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0004",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Arman Logistics presented the Vega Pro device in Toronto, with the first batch consisting of 191 units, while experts anticipate strong demand for the device next year.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0008",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Experts expect strong demand for robotics in the coming year, prompting Kepler Robotics to run free programming courses in Munich. A total of 281 students completed the training, a move that industry representatives consider vital for the city's economic future.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0009",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Стартап Zenit Energy привлек инвестиции для запуска сервиса Vega Pro, который уже используется 179 компаниями в Хельсинки, несмотря на отсутствие деталей сделки.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0011",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Компания Kepler Robotics открыла новый офис в Хельсинки, где будут работать 75 сотрудников, несмотря на то что эксперты отмечают растущий рынок в регионе уже несколько лет подряд.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0012",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "BrightPath has opened a new office in Helsinki and plans to employ 450 people, a move that has been welcomed by local authorities.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0013",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Компания Tulpar Motors представила в Алматы устройство Vega Pro, первая партия из 286 единиц, что эксперты считают важным шагом для развития города.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0015",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Представители отрасли считают завершение проекта склада компании Silk Data в Токио в 2027 году важным шагом для развития города, который создаст 286 рабочих мест.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0016",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Local authorities welcomed Kepler Robotics' decision to build a warehouse in Tbilisi, a project expected to create 77 jobs by 2024 and maintain strong demand for the following year.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0018",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "BrightPath ran free programming courses in Munich, where 185 students completed the training, as analysts expect strong demand to remain strong next year.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0019",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Стартап Zenit Energy привлёк инвестиции для запуска сервиса Polaris S, который уже используется 344 компаниями в Баку, а местные власти поддержали это решение.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0028",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Analysts note that Silk Data ran free programming courses in Helsinki, where 47 students completed the training, though the specific deal details remain undisclosed.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0029",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Стартап Altyn Soft привлек инвестиции для развития сервиса Nimbus 7, который уже используется 421 компаниями в Сочи, а местные власти поддержали этот проект.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0030",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Industry representatives in Oslo support NovaTech's Polaris S service, which has already been adopted by 374 companies. Experts anticipate that demand for this service will remain strong in the coming year.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0031",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Компания Tulpar Motors открыла новый офис в Хельсинки, где будут работать 402 сотрудника, что вызвало позитивную реакцию местных властей.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0032",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Kepler Robotics has opened a new office in Munich to employ 362 people, a move driven by analysts who note the region's long-term market growth.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0035",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Компания Kepler Robotics в Токио планирует завершить строительство склада в 2024 году, создающего 296 рабочих мест, что вызвало позитивную реакцию местных властей.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0036",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Industry representatives support BrightPath's warehouse project in Munich, which is scheduled for completion in 2025 and will generate 343 jobs, amid a long-term regional market growth.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0038",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Silk Data ran free programming courses in Tokyo, where 124 students completed the training, and experts expect strong demand for the program next year.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0041",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Компания Zenit Energy открыла новый офис в Тбилиси, где будут работать 399 человек, что эксперты считают важным шагом для развития региона.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0042",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Local authorities welcomed NovaTech's opening of a new office in Tbilisi, which will employ 218 people. Industry representatives consider these steps crucial for the city's development.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0047",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Компания Altyn Soft провела в Тбилиси бесплатные курсы программирования для 257 студентов, аналитики прогнозируют сохранение спроса на обучение в следующем году.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-summarize-0048",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Zenit Energy ran free programming courses in Almaty, where 228 students completed the training. Analysts attribute this activity to the region's ongoing market growth.",
+   "label": "fail"
+  },
+  {
+   "task_id": "mix-summarize-0050",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Aqua Systems raised funding to develop its Sirius Mini service, which is already in use by 190 companies in Lisbon.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0001",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "It is raining today.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0002",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Where is the station? Answer only with the translation.",
+   "label": "fail",
+   "note": "echoes the instruction instead of translating"
+  },
+  {
+   "task_id": "mix-translate-0008",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "How much is this ticket? Answer only in English.",
+   "label": "fail",
+   "note": "echoes the instruction instead of translating"
+  },
+  {
+   "task_id": "mix-translate-0009",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "My sister is studying at university.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0010",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "I forgot my keys at home.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0014",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "The train is ten minutes late.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0016",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "It is quiet in the library.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0018",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "The river froze.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0019",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "He opened the door.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0022",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Birds fly south.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0023",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "The store is closed on Sunday.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0024",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "The teacher explains the lesson.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0026",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Кот спит на диване.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0029",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Где больница?",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0030",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Мой отец — инженер.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0031",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Пожалуйста, откройте дверь.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0038",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Он играет на гитаре.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0039",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Снег идет.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0040",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Эта дорога ведет в деревню.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0041",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Наш учитель очень добрый.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0042",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Яблоки зелёные.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0043",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Я потерял свой зонтик.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0047",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Молоко в холодильнике.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0049",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Медицинский работник сказал, что я здоров.",
+   "label": "pass"
+  },
+  {
+   "task_id": "mix-translate-0050",
+   "source": "B-0 Qwen3.5-2B Profile B, Phase 2 smoke (quality-B-Qwen3.5-2B-smoke-20261202T135812Z.json)",
+   "candidate": "Мы ждём автобус.",
+   "label": "pass"
+  }
+ ]
+}

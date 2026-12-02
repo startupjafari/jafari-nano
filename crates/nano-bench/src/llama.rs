@@ -370,6 +370,38 @@ impl Http {
         serde_json::from_str(&text).map_err(|e| BenchError::Http(format!("{path}: bad JSON: {e}")))
     }
 
+    /// POST without status handling: `(status, lower-case headers, body as JSON or as a
+    /// string, elapsed ms)`. Used where error bodies and headers matter (the Nano API).
+    pub async fn post_raw(
+        &self,
+        path: &str,
+        body: &Value,
+    ) -> BenchResultT<(u16, std::collections::BTreeMap<String, String>, Value, f64)> {
+        let t0 = Instant::now();
+        let r = self.post(path).json(body).send().await.map_err(|e| BenchError::Http(e.to_string()))?;
+        let status = r.status().as_u16();
+        let headers = r
+            .headers()
+            .iter()
+            .map(|(k, v)| (k.as_str().to_ascii_lowercase(), v.to_str().unwrap_or_default().to_string()))
+            .collect();
+        let text = r.text().await.map_err(|e| BenchError::Http(e.to_string()))?;
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let v = serde_json::from_str(&text).unwrap_or(Value::String(text));
+        Ok((status, headers, v, ms))
+    }
+
+    /// GET status code of `path` (2 s timeout).
+    pub async fn get_status(&self, path: &str) -> BenchResultT<u16> {
+        let rb = self.client.get(format!("{}{path}", self.base)).timeout(Duration::from_secs(2));
+        let rb = match &self.api_key {
+            Some(k) => rb.bearer_auth(k),
+            None => rb,
+        };
+        let r = rb.send().await.map_err(|e| BenchError::Http(e.to_string()))?;
+        Ok(r.status().as_u16())
+    }
+
     /// Non-streaming OpenAI-compatible chat completion.
     pub async fn chat(&self, body: &Value) -> BenchResultT<GenResult> {
         let t0 = Instant::now();

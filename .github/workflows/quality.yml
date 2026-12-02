@@ -1,0 +1,81 @@
+name: Quality gates
+
+# Phase 10 regression gates (datasets/gates.toml, docs/quality/README.md).
+# - push / pull_request: the deterministic `ci` profile (no LLM). Gates that need the
+#   static embedder report `skipped` on a fresh runner; pending gates (a phase not yet
+#   delivered) never count as a pass.
+# - workflow_dispatch: the model-backed `nightly` profile on a runner that has llama.cpp
+#   and the models in ~/.cache/jafari-nano (default label: self-hosted).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 'Gate profile'
+        type: choice
+        options: [nightly, ci]
+        default: nightly
+      runner:
+        description: 'Runner label (model-backed gates need ~/.cache/jafari-nano/{runtimes,models,embedders})'
+        type: string
+        default: self-hosted
+      strict:
+        description: 'Treat pending/skipped gates as failures'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: 1
+
+jobs:
+  deterministic:
+    name: gates (ci profile, no models)
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: bubblewrap for the code_tests self-check (absent → reported as ungraded warnings)
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap || true
+      - run: cargo build --release --locked -p nano-bench --bin nano-bench
+      - name: Frozen test split (R-06)
+        run: target/release/nano-bench dataset verify datasets/quality/jafari-mix/test
+      - name: Regression gates
+        run: target/release/nano-bench gate --profile ci --out-dir target/gates
+      - name: Gate report
+        if: always()
+        run: cat target/gates/gate-ci.json || true
+
+  model-backed:
+    name: gates (${{ inputs.profile }} profile)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 480
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - run: cargo build --release --locked -p nano-bench --bin nano-bench
+      - run: cargo build --release --locked -p jafari-nano
+      - name: Regression gates
+        run: >
+          target/release/nano-bench gate --profile ${{ inputs.profile }} --out-dir target/gates
+          ${{ inputs.strict && '--strict' || '' }}
+      - name: Gate report
+        if: always()
+        run: cat target/gates/gate-${{ inputs.profile }}.json || true
