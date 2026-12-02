@@ -134,6 +134,12 @@ pub struct ManagerConfig {
     pub unload_idle: Option<Duration>,
     pub device: DevicePreference,
     pub threads: Option<u32>,
+    /// `-tb`; `None` = same as `threads`.
+    pub threads_batch: Option<u32>,
+    /// Context override (capped by the profile); `None` = profile max / model max.
+    pub context_tokens: Option<u32>,
+    /// `--cache-ram` override; `None` = profile `runtime_cache_ram_mb`.
+    pub cache_ram_mb: Option<u64>,
     pub max_vram_mb: Option<u64>,
     pub no_repack: bool,
     pub kv_cache_type: String,
@@ -155,6 +161,9 @@ impl ManagerConfig {
             unload_idle: Some(Duration::from_secs(600)),
             device: DevicePreference::Auto,
             threads: None,
+            threads_batch: None,
+            context_tokens: None,
+            cache_ram_mb: None,
             max_vram_mb: None,
             no_repack: true,
             kv_cache_type: "f16".into(),
@@ -175,6 +184,10 @@ impl ManagerConfig {
             unload_idle: (r.unload_idle_secs > 0).then(|| Duration::from_secs(r.unload_idle_secs)),
             device: r.device,
             threads: r.threads,
+            threads_batch: r.threads_batch,
+            context_tokens: i.context_tokens,
+            cache_ram_mb: i.cache_ram_mb,
+            parallel_slots: i.parallel_slots.unwrap_or(1).min(limits.max_parallel_inference.max(1)),
             max_vram_mb: r.max_vram_mb,
             no_repack: i.no_repack,
             kv_cache_type: i.kv_cache_type.clone(),
@@ -530,14 +543,16 @@ impl ModelManager {
     ) -> NanoResult<RuntimeLimits> {
         let cfg = &self.inner.cfg;
         let threads = cfg.threads.unwrap_or_else(|| snap.default_threads()).max(1);
+        // Config overrides (Phase 9 overlay) never exceed the profile caps.
         let max_ctx = cfg.limits.max_context_tokens.max(256);
+        let max_ctx = cfg.context_tokens.map_or(max_ctx, |c| c.clamp(256, max_ctx));
         let ctx = spec.context_length.map_or(max_ctx, |c| c.min(max_ctx)).max(256);
         let mut limits = RuntimeLimits {
             threads,
-            threads_batch: threads,
+            threads_batch: cfg.threads_batch.unwrap_or(threads).max(1),
             context_tokens: ctx,
             parallel_slots: cfg.parallel_slots.max(1),
-            cache_ram_mb: cfg.limits.runtime_cache_ram_mb,
+            cache_ram_mb: cfg.cache_ram_mb.unwrap_or(cfg.limits.runtime_cache_ram_mb),
             device: cfg.device,
             gpu_layers: None,
             no_repack: cfg.no_repack,
@@ -1021,6 +1036,32 @@ mod tests {
             json_schema: None,
             cache_prompt: false,
         }
+    }
+
+    #[test]
+    fn config_overrides_reach_runtime_limits_within_caps() {
+        let mut nc = NanoConfig::default();
+        nc.resources.threads_batch = Some(3);
+        nc.inference.context_tokens = Some(100_000); // above the profile cap → clamped
+        nc.inference.cache_ram_mb = Some(64);
+        nc.inference.parallel_slots = Some(8); // above max_parallel_inference → clamped
+        let cfg = ManagerConfig::from_config(&nc, limits(4000, 1, 2, 8));
+        assert_eq!(cfg.parallel_slots, 2);
+        let tmp = tempfile::tempdir().unwrap();
+        let reg = Arc::new(ModelRegistry::open_in_memory(&tmp.path().join("models"), &[]).unwrap());
+        let src = write_synthetic_model(tmp.path(), "m.gguf");
+        let rec = reg.add_local(&src, &ImportOptions::default()).unwrap();
+        let entry = BackendEntry::new(Arc::new(MockBackend::new(MockConfig::default())));
+        let mgr = ModelManager::builder(cfg, reg)
+            .local_backend(entry.clone())
+            .snapshots(Arc::new(FixedSnapshot(snapshot(8000))))
+            .build();
+        let spec = mgr.resolved_spec(&rec).unwrap();
+        let l = mgr.plan_limits(&spec, &entry, &snapshot(8000)).unwrap();
+        assert_eq!(l.threads_batch, 3);
+        assert_eq!(l.cache_ram_mb, 64);
+        assert_eq!(l.parallel_slots, 2);
+        assert!(l.context_tokens <= 2048, "context override must not exceed the profile cap");
     }
 
     #[tokio::test]

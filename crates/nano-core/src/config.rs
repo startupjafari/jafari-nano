@@ -508,13 +508,10 @@ impl NanoConfig {
                 positive(field, v as u64)?;
             }
         }
-        if let (Some(c), Some(custom)) = (self.inference.context_tokens, &self.resources.custom) {
-            if c > custom.max_context_tokens {
-                return Err(NanoError::config(
-                    "inference.context_tokens",
-                    "exceeds resources.custom.max_context_tokens",
-                ));
-            }
+        if let (Some(c), Some(custom)) = (self.inference.context_tokens, &self.resources.custom)
+            && c > custom.max_context_tokens
+        {
+            return Err(NanoError::config("inference.context_tokens", "exceeds resources.custom.max_context_tokens"));
         }
         if self.engine.resource_profile == ResourceProfile::Custom {
             let Some(c) = &self.resources.custom else {
