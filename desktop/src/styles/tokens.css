@@ -1,0 +1,115 @@
+/*
+ * Jafari Terminal — размеры и сетка: единый источник (ADR-0020).
+ *
+ * Всё кратно 4 px. Высоты — только из шкалы 24 / 28 / 32 / 40. Отступы — шаги
+ * `--s-*`; шкала отступов Tailwind (`p-3`, `gap-4` …) считается от `--s-1`, так что
+ * утилиты и токены — одна сетка. Радиусы — три токена; вложенный радиус = внешний
+ * минус отступ (меню 8 px с отступом 4 px → пункт 4 px).
+ *
+ * Старые имена плотности (`--control-*`, `--bar-height`, `--header-height`,
+ * `--row-height`, desktop.css) — псевдонимы этой шкалы: компоненты, написанные на них,
+ * стоят на той же сетке. Отладочная сетка — Ctrl+Shift+G (`DebugGrid`).
+ */
+
+:root {
+  /* Отступы */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-6: 24px;
+  --s-8: 32px;
+  --s-10: 40px;
+
+  /* Высоты */
+  --h-xs: 24px; /* бейджи, KPI-чипы, мелкие кнопки тулбаров */
+  --h-sm: 28px; /* строка статуса, низ боковой панели */
+  --h-md: 32px; /* строки списков, поля, кнопки */
+  --h-lg: 40px; /* верхняя полоса, вкладки, шапка боковой панели */
+
+  /* Боковая панель */
+  --sidebar-w: 240px;
+  --sidebar-min: 220px;
+  --sidebar-max: 320px;
+
+  /* Ритм */
+  --pad-x: var(--s-3); /* горизонтальный отступ строки и полосы */
+  --indent: var(--s-4); /* шаг вложенности дерева */
+  --content-pad: var(--s-4); /* поля области содержимого и терминала */
+  --gap: var(--s-4); /* промежуток сетки страниц и карточек */
+
+  /* Иконки и радиусы */
+  --icon: 16px;
+  --r-sm: 4px; /* чипы, бейджи, пункты меню, мелкие кнопки */
+  --r-md: 6px; /* контролы: кнопки, поля, строки, вкладки */
+  --r-lg: 8px; /* поверхности: карточки, меню, поповеры, диалоги */
+
+  /* Предельная ширина страниц (Домой) */
+  --page-max: 1200px;
+
+  /* Строка таблицы (DataTable) — строка списка, как в дереве боковой панели: 32 px,
+     в «обычной» плотности 40 (сдвигается вместе с `--h-md`). Бейдж и мелкая кнопка
+     (24) стоят в ней с полями 4 px, а не во всю высоту. */
+  --table-row-height: var(--h-md);
+}
+
+/* «Обычная» плотность (настройка «Плотность интерфейса») — шаг вверх по той же
+   шкале для мелких контролов, строк и строки статуса; полосы остаются 40 px. */
+:root[data-density='comfortable'] {
+  --h-xs: 28px;
+  --h-sm: 32px;
+  --h-md: 40px;
+}
+
+/* Шкала Tailwind — на токенах: отступы от `--s-1`, радиусы — три токена.
+   `rounded-lg` у кита — контрол (6 px), `rounded-xl` и крупнее — поверхность (8 px). */
+@theme {
+  --spacing: var(--s-1);
+  --radius-xs: var(--r-sm);
+  --radius-sm: var(--r-sm);
+  --radius-md: var(--r-md);
+  --radius-lg: var(--r-md);
+  --radius-xl: var(--r-lg);
+  --radius-2xl: var(--r-lg);
+  --radius-3xl: var(--r-lg);
+  --radius-4xl: var(--r-lg);
+}
+
+/* ── Типографика: роли ───────────────────────────────────────────────────────
+   Кегли платформы (`text-xs` … `text-2xl`, свои у macOS и у Windows/Linux) заданы в
+   desktop.css. Роли ниже — их смысловые имена: компонент пишет, ЧТО это за текст, а
+   кегль, межстрочный и начертание приходят отсюда. Утилиты Tailwind: `text-title`,
+   `text-heading`, `text-body`, `text-label`, `text-caption`, `text-mono`, `text-display`
+   (twMerge знает их как размер шрифта — shared/lib/utils.ts).
+
+   Роль            Win/Linux   macOS    Начертание   Где
+   title           18/24       15/20    600          заголовок страницы и диалога
+   heading         14/20       13/16    600          заголовок раздела, карточки, панели
+   body            14/20       13/16    —            основной текст, поля, пункты меню
+   label           14/20       13/16    500          подпись поля, вкладки, переключатели
+   caption         12/16       11/14    —            подзаголовок, подсказка, шапка таблицы, бейдж
+   mono            12/16       11/14    —            только технические значения, с `font-mono`
+   display         24/32       22/26    600          крупная цифра (KPI)
+
+   Межстрочный всегда не меньше «высоты» Inter (1,21 кегля): строка с `truncate`
+   (overflow: hidden) не срезает ни выносные элементы, ни диакритику (Й, Ё). */
+@theme {
+  --text-title: var(--text-lg);
+  --text-title--line-height: var(--text-lg--line-height);
+  --text-title--font-weight: 600;
+  --text-heading: var(--text-sm);
+  --text-heading--line-height: var(--text-sm--line-height);
+  --text-heading--font-weight: 600;
+  --text-body: var(--text-sm);
+  --text-body--line-height: var(--text-sm--line-height);
+  --text-label: var(--text-sm);
+  --text-label--line-height: var(--text-sm--line-height);
+  --text-label--font-weight: 500;
+  --text-caption: var(--text-xs);
+  --text-caption--line-height: var(--text-xs--line-height);
+  --text-mono: var(--text-xs);
+  --text-mono--line-height: var(--text-xs--line-height);
+  --text-display: var(--text-2xl);
+  --text-display--line-height: var(--text-2xl--line-height);
+  --text-display--font-weight: 600;
+}

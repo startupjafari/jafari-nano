@@ -1,0 +1,191 @@
+/*
+ * Jafari Terminal — десктопная плотность (ADR-0017, дополнение 2026-12).
+ *
+ * Кит StudentHub (shared/ui) рассчитан на веб и тач: контролы 32–44 px, кольцо фокуса
+ * «ореолом» 4 px, рука-курсор на кнопках, крупные скругления и тени. Этот слой переводит
+ * его на язык настольного приложения токенами и правилами по `data-slot`, не переписывая
+ * классы компонентов: файлы кита остаются близкими к оригиналу, и обновления StudentHub
+ * переносятся диффом. Что здесь переопределено — см. ADR-0017.
+ *
+ * Источники: Windows — Compact sizing, Geometry, Typography, Content basics;
+ * Fluent 2 — Elevation; Apple HIG — Typography (macOS).
+ *
+ * Атрибуты на <html>: `data-os` (app/platform.ts), `data-density` и `data-theme`
+ * (app/appearance.ts, app/theme.ts) — все ставятся до первого кадра (main.tsx).
+ */
+
+/* ── Плотность ───────────────────────────────────────────────────────────────
+   Старые имена высот — псевдонимы шкалы tokens.css (24 / 28 / 32 / 40, ADR-0020):
+   классы `h-(--control-md)` и т. п. стоят на той же сетке. «Обычная» плотность меняет
+   саму шкалу (tokens.css), здесь ничего не переопределяется. */
+:root {
+  --control-sm: var(--h-xs); /* тулбары, мелкие кнопки полос */
+  --control-md: var(--h-md); /* кнопки, пункты меню и строк */
+  --control-lg: var(--h-md); /* поля форм и селекты */
+  --control-xl: var(--h-lg);
+  --bar-height: var(--h-lg); /* полосы окна: вкладки, тулбары, шапки */
+  --header-height: var(--h-lg); /* шапка страницы и шапка боковой панели */
+  --row-height: var(--h-lg); /* строка настроек: подпись слева, контрол справа */
+}
+
+/* ── Типографика по ОС ───────────────────────────────────────────────────────
+   Шкала Tailwind (`text-xs` … `text-2xl`) — это платформенная шкала, а не веб-кегли.
+   Windows (Typography: Caption 12/16, Body 14/20, не мельче 12) и Linux (Adwaita Sans —
+   вариант Inter; 14/20) — по умолчанию; macOS — 13/16 и вторичный 11/14 (HIG: текст
+   по умолчанию 13 pt, не мельче 11). Шрифт везде Inter (бренд), системные — запасные.
+   Межстрочный — безразмерный: вложенный текст без своего кегля пересчитывает его.
+   Смысловые роли поверх этой шкалы (`text-title`, `text-heading`, `text-body`,
+   `text-label`, `text-caption`, `text-mono`, `text-display`) — в tokens.css. */
+@theme {
+  --text-xs: 0.75rem; /* 12 */
+  --text-xs--line-height: calc(16 / 12);
+  --text-sm: 0.875rem; /* 14 — основной текст */
+  --text-sm--line-height: calc(20 / 14);
+  --text-base: 1rem; /* 16 */
+  --text-base--line-height: calc(22 / 16);
+  --text-lg: 1.125rem; /* 18 — заголовок страницы и диалога */
+  --text-lg--line-height: calc(24 / 18);
+  --text-xl: 1.25rem; /* 20 — Subtitle */
+  --text-xl--line-height: calc(28 / 20);
+  --text-2xl: 1.5rem; /* 24 */
+  --text-2xl--line-height: calc(32 / 24);
+}
+:root[data-os='macos'] {
+  --text-xs: 0.6875rem; /* 11 */
+  --text-xs--line-height: calc(14 / 11);
+  --text-sm: 0.8125rem; /* 13 — основной текст macOS */
+  --text-sm--line-height: calc(16 / 13);
+  --text-base: 0.875rem; /* 14 */
+  --text-base--line-height: calc(18 / 14);
+  --text-lg: 0.9375rem; /* 15 — Title 3 */
+  --text-lg--line-height: calc(20 / 15);
+  --text-xl: 1.0625rem; /* 17 — Title 2 */
+  --text-xl--line-height: calc(22 / 17);
+  --text-2xl: 1.375rem; /* 22 — Title 1 */
+  --text-2xl--line-height: calc(26 / 22);
+}
+
+/* ── Поверхности ─────────────────────────────────────────────────────────────
+   Скругления: контролы 4–6 px (`--radius` в index.css), парящие слои — меню, поповеры,
+   диалоги, палитра — 8 px (Windows Geometry). Тени (Fluent 2 Elevation): у парящего слоя
+   1 px рамка и небольшая тень; поверхности внутри окна (карточки) — только рамка. */
+:root {
+  --radius-surface: var(--r-lg);
+  --focus-ring-width: 2px;
+  --focus-ring-color: var(--ring);
+}
+
+/* Тема окна для системных частей WebView (поля, полосы прокрутки). До main.tsx у <html>
+   ещё нет темы: холст следует ОС (`<meta name="color-scheme">` в index.html), а не
+   раскрашивается в светлые токены — пользователь тёмной системы не видит белую вспышку. */
+html[data-theme='light'] {
+  color-scheme: light;
+}
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+html:not([data-theme]) body {
+  background: Canvas;
+  color: CanvasText;
+}
+
+@layer base {
+  /* ── Фокус: одно чёткое кольцо 2 px ─────────────────────────────────────────
+     Вместо веб-«ореола» `ring-4 ring/20`. Снаружи с зазором 1 px — у кнопок; поверх
+     собственной рамки — у полей; внутрь — у вкладок в прокручиваемых лентах (снаружи
+     кольцо обрезал бы overflow ленты). Элемент со своим `outline-none` и своей
+     индикацией фокуса (палитра, степпер) этим правилом не перекрывается: оно в слое base. */
+  :focus-visible {
+    outline: var(--focus-ring-width) solid var(--focus-ring-color);
+    outline-offset: 1px;
+  }
+  input:focus-visible,
+  textarea:focus-visible,
+  [data-slot='select-trigger']:focus-visible {
+    outline-offset: -1px;
+  }
+  [role='tab']:focus-visible,
+  [role='group'] > button[aria-pressed]:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+/* Контролы кита рисуют фокус ореолом (`focus-visible:ring-4`) и гасят outline. Вне слоёв
+   это правило сильнее утилит: ореол снимается, остаётся кольцо из @layer base. */
+:is(
+  [data-slot='button'],
+  [data-slot='input'],
+  [data-slot='textarea'],
+  [data-slot='select-trigger'],
+  [data-slot='tabs-trigger'],
+  [data-slot='dialog-close'],
+  [role='switch'],
+  [role='group'] > button[aria-pressed]
+):focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  outline-style: solid;
+}
+/* У чекбокса фокус — на корне (28×28 под курсор), а рисуется квадратом внутри. */
+[data-slot='checkbox']:focus-visible > [data-slot='checkbox-box'] {
+  --tw-ring-shadow: 0 0 #0000;
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: 1px;
+}
+/* Ошибка поля — красная рамка без ореола; в фокусе кольцо тоже красное. */
+:is([data-slot='input'], [data-slot='textarea'], [data-slot='select-trigger'])[aria-invalid='true'],
+[data-slot='checkbox'][aria-invalid='true'] > [data-slot='checkbox-box'] {
+  --tw-ring-shadow: 0 0 #0000;
+  --focus-ring-color: var(--destructive);
+}
+
+/* ── Курсор ──────────────────────────────────────────────────────────────────
+   В настольном приложении кнопки, пункты меню, вкладки и переключатели — со
+   стрелкой; рука остаётся только у настоящих ссылок (`a[href]`, её даёт браузер).
+   Кит ставит `cursor-pointer` веб-привычкой — правило вне слоёв его перекрывает.
+   Поля ввода внутри <label> не наследуют стрелку: у них свой курсор (I-beam). */
+:where(
+  button,
+  [role='button'],
+  [role='menuitem'],
+  [role='menuitemcheckbox'],
+  [role='menuitemradio'],
+  [role='option'],
+  [role='tab'],
+  [role='switch'],
+  [role='checkbox'],
+  [role='radio'],
+  label,
+  summary
+) {
+  cursor: default;
+}
+:where(input, textarea) {
+  cursor: auto;
+}
+
+/* ── Строки меню и списков выбора ────────────────────────────────────────────
+   Пункт меню кита — `py-2` (36–40 px строка под палец). Здесь строка — высота
+   обычного контрола (`--h-md`, 32 px), текст по центру. */
+:is(
+  [data-slot='dropdown-menu-item'],
+  [data-slot='dropdown-menu-checkbox-item'],
+  [data-slot='dropdown-menu-radio-item'],
+  [data-slot='dropdown-menu-sub-trigger'],
+  [data-slot='select-item']
+) {
+  min-height: var(--control-md);
+  padding-block: 0;
+  /* Вложенный радиус: меню 8 px с отступом 4 px → пункт 4 px. */
+  border-radius: var(--r-sm);
+}
+
+/* ── Парящие слои: рамка 1 px + небольшая тень, скругление 8 px ────────────── */
+:is(
+  [data-slot='dropdown-menu-content'],
+  [data-slot='dropdown-menu-sub-content'],
+  [data-slot='select-content'],
+  [data-slot='popover-content']
+) {
+  border-radius: var(--radius-surface);
+  box-shadow: var(--shadow-float);
+}
