@@ -1,0 +1,202 @@
+{
+  "classes": {
+    "dev/arith": {
+      "accuracy_answered": 1.0,
+      "answered": 22,
+      "correct_answered": 22,
+      "n": 25,
+      "na_share": 0.12,
+      "not_applicable": 3,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 2,
+      "wrong_answered": 0
+    },
+    "dev/date_time": {
+      "accuracy_answered": 1.0,
+      "answered": 19,
+      "correct_answered": 19,
+      "n": 25,
+      "na_share": 0.24,
+      "not_applicable": 6,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "dev/json_ops": {
+      "accuracy_answered": 1.0,
+      "answered": 2,
+      "correct_answered": 2,
+      "n": 25,
+      "na_share": 0.92,
+      "not_applicable": 23,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "dev/regex_extract": {
+      "accuracy_answered": 1.0,
+      "answered": 6,
+      "correct_answered": 6,
+      "n": 25,
+      "na_share": 0.76,
+      "not_applicable": 19,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "dev/text_transform": {
+      "accuracy_answered": 1.0,
+      "answered": 16,
+      "correct_answered": 16,
+      "n": 25,
+      "na_share": 0.36,
+      "not_applicable": 9,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "dev/unit_convert": {
+      "accuracy_answered": 1.0,
+      "answered": 16,
+      "correct_answered": 16,
+      "n": 25,
+      "na_share": 0.36,
+      "not_applicable": 9,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "test/arith": {
+      "accuracy_answered": 1.0,
+      "answered": 24,
+      "correct_answered": 24,
+      "n": 25,
+      "na_share": 0.04,
+      "not_applicable": 1,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 2,
+      "wrong_answered": 0
+    },
+    "test/date_time": {
+      "accuracy_answered": 1.0,
+      "answered": 15,
+      "correct_answered": 15,
+      "n": 25,
+      "na_share": 0.4,
+      "not_applicable": 10,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "test/json_ops": {
+      "accuracy_answered": 1.0,
+      "answered": 4,
+      "correct_answered": 4,
+      "n": 25,
+      "na_share": 0.84,
+      "not_applicable": 21,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "test/regex_extract": {
+      "accuracy_answered": 1.0,
+      "answered": 6,
+      "correct_answered": 6,
+      "n": 25,
+      "na_share": 0.76,
+      "not_applicable": 19,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "test/text_transform": {
+      "accuracy_answered": 1.0,
+      "answered": 16,
+      "correct_answered": 16,
+      "n": 25,
+      "na_share": 0.36,
+      "not_applicable": 9,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "test/unit_convert": {
+      "accuracy_answered": 1.0,
+      "answered": 14,
+      "correct_answered": 14,
+      "n": 25,
+      "na_share": 0.44,
+      "not_applicable": 11,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    }
+  },
+  "env": {
+    "cpu_affinity": "0",
+    "loadavg_after": "2.23 3.65 4.75 1/615 728723",
+    "loadavg_before": "2.23 3.65 4.75 2/615 728717",
+    "release": true
+  },
+  "failures": [],
+  "files": [
+    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/arith.jsonl",
+    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/date_time.jsonl",
+    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/unit_convert.jsonl",
+    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/json_ops.jsonl",
+    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/text_transform.jsonl",
+    "/home/mehmanjafari/projects-me/jafari-nano/datasets/quality/jafari-mix/regex_extract.jsonl"
+  ],
+  "latency_ms": {
+    "answered_p50": 0.0237,
+    "answered_p99": 0.123198,
+    "iters": 30,
+    "max": 0.169197,
+    "p50": 0.040399,
+    "p99": 0.132998,
+    "runs": 9000,
+    "task_median_max": 0.134598,
+    "task_median_p50": 0.037399,
+    "task_median_p99": 0.128898
+  },
+  "self_check_errors": [],
+  "splits": {
+    "dev": {
+      "accuracy_answered": 1.0,
+      "answered": 81,
+      "correct_answered": 81,
+      "n": 150,
+      "na_share": 0.46,
+      "not_applicable": 69,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 2,
+      "wrong_answered": 0
+    },
+    "test": {
+      "accuracy_answered": 1.0,
+      "answered": 79,
+      "correct_answered": 79,
+      "n": 150,
+      "na_share": 0.47333333333333333,
+      "not_applicable": 71,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 2,
+      "wrong_answered": 0
+    }
+  }
+}
