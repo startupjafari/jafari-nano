@@ -63,6 +63,8 @@ pub struct ResourcesConfig {
     pub device: DevicePreference,
     /// Inference threads; `None` = physical cores in the affinity set (TD-014).
     pub threads: Option<u32>,
+    /// Prompt-processing threads (`-tb`); `None` = same as `threads`.
+    pub threads_batch: Option<u32>,
     /// VRAM the engine may use; `None` = 90 % of free VRAM at load time.
     pub max_vram_mb: Option<u64>,
     /// Unload a model after this many idle seconds (0 = never).
@@ -77,6 +79,7 @@ impl Default for ResourcesConfig {
             custom: None,
             device: DevicePreference::Auto,
             threads: None,
+            threads_batch: None,
             max_vram_mb: None,
             unload_idle_secs: 600,
             min_free_ram_mb: 128,
@@ -113,8 +116,16 @@ pub struct InferenceConfig {
     pub request_timeout_secs: u64,
     /// llama.cpp `--no-repack` (Phase 0: −1.3 GiB on 4B, no speed loss).
     pub no_repack: bool,
-    /// `f16` | `q8_0`.
+    /// `f16` | `q8_0`. Phase 9: q8_0 saves anon RAM but costs up to +93 % CPU on long
+    /// prompts, so it is not the default.
     pub kv_cache_type: String,
+    /// Overrides of the budget-derived runtime limits (Phase 9 autotune writes these to the
+    /// optimization overlay). `None` = derived from the profile and budget.
+    pub context_tokens: Option<u32>,
+    pub cache_ram_mb: Option<u64>,
+    pub parallel_slots: Option<u32>,
+    pub batch_size: Option<u32>,
+    pub ubatch_size: Option<u32>,
     /// Allow remote providers at all. Requests must also allow them.
     pub allow_remote: bool,
     pub providers: Vec<ProviderConfig>,
@@ -132,6 +143,11 @@ impl Default for InferenceConfig {
             request_timeout_secs: 300,
             no_repack: true,
             kv_cache_type: "f16".to_string(),
+            context_tokens: None,
+            cache_ram_mb: None,
+            parallel_slots: None,
+            batch_size: None,
+            ubatch_size: None,
             allow_remote: false,
             providers: Vec::new(),
         }
@@ -478,6 +494,27 @@ impl NanoConfig {
 
         if let Some(t) = self.resources.threads {
             positive("resources.threads", t as u64)?;
+        }
+        if let Some(t) = self.resources.threads_batch {
+            positive("resources.threads_batch", t as u64)?;
+        }
+        for (field, v) in [
+            ("inference.context_tokens", self.inference.context_tokens),
+            ("inference.parallel_slots", self.inference.parallel_slots),
+            ("inference.batch_size", self.inference.batch_size),
+            ("inference.ubatch_size", self.inference.ubatch_size),
+        ] {
+            if let Some(v) = v {
+                positive(field, v as u64)?;
+            }
+        }
+        if let (Some(c), Some(custom)) = (self.inference.context_tokens, &self.resources.custom) {
+            if c > custom.max_context_tokens {
+                return Err(NanoError::config(
+                    "inference.context_tokens",
+                    "exceeds resources.custom.max_context_tokens",
+                ));
+            }
         }
         if self.engine.resource_profile == ResourceProfile::Custom {
             let Some(c) = &self.resources.custom else {
