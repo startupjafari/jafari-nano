@@ -427,7 +427,7 @@ fn check_runtime(c: &mut Checks, dir: &Path, found: &[PathBuf]) {
     if found.is_empty() {
         let state = if dir.is_dir() { "contains no llama-server" } else { "does not exist" };
         c.add("runtime", Status::Warn, format!("{} {state}", dir.display()))
-            .hint("a pinned llama.cpp build is needed from Phase 5 on (inference.runtime_dir)");
+            .hint("unpack llama.cpp b12859 here (README, Quick start) or set inference.runtime_dir");
         return;
     }
     let not_exec: Vec<&PathBuf> = found.iter().filter(|p| !is_executable(p)).collect();

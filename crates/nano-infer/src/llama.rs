@@ -98,6 +98,23 @@ pub struct LlamaServerConfig {
 }
 
 impl LlamaServerConfig {
+    /// Settings from the config: runtime dir, VRAM cap, request timeout and the batch
+    /// overrides (`inference.batch_size` / `ubatch_size`; ubatch is capped by batch, as
+    /// llama-server does).
+    pub fn from_config(cfg: &nano_core::NanoConfig) -> Self {
+        let mut c = LlamaServerConfig::new(cfg.runtime_dir());
+        c.max_vram_mb = cfg.resources.max_vram_mb;
+        c.request_timeout = Duration::from_secs(cfg.inference.request_timeout_secs);
+        if let Some(b) = cfg.inference.batch_size {
+            c.batch_size = b;
+        }
+        if let Some(u) = cfg.inference.ubatch_size {
+            c.ubatch_size = u;
+        }
+        c.ubatch_size = c.ubatch_size.min(c.batch_size);
+        c
+    }
+
     pub fn new(runtime_dir: impl Into<PathBuf>) -> Self {
         LlamaServerConfig {
             runtime_dir: runtime_dir.into(),
@@ -1349,6 +1366,20 @@ mod tests {
         l.kv_cache_type = None;
         let joined = server_args(&cfg, &inst(l), 1, Path::new("/k")).join(" ");
         assert!(joined.contains("--repack") && joined.contains("-ctk f16"));
+    }
+
+    #[test]
+    fn config_batch_overrides_are_capped() {
+        let mut cfg = nano_core::NanoConfig::default();
+        assert_eq!(
+            (LlamaServerConfig::from_config(&cfg).batch_size, LlamaServerConfig::from_config(&cfg).ubatch_size),
+            (2048, 512)
+        );
+        cfg.inference.ubatch_size = Some(256);
+        assert_eq!(LlamaServerConfig::from_config(&cfg).ubatch_size, 256);
+        cfg.inference.batch_size = Some(128);
+        let c = LlamaServerConfig::from_config(&cfg);
+        assert_eq!((c.batch_size, c.ubatch_size), (128, 128));
     }
 
     #[test]

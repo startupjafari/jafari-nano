@@ -9,8 +9,9 @@
 //!
 //! Slices:
 //! - `router-<split>`  — `datasets/router/<split>.jsonl` (expected route = the `route` field);
-//! - `jafari-mix`      — all 650 tasks of `datasets/quality/jafari-mix` (context + input,
-//!   as the engine receives them); never used for training;
+//! - `jafari-mix`      — the dev split of `datasets/quality/jafari-mix` (the flat folder,
+//!   2757 tasks in Mix v1; the frozen `test/` split is not read), context + input as the
+//!   engine receives them; never used for training;
 //! - `algo-test`, `algo-traps` — `datasets/algo` (algorithmic classes; traps must *not* be
 //!   answered by the Algorithmic Engine, routing them to it is fine because it refuses).
 //!

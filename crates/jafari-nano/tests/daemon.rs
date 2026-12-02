@@ -247,6 +247,26 @@ fn http_clients_can_be_created_in_the_binary() {
 }
 
 #[test]
+fn clients_work_without_system_ca_certificates() {
+    // Minimal containers ship no CA store. Plain-HTTP clients (daemon client mode, the
+    // bench client) must still build: before the fix reqwest failed with "builder error".
+    let mut env = Env::new();
+    let empty = env.dir.path().join("no-ca");
+    std::fs::create_dir_all(&empty).unwrap();
+    env.extra.push(("SSL_CERT_FILE".into(), empty.join("none.pem").to_string_lossy().into_owned()));
+    env.extra.push(("SSL_CERT_DIR".into(), empty.to_string_lossy().into_owned()));
+    let _d = env.serve();
+    let out = env.run(&["run", "Сколько будет 19 * 13? Ответь только числом.", "--json"]);
+    assert_eq!(code(&out), 0, "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(json(&out)["text"], "247");
+    let out =
+        env.run(&["benchmark", "service", "--endpoint", "http://127.0.0.1:1", "--repeats", "1", "--max-repeats", "1"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_ne!(code(&out), 101, "panicked: {stderr}");
+    assert!(!stderr.contains("builder error"), "{stderr}");
+}
+
+#[test]
 fn load_without_daemon_is_not_ready() {
     let env = Env::new();
     let out = env.run(&["models", "load", "x", "--json"]);

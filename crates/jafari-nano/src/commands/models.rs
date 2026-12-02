@@ -235,8 +235,7 @@ pub fn runtimes(ctx: &Context, cmd: &RuntimesCommand) -> NanoResult<Report> {
                 serde_json::json!({ "runtime_dir": dir, "active": null, "runtimes": found })
             }
             (None, RuntimesCommand::Status) => {
-                let mut lc = nano_infer::LlamaServerConfig::new(cfg.runtime_dir());
-                lc.max_vram_mb = cfg.resources.max_vram_mb;
+                let lc = nano_infer::LlamaServerConfig::from_config(&cfg);
                 let (runtime, note) = match nano_infer::LlamaServerBackend::new(lc) {
                     Ok(b) => (Some(to_json(b.runtime())?), None),
                     Err(e) => (None, Some(format!("no usable llama.cpp runtime: {e}"))),

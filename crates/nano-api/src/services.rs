@@ -108,9 +108,7 @@ impl Services {
         let local = match opts.local_backend {
             Some(entry) => Some(entry),
             None => {
-                let mut lc = LlamaServerConfig::new(config.runtime_dir());
-                lc.max_vram_mb = config.resources.max_vram_mb;
-                lc.request_timeout = Duration::from_secs(config.inference.request_timeout_secs);
+                let mut lc = LlamaServerConfig::from_config(&config);
                 lc.state_dir = Some(data_dir.join("run"));
                 match LlamaServerBackend::new(lc) {
                     Ok(b) => {

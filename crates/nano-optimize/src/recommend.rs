@@ -219,6 +219,7 @@ impl<'a> Ctx<'a, '_> {
 
     fn planned_ctx(&self) -> u32 {
         let max = self.input.limits.max_context_tokens.max(256);
+        let max = self.input.config.inference.context_tokens.map_or(max, |c| c.min(max));
         self.input.model.and_then(|m| m.context_length).map_or(max, |c| c.min(max)).max(256)
     }
 
@@ -383,7 +384,8 @@ impl<'a> Ctx<'a, '_> {
     fn rule_threads_batch(&mut self, tune: Tune<'_>) {
         let Some((path, rec)) = tune.filter(|(_, r)| r.threads.is_some()) else { return };
         let t = rec.threads.as_ref().expect("filtered");
-        let current = self.current_threads(); // nano-infer sets -tb = -t today
+        // `-tb` = `resources.threads_batch`, or `-t` when unset (nano-infer).
+        let current = self.input.config.resources.threads_batch.unwrap_or_else(|| self.current_threads()).max(1);
         let Some(choice) = choose_with_fallback(&t.prefill, current, t.physical) else { return };
         if choice.value == current || !choice.significant {
             self.notes.push(format!("threads_batch: keep {current} — {} (prefill, autotune {path})", choice.reason));
@@ -395,7 +397,7 @@ impl<'a> Ctx<'a, '_> {
         self.recs.push(Recommendation {
             id: "threads_batch".into(),
             param: Param::ThreadsBatch,
-            config_key: None,
+            config_key: Some("resources.threads_batch".into()),
             current: json!(current),
             proposed: json!(choice.value),
             expected: vec![
@@ -414,26 +416,33 @@ impl<'a> Ctx<'a, '_> {
                 choice.reason,
                 test.delta_rel * 100.0
             ),
-            warnings: vec!["advisory: no config key for threads_batch yet (requested from nano-core)".into()],
+            warnings: Vec::new(),
         });
     }
 
     fn rule_batch(&mut self, tune: Tune<'_>) {
         let Some((path, rec)) = tune else { return };
         let Some(b) = rec.batch.as_ref() else { return };
-        const DEFAULT_UBATCH: u32 = 512; // nano-infer LlamaServerConfig default
-        let Some(choice) = autotune::choose(&b.prefill, DEFAULT_UBATCH, &CompareConfig::default()) else { return };
-        if !choice.significant {
-            self.notes.push(format!("batch: keep ubatch {DEFAULT_UBATCH} — {}", choice.reason));
+        // `inference.ubatch_size`, default 512 (nano-infer `LlamaServerConfig`).
+        let current = self.input.config.inference.ubatch_size.unwrap_or(512);
+        let Some(choice) = autotune::choose(&b.prefill, current, &CompareConfig::default()) else { return };
+        if !choice.significant || choice.value == current {
+            self.notes.push(format!("batch: keep ubatch {current} — {}", choice.reason));
             return;
         }
+        let batch = self.input.config.inference.batch_size.unwrap_or(2048);
+        let warnings = if choice.value > batch {
+            vec![format!("ubatch {} > batch {batch}: the runtime uses min(ubatch, batch)", choice.value)]
+        } else {
+            Vec::new()
+        };
         let test = choice.test.expect("significant");
         let summary = format!("llama-bench pp{} at -t {}: {}", b.pp, b.threads, fmt_series(&b.prefill));
         self.recs.push(Recommendation {
             id: "batch".into(),
             param: Param::BatchSize,
-            config_key: None,
-            current: json!(DEFAULT_UBATCH),
+            config_key: Some("inference.ubatch_size".into()),
+            current: json!(current),
             proposed: json!(choice.value),
             expected: vec![Effect::new("prefill_tps", Some(test.delta_rel), None, "rel", "measured")],
             evidence: vec![self.tune_evidence("batch", path, summary, rec, choice.max_cv, true)],
@@ -444,7 +453,7 @@ impl<'a> Ctx<'a, '_> {
             quality_relevant: false,
             quality_gate: None,
             rationale: format!("ubatch A/B: {}", choice.reason),
-            warnings: vec!["advisory: ubatch is not a config key yet (nano-infer LlamaServerConfig)".into()],
+            warnings,
         });
     }
 
@@ -719,8 +728,7 @@ impl<'a> Ctx<'a, '_> {
             return;
         };
         let new_fp = self.footprint(proposed, &kv, no_repack, 0).unwrap_or(fp);
-        let mut warnings =
-            vec!["advisory: the context comes from the resource profile (no direct config key)".to_string()];
+        let mut warnings = Vec::new();
         if proposed < ctx && kv != "q8_0" && self.footprint(ctx, "q8_0", no_repack, 0).is_some_and(|f| f <= budget) {
             warnings.push(format!(
                 "alternative: q8_0 KV fits at ctx {ctx} without shrinking the context (see kv_cache_type)"
@@ -729,7 +737,7 @@ impl<'a> Ctx<'a, '_> {
         self.recs.push(Recommendation {
             id: "context".into(),
             param: Param::ContextTokens,
-            config_key: None,
+            config_key: Some("inference.context_tokens".into()),
             current: json!(ctx),
             proposed: json!(proposed),
             expected: vec![Effect::new(
@@ -754,7 +762,7 @@ impl<'a> Ctx<'a, '_> {
     // ---- --cache-ram from the budget (TD-015) -------------------------------------------
 
     fn rule_cache_ram(&mut self) {
-        let cache = self.input.limits.runtime_cache_ram_mb;
+        let cache = self.input.config.inference.cache_ram_mb.unwrap_or(self.input.limits.runtime_cache_ram_mb);
         let ctx = self.planned_ctx();
         let kv = self.input.config.inference.kv_cache_type.clone();
         let Some(fp) = self.footprint(ctx, &kv, self.input.config.inference.no_repack, 0) else { return };
@@ -768,7 +776,7 @@ impl<'a> Ctx<'a, '_> {
         self.recs.push(Recommendation {
             id: "cache_ram".into(),
             param: Param::CacheRamMb,
-            config_key: None,
+            config_key: Some("inference.cache_ram_mb".into()),
             current: json!(cache),
             proposed: json!(fit),
             expected: vec![Effect::new("peak_ram_bound", None, Some(fit as f64 - cache as f64), "MiB", "estimate")],
@@ -785,7 +793,7 @@ impl<'a> Ctx<'a, '_> {
                 min_free / MIB,
                 self.budget() / MIB
             ),
-            warnings: vec!["advisory: cache-ram comes from the resource profile (no direct config key)".into()],
+            warnings: Vec::new(),
         });
     }
 
@@ -962,11 +970,16 @@ impl<'a> Ctx<'a, '_> {
             self.notes.push("parallel_slots: extra slots would not fit the RAM budget".into());
             return;
         }
+        let current = self.input.config.inference.parallel_slots.unwrap_or(1);
+        if slots <= current {
+            self.notes.push(format!("parallel_slots: keep {current}"));
+            return;
+        }
         self.recs.push(Recommendation {
             id: "parallel_slots".into(),
             param: Param::ParallelSlots,
-            config_key: None,
-            current: json!(1),
+            config_key: Some("inference.parallel_slots".into()),
+            current: json!(current),
             proposed: json!(slots),
             expected: vec![Effect::new("ram", None, Some((kv_per_slot * u64::from(slots - 1) / MIB) as f64), "MiB", "estimate")],
             evidence: evidence::many(&[ids::LIT_PARALLEL_SLOTS, ids::P5_FOOTPRINT]),
@@ -980,7 +993,7 @@ impl<'a> Ctx<'a, '_> {
                 "{hw:?} with {phys} physical cores: {slots} slots for throughput under concurrent requests. Not measured: \
                  no C/D hardware was available in Phase 9."
             ),
-            warnings: vec!["advisory: unverified, needs a throughput A/B on C/D hardware".into()],
+            warnings: vec!["unverified: needs a throughput A/B on C/D hardware before it can be applied".into()],
         });
     }
 }

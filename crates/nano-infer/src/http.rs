@@ -18,6 +18,13 @@ pub(crate) fn client(loopback: bool, connect_timeout: Duration) -> NanoResult<re
     let mut b = reqwest::Client::builder().connect_timeout(connect_timeout).tcp_nodelay(true).pool_max_idle_per_host(8);
     if loopback {
         b = b.no_proxy();
+        // Local runtimes speak plain HTTP. An empty root store keeps the client buildable on
+        // hosts and containers without system CA certificates (the platform verifier would
+        // fail there); `https://` to loopback is then rejected, never silently trusted.
+        #[cfg(feature = "tls")]
+        {
+            b = b.tls_certs_only(Vec::<reqwest::Certificate>::new());
+        }
     }
     b.build().map_err(|e| NanoError::Internal(format!("cannot build HTTP client: {e}")))
 }

@@ -223,10 +223,10 @@ fn autotune_threads_is_verified_and_conservative() {
     assert_eq!(t.confidence, Level::Medium);
     assert!(t.expected[0].delta_rel.unwrap() > 0.2);
     assert!(!t.warnings.is_empty(), "3 > 2 physical cores must warn about contention");
-    // Prefill: 4 threads is clearly best → advisory threads_batch.
+    // Prefill: 4 threads is clearly best → threads_batch, written to `resources.threads_batch`.
     let tb = find(&r, "threads_batch").expect("threads_batch rec");
     assert_eq!(tb.proposed, json!(4));
-    assert!(tb.config_key.is_none());
+    assert_eq!(tb.config_key.as_deref(), Some("resources.threads_batch"));
 }
 
 #[test]
@@ -367,7 +367,7 @@ fn context_is_reduced_when_the_model_does_not_fit() {
     let c = find(&r, "context").unwrap_or_else(|| panic!("context rec; notes: {:#?}", r.notes));
     assert!(c.proposed.as_u64().unwrap() < c.current.as_u64().unwrap());
     assert_eq!(c.status, Status::Unverified);
-    assert!(c.quality_relevant && c.config_key.is_none());
+    assert!(c.quality_relevant && c.config_key.as_deref() == Some("inference.context_tokens"));
 }
 
 #[test]
@@ -388,6 +388,7 @@ fn cache_ram_is_capped_by_headroom() {
     let c = find(&r, "cache_ram").expect("cache_ram rec");
     assert!(c.proposed.as_u64().unwrap() < 128);
     assert_eq!(c.status, Status::Unverified);
+    assert_eq!(c.config_key.as_deref(), Some("inference.cache_ram_mb"));
 }
 
 #[test]

@@ -180,6 +180,12 @@ impl NanoClient {
             // A system proxy must never see local traffic or the API key.
             b = b.no_proxy();
         }
+        // Plain-HTTP clients need no root store: an empty one keeps the client buildable
+        // where the system has no CA certificates (minimal containers).
+        #[cfg(feature = "tls")]
+        if base.starts_with("http://") {
+            b = b.tls_certs_only(Vec::<reqwest::Certificate>::new());
+        }
         let http = b.build().map_err(|e| ClientError::Config(e.to_string()))?;
         Ok(NanoClient { http, base, api_key, timeout: None })
     }

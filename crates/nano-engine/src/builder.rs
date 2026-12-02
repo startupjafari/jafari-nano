@@ -18,7 +18,6 @@ use nano_router::{
 };
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
-use std::time::Duration;
 
 const MIB: u64 = 1024 * 1024;
 
@@ -87,9 +86,7 @@ impl EngineBuilder {
         let registry = Arc::new(ModelRegistry::open(&cfg.db_path(), &cfg.models_dir(), &[])?);
         let mut mb =
             ModelManager::builder(ManagerConfig::from_config(&cfg, limits), registry).snapshots(snapshots.clone());
-        let mut llama = LlamaServerConfig::new(cfg.runtime_dir());
-        llama.max_vram_mb = cfg.resources.max_vram_mb;
-        llama.request_timeout = Duration::from_secs(cfg.inference.request_timeout_secs);
+        let llama = LlamaServerConfig::from_config(&cfg);
         match LlamaServerBackend::new(llama) {
             Ok(b) => mb = mb.local_backend(BackendEntry::llama(Arc::new(b))),
             Err(e) => tracing::warn!(error = %e, "no llama.cpp runtime: NEURAL steps are unavailable"),

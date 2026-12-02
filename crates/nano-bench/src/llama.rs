@@ -320,10 +320,25 @@ pub struct Http {
     api_key: Option<String>,
 }
 
+/// When reqwest is built with `rustls-no-provider` (Cargo feature unification with
+/// nano-infer `tls` in a workspace build), building a client without a process-wide crypto
+/// provider panics. Install `ring` unless the application already installed one.
+fn install_tls_provider() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if rustls::crypto::CryptoProvider::get_default().is_none() {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        }
+    });
+}
+
 impl Http {
     pub fn new(base: &str, api_key: Option<String>) -> BenchResultT<Http> {
+        install_tls_provider();
         let client = reqwest::Client::builder()
             .no_proxy()
+            // Loopback HTTP only: no system CA store needed (the bench container has none).
+            .tls_certs_only(Vec::<reqwest::Certificate>::new())
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(1800))
             .build()
