@@ -1,6 +1,7 @@
 # Jafari Nano — архитектура
 
-- Статус: **Proposed** (Phase 0, 2026-11-30). Становится `Accepted` после подтверждения Phase 0.
+- Статус: **Accepted** (Phase 0 подтверждён 2026-12-02). Дополнения по новому ТЗ — §12 и
+  [GAP_ANALYSIS](GAP_ANALYSIS.md).
 - Связанные документы: [RESEARCH](RESEARCH.md) · [TECHNICAL_DECISIONS](TECHNICAL_DECISIONS.md) ·
   [PERFORMANCE_STRATEGY](PERFORMANCE_STRATEGY.md) · [BENCHMARK_PLAN](BENCHMARK_PLAN.md) · [ROADMAP](ROADMAP.md) · [RISKS](RISKS.md)
 
@@ -364,6 +365,7 @@ jafari-nano/
 ├── Cargo.toml                # workspace
 ├── crates/
 │   ├── nano-core/            # Phase 1: типы, трейты, config, telemetry
+│   ├── nano-resources/       # Phase 1: обнаружение ресурсов (cgroup, ядра, SIMD, GPU), мониторинг
 │   ├── jafari-nano/          # Phase 1: бинарник CLI (+ serve с Phase 11)
 │   ├── nano-bench/           # Phase 2
 │   ├── nano-engine/          # Phase 2–6: оркестратор, executor, resources
@@ -382,8 +384,7 @@ jafari-nano/
 └── scripts/
 ```
 
-Сейчас (Phase 0) существуют только `docs/`, `research/phase0-spike/` и README. Пустые
-модули «для структуры» не создаются.
+Пустые модули «для структуры» не создаются: crate появляется вместе с реализацией.
 
 ## 9. Процессная модель и данные
 
@@ -429,3 +430,56 @@ jafari-nano/
 - **Модели.** Собственные компактные модели Phase 13 подключаются через тот же
   `InferenceBackend` (GGUF — канонический формат) и конкурируют с готовыми по одной
   таблице «качество / стоимость».
+
+## 12. Дополнения по ТЗ владельца от 2026-12-02
+
+Полное сопоставление — в [GAP_ANALYSIS](GAP_ANALYSIS.md). Здесь — что меняет архитектуру.
+
+### 12.1 Model / Runtime / Backend / Provider / Router
+- **Model** — веса и метаданные (`ModelSpec`), живёт в Registry.
+- **Runtime** — программа, исполняющая модель: сборка llama.cpp, Ollama, удалённый сервис.
+- **Backend** — адаптер Nano к рантайму (`InferenceBackend`). Реализации:
+  `LlamaServerBackend` (дочерний процесс), `OpenAiCompatBackend` (внешний llama-server,
+  Ollama `/v1`, удалённые API), `MockBackend` (только тесты).
+- **Provider** — удалённый endpoint за `OpenAiCompatBackend`. Выключен по умолчанию
+  ([TD-023](TECHNICAL_DECISIONS.md#td-023)).
+- **Router** решает, *как* решать задачу. Модели он не загружает.
+
+Возможности (`Capability`: chat, completion, embeddings, rerank, multimodal, grammar,
+gpu_offload) объявляются только по итогам capability detection.
+
+### 12.2 GPU ([TD-022](TECHNICAL_DECISIONS.md#td-022))
+```
+nano-resources: обнаружение (GpuInfo: вендор, VRAM, API)      ── не означает поддержку
+        │
+backend: gpu_apis сборки рантайма (CUDA / ROCm / Vulkan / Metal) ── capability detection
+        │
+Model Manager: DevicePreference (auto | cpu | gpu:N) + бюджет VRAM → gpu_layers (-ngl)
+        │
+проверка до загрузки → иначе CPU (auto) или ошибка (gpu:N, без тихого fallback)
+```
+CPU-путь не исполняет GPU-код. Поддержка вендора заявляется только после теста на железе.
+
+### 12.3 Resource Manager
+Resource Manager разделён по ответственности, а не собран в один модуль:
+- **обнаружение и мониторинг** — `nano-resources` (`ResourceSnapshot`, RSS/CPU,
+  cgroup `memory.current/peak`);
+- **admission** перед загрузкой модели — Model Manager в `nano-infer`
+  (footprint vs доступная RAM и `ProfileLimits.ram_budget_mb`);
+- **политика** (очередь, downgrade, выгрузка) — `nano-engine` и Adaptive Compute (Phase 6).
+
+Лимиты профилей — `ProfileLimits` = класс устройства (A1–D) + ресурсная политика
+([TD-024](TECHNICAL_DECISIONS.md#td-024)).
+
+### 12.4 Плагины, SDK, интеграции
+- Плагины — поэтапно ([TD-027](TECHNICAL_DECISIONS.md#td-027)): сейчас трейты внутри
+  workspace и внешние backend'ы по HTTP; без загрузки недоверенного кода в процесс ядра.
+- SDK Rust / TypeScript / Python — тонкие клиенты поверх OpenAPI
+  ([TD-028](TECHNICAL_DECISIONS.md#td-028)).
+- Интеграции экосистемы Jafari — только через HTTP API
+  ([TD-029](TECHNICAL_DECISIONS.md#td-029)).
+
+### 12.5 API v1
+Поверхность API — [TD-026](TECHNICAL_DECISIONS.md#td-026): `/health`, `/ready`,
+`/metrics`, OpenAI-совместимые `/v1/*`, нативный `/api/v1/*`, jobs API. Endpoint без
+реализации не публикуется.
