@@ -28,6 +28,7 @@ impl HardwareProfile {
 
     /// Classify a machine by the RAM and CPU actually available to this process
     /// (cgroup `memory.max`, `cpu.max`, affinity), not by what the host has.
+    /// Pass the *effective total* RAM (see `ResourceSnapshot::effective_ram_bytes`).
     pub fn classify(available_ram_bytes: u64, usable_cores: f32) -> Self {
         const GIB: u64 = 1024 * 1024 * 1024;
         // Thresholds sit between the nominal sizes so that "2 GB" boxes that report

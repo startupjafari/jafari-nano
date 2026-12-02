@@ -1,0 +1,31 @@
+[package]
+name = "jafari-nano"
+description = "Jafari Nano command-line interface (TD-009)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The binary is `jafari-nano`, never `nano`: that name belongs to the GNU nano editor.
+[[bin]]
+name = "jafari-nano"
+path = "src/main.rs"
+
+[dependencies]
+nano-core.workspace = true
+# Path dependency until the coordinator adds it to [workspace.dependencies].
+nano-resources.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

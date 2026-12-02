@@ -384,6 +384,11 @@ impl NanoConfig {
 
         for (key, raw) in env {
             let Some(rest) = key.strip_prefix(ENV_PREFIX) else { continue };
+            // Only `SECTION__KEY` variables are config keys. Single-level names such as
+            // `JAFARI_NANO_CONFIG` or `JAFARI_NANO_LOG` belong to the CLI, not the config tree.
+            if !rest.contains("__") {
+                continue;
+            }
             let dotted = rest.split("__").map(|s| s.to_ascii_lowercase()).collect::<Vec<_>>().join(".");
             if dotted.is_empty() {
                 continue;
@@ -392,9 +397,7 @@ impl NanoConfig {
             sources.insert(dotted, ValueSource::Env(key));
         }
 
-        let config: NanoConfig = tree.try_into().map_err(|e: toml::de::Error| {
-            NanoError::config(e.message().split('`').nth(1).unwrap_or("<config>").to_string(), e.message().to_string())
-        })?;
+        let config = deserialize_tree(tree)?;
         config.validate()?;
         Ok(LoadedConfig { config, file: file.map(Path::to_path_buf), sources })
     }
@@ -404,8 +407,7 @@ impl NanoConfig {
         let mut tree = toml::Value::try_from(NanoConfig::default()).map_err(|e| NanoError::Internal(e.to_string()))?;
         let file_tree: toml::Value = toml::from_str(raw).map_err(|e| NanoError::config("<file>", e.to_string()))?;
         merge(&mut tree, file_tree);
-        let config: NanoConfig =
-            tree.try_into().map_err(|e: toml::de::Error| NanoError::config("<file>", e.message().to_string()))?;
+        let config: NanoConfig = deserialize_tree(tree)?;
         config.validate()?;
         Ok(config)
     }
@@ -526,6 +528,16 @@ impl NanoConfig {
     pub fn db_path(&self) -> PathBuf {
         self.data_dir().join("nano.db")
     }
+}
+
+/// Deserialize the merged tree, naming the offending dotted field on type errors
+/// (`api.port: invalid type ...`) instead of a generic `<config>`.
+fn deserialize_tree(tree: toml::Value) -> NanoResult<NanoConfig> {
+    serde_path_to_error::deserialize(tree).map_err(|e| {
+        let path = e.path().to_string();
+        let field = if path.is_empty() || path == "." { "<config>".to_string() } else { path };
+        NanoError::config(field, e.inner().to_string())
+    })
 }
 
 fn positive(field: &str, v: u64) -> NanoResult<()> {
@@ -672,6 +684,22 @@ mod tests {
         assert!(e.to_string().contains("api.require_auth"));
         NanoConfig::from_toml_str("[api]\nbind = \"0.0.0.0\"\nallow_external = true\nrequire_auth = true\n").unwrap();
         NanoConfig::from_toml_str("[api]\nbind = \"::1\"\n").unwrap();
+    }
+
+    #[test]
+    fn type_errors_name_the_field() {
+        let e = NanoConfig::from_toml_str("[api]\nport = \"abc\"\n").unwrap_err();
+        assert!(e.to_string().contains("api.port"), "{e}");
+        let e = NanoConfig::from_toml_str("[engine]\nhardware_profile = \"Z\"\n").unwrap_err();
+        assert!(e.to_string().contains("engine.hardware_profile"), "{e}");
+    }
+
+    #[test]
+    fn single_level_env_names_are_not_config_keys() {
+        let loaded =
+            NanoConfig::load_with_env(None, env(&[("JAFARI_NANO_CONFIG", "/x"), ("JAFARI_NANO_LOG", "debug")]))
+                .unwrap();
+        assert_eq!(loaded.config, NanoConfig::default());
     }
 
     #[test]

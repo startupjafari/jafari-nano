@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ResourceSnapshot {
-    /// Host RAM (`/proc/meminfo` MemTotal or OS equivalent).
+    /// Host RAM (`/proc/meminfo` MemTotal or OS equivalent). 0 = not detected.
     pub host_ram_total_bytes: u64,
     /// RAM this process may still use: min(host available, cgroup `memory.max - memory.current`).
     pub ram_available_bytes: u64,
@@ -15,7 +15,7 @@ pub struct ResourceSnapshot {
     /// CPU quota in cores (cgroup `cpu.max`), if any.
     pub cpu_quota_cores: Option<f32>,
     pub logical_cores: u32,
-    /// Physical cores inside the process affinity mask (TD-014).
+    /// Physical cores inside the process affinity mask (TD-014). 0 = not detected.
     pub physical_cores: u32,
     /// CPUs in `sched_getaffinity`.
     pub affinity_cores: u32,
@@ -29,6 +29,21 @@ impl ResourceSnapshot {
     pub fn usable_cores(&self) -> f32 {
         let affinity = self.affinity_cores.max(1) as f32;
         self.cpu_quota_cores.map_or(affinity, |q| q.min(affinity)).max(1.0)
+    }
+
+    /// Total RAM the engine may ever use: min(host total, cgroup limit). 0 = unknown.
+    /// Use this (not `ram_available_bytes`) to classify the device.
+    pub fn effective_ram_bytes(&self) -> u64 {
+        match (self.host_ram_total_bytes, self.ram_limit_bytes) {
+            (0, Some(l)) => l,
+            (t, Some(l)) => t.min(l),
+            (t, None) => t,
+        }
+    }
+
+    /// Device class from effective RAM and usable cores.
+    pub fn hardware_profile(&self) -> crate::profile::HardwareProfile {
+        crate::profile::HardwareProfile::classify(self.effective_ram_bytes(), self.usable_cores())
     }
 
     /// Default inference thread count (TD-014): physical cores within the usable set,
@@ -111,5 +126,20 @@ mod tests {
         assert_eq!(q.default_threads(), 1);
         let none = ResourceSnapshot::default();
         assert_eq!(none.default_threads(), 1);
+    }
+
+    #[test]
+    fn effective_ram_respects_cgroup_limit() {
+        const GIB: u64 = 1 << 30;
+        let s = ResourceSnapshot {
+            host_ram_total_bytes: 11 * GIB,
+            ram_limit_bytes: Some(2 * GIB),
+            affinity_cores: 2,
+            ..Default::default()
+        };
+        assert_eq!(s.effective_ram_bytes(), 2 * GIB);
+        assert_eq!(s.hardware_profile(), crate::profile::HardwareProfile::A);
+        let host = ResourceSnapshot { host_ram_total_bytes: 11 * GIB, affinity_cores: 4, ..Default::default() };
+        assert_eq!(host.hardware_profile(), crate::profile::HardwareProfile::C);
     }
 }
