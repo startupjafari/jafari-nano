@@ -1,0 +1,68 @@
+{
+  "version": 2,
+  "seeds": 116,
+  "history": [
+    "v1 (2026-12-02): seeds.json split in half by seed; the test half was evaluated once (static embedder: 2/650 false hits, UB95 1.11%; both 'Кто написал' vs 'Когда написали'), which exposed the missing interrogative-kind guard.",
+    "v2 (2026-12-02): guard added; all of seeds.json is dev; test = seeds.holdout.json, written after v1 and evaluated once."
+  ],
+  "splits": {
+    "dev": {
+      "file": "traps.dev.jsonl",
+      "sha256": "dd76e563c8b0160b749ae52f39dd6841d0495ed0cf1d601d5a77031dce3b1ca9",
+      "seeds": 76,
+      "pairs": 1638,
+      "traps": 1354,
+      "paraphrases": 284,
+      "by_lang": {
+        "ru": 817,
+        "en": 821
+      },
+      "by_category": {
+        "antonym": 14,
+        "attribute": 160,
+        "date": 48,
+        "direction": 18,
+        "entity": 258,
+        "entity_lower": 136,
+        "language": 76,
+        "negation": 40,
+        "number": 298,
+        "paraphrase": 284,
+        "personal": 4,
+        "refinement": 42,
+        "relative_time": 48,
+        "unit": 60,
+        "unrelated": 152
+      }
+    },
+    "test": {
+      "file": "traps.test.jsonl",
+      "sha256": "29cfc9c62673011a67a25826c97e2c2a017b714bd811b854ad2920428bcfdb9b",
+      "seeds": 40,
+      "pairs": 896,
+      "traps": 736,
+      "paraphrases": 160,
+      "by_lang": {
+        "ru": 446,
+        "en": 450
+      },
+      "by_category": {
+        "antonym": 24,
+        "attribute": 96,
+        "date": 16,
+        "direction": 4,
+        "entity": 158,
+        "entity_lower": 80,
+        "language": 40,
+        "negation": 12,
+        "number": 164,
+        "paraphrase": 160,
+        "personal": 8,
+        "refinement": 20,
+        "relative_time": 12,
+        "unit": 22,
+        "unrelated": 80
+      }
+    }
+  }
+}

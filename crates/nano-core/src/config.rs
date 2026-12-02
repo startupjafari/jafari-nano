@@ -223,6 +223,7 @@ impl Default for MemoryConfig {
 #[serde(default, deny_unknown_fields)]
 pub struct CacheLayerConfig {
     pub enabled: bool,
+    /// Time to live; 0 = no expiry (entries leave only by LRU eviction).
     pub ttl_secs: u64,
     pub max_entries: u64,
     pub max_mb: u64,
@@ -239,9 +240,12 @@ impl Default for CacheLayerConfig {
 pub struct SemanticCacheConfig {
     /// Off by default (TD-017).
     pub enabled: bool,
+    /// Time to live; 0 = no expiry.
     pub ttl_secs: u64,
     pub max_entries: u64,
-    /// Cosine similarity threshold; calibrated on the trap set in Phase 8.
+    pub max_mb: u64,
+    /// Cosine similarity threshold. Calibrated per embedder on the trap set (Phase 8:
+    /// static embedder → 0.93 with all guards). The default stays conservative.
     pub threshold: f32,
     /// Only these classes may be served from the semantic cache.
     pub allowed_classes: Vec<TaskClass>,
@@ -253,6 +257,7 @@ impl Default for SemanticCacheConfig {
             enabled: false,
             ttl_secs: 3600,
             max_entries: 2000,
+            max_mb: 16,
             threshold: 0.95,
             allowed_classes: Vec::new(),
         }

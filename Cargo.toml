@@ -15,6 +15,7 @@ publish = false
 [workspace.dependencies]
 nano-core = { path = "crates/nano-core" }
 nano-resources = { path = "crates/nano-resources" }
+nano-specialist = { path = "crates/nano-specialist" }
 
 # Shared third-party crates (TD-019: each one is justified in TECHNICAL_DECISIONS).
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs", "process", "signal"] }
