@@ -176,6 +176,21 @@ pub struct KnowledgeConfig {
     pub embedder_path: Option<PathBuf>,
     /// Parse PDFs in a child process (crash/OOM isolation).
     pub pdf_subprocess: bool,
+    /// Wall-clock limit of one PDF worker.
+    pub pdf_timeout_secs: u64,
+    /// Address-space cap of the PDF worker (Linux rlimit). Phase 7: a 4 GiB cap let a PDF
+    /// bomb reach 2.1 GB, so the default is 512 MiB.
+    pub pdf_max_memory_mb: u64,
+    /// Directories from which `knowledge add <dir>` may read. Empty = only explicitly
+    /// named files (no directory walking outside these roots).
+    pub ingest_roots: Vec<PathBuf>,
+    /// Hard cap on stored chunks; `None` = derived from the hardware profile by the engine
+    /// (Phase 7: ~45 MiB RSS at 118k chunks exceeds the Profile A share).
+    pub max_chunks: Option<u64>,
+    /// Minimum cosine for a dense hit to count (Phase 7 calibration).
+    pub dense_floor: f32,
+    /// Weight of the BM25 list in RRF fusion (1.0 = plain RRF).
+    pub bm25_weight: f32,
 }
 
 impl Default for KnowledgeConfig {
@@ -188,6 +203,12 @@ impl Default for KnowledgeConfig {
             embedder: "static".to_string(),
             embedder_path: None,
             pdf_subprocess: true,
+            pdf_timeout_secs: 60,
+            pdf_max_memory_mb: 512,
+            ingest_roots: Vec::new(),
+            max_chunks: None,
+            dense_floor: 0.30,
+            bm25_weight: 1.0,
         }
     }
 }
@@ -487,6 +508,14 @@ impl NanoConfig {
         let k = &self.knowledge;
         positive("knowledge.max_file_mb", k.max_file_mb)?;
         positive("knowledge.chunk_tokens", k.chunk_tokens as u64)?;
+        positive("knowledge.pdf_timeout_secs", k.pdf_timeout_secs)?;
+        if k.pdf_max_memory_mb < 64 {
+            return Err(NanoError::config("knowledge.pdf_max_memory_mb", "must be >= 64"));
+        }
+        unit("knowledge.dense_floor", k.dense_floor)?;
+        if !(k.bm25_weight > 0.0 && k.bm25_weight <= 10.0) {
+            return Err(NanoError::config("knowledge.bm25_weight", "must be within (0, 10]"));
+        }
         if k.chunk_overlap_tokens >= k.chunk_tokens {
             return Err(NanoError::config(
                 "knowledge.chunk_overlap_tokens",

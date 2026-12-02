@@ -16,6 +16,13 @@ publish = false
 nano-core = { path = "crates/nano-core" }
 nano-resources = { path = "crates/nano-resources" }
 nano-specialist = { path = "crates/nano-specialist" }
+nano-algo = { path = "crates/nano-algo" }
+nano-bench = { path = "crates/nano-bench" }
+nano-infer = { path = "crates/nano-infer" }
+nano-knowledge = { path = "crates/nano-knowledge" }
+nano-memory = { path = "crates/nano-memory" }
+nano-router = { path = "crates/nano-router" }
+nano-engine = { path = "crates/nano-engine" }
 
 # Shared third-party crates (TD-019: each one is justified in TECHNICAL_DECISIONS).
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs", "process", "signal"] }
