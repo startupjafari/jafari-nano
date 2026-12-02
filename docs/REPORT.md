@@ -104,7 +104,7 @@
 
 ## 6. Изменённые файлы
 
-Около 580 файлов против `main`: ≈ 75.7 тыс. строк Rust, 11 тыс. строк TS/TSX Desktop,
+597 файлов против `main`: ≈ 75.9 тыс. строк Rust, 11.8 тыс. строк TS/TSX Desktop,
 плюс наборы данных.
 - `crates/*` — 14 crate'ов: `nano-core`, `nano-resources`, `nano-algo`, `nano-router`,
   `nano-infer`, `nano-specialist`, `nano-knowledge`, `nano-memory`, `nano-engine`,
