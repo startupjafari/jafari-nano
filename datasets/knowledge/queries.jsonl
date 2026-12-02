@@ -1,0 +1,116 @@
+{"id": "q001", "lang": "ru", "type": "keyword", "query": "Сколько дней ежегодного оплачиваемого отпуска положено сотруднику?", "doc": "ru_otpusk.md", "evidence": "28 календарных дней"}
+{"id": "q002", "lang": "ru", "type": "keyword", "query": "За какой срок нужно подавать заявление на отпуск?", "doc": "ru_otpusk.md", "evidence": "не позднее чем за две недели"}
+{"id": "q003", "lang": "ru", "type": "paraphrase", "query": "Можно ли оставить часть отпуска на следующий год и сколько?", "doc": "ru_otpusk.md", "evidence": "не более пяти неиспользованных дней"}
+{"id": "q004", "lang": "ru", "type": "paraphrase", "query": "Что будет с неотгулянными днями, если я уволюсь?", "doc": "ru_otpusk.md", "evidence": "денежная компенсация за все неиспользованные дни"}
+{"id": "q005", "lang": "ru", "type": "paraphrase", "query": "Могут ли меня вызвать на работу во время отпуска без моего согласия?", "doc": "ru_otpusk.md", "evidence": "только с его письменного согласия"}
+{"id": "q006", "lang": "en", "type": "cross", "query": "How many unused vacation days can be carried over to next year?", "doc": "ru_otpusk.md", "evidence": "не более пяти неиспользованных дней"}
+{"id": "q007", "lang": "ru", "type": "paraphrase", "query": "Дают ли выходной после сдачи крови?", "doc": "ru_otpusk.md", "evidence": "дополнительный день отдыха"}
+{"id": "q008", "lang": "ru", "type": "keyword", "query": "Какой процент зарплаты платят на больничном при стаже шесть лет?", "doc": "ru_bolnichny.md", "evidence": "от пяти до восьми лет — 80 %"}
+{"id": "q009", "lang": "ru", "type": "keyword", "query": "Кто оплачивает первые три дня болезни?", "doc": "ru_bolnichny.md", "evidence": "Первые три дня болезни оплачивает работодатель"}
+{"id": "q010", "lang": "ru", "type": "paraphrase", "query": "Входит ли лечение зубов в медицинскую страховку?", "doc": "ru_bolnichny.md", "evidence": "Стоматология входит в полис"}
+{"id": "q011", "lang": "ru", "type": "paraphrase", "query": "Нужно ли приносить бумажную справку от врача?", "doc": "ru_bolnichny.md", "evidence": "Бумажные справки больше не требуются"}
+{"id": "q012", "lang": "en", "type": "cross", "query": "Where do I find the number of my electronic sick leave certificate?", "doc": "ru_bolnichny.md", "evidence": "портале госуслуг"}
+{"id": "q013", "lang": "ru", "type": "keyword", "query": "Можно ли подключить родственников к ДМС?", "doc": "ru_bolnichny.md", "evidence": "Родственников можно подключить"}
+{"id": "q014", "lang": "ru", "type": "paraphrase", "query": "Когда в офисе делают прививку от гриппа?", "doc": "ru_bolnichny.md", "evidence": "вакцинация от гриппа проводится в офисе в октябре"}
+{"id": "q015", "lang": "ru", "type": "keyword", "query": "Сколько дней в неделю нужно работать в офисе при гибридном графике?", "doc": "ru_udalenka.md", "evidence": "не меньше двух дней в неделю в офисе"}
+{"id": "q016", "lang": "ru", "type": "keyword", "query": "Компенсирует ли компания домашний интернет?", "doc": "ru_udalenka.md", "evidence": "1500 рублей в месяц"}
+{"id": "q017", "lang": "ru", "type": "paraphrase", "query": "В какие часы я обязан быть доступен для коллег?", "doc": "ru_udalenka.md", "evidence": "с 11:00 до 16:00"}
+{"id": "q018", "lang": "ru", "type": "paraphrase", "query": "Можно ли работать с секретными бумагами в кофейне?", "doc": "ru_udalenka.md", "evidence": "Нельзя работать с конфиденциальными документами в кафе"}
+{"id": "q019", "lang": "en", "type": "cross", "query": "Do I get reimbursed for my home internet when working remotely?", "doc": "ru_udalenka.md", "evidence": "1500 рублей в месяц"}
+{"id": "q020", "lang": "ru", "type": "paraphrase", "query": "Где взять монитор для работы из дома?", "doc": "ru_udalenka.md", "evidence": "можно получить со склада под расписку"}
+{"id": "q021", "lang": "ru", "type": "keyword", "query": "Какой адрес открыть в браузере, чтобы настроить роутер?", "doc": "ru_router.md", "evidence": "192.168.0.1"}
+{"id": "q022", "lang": "ru", "type": "keyword", "query": "Как сбросить маршрутизатор к заводским настройкам?", "doc": "ru_router.md", "evidence": "удерживайте её десять секунд"}
+{"id": "q023", "lang": "ru", "type": "paraphrase", "query": "Я забыл пароль от админки роутера, что делать?", "doc": "ru_router.md", "evidence": "Если вы забыли пароль администратора"}
+{"id": "q024", "lang": "ru", "type": "keyword", "query": "Чем отличается диапазон 2,4 ГГц от 5 ГГц?", "doc": "ru_router.md", "evidence": "2,4 ГГц бьёт дальше сквозь стены"}
+{"id": "q025", "lang": "ru", "type": "paraphrase", "query": "Почему мигает оранжевая лампочка интернета?", "doc": "ru_router.md", "evidence": "Мигающий оранжевый индикатор интернета"}
+{"id": "q026", "lang": "en", "type": "cross", "query": "How do I update the router firmware?", "doc": "ru_router.md", "evidence": "Проверить обновления"}
+{"id": "q027", "lang": "ru", "type": "paraphrase", "query": "Можно ли выключать роутер, пока ставится новая прошивка?", "doc": "ru_router.md", "evidence": "Во время обновления нельзя выключать питание"}
+{"id": "q028", "lang": "ru", "type": "keyword", "query": "Какая максимальная глубина Байкала?", "doc": "ru_baikal.html", "evidence": "1642 метров"}
+{"id": "q029", "lang": "ru", "type": "keyword", "query": "Сколько лет озеру Байкал?", "doc": "ru_baikal.html", "evidence": "двадцать пять миллионов лет"}
+{"id": "q030", "lang": "ru", "type": "paraphrase", "query": "Какой тюлень живёт в пресной воде в России?", "doc": "ru_baikal.html", "evidence": "единственный пресноводный тюлень России"}
+{"id": "q031", "lang": "ru", "type": "paraphrase", "query": "Какую рыбу коптят на берегах сибирского озера?", "doc": "ru_baikal.html", "evidence": "Из рыб наиболее известен омуль"}
+{"id": "q032", "lang": "en", "type": "cross", "query": "Which lake holds about a fifth of the world's fresh surface water?", "doc": "ru_baikal.html", "evidence": "двадцати процентов мировых запасов пресной"}
+{"id": "q033", "lang": "ru", "type": "keyword", "query": "Когда замерзает Байкал и какой толщины лёд?", "doc": "ru_baikal.html", "evidence": "покрывается льдом толщиной до метра"}
+{"id": "q034", "lang": "en", "type": "cross", "query": "What threatens the ecology of Lake Baikal?", "doc": "ru_baikal.html", "evidence": "Главные экологические угрозы"}
+{"id": "q035", "lang": "ru", "type": "keyword", "query": "Зачем квантовать нейросеть для запуска на процессоре?", "doc": "ru_kvantovanie.md", "evidence": "Модель занимает меньше памяти и быстрее работает"}
+{"id": "q036", "lang": "ru", "type": "keyword", "query": "Сколько весит модель на 2 миллиарда параметров в 4 битах?", "doc": "ru_kvantovanie.md", "evidence": "около 1,3 ГБ"}
+{"id": "q037", "lang": "ru", "type": "paraphrase", "query": "Какой вариант сжатия весов даёт лучший баланс размера и точности?", "doc": "ru_kvantovanie.md", "evidence": "Q4_K_M считается лучшим компромиссом"}
+{"id": "q038", "lang": "ru", "type": "keyword", "query": "Что такое imatrix при квантовании?", "doc": "ru_kvantovanie.md", "evidence": "матрицу важности (imatrix)"}
+{"id": "q039", "lang": "en", "type": "cross", "query": "Does 2-bit quantization hurt math and coding answers?", "doc": "ru_kvantovanie.md", "evidence": "квантование в 2–3 бита заметно ухудшает"}
+{"id": "q040", "lang": "ru", "type": "paraphrase", "query": "Можно ли сжать KV-кэш и что это даст?", "doc": "ru_kvantovanie.md", "evidence": "экономит около четверти памяти"}
+{"id": "q041", "lang": "ru", "type": "keyword", "query": "Какой сорт риса нужен для плова?", "doc": "ru_plov.txt", "evidence": "риса сорта девзира"}
+{"id": "q042", "lang": "ru", "type": "keyword", "query": "Можно ли тереть морковь на тёрке для плова?", "doc": "ru_plov.txt", "evidence": "Тёрку использовать нельзя"}
+{"id": "q043", "lang": "ru", "type": "keyword", "query": "Что такое зирвак?", "doc": "ru_plov.txt", "evidence": "томят основу — зирвак"}
+{"id": "q044", "lang": "ru", "type": "paraphrase", "query": "Сколько держать крупу в воде перед готовкой?", "doc": "ru_plov.txt", "evidence": "замачивают на час"}
+{"id": "q045", "lang": "en", "type": "cross", "query": "What salad is traditionally served with pilaf?", "doc": "ru_plov.txt", "evidence": "салатом ачичук"}
+{"id": "q046", "lang": "ru", "type": "paraphrase", "query": "Как долго тушить основу из мяса и овощей?", "doc": "ru_plov.txt", "evidence": "сорок минут на слабом огне"}
+{"id": "q047", "lang": "ru", "type": "keyword", "query": "Что означает правило резервного копирования 3-2-1?", "doc": "ru_bekap.md", "evidence": "три копии данных, на двух разных типах носителей"}
+{"id": "q048", "lang": "ru", "type": "paraphrase", "query": "Можно ли просто скопировать файл SQLite во время работы?", "doc": "ru_bekap.md", "evidence": "может дать несогласованную копию"}
+{"id": "q049", "lang": "ru", "type": "keyword", "query": "Как часто проверяют восстановление из резервной копии?", "doc": "ru_bekap.md", "evidence": "Раз в месяц дежурный инженер"}
+{"id": "q050", "lang": "ru", "type": "keyword", "query": "Сколько хранятся ночные копии базы?", "doc": "ru_bekap.md", "evidence": "Ночные копии хранятся четырнадцать дней"}
+{"id": "q051", "lang": "en", "type": "cross", "query": "How are off-site backups encrypted?", "doc": "ru_bekap.md", "evidence": "шифруются ключом AES-256"}
+{"id": "q052", "lang": "ru", "type": "paraphrase", "query": "Какой командой сделать горячую копию базы?", "doc": "ru_bekap.md", "evidence": "VACUUM INTO"}
+{"id": "q053", "lang": "en", "type": "keyword", "query": "How long do I have to submit an expense claim?", "doc": "en_expenses.md", "evidence": "within 30 days of the purchase"}
+{"id": "q054", "lang": "en", "type": "paraphrase", "query": "What is the daily meal allowance on business trips?", "doc": "en_expenses.md", "evidence": "per diem of 45 dollars per day"}
+{"id": "q055", "lang": "en", "type": "keyword", "query": "Can I fly business class?", "doc": "en_expenses.md", "evidence": "Business class is allowed only for flights longer than eight hours"}
+{"id": "q056", "lang": "en", "type": "keyword", "query": "Is alcohol reimbursed?", "doc": "en_expenses.md", "evidence": "Alcohol is never reimbursed"}
+{"id": "q057", "lang": "ru", "type": "cross", "query": "Сколько компенсируют за поездки на личной машине?", "doc": "en_expenses.md", "evidence": "0.60 dollars per mile"}
+{"id": "q058", "lang": "en", "type": "paraphrase", "query": "Who signs off on expenses over a thousand dollars?", "doc": "en_expenses.md", "evidence": "also need approval from the department head"}
+{"id": "q059", "lang": "ru", "type": "cross", "query": "Что делать, если потерял корпоративную карту?", "doc": "en_expenses.md", "evidence": "Lost cards must be reported"}
+{"id": "q060", "lang": "en", "type": "keyword", "query": "What is the minimum password length?", "doc": "en_security.md", "evidence": "at least 14 characters long"}
+{"id": "q061", "lang": "en", "type": "keyword", "query": "Is multi-factor authentication required for email?", "doc": "en_security.md", "evidence": "Multi-factor authentication is mandatory for email"}
+{"id": "q062", "lang": "en", "type": "paraphrase", "query": "Someone emailed me asking to pay an invoice urgently, what should I do?", "doc": "en_security.md", "evidence": "Report phishing"}
+{"id": "q063", "lang": "en", "type": "paraphrase", "query": "How quickly must I tell someone about a lost laptop?", "doc": "en_security.md", "evidence": "to the security team within one hour"}
+{"id": "q064", "lang": "ru", "type": "cross", "query": "Через сколько минут ноутбук блокируется автоматически?", "doc": "en_security.md", "evidence": "lock automatically after five minutes of inactivity"}
+{"id": "q065", "lang": "en", "type": "paraphrase", "query": "Can text message codes be used for two-step login?", "doc": "en_security.md", "evidence": "SMS codes are allowed only as a backup method"}
+{"id": "q066", "lang": "ru", "type": "cross", "query": "Что делать с распечатанными конфиденциальными документами в конце дня?", "doc": "en_security.md", "evidence": "locked away at the end of the day"}
+{"id": "q067", "lang": "en", "type": "keyword", "query": "What time should I arrive on my first day?", "doc": "en_onboarding.md", "evidence": "9:30 am on your first day"}
+{"id": "q068", "lang": "en", "type": "keyword", "query": "How long is the probation period?", "doc": "en_onboarding.md", "evidence": "The probation period lasts three months"}
+{"id": "q069", "lang": "en", "type": "paraphrase", "query": "Who will help me settle in during the first months?", "doc": "en_onboarding.md", "evidence": "Every newcomer gets a buddy"}
+{"id": "q070", "lang": "en", "type": "paraphrase", "query": "Which courses are compulsory for new hires?", "doc": "en_onboarding.md", "evidence": "security awareness, data protection and the code of conduct"}
+{"id": "q071", "lang": "ru", "type": "cross", "query": "Как новому сотруднику записаться на медицинскую страховку?", "doc": "en_onboarding.md", "evidence": "enrol in the health insurance plan"}
+{"id": "q072", "lang": "en", "type": "keyword", "query": "When do I get access to production systems?", "doc": "en_onboarding.md", "evidence": "only after you complete the security training"}
+{"id": "q073", "lang": "en", "type": "keyword", "query": "How do I clear a paper jam?", "doc": "en_printer.md", "evidence": "open the rear door and gently pull the jammed sheet"}
+{"id": "q074", "lang": "en", "type": "keyword", "query": "What does error code E51 mean?", "doc": "en_printer.md", "evidence": "E51 is a laser scanner error"}
+{"id": "q075", "lang": "en", "type": "paraphrase", "query": "How can I print from my phone when there is no router?", "doc": "en_printer.md", "evidence": "enable Wi-Fi Direct"}
+{"id": "q076", "lang": "en", "type": "paraphrase", "query": "The toner light turned amber, can I keep printing?", "doc": "en_printer.md", "evidence": "can still print about 100 pages"}
+{"id": "q077", "lang": "ru", "type": "cross", "query": "Как печатать на обеих сторонах листа?", "doc": "en_printer.md", "evidence": "Print on both sides"}
+{"id": "q078", "lang": "ru", "type": "cross", "query": "Как обновить прошивку принтера?", "doc": "en_printer.md", "evidence": "Firmware updates are installed from the printer's web page"}
+{"id": "q079", "lang": "en", "type": "keyword", "query": "What does E02 on the printer display mean?", "doc": "en_printer.md", "evidence": "E02 means the front cover is open"}
+{"id": "q080", "lang": "en", "type": "keyword", "query": "Which coffee species has more caffeine?", "doc": "en_coffee.html", "evidence": "roughly twice as much caffeine"}
+{"id": "q081", "lang": "en", "type": "keyword", "query": "At what altitude does arabica grow best?", "doc": "en_coffee.html", "evidence": "altitudes of 1,000 to 2,000 metres"}
+{"id": "q082", "lang": "en", "type": "paraphrase", "query": "How many years until a newly planted coffee tree bears fruit?", "doc": "en_coffee.html", "evidence": "three to four years after planting"}
+{"id": "q083", "lang": "en", "type": "keyword", "query": "What is the difference between washed and natural processing?", "doc": "en_coffee.html", "evidence": "In the natural process whole cherries are dried"}
+{"id": "q084", "lang": "ru", "type": "cross", "query": "При какой температуре обжаривают кофейные зёрна?", "doc": "en_coffee.html", "evidence": "Green beans are roasted at 200 to 230"}
+{"id": "q085", "lang": "ru", "type": "cross", "query": "Почему кофе собирают вручную в несколько заходов?", "doc": "en_coffee.html", "evidence": "picked by hand in several passes"}
+{"id": "q086", "lang": "en", "type": "keyword", "query": "Why is Mars red?", "doc": "en_mars.md", "evidence": "rich in iron oxide"}
+{"id": "q087", "lang": "en", "type": "keyword", "query": "How long is a day on Mars?", "doc": "en_mars.md", "evidence": "24 hours and 37 minutes"}
+{"id": "q088", "lang": "en", "type": "keyword", "query": "What are the names of the Martian moons?", "doc": "en_mars.md", "evidence": "Phobos and Deimos"}
+{"id": "q089", "lang": "en", "type": "keyword", "query": "What is the tallest volcano in the Solar System?", "doc": "en_mars.md", "evidence": "Olympus Mons is the tallest volcano"}
+{"id": "q090", "lang": "ru", "type": "cross", "query": "Почему на поверхности Марса не может быть жидкой воды?", "doc": "en_mars.md", "evidence": "liquid water cannot last on the surface"}
+{"id": "q091", "lang": "ru", "type": "cross", "query": "Где приземлился марсоход Perseverance?", "doc": "en_mars.md", "evidence": "landed in Jezero Crater"}
+{"id": "q092", "lang": "en", "type": "paraphrase", "query": "Which aircraft made the first powered flight on another world?", "doc": "en_mars.md", "evidence": "Ingenuity helicopter"}
+{"id": "q093", "lang": "en", "type": "keyword", "query": "What is the difference between a list and a tuple in Python?", "doc": "en_python.md", "evidence": "Tuples are ordered but immutable"}
+{"id": "q094", "lang": "en", "type": "keyword", "query": "Do Python dictionaries keep insertion order?", "doc": "en_python.md", "evidence": "Since Python 3.7 dictionaries officially preserve insertion order"}
+{"id": "q095", "lang": "en", "type": "paraphrase", "query": "Why can't I use a list as a dict key?", "doc": "en_python.md", "evidence": "Keys must be hashable; lists cannot be keys"}
+{"id": "q096", "lang": "en", "type": "paraphrase", "query": "Fastest way to get rid of repeated items in a big collection?", "doc": "en_python.md", "evidence": "the right tool for removing duplicates"}
+{"id": "q097", "lang": "ru", "type": "cross", "query": "Какую структуру использовать для очереди FIFO в Python?", "doc": "en_python.md", "evidence": "use collections.deque"}
+{"id": "q098", "lang": "ru", "type": "cross", "query": "Почему вставка в начало списка в Python медленная?", "doc": "en_python.md", "evidence": "inserting or deleting at the front is O(n)"}
+{"id": "q099", "lang": "en", "type": "keyword", "query": "What efficiency do residential solar panels have?", "doc": "en_solar.txt", "evidence": "about 20 percent of the sunlight"}
+{"id": "q100", "lang": "en", "type": "keyword", "query": "Which direction should solar panels face?", "doc": "en_solar.txt", "evidence": "facing south at a tilt"}
+{"id": "q101", "lang": "en", "type": "paraphrase", "query": "How many years until rooftop panels earn back their cost?", "doc": "en_solar.txt", "evidence": "pays for itself in 7 to 10 years"}
+{"id": "q102", "lang": "en", "type": "paraphrase", "query": "What happens to the extra electricity my roof produces?", "doc": "en_solar.txt", "evidence": "surplus electricity flows into the grid"}
+{"id": "q103", "lang": "ru", "type": "cross", "query": "Как часто нужно мыть солнечные панели?", "doc": "en_solar.txt", "evidence": "cleaning them twice a year"}
+{"id": "q104", "lang": "ru", "type": "cross", "query": "Сколько лет служит инвертор?", "doc": "en_solar.txt", "evidence": "Inverters usually need replacing after 10 to 15 years"}
+{"id": "n001", "lang": "ru", "type": "none", "query": "Какая погода будет завтра в Казани?", "doc": null, "evidence": null}
+{"id": "n002", "lang": "ru", "type": "none", "query": "Кто выиграл чемпионат мира по футболу 2018 года?", "doc": null, "evidence": null}
+{"id": "n003", "lang": "ru", "type": "none", "query": "Как испечь торт Наполеон?", "doc": null, "evidence": null}
+{"id": "n004", "lang": "ru", "type": "none", "query": "Сколько стоит билет на поезд до Сочи?", "doc": null, "evidence": null}
+{"id": "n005", "lang": "ru", "type": "none", "query": "Какой сегодня курс доллара?", "doc": null, "evidence": null}
+{"id": "n006", "lang": "ru", "type": "none", "query": "Как вылечить насморк у кошки?", "doc": null, "evidence": null}
+{"id": "n007", "lang": "en", "type": "none", "query": "Who painted the Mona Lisa?", "doc": null, "evidence": null}
+{"id": "n008", "lang": "en", "type": "none", "query": "What is the capital of Australia?", "doc": null, "evidence": null}
+{"id": "n009", "lang": "en", "type": "none", "query": "How do I bake sourdough bread?", "doc": null, "evidence": null}
+{"id": "n010", "lang": "en", "type": "none", "query": "What are the rules of cricket?", "doc": null, "evidence": null}
+{"id": "n011", "lang": "en", "type": "none", "query": "Best exercises for lower back pain", "doc": null, "evidence": null}
+{"id": "n012", "lang": "en", "type": "none", "query": "How does a jet engine work?", "doc": null, "evidence": null}

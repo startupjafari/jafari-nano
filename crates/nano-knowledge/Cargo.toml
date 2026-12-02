@@ -1,0 +1,56 @@
+[package]
+name = "nano-knowledge"
+description = "Jafari Nano knowledge engine: ingestion (txt/md/html/docx/pdf), chunking, FTS5 + RU/EN stemming, int8 vectors, hybrid RRF search, RAG context assembly."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# PDF parsing worker (child process with time/RAM limits). The coordinator may also
+# expose `nano_knowledge::pdf_worker_main()` as a hidden subcommand of `jafari-nano`.
+[[bin]]
+name = "nano-pdf-worker"
+path = "src/bin/nano-pdf-worker.rs"
+
+[features]
+default = ["pdf"]
+# PDF text extraction (pure Rust, +38 crates over the non-pdf build, all permissive; runs only in the worker process).
+pdf = ["dep:pdf-extract"]
+
+[dependencies]
+nano-core.workspace = true
+async-trait.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+unicode-normalization.workspace = true
+# Snowball stemmers (Russian + English) for the FTS5 column; pure Rust, MIT/BSD-3-Clause.
+rust-stemmers = "1.2"
+# DOCX = ZIP + XML. Only the deflate codec is enabled.
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2"] }
+# zip's `deflate-flate2` leaves the flate2 backend unselected; pick the pure-Rust
+# miniz_oxide one explicitly so the crate also builds without the `pdf` feature.
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+# Streaming XML reader without DTD/entity expansion (no XXE / billion laughs). MIT.
+quick-xml = "0.42"
+pdf-extract = { version = "0.12.1", optional = true }
+
+[target.'cfg(unix)'.dependencies]
+# Safe setrlimit wrapper: the PDF worker caps its own address space and CPU time.
+rlimit = "0.12"
+
+[dev-dependencies]
+nano-specialist = { path = "../nano-specialist" }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

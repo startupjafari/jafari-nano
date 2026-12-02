@@ -1,0 +1,223 @@
+{
+ "source": "research/phase0-spike/embed_bench.py (Phase 0 pilot texts)",
+ "passages": {
+  "p01": "Байкал — самое глубокое озеро на планете: его максимальная глубина превышает 1600 метров. В нём содержится около двадцати процентов мировых запасов пресной поверхностной воды.",
+  "p02": "Фотосинтез — процесс, при котором растения на свету превращают углекислый газ и воду в глюкозу, выделяя кислород.",
+  "p03": "Алматы — крупнейший город Казахстана, расположенный у подножия гор Заилийского Алатау. До 1997 года он был столицей страны.",
+  "p04": "Чтобы сбросить пароль в приложении, откройте экран входа, нажмите «Забыли пароль?» и следуйте инструкции из письма, которое придёт на вашу почту.",
+  "p05": "Гарантийный срок на ноутбуки составляет 24 месяца с даты покупки. Для обращения по гарантии сохраните кассовый чек.",
+  "p06": "Литий-ионные аккумуляторы лучше хранить заряженными примерно на 40–60 процентов при комнатной температуре: это замедляет их износ.",
+  "p07": "Пушкин родился в Москве в 1799 году. Его роман в стихах «Евгений Онегин» считается одним из главных произведений русской литературы.",
+  "p08": "Для приготовления плова рис промывают несколько раз, а мясо с морковью и луком сначала обжаривают в казане.",
+  "p09": "Офис компании работает с понедельника по пятницу с 9:00 до 18:00, в субботу — до 14:00, воскресенье — выходной.",
+  "p10": "Квантование нейросети уменьшает разрядность весов, например с 16 до 4 бит, что сокращает объём памяти и ускоряет вычисления на процессоре.",
+  "p11": "Возврат товара надлежащего качества возможен в течение 14 дней, если сохранены упаковка и товарный вид.",
+  "p12": "Марс называют Красной планетой из-за оксида железа на его поверхности. Сутки на Марсе длятся около 24 часов 40 минут.",
+  "p13": "The Great Wall of China stretches for thousands of kilometres and was built over many centuries to protect against northern invasions.",
+  "p14": "To update the firmware, connect the device to Wi-Fi, open Settings, choose System and tap Check for updates.",
+  "p15": "Regular aerobic exercise such as brisk walking strengthens the heart and lowers blood pressure.",
+  "p16": "Python lists are mutable, which means their elements can be changed after creation, while tuples are immutable.",
+  "p17": "The shipping fee is waived for orders above 50 dollars; smaller orders are charged a flat rate of 5 dollars.",
+  "p18": "Honey never spoils if it is sealed properly, thanks to its low moisture content and natural acidity.",
+  "p19": "A solar eclipse happens when the Moon passes between the Earth and the Sun and blocks the sunlight.",
+  "p20": "Employees can carry over up to five unused vacation days into the next calendar year.",
+  "p21": "SQLite stores an entire database in a single file and needs no separate server process.",
+  "p22": "Coffee plants grow best at high altitudes in tropical climates with steady rainfall.",
+  "p23": "The Eiffel Tower was completed in 1889 for the World's Fair held in Paris.",
+  "p24": "Backups should follow the 3-2-1 rule: three copies of data, on two different media, with one copy off-site."
+ },
+ "queries": [
+  {
+   "id": "q01",
+   "kind": "mono",
+   "passage": "p01",
+   "text": "Какой водоём в мире самый глубокий?"
+  },
+  {
+   "id": "q02",
+   "kind": "mono",
+   "passage": "p02",
+   "text": "Как зелёные растения получают питание от солнечного света?"
+  },
+  {
+   "id": "q03",
+   "kind": "mono",
+   "passage": "p03",
+   "text": "Какой город был главным в Казахстане до переноса столицы?"
+  },
+  {
+   "id": "q04",
+   "kind": "mono",
+   "passage": "p04",
+   "text": "Не могу войти в аккаунт, забыл код доступа — что делать?"
+  },
+  {
+   "id": "q05",
+   "kind": "mono",
+   "passage": "p05",
+   "text": "Сколько действует гарантия на портативный компьютер?"
+  },
+  {
+   "id": "q06",
+   "kind": "mono",
+   "passage": "p06",
+   "text": "Как правильно хранить батарею телефона, чтобы она дольше прожила?"
+  },
+  {
+   "id": "q07",
+   "kind": "mono",
+   "passage": "p07",
+   "text": "Кто написал «Евгения Онегина» и где он появился на свет?"
+  },
+  {
+   "id": "q08",
+   "kind": "mono",
+   "passage": "p08",
+   "text": "Рецепт узбекского блюда из риса и баранины"
+  },
+  {
+   "id": "q09",
+   "kind": "mono",
+   "passage": "p09",
+   "text": "Во сколько вы открываетесь в выходные?"
+  },
+  {
+   "id": "q10",
+   "kind": "mono",
+   "passage": "p10",
+   "text": "Как уменьшить размер модели, чтобы она быстрее работала без видеокарты?"
+  },
+  {
+   "id": "q11",
+   "kind": "mono",
+   "passage": "p11",
+   "text": "Можно ли сдать обратно покупку, если она не подошла?"
+  },
+  {
+   "id": "q12",
+   "kind": "mono",
+   "passage": "p12",
+   "text": "Почему четвёртая планета от Солнца рыжего цвета?"
+  },
+  {
+   "id": "q13",
+   "kind": "mono",
+   "passage": "p13",
+   "text": "Which ancient fortification was built to defend China from the north?"
+  },
+  {
+   "id": "q14",
+   "kind": "mono",
+   "passage": "p14",
+   "text": "How do I install the latest software version on my gadget?"
+  },
+  {
+   "id": "q15",
+   "kind": "mono",
+   "passage": "p15",
+   "text": "What kind of physical activity is good for cardiovascular health?"
+  },
+  {
+   "id": "q16",
+   "kind": "mono",
+   "passage": "p16",
+   "text": "What is the difference between a list and a tuple in Python?"
+  },
+  {
+   "id": "q17",
+   "kind": "mono",
+   "passage": "p17",
+   "text": "Do I have to pay for delivery?"
+  },
+  {
+   "id": "q18",
+   "kind": "mono",
+   "passage": "p18",
+   "text": "Does honey ever go bad?"
+  },
+  {
+   "id": "q19",
+   "kind": "mono",
+   "passage": "p19",
+   "text": "Why does it get dark in the daytime when the moon covers the sun?"
+  },
+  {
+   "id": "q20",
+   "kind": "mono",
+   "passage": "p20",
+   "text": "Can I transfer leftover holidays to next year?"
+  },
+  {
+   "id": "q21",
+   "kind": "mono",
+   "passage": "p21",
+   "text": "Which embedded database keeps everything in one file?"
+  },
+  {
+   "id": "q22",
+   "kind": "mono",
+   "passage": "p22",
+   "text": "Where does coffee grow best?"
+  },
+  {
+   "id": "q23",
+   "kind": "mono",
+   "passage": "p23",
+   "text": "When was the famous Paris tower finished?"
+  },
+  {
+   "id": "q24",
+   "kind": "mono",
+   "passage": "p24",
+   "text": "What is a good strategy for keeping copies of my data safe?"
+  },
+  {
+   "id": "x01",
+   "kind": "cross",
+   "passage": "p01",
+   "text": "Which lake is the deepest on Earth?"
+  },
+  {
+   "id": "x02",
+   "kind": "cross",
+   "passage": "p07",
+   "text": "Where was Pushkin born?"
+  },
+  {
+   "id": "x03",
+   "kind": "cross",
+   "passage": "p11",
+   "text": "How many days do I have to return an item?"
+  },
+  {
+   "id": "x04",
+   "kind": "cross",
+   "passage": "p09",
+   "text": "What are the office opening hours?"
+  },
+  {
+   "id": "x05",
+   "kind": "cross",
+   "passage": "p14",
+   "text": "Как обновить прошивку устройства?"
+  },
+  {
+   "id": "x06",
+   "kind": "cross",
+   "passage": "p21",
+   "text": "Какая база данных хранит всё в одном файле без сервера?"
+  },
+  {
+   "id": "x07",
+   "kind": "cross",
+   "passage": "p23",
+   "text": "Когда построили Эйфелеву башню?"
+  },
+  {
+   "id": "x08",
+   "kind": "cross",
+   "passage": "p17",
+   "text": "Сколько стоит доставка небольшого заказа?"
+  }
+ ]
+}

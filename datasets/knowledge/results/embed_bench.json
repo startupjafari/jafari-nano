@@ -1,0 +1,47 @@
+{
+  "dim": 256,
+  "embedder": "static:blink-multilingual-64M-int8",
+  "load_s": 0.604640872,
+  "long_passage": {
+    "docs_per_s": 3080.9220278151056,
+    "tokens": 641
+  },
+  "query_latency_ms": {
+    "median": 0.004299,
+    "n": 1600,
+    "p95": 0.0074,
+    "p99": 0.0155
+  },
+  "retrieval_pilot": {
+    "all": {
+      "mrr": 0.953125,
+      "n": 32,
+      "recall@1": 0.90625,
+      "recall@3": 1.0
+    },
+    "cross": {
+      "mrr": 0.9375,
+      "n": 8,
+      "recall@1": 0.875,
+      "recall@3": 1.0
+    },
+    "mono": {
+      "mrr": 0.9583333333333334,
+      "n": 24,
+      "recall@1": 0.9166666666666666,
+      "recall@3": 1.0
+    }
+  },
+  "rss_increase_mib": {
+    "after_load": 83.890625,
+    "after_long_batches": 83.890625,
+    "after_queries": 83.890625
+  },
+  "rss_mib": {
+    "after_load": 86.078125,
+    "after_long_batches": 86.078125,
+    "after_queries": 86.078125,
+    "before_load": 2.1875
+  },
+  "table_mib": 61.03515625
+}

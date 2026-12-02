@@ -1144,6 +1144,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "nano-engine"
+version = "0.1.0"
+dependencies = [
+ "nano-core",
+]
+
+[[package]]
 name = "nano-infer"
 version = "0.1.0"
 dependencies = [
@@ -1214,6 +1221,16 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "nano-router"
+version = "0.1.0"
+dependencies = [
+ "nano-algo",
+ "nano-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
