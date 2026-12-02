@@ -19,6 +19,7 @@ fn req(text: &str, tenant: &str) -> NormalizedRequest {
 
 fn resp(text: &str) -> Response {
     Response {
+        finish_reason: None,
         id: RequestId::random(),
         output: Output::Text(text.into()),
         citations: vec![],

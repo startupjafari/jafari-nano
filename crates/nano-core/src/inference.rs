@@ -46,7 +46,9 @@ pub struct RuntimeLimits {
     pub no_repack: bool,
     /// KV cache element type (`f16`, `q8_0`); `None` = f16.
     pub kv_cache_type: Option<String>,
-    /// Hard RAM ceiling for the runtime process, if the platform can enforce it.
+    /// Hard RAM ceiling for the runtime process. Applied only where the platform can
+    /// enforce it (cgroup/rlimit); elsewhere it is advisory and admission control is the
+    /// only guard.
     pub ram_limit_bytes: Option<u64>,
     pub load_timeout_ms: u64,
 }
@@ -71,6 +73,9 @@ pub struct GenParams {
     pub stop: Vec<String>,
     /// Allow the model's reasoning/"thinking" mode when it has one.
     pub thinking: bool,
+    /// Keep generating past end-of-sequence up to `max_tokens` (fixed-length benchmarks only).
+    #[serde(default)]
+    pub ignore_eos: bool,
 }
 
 impl Default for GenParams {
@@ -83,6 +88,7 @@ impl Default for GenParams {
             seed: None,
             stop: Vec::new(),
             thinking: false,
+            ignore_eos: false,
         }
     }
 }

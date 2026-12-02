@@ -2,6 +2,7 @@
 
 use crate::budget::{Budget, BudgetOverrides};
 use crate::ids::{ModelId, RequestId, SessionId, TenantId};
+use crate::inference::FinishReason;
 use crate::plan::{Citation, Output, RouteDecision};
 use crate::task::{Language, Mode, RouteKind};
 use serde::{Deserialize, Serialize};
@@ -129,6 +130,9 @@ pub struct ExecStats {
 pub struct Response {
     pub id: RequestId,
     pub output: Output,
+    /// Why generation stopped, for neural outputs (OpenAI `finish_reason`).
+    #[serde(default)]
+    pub finish_reason: Option<FinishReason>,
     pub citations: Vec<Citation>,
     pub provenance: Provenance,
     pub stats: ExecStats,
