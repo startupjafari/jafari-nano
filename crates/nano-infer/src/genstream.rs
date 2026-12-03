@@ -61,11 +61,33 @@ fn role(r: Role) -> &'static str {
     }
 }
 
-/// Sampling fields common to all wires.
+/// Which non-standard request fields a server accepts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Dialect {
+    /// Nano's own llama-server: `top_k`, `cache_prompt` and chat template kwargs (the
+    /// thinking switch).
+    LlamaServer,
+    /// A local OpenAI-compatible server (an external llama-server, Ollama, vLLM, LM Studio):
+    /// standard fields plus `top_k`, which these servers accept.
+    LocalCompat,
+    /// A remote OpenAI-compatible API: standard fields only (OpenAI rejects unknown request
+    /// arguments such as `top_k`).
+    Remote,
+}
+
+impl Dialect {
+    fn top_k(self) -> bool {
+        matches!(self, Dialect::LlamaServer | Dialect::LocalCompat)
+    }
+}
+
+/// Sampling fields common to all wires (`presence_penalty` is standard OpenAI and a
+/// llama-server sampler; 0 = off, the server default).
 fn sampling(req: &GenRequest, body: &mut serde_json::Map<String, Value>) {
     let p = &req.params;
     body.insert("temperature".into(), json!(p.temperature));
     body.insert("top_p".into(), json!(p.top_p));
+    body.insert("presence_penalty".into(), json!(p.presence_penalty));
     if let Some(seed) = p.seed {
         body.insert("seed".into(), json!(seed));
     }
@@ -90,9 +112,8 @@ pub(crate) fn llama_completion_body(req: &GenRequest) -> Value {
     Value::Object(b)
 }
 
-/// Body for `/chat/completions`. `llama_ext` adds llama-server extensions (top_k,
-/// cache_prompt, chat template kwargs for the thinking switch).
-pub(crate) fn chat_body(req: &GenRequest, model: Option<&str>, llama_ext: bool) -> Value {
+/// Body for `/chat/completions` with the extensions `dialect` accepts.
+pub(crate) fn chat_body(req: &GenRequest, model: Option<&str>, dialect: Dialect) -> Value {
     let mut b = serde_json::Map::new();
     if let Some(m) = model {
         b.insert("model".into(), json!(m));
@@ -107,8 +128,10 @@ pub(crate) fn chat_body(req: &GenRequest, model: Option<&str>, llama_ext: bool) 
             json!({"type": "json_schema", "json_schema": {"name": "output", "schema": schema}}),
         );
     }
-    if llama_ext {
+    if dialect.top_k() {
         b.insert("top_k".into(), json!(req.params.top_k));
+    }
+    if dialect == Dialect::LlamaServer {
         b.insert("cache_prompt".into(), json!(req.cache_prompt));
         // Model-agnostic: templates without the switch ignore it.
         b.insert("chat_template_kwargs".into(), json!({"enable_thinking": req.params.thinking}));
@@ -118,12 +141,15 @@ pub(crate) fn chat_body(req: &GenRequest, model: Option<&str>, llama_ext: bool) 
 }
 
 /// Body for OpenAI `/completions`.
-pub(crate) fn completion_body(req: &GenRequest, model: &str) -> Value {
+pub(crate) fn completion_body(req: &GenRequest, model: &str, dialect: Dialect) -> Value {
     let mut b = serde_json::Map::new();
     b.insert("model".into(), json!(model));
     b.insert("prompt".into(), json!(req.prompt.clone().unwrap_or_default()));
     b.insert("max_tokens".into(), json!(req.params.max_tokens));
     b.insert("stream_options".into(), json!({"include_usage": true}));
+    if dialect.top_k() {
+        b.insert("top_k".into(), json!(req.params.top_k));
+    }
     sampling(req, &mut b);
     Value::Object(b)
 }
@@ -340,14 +366,15 @@ mod tests {
 
     #[test]
     fn bodies_carry_explicit_params() {
-        let b = chat_body(&req(), None, true);
+        let b = chat_body(&req(), None, Dialect::LlamaServer);
         assert_eq!(b["max_tokens"], 512);
         assert_eq!(b["stream"], true);
         assert_eq!(b["chat_template_kwargs"]["enable_thinking"], false);
         assert!(b.get("model").is_none());
-        let b = chat_body(&req(), Some("m"), false);
+        let b = chat_body(&req(), Some("m"), Dialect::Remote);
         assert_eq!(b["model"], "m");
         assert!(b.get("top_k").is_none());
+        assert!(b.get("cache_prompt").is_none() && b.get("chat_template_kwargs").is_none());
         let mut r = req();
         r.messages.clear();
         r.prompt = Some("1, 2,".into());
@@ -356,6 +383,55 @@ mod tests {
         assert_eq!(b["n_predict"], 512);
         assert_eq!(b["seed"], 7);
         assert_eq!(b["prompt"], "1, 2,");
+    }
+
+    /// Chat sampling (interactive answers): every sampler setting reaches the server.
+    #[test]
+    fn chat_sampling_reaches_every_wire() {
+        let mut r = req();
+        r.params = GenParams {
+            temperature: 0.7,
+            top_p: 0.8,
+            top_k: 20,
+            presence_penalty: 1.0,
+            seed: Some(42),
+            ..GenParams::default()
+        };
+        let common = |b: &Value| {
+            assert_eq!(b["temperature"].as_f64().map(|t| (t * 100.0).round()), Some(70.0), "{b}");
+            assert_eq!(b["top_p"].as_f64().map(|t| (t * 100.0).round()), Some(80.0), "{b}");
+            assert_eq!(b["presence_penalty"], 1.0, "{b}");
+            assert_eq!(b["seed"], 42, "{b}");
+        };
+        // Nano's llama-server.
+        let b = chat_body(&r, None, Dialect::LlamaServer);
+        common(&b);
+        assert_eq!(b["top_k"], 20);
+        // Local OpenAI-compatible server (external llama-server, Ollama, vLLM).
+        let b = chat_body(&r, Some("m"), Dialect::LocalCompat);
+        common(&b);
+        assert_eq!(b["top_k"], 20);
+        assert!(b.get("cache_prompt").is_none());
+        // Remote API: standard fields only.
+        let b = chat_body(&r, Some("m"), Dialect::Remote);
+        common(&b);
+        assert!(b.get("top_k").is_none());
+        // Raw-prompt wires.
+        let mut p = r.clone();
+        p.messages.clear();
+        p.prompt = Some("Once".into());
+        let b = llama_completion_body(&p);
+        common(&b);
+        assert_eq!(b["top_k"], 20);
+        let b = completion_body(&p, "m", Dialect::LocalCompat);
+        common(&b);
+        assert_eq!(b["top_k"], 20);
+        let b = completion_body(&p, "m", Dialect::Remote);
+        common(&b);
+        assert!(b.get("top_k").is_none());
+        // Greedy (benchmarks): the penalty is sent explicitly as off.
+        let b = chat_body(&req(), None, Dialect::LlamaServer);
+        assert_eq!(b["presence_penalty"], 0.0);
     }
 
     #[test]

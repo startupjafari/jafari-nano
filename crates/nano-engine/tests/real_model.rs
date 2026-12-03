@@ -4,7 +4,7 @@
 
 use nano_core::config::NanoConfig;
 use nano_core::{HardwareProfile, Mode, NeuralTier, Request, RouteKind};
-use nano_engine::EngineBuilder;
+use nano_engine::{EngineBuilder, Sampling};
 use nano_infer::testing::{find_model, real_env};
 use nano_infer::{
     BackendEntry, ImportMode, ImportOptions, LlamaServerBackend, LlamaServerConfig, ManagerConfig, ModelManager,
@@ -42,9 +42,11 @@ async fn real_model_end_to_end() {
     let backend = LlamaServerBackend::new(LlamaServerConfig::new(&llama)).expect("usable llama.cpp runtime");
     let manager =
         ModelManager::builder(mc, Arc::new(registry)).local_backend(BackendEntry::llama(Arc::new(backend))).build();
+    // The assertions below check model text: greedy keeps them reproducible.
     let engine = EngineBuilder::new(NanoConfig::default())
         .limits(HardwareProfile::B, limits)
         .model_manager(manager)
+        .sampling(Sampling::Greedy)
         .build()
         .unwrap();
 

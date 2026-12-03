@@ -1,6 +1,7 @@
 //! The orchestrator (ARCHITECTURE §4). See the crate docs for the pipeline.
 
 use crate::cpu::{CpuMeter, CpuSample};
+use crate::neural::Sampling;
 use crate::prompt;
 use crate::stats::{EngineStats, StatsCollector};
 use nano_core::request::Escalation;
@@ -8,7 +9,7 @@ use nano_core::{CancellationToken, normalize::normalize};
 use nano_core::{
     Embedder, ExecCtx, ExecStats, ExecutionPlan, Executor, FinishReason, GenStats, HardwareProfile, NanoConfig,
     NanoError, NanoResult, NormalizedRequest, Output, Planner, ProfileLimits, Provenance, Request, RequestId, Response,
-    RouteDecision, RouteKind, Router, Step, StepKind, StepOutput, TaskClass, TokenSink, Validator, Verdict,
+    Role, RouteDecision, RouteKind, Router, Step, StepKind, StepOutput, TaskClass, TokenSink, Validator, Verdict,
 };
 use nano_infer::{ModelManager, SnapshotSource};
 use nano_memory::cache::{AnswerContext, CacheScope, ExactKey, SemanticOutcome, SemanticQuery};
@@ -49,6 +50,8 @@ pub(crate) struct Parts {
     pub snapshots: Arc<dyn SnapshotSource>,
     /// Hash of everything besides the request that changes cached answers.
     pub fingerprint: String,
+    /// Sampling of answer steps (part of answer cache keys).
+    pub sampling: Sampling,
 }
 
 /// The engine. Share it as `Arc<Engine>`; every method takes `&self`.
@@ -116,6 +119,9 @@ struct Totals {
     last_gen: Option<GenStats>,
     /// Request-relative time of the final step's first token.
     first_token_ms: Option<f64>,
+    /// The request deadline stopped the final, streaming step after text reached the
+    /// client; the output is that partial text (finish reason `length`).
+    cut_by_deadline: bool,
 }
 
 /// Output of one plan run.
@@ -129,11 +135,12 @@ fn describe_step(s: &Step) -> String {
         StepKind::Algorithmic { handler } => format!("algorithmic:{handler}"),
         StepKind::Specialist { name } => format!("specialist:{name}"),
         StepKind::Retrieval { k, rerank, .. } => format!("retrieval:k{k}{}", if *rerank { "+rerank" } else { "" }),
-        StepKind::Neural { tier, model, formalize, thinking, .. } => format!(
-            "neural:{}{}{}{}",
+        StepKind::Neural { tier, model, formalize, compose, thinking, .. } => format!(
+            "neural:{}{}{}{}{}",
             nano_router::policy::table::tier_str(*tier),
             model.as_ref().map(|m| format!("({m})")).unwrap_or_default(),
             if *formalize { "+formalize" } else { "" },
+            if *compose { "+compose" } else { "" },
             if *thinking { "+thinking" } else { "" }
         ),
     }
@@ -148,10 +155,42 @@ fn is_neural(s: &Step) -> bool {
     matches!(s.kind, StepKind::Neural { .. })
 }
 
-fn is_formalize_pair(plan: &ExecutionPlan) -> bool {
-    plan.steps.len() == 2
+/// `[neural formalize, algorithmic]` at the start of a plan.
+fn starts_with_formalize_pair(plan: &ExecutionPlan) -> bool {
+    plan.steps.len() >= 2
         && matches!(plan.steps[0].kind, StepKind::Neural { formalize: true, .. })
         && matches!(plan.steps[1].kind, StepKind::Algorithmic { .. })
+}
+
+/// Exactly `[neural formalize, algorithmic]`: the final output is the computed value.
+fn is_formalize_pair(plan: &ExecutionPlan) -> bool {
+    plan.steps.len() == 2 && starts_with_formalize_pair(plan)
+}
+
+/// `[neural formalize, algorithmic, neural compose]`: the model writes the answer around the
+/// computed value.
+fn is_formalize_pair_then_compose(plan: &ExecutionPlan) -> bool {
+    plan.steps.len() == 3
+        && starts_with_formalize_pair(plan)
+        && matches!(plan.steps[2].kind, StepKind::Neural { compose: true, .. })
+}
+
+/// The final step writes the answer text with a model (a direct, RAG or compose answer): it
+/// can stream to the client. Formalize steps never stream.
+fn streams_final_text(plan: &ExecutionPlan) -> bool {
+    matches!(plan.steps.last().map(|s| &s.kind), Some(StepKind::Neural { formalize: false, .. }))
+}
+
+/// A live plan's final neural step already sent its answer to the client: `NeuralExecutor`
+/// forwards every content token of a non-empty answer to the sink as it is generated.
+fn streamed_text(plan: &ExecutionPlan, out: &StepOutput) -> bool {
+    streams_final_text(plan) && !out.output.to_text().trim().is_empty()
+}
+
+/// The client already sent earlier turns (more than one non-system message): memory turns
+/// would repeat them.
+fn carries_history(req: &NormalizedRequest) -> bool {
+    req.request.messages.iter().filter(|m| m.role != Role::System).count() > 1
 }
 
 impl Engine {
@@ -283,8 +322,9 @@ impl Engine {
         self.p.manager.as_ref().map(|m| m.loaded().iter().filter_map(|l| l.pid).collect()).unwrap_or_default()
     }
 
-    /// Run one request. `sink` receives the answer text (streamed when the final step can
-    /// stream and no escalation can follow; otherwise as one chunk after validation).
+    /// Run one request. `sink` receives the answer text: streamed when the final step writes
+    /// it with a model (a validation failure after streaming is recorded in the decision
+    /// reasons, not escalated), otherwise as one chunk after validation.
     pub async fn run(&self, request: Request, sink: Option<TokenSink>) -> NanoResult<Response> {
         let t0 = Instant::now();
         if self.shutting_down.load(Ordering::SeqCst) {
@@ -325,13 +365,21 @@ impl Engine {
         result
     }
 
+    /// The memory to prepend to this request. When the client already sent the earlier
+    /// turns (the Playground with session memory sends the whole history), only the memory
+    /// notes (facts, summaries: system messages) are kept, so no turn appears twice.
     fn memory_context(&self, req: &NormalizedRequest) -> Option<MemoryContext> {
         let r = &req.request;
         let session = r.session.as_ref().filter(|_| r.use_memory)?;
         let mem = self.p.memory.as_ref().filter(|m| m.enabled())?;
         let budget = self.p.cfg.memory.max_session_tokens.min(req.budget.max_context_tokens / 2);
         match mem.build_context(&r.tenant, session, budget) {
-            Ok(c) => Some(c),
+            Ok(mut c) => {
+                if carries_history(req) {
+                    c.messages.retain(|m| m.role == Role::System);
+                }
+                Some(c)
+            }
             Err(e) => {
                 tracing::warn!(error = %e, "memory context unavailable");
                 None
@@ -339,9 +387,14 @@ impl Engine {
         }
     }
 
+    /// Everything besides the request that changes an answer. The sampling setting is part
+    /// of it, so answers sampled under `chat` and `greedy` never share a cache partition
+    /// (the exact layer stores only algorithmic answers, which do not depend on it; the
+    /// semantic layer may store model answers of allowed classes).
     fn answer_context(&self, req: &NormalizedRequest, mem: Option<&MemoryContext>) -> AnswerContext {
         AnswerContext {
             model: req.request.model.clone(),
+            sampling: Some(self.p.sampling.for_request(&req.text).cache_params()),
             system_prompt_hash: Some(self.p.fingerprint.clone()),
             extra_context_hash: mem.and_then(MemoryContext::content_hash),
             ..AnswerContext::default()
@@ -450,7 +503,10 @@ impl Engine {
         let mut totals = Totals::default();
         let (executed, validation_failed, final_plan, streamed) = loop {
             let can_escalate = plan.max_escalations > 0 && !plan.validators.is_empty();
-            let live = sink.is_some() && !can_escalate && !is_formalize_pair(&plan);
+            // A streaming client sees the answer as it is written, even when the plan could
+            // still escalate: a validation failure after text was streamed is then reported,
+            // not escalated (below). Without a sink nothing changes: validate, then deliver.
+            let live = sink.is_some() && ((!can_escalate && !is_formalize_pair(&plan)) || streams_final_text(&plan));
             let run = self
                 .execute_plan(
                     &plan,
@@ -466,6 +522,10 @@ impl Engine {
                 Ok(ex) => match self.validate(&plan, decision_now.class, &exec_req, &ex.output) {
                     None => break (ex, false, plan, live),
                     Some(reason) => {
+                        if can_escalate && live && streamed_text(&plan, &ex.output) {
+                            plan_reasons.push(format!("validation failed after streaming: {reason}; not escalated"));
+                            break (ex, true, plan, live);
+                        }
                         if can_escalate && let Some(next) = self.p.planner.escalate(&plan, &reason, &req, &snap) {
                             escalations.push(Escalation {
                                 from: describe_plan(&plan),
@@ -507,6 +567,7 @@ impl Engine {
 
         let neural_final = final_plan.steps.last().is_some_and(is_neural);
         let finish_reason = match (&executed.output.gen_stats, final_plan.steps.last().map(|s| &s.kind)) {
+            _ if totals.cut_by_deadline => Some(FinishReason::Length),
             (Some(g), Some(StepKind::Neural { max_tokens, .. })) if neural_final => {
                 // StepOutput carries no finish reason: reaching max_tokens means truncation.
                 Some(if g.completion_tokens >= *max_tokens { FinishReason::Length } else { FinishReason::Stop })
@@ -662,8 +723,15 @@ impl Engine {
         totals: &mut Totals,
     ) -> NanoResult<Executed> {
         let samples = req.budget.self_consistency.max(1) as usize;
-        if samples > 1 && is_formalize_pair(plan) {
-            return self.self_consistency(plan, req, token, deadline, t0, totals, samples).await;
+        if samples > 1 && (is_formalize_pair(plan) || is_formalize_pair_then_compose(plan)) {
+            let (voted, formal) = self.self_consistency(plan, req, token, deadline, t0, totals, samples).await?;
+            let Some(compose) = plan.steps.get(2) else { return Ok(voted) };
+            // The answer is written around the winning sample only (its expression and value).
+            let previous = vec![formal, voted.output.clone()];
+            let out = self.run_step(compose, req, token, deadline, previous, sink, t0, totals).await?;
+            let mut steps = voted.steps;
+            steps.push(out.clone());
+            return Ok(Executed { output: out, steps });
         }
         let mut previous: Vec<StepOutput> = Vec::with_capacity(plan.steps.len());
         let last = plan.steps.len().saturating_sub(1);
@@ -677,7 +745,8 @@ impl Engine {
     }
 
     /// Program-aided self-consistency (Deep): up to `n` formalize → compute pairs, majority
-    /// vote over the computed answers; stops early once a value has a majority.
+    /// vote over the computed answers; stops early once a value has a majority. Returns the
+    /// winning computed value (with every step run) and the formalize output it came from.
     #[allow(clippy::too_many_arguments)]
     async fn self_consistency(
         &self,
@@ -688,9 +757,10 @@ impl Engine {
         t0: Instant,
         totals: &mut Totals,
         n: usize,
-    ) -> NanoResult<Executed> {
+    ) -> NanoResult<(Executed, StepOutput)> {
         let mut previous: Vec<StepOutput> = Vec::new();
-        let mut votes: Vec<(String, StepOutput)> = Vec::new();
+        // (computed value, its formalize output, the computed output)
+        let mut votes: Vec<(String, StepOutput, StepOutput)> = Vec::new();
         let mut refusal: Option<String> = None;
         for _ in 0..n {
             let formal =
@@ -702,17 +772,17 @@ impl Engine {
                     }
                     Err(e) => return Err(e),
                 };
-            previous.push(formal);
+            previous.push(formal.clone());
             match self.run_step(&plan.steps[1], req, token, deadline, previous.clone(), None, t0, totals).await {
                 Ok(a) => {
                     let key = a.output.to_text().trim().to_string();
                     previous.push(a.clone());
-                    votes.push((key, a));
+                    votes.push((key, formal, a));
                 }
                 Err(NanoError::NotApplicable { reason }) => refusal = Some(reason),
                 Err(e) => return Err(e),
             }
-            let best = votes.iter().filter(|(k, _)| votes.iter().filter(|(k2, _)| k2 == k).count() * 2 > n).count();
+            let best = votes.iter().filter(|(k, ..)| votes.iter().filter(|(k2, ..)| k2 == k).count() * 2 > n).count();
             if best > 0 {
                 break;
             }
@@ -723,15 +793,16 @@ impl Engine {
             ));
         }
         // Majority; ties go to the earliest sample (the greedy one).
-        let mut best: Option<(usize, &StepOutput)> = None;
-        for (k, out) in &votes {
-            let c = votes.iter().filter(|(k2, _)| k2 == k).count();
-            if best.is_none_or(|(bc, _)| c > bc) {
-                best = Some((c, out));
+        let mut best: Option<(usize, &StepOutput, &StepOutput)> = None;
+        for (k, formal, out) in &votes {
+            let c = votes.iter().filter(|(k2, ..)| k2 == k).count();
+            if best.is_none_or(|(bc, ..)| c > bc) {
+                best = Some((c, formal, out));
             }
         }
-        let output = best.map(|(_, o)| o.clone()).ok_or_else(|| NanoError::Internal("no vote".into()))?;
-        Ok(Executed { output, steps: previous })
+        let (formal, output) =
+            best.map(|(_, f, o)| (f.clone(), o.clone())).ok_or_else(|| NanoError::Internal("no vote".into()))?;
+        Ok((Executed { output, steps: previous }, formal))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -778,6 +849,7 @@ impl Engine {
             return Err(NanoError::Timeout(budget_ms));
         }
         let step_cancel = token.child_token();
+        let streaming = sink.is_some();
         let ctx = ExecCtx { request: req.clone(), cancel: step_cancel.clone(), deadline, sink, previous };
         let started = Instant::now();
         let fut = exec.execute(step, &ctx);
@@ -797,10 +869,27 @@ impl Engine {
                 // cancellation, so the backend can confirm the stop (nano-infer kills a
                 // runtime stuck in prompt processing) before the CPU is considered free.
                 step_cancel.cancel();
-                if tokio::time::timeout(CANCEL_GRACE, &mut fut).await.is_err() {
-                    tracing::warn!(step = %describe_step(step), "executor did not stop within the cancel grace");
+                match tokio::time::timeout(CANCEL_GRACE, &mut fut).await {
+                    // The deadline (or the step timeout) stopped the final, streaming step
+                    // after text reached the client: finish with that text, finish reason
+                    // `length`, instead of an error after a half-streamed answer. A cancel
+                    // stays an error.
+                    Ok(Ok(partial))
+                        if streaming
+                            && is_neural(step)
+                            && matches!(e, NanoError::Timeout(_))
+                            && !partial.output.to_text().trim().is_empty() =>
+                    {
+                        tracing::debug!(step = %describe_step(step), "deadline: returning the streamed part");
+                        totals.cut_by_deadline = true;
+                        Ok(partial)
+                    }
+                    Ok(_) => Err(e),
+                    Err(_) => {
+                        tracing::warn!(step = %describe_step(step), "executor did not stop within the cancel grace");
+                        Err(e)
+                    }
                 }
-                Err(e)
             }
         };
         if res.is_err() {
