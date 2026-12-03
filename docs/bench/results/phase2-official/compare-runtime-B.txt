@@ -1,0 +1,9 @@
+A = runtime.pp_tg
+B = runtime.pp_tg
+  ! noisy input: a=true b=true (verdicts are less reliable)
+metric                                 A median     B median       Δ%   band%  verdict
+server.cpu_s_per_request [s]             28.220       28.170     -0.2     3.1  NoSignificantChange
+server.pp_tps [tok/s]                    92.563       94.313     +1.9     8.2  NoSignificantChange
+server.ready_ms [ms]                    584.661      548.452     -6.2     0.0  InsufficientData
+server.tg_tps [tok/s]                    14.827       14.797     -0.2     3.0  NoSignificantChange
+server.ttft_ms [ms]                    5532.050     5429.345     -1.9     7.8  NoSignificantChange

@@ -1,0 +1,25 @@
+{
+  "bm25_ms": 0.226499,
+  "dense_ms": 0.0437,
+  "hits": [
+    {
+      "bm25_rank": 1,
+      "bm25_score": -1.375e-6,
+      "chunk_id": 1,
+      "collection": "default",
+      "dense_rank": 1,
+      "dense_score": 0.60986906,
+      "document_id": "doc_d064ce1ca37143058e467f8e39948526",
+      "end": 160,
+      "heading_path": "Отпуск",
+      "ord": 0,
+      "score": 0.032786883,
+      "source": "policy.md",
+      "start": 0,
+      "text": "Отпуск\n\nКаждый сотрудник имеет право на 24 календарных дня оплачиваемого отпуска в году."
+    }
+  ],
+  "mode": "hybrid",
+  "reranked": false,
+  "total_ms": 0.299899
+}

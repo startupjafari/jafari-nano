@@ -1,0 +1,50 @@
+[package]
+name = "nano-memory"
+description = "Jafari Nano Memory Engine (session / summary / facts / knowledge refs) and Cache Engine (exact, prompt, retrieval, computation, semantic with guards)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nano-core.workspace = true
+# Persistence in the shared `nano.db` (TD-006), tables `mem_*` / `cache_*` (TD-021).
+rusqlite.workspace = true
+# Cache keys: a collision would serve a wrong answer, so a cryptographic hash.
+sha2.workspace = true
+# Responses and computation outputs are stored as JSON.
+serde.workspace = true
+serde_json.workspace = true
+# `Summarizer` is async and used as `&dyn Summarizer` (native async traits are not dyn-safe).
+async-trait.workspace = true
+# Only for the explicitly started periodic cleanup task (`spawn_periodic_cleanup`).
+tokio.workspace = true
+# NFKC before guard feature extraction, consistent with `nano_core::normalize::key_text`.
+unicode-normalization.workspace = true
+# Warnings on persistence failures (TD-013).
+tracing.workspace = true
+# Only with the opt-in `calibration` feature (example `calibrate_semantic`, test
+# `static_calibration`): the static embedder the semantic cache is calibrated with. Never
+# used by the library code. Optional instead of a dev-dependency so the default build,
+# tests and clippy of this crate do not compile (or lint) it. A path dependency because
+# the workspace does not list it.
+nano-specialist = { workspace = true, optional = true }
+
+[features]
+calibration = ["dep:nano-specialist"]
+
+[[example]]
+name = "calibrate_semantic"
+required-features = ["calibration"]
+
+[[test]]
+name = "static_calibration"
+required-features = ["calibration"]
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

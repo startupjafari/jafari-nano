@@ -1,0 +1,44 @@
+[package]
+name = "nano-optimize"
+description = "Jafari Nano Optimization Engine (Phase 9): measured recommendations, on-site autotune, safe auto-apply with journal and one-command rollback."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# Thin wrapper around `cli::run` (the coordinator wires `OptimizeCommand` into `jafari-nano optimize`).
+[[bin]]
+name = "nano-optimize"
+path = "src/main.rs"
+
+[dependencies]
+nano-core.workspace = true
+# ResourceSnapshot detection (machine fingerprint, physical cores, RAM).
+nano-resources.workspace = true
+# Schema v1 results, compare with noise bands, stats, llama-server/llama-bench runners, scenarios.
+nano-bench.workspace = true
+# GGUF metadata (ModelSpec) and the calibrated footprint estimator.
+nano-infer.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# Machine fingerprint and the journal hash chain.
+sha2.workspace = true
+# The overlay is TOML with the same keys as config.toml.
+toml.workspace = true
+# Current-thread runtime to drive the async nano-bench scenarios.
+tokio.workspace = true
+# Process-wide crypto provider for reqwest (unified with `rustls-no-provider` through
+# nano-infer's default `tls` feature; nano-bench's HTTP client panics without one). Same
+# version and features as nano-infer/nano-client: no new crate in the graph, no cmake.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

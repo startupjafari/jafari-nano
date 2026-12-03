@@ -1,0 +1,175 @@
+//! Native model management: `/api/v1/models[...]`.
+//!
+//! The daemon's single `ModelManager` owns every loaded instance (TD-007): loading through
+//! the API, the CLI client mode or the engine shares one llama-server per model.
+
+use super::{blocking, caller_of};
+use crate::auth::Caller;
+use crate::error::{ApiError, ApiJson, ApiQuery, ApiResult};
+use crate::state::AppState;
+use axum::Extension;
+use axum::extract::{Path, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use nano_core::{CompatibilityReport, ModelId, NanoError, NeuralTier};
+use nano_infer::{ImportMode, ImportOptions, ModelStatus};
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Debug, Serialize)]
+pub struct ModelList {
+    pub models: Vec<ModelStatus>,
+}
+
+pub async fn list(State(s): State<AppState>) -> ApiResult<axum::Json<ModelList>> {
+    let mgr = s.services.models.clone();
+    Ok(axum::Json(ModelList { models: blocking(move || mgr.list()).await? }))
+}
+
+#[derive(Debug, Serialize)]
+pub struct ModelDetail {
+    #[serde(flatten)]
+    pub status: ModelStatus,
+    /// What loading it would need and whether it fits (estimate until measured).
+    pub compatibility: Option<CompatibilityReport>,
+    pub compatibility_error: Option<nano_core::ErrorBody>,
+}
+
+pub async fn get(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<axum::Json<ModelDetail>> {
+    let mgr = s.services.models.clone();
+    let id = ModelId::new(id);
+    let detail = blocking(move || {
+        let record = mgr.registry().get(&id)?;
+        let state = mgr.state(&id)?;
+        let loaded = mgr.loaded().into_iter().find(|l| l.id == id);
+        let (compatibility, compatibility_error) = match mgr.compatibility(&id) {
+            Ok(r) => (Some(r), None),
+            Err(e) => (None, Some(e.to_body())),
+        };
+        Ok(ModelDetail { status: ModelStatus { record, state, loaded }, compatibility, compatibility_error })
+    })
+    .await?;
+    Ok(axum::Json(detail))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AddModel {
+    /// Path of a GGUF file on the daemon host, inside `inference.models_dir`.
+    pub path: PathBuf,
+    pub id: Option<String>,
+    #[serde(default)]
+    pub mode: Option<ImportMode>,
+    pub sha256: Option<String>,
+    pub display_name: Option<String>,
+    pub tier: Option<NeuralTier>,
+}
+
+/// Register a local GGUF (hashing takes seconds on GB files → a job). API callers may
+/// only import files already inside the models directory (`restrict_sources`); the CLI
+/// imports other paths itself, as the user who owns them.
+pub async fn add(
+    State(s): State<AppState>,
+    caller: Option<Extension<Caller>>,
+    ApiJson(req): ApiJson<AddModel>,
+) -> ApiResult<Response> {
+    if let Some(id) = &req.id {
+        nano_infer::registry::validate_id(id, false)?;
+    }
+    let mgr = s.services.models.clone();
+    let job = s.jobs.spawn("model_add", Some(caller_of(caller).tenant), move |ctx| async move {
+        if ctx.is_cancelled() {
+            return Err(NanoError::Cancelled);
+        }
+        ctx.progress(None, Some(format!("hashing {}", req.path.display())));
+        let opts = ImportOptions {
+            id: req.id.map(ModelId::new),
+            mode: req.mode.unwrap_or(ImportMode::InPlace),
+            expected_sha256: req.sha256,
+            display_name: req.display_name,
+            license: None,
+            tier: req.tier,
+            restrict_sources: true,
+        };
+        let rec = blocking(move || mgr.registry().add_local(&req.path, &opts)).await?;
+        serde_json::to_value(rec).map_err(|e| NanoError::Internal(e.to_string()))
+    })?;
+    Ok((StatusCode::ACCEPTED, axum::Json(job)).into_response())
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RemoveQuery {
+    /// Also delete the weights file when Nano owns it (copied/moved/hard-linked).
+    #[serde(default)]
+    pub delete_file: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Removed {
+    pub removed: ModelId,
+    pub was_loaded: bool,
+}
+
+/// Unload (if loaded) and remove from the registry.
+pub async fn remove(
+    State(s): State<AppState>,
+    Path(id): Path<String>,
+    ApiQuery(q): ApiQuery<RemoveQuery>,
+) -> ApiResult<axum::Json<Removed>> {
+    let id = ModelId::new(id);
+    let mgr = s.services.models.clone();
+    mgr.registry().get(&id)?;
+    let was_loaded = mgr.loaded().iter().any(|l| l.id == id);
+    if was_loaded {
+        mgr.unload(&id).await?;
+    }
+    let rid = id.clone();
+    blocking(move || mgr.registry().remove(&rid, q.delete_file)).await?;
+    Ok(axum::Json(Removed { removed: id, was_loaded }))
+}
+
+/// Load a model (a job: loading a 2 GB model takes seconds; admission runs first and
+/// rejects a model that does not fit the RAM budget before any process starts).
+pub async fn load(
+    State(s): State<AppState>,
+    caller: Option<Extension<Caller>>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let id = ModelId::new(id);
+    let mgr = s.services.models.clone();
+    // Fail fast on unknown ids instead of creating a job that fails.
+    mgr.registry().get(&id)?;
+    if s.shutdown.is_cancelled() {
+        return Err(NanoError::NotReady("shutting down".into()).into());
+    }
+    let job = s.jobs.spawn("model_load", Some(caller_of(caller).tenant), move |ctx| async move {
+        ctx.progress(None, Some(format!("loading {id}")));
+        let lease = mgr.acquire(&id, &ctx.cancel).await?;
+        drop(lease);
+        let info = mgr
+            .loaded()
+            .into_iter()
+            .find(|l| l.id == id)
+            .ok_or_else(|| NanoError::Internal(format!("`{id}` was unloaded right after loading")))?;
+        serde_json::to_value(info).map_err(|e| NanoError::Internal(e.to_string()))
+    })?;
+    Ok((StatusCode::ACCEPTED, axum::Json(job)).into_response())
+}
+
+#[derive(Debug, Serialize)]
+pub struct Unloaded {
+    pub unloaded: ModelId,
+}
+
+/// Unload now (in-flight generations of the model are cancelled).
+pub async fn unload(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<axum::Json<Unloaded>> {
+    let id = ModelId::new(id);
+    let mgr = s.services.models.clone();
+    match mgr.unload(&id).await {
+        Ok(()) => Ok(axum::Json(Unloaded { unloaded: id })),
+        Err(NanoError::NotFound { .. }) if mgr.registry().get(&id).is_ok() => {
+            Err(ApiError::new(NanoError::NotFound { kind: "loaded model", id: id.to_string() }))
+        }
+        Err(e) => Err(e.into()),
+    }
+}

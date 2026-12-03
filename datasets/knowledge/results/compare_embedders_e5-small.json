@@ -1,0 +1,15 @@
+[
+ {
+  "embedder": "multilingual-e5-small-qint8",
+  "threads": 2,
+  "passages": 12606,
+  "queries": 1252,
+  "recall@5": 0.952076677316294,
+  "mrr@10": 0.8084594807038903,
+  "ndcg@10": 0.7985813845772753,
+  "load_s": 2.175597783003468,
+  "index_passages_per_s": 9.926132763765645,
+  "query_ms_mean": 3.7226311837055173,
+  "rss_mib_delta": 893.25
+ }
+]

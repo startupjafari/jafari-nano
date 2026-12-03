@@ -1,0 +1,41 @@
+[package]
+name = "nano-infer"
+description = "Jafari Nano Inference Engine: backends (llama-server, OpenAI-compatible, mock), Model Registry, Model Manager, GGUF reader."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["tls"]
+# TLS for `https://` providers only. rustls with the `ring` provider: builds with a C
+# compiler but without cmake (aws-lc-rs, reqwest's default provider, may need cmake).
+tls = ["reqwest/rustls-no-provider", "dep:rustls"]
+# Test helpers for this and other crates: `MockBackend` and the backend contract suite.
+# Never enabled in production builds.
+test-util = []
+
+[dependencies]
+nano-core.workspace = true
+async-trait.workspace = true
+futures-util.workspace = true
+reqwest.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+
+[dev-dependencies]
+# Enables `test-util` for the integration tests and examples of this crate.
+nano-infer = { path = ".", features = ["test-util"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

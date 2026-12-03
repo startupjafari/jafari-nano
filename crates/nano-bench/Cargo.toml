@@ -1,0 +1,47 @@
+[package]
+name = "nano-bench"
+description = "Jafari Nano benchmark engine: resource sampler, micro/runtime/service/cold-start scenarios, schema v1 results, compare, quality runner and baseline B-0."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "nano-bench"
+path = "src/main.rs"
+
+# Test helper: allocates and touches N MiB, used to verify the RSS sampler (±5 %).
+[[bin]]
+name = "nano-bench-alloc-helper"
+path = "src/bin/alloc_helper.rs"
+
+[dependencies]
+nano-core.workspace = true
+clap.workspace = true
+# TLS is compiled in explicitly so the client behaves the same whether or not Cargo unifies
+# reqwest with nano-infer's `tls` feature: ring provider installed, empty root store (the
+# bench only talks to llama-server over loopback HTTP). Same spec as nano-infer / nano-api,
+# so no new crates.
+reqwest = { workspace = true, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+# Regex check type of the dataset contract (`check.type = "regex"`) and answer parsing.
+regex.workspace = true
+# NFKC for case-sensitive `exact` checks (already used by nano-core).
+unicode-normalization.workspace = true
+# Regression gate definitions (`datasets/gates.toml`).
+toml.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

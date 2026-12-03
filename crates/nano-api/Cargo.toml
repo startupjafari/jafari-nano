@@ -1,0 +1,52 @@
+[package]
+name = "nano-api"
+description = "Jafari Nano HTTP API v1 (TD-026): axum server with OpenAI-compatible /v1, native /api/v1, jobs, SSE, auth, limits, metrics."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nano-core.workspace = true
+nano-resources.workspace = true
+nano-infer.workspace = true
+nano-knowledge.workspace = true
+nano-specialist.workspace = true
+nano-memory.workspace = true
+nano-bench.workspace = true
+# Phase 6 orchestrator behind `model: auto`, router stats and `--explain` (src/orchestrator.rs).
+nano-engine.workspace = true
+# `GET /api/v1/optimize/recommendations` (read-only `recommend`; apply stays CLI-only).
+nano-optimize.workspace = true
+async-trait.workspace = true
+# HTTP/1.1 only, no forms or multipart: the API speaks JSON and SSE.
+axum = { workspace = true, default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
+# CORS only (empty origin list by default; the Desktop origin is added by config).
+tower-http = { workspace = true, features = ["cors"] }
+futures-util.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+# API keys are stored as sha256(salt || secret).
+sha2.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+# Process-wide crypto provider for reqwest clients in this process (reqwest is unified
+# with `rustls-no-provider` through nano-infer's default `tls` feature and panics on the
+# first client without one). Same version/features as nano-infer: no new crate, no cmake.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+uuid.workspace = true
+
+[dev-dependencies]
+# `tls`: installs the rustls provider that nano-infer's default `tls` feature requires
+# for any reqwest client in the same build.
+nano-client = { workspace = true, features = ["tls"] }
+# MockBackend: model load/unload through the API without a real llama-server.
+nano-infer = { workspace = true, features = ["test-util"] }
+reqwest.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

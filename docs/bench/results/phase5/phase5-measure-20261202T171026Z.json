@@ -1,0 +1,584 @@
+{
+  "runs": [
+    {
+      "anon_after_load_mib": 120.13671875,
+      "backend_stats": {
+        "cancel_kills": 6,
+        "crashes": 0,
+        "graceful_cancels": 0,
+        "restarts": 6,
+        "spawns": 8
+      },
+      "bench": {
+        "reps": 3,
+        "tg128_avg_ts": 139.580736,
+        "tg128_stddev_ts": 0.817249
+      },
+      "cancel_decode": [
+        {
+          "cancelled": true,
+          "generate_returned_ms": 38.023821,
+          "report": {
+            "confirmed_after_ms": 37.995821,
+            "during_decode": true,
+            "exited_after_ms": 37.980721,
+            "grace_ms": 29.986929999999997,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 31.410752
+          },
+          "restart_ms": 161.402742
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 40.191210999999996,
+          "report": {
+            "confirmed_after_ms": 40.162911,
+            "during_decode": true,
+            "exited_after_ms": 40.150111,
+            "grace_ms": 29.96418,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 31.245253
+          },
+          "restart_ms": 163.315333
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 38.26222,
+          "report": {
+            "confirmed_after_ms": 38.23372,
+            "during_decode": true,
+            "exited_after_ms": 38.21522,
+            "grace_ms": 29.618432,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 31.494352000000003
+          },
+          "restart_ms": 169.679803
+        }
+      ],
+      "cancel_decode_stopped_max_ms": 31.494352000000003,
+      "cancel_kill_exit_max_ms": 40.150111,
+      "cancel_prefill": [
+        {
+          "cancelled": true,
+          "generate_returned_ms": 31.98985,
+          "report": {
+            "confirmed_after_ms": 31.898950000000003,
+            "during_decode": false,
+            "exited_after_ms": 31.88755,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 25.318081
+          },
+          "restart_ms": 162.148138
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 30.801955999999997,
+          "report": {
+            "confirmed_after_ms": 30.752956,
+            "during_decode": false,
+            "exited_after_ms": 30.739056,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 24.084387
+          },
+          "restart_ms": 165.081725
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 30.796855,
+          "report": {
+            "confirmed_after_ms": 30.688656,
+            "during_decode": false,
+            "exited_after_ms": 30.675756,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 26.262177
+          },
+          "restart_ms": 163.61573099999998
+        }
+      ],
+      "cancel_prefill_stopped_max_ms": 26.262177,
+      "cold_load_ms": 483.30971999999997,
+      "ctx": 4096,
+      "decode": {
+        "bench_tg128_tps": 139.580736,
+        "completion_tokens": [
+          128,
+          128,
+          128
+        ],
+        "nano_tps": [
+          155.33331861376868,
+          162.64343623892827,
+          155.79997212554483
+        ],
+        "nano_tps_median": 155.79997212554483,
+        "nano_vs_bench_pct": -11.619967475701536,
+        "nano_vs_server_pct": 0.00021726122096922762,
+        "server_tps": [
+          155.34636122554824,
+          162.61765771672003,
+          155.80031061920195
+        ],
+        "server_tps_median": 155.80031061920195,
+        "ttft_ms_median": 29.329461000000002
+      },
+      "file_after_load_mib": 118.0078125,
+      "file_mib": 100.56918334960938,
+      "loadavg_after": 2.0999999046325684,
+      "loadavg_before": 2.119999885559082,
+      "model": "smollm2-135m-instruct-q4_k_m",
+      "no_orphans": true,
+      "noisy": true,
+      "page_cache": "cold: model file evicted from page cache before load (runtime libraries stay cached); warm: cached",
+      "repack": true,
+      "rss_after_load_mib": 238.14453125,
+      "rss_hwm_after_decode_mib": 240.30078125,
+      "runtime": "llama.cpp b12859",
+      "threads": 2,
+      "warm_load_ms": 161.048243
+    },
+    {
+      "anon_after_load_mib": 112.5234375,
+      "backend_stats": {
+        "cancel_kills": 6,
+        "crashes": 0,
+        "graceful_cancels": 0,
+        "restarts": 6,
+        "spawns": 8
+      },
+      "bench": {
+        "reps": 3,
+        "tg128_avg_ts": 167.104391,
+        "tg128_stddev_ts": 6.384299
+      },
+      "cancel_decode": [
+        {
+          "cancelled": true,
+          "generate_returned_ms": 39.036117000000004,
+          "report": {
+            "confirmed_after_ms": 39.007517,
+            "during_decode": true,
+            "exited_after_ms": 38.996717,
+            "grace_ms": 29.397932,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 34.654437
+          },
+          "restart_ms": 165.439222
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 36.340129,
+          "report": {
+            "confirmed_after_ms": 36.322928999999995,
+            "during_decode": true,
+            "exited_after_ms": 36.309529,
+            "grace_ms": 30.271677,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 31.826050000000002
+          },
+          "restart_ms": 164.365027
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 40.157511,
+          "report": {
+            "confirmed_after_ms": 40.130911,
+            "during_decode": true,
+            "exited_after_ms": 40.113011,
+            "grace_ms": 29.607682,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 31.391652
+          },
+          "restart_ms": 165.84582
+        }
+      ],
+      "cancel_decode_stopped_max_ms": 34.654437,
+      "cancel_kill_exit_max_ms": 40.113011,
+      "cancel_prefill": [
+        {
+          "cancelled": true,
+          "generate_returned_ms": 30.389657,
+          "report": {
+            "confirmed_after_ms": 30.308357,
+            "during_decode": false,
+            "exited_after_ms": 30.290957,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 25.56108
+          },
+          "restart_ms": 139.98474199999998
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 33.156344,
+          "report": {
+            "confirmed_after_ms": 33.077544,
+            "during_decode": false,
+            "exited_after_ms": 33.063244999999995,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 24.019287
+          },
+          "restart_ms": 135.686762
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 30.784155000000002,
+          "report": {
+            "confirmed_after_ms": 30.736556,
+            "during_decode": false,
+            "exited_after_ms": 30.725355999999998,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 25.223082
+          },
+          "restart_ms": 162.859434
+        }
+      ],
+      "cancel_prefill_stopped_max_ms": 25.56108,
+      "cold_load_ms": 461.432533,
+      "ctx": 4096,
+      "decode": {
+        "bench_tg128_tps": 167.104391,
+        "completion_tokens": [
+          128,
+          128,
+          128
+        ],
+        "nano_tps": [
+          162.76174435401134,
+          163.8781445473883,
+          163.66018356188044
+        ],
+        "nano_tps_median": 163.66018356188044,
+        "nano_vs_bench_pct": 2.061111271528196,
+        "nano_vs_server_pct": -0.015057767817987865,
+        "server_tps": [
+          162.7239215696324,
+          163.8658931852433,
+          163.63554370164215
+        ],
+        "server_tps_median": 163.63554370164215,
+        "ttft_ms_median": 29.403862
+      },
+      "file_after_load_mib": 117.8671875,
+      "file_mib": 100.56918334960938,
+      "loadavg_after": 2.0899999141693115,
+      "loadavg_before": 2.0999999046325684,
+      "model": "smollm2-135m-instruct-q4_k_m",
+      "no_orphans": true,
+      "noisy": true,
+      "page_cache": "cold: model file evicted from page cache before load (runtime libraries stay cached); warm: cached",
+      "repack": false,
+      "rss_after_load_mib": 230.390625,
+      "rss_hwm_after_decode_mib": 232.23046875,
+      "runtime": "llama.cpp b12859",
+      "threads": 2,
+      "warm_load_ms": 159.828849
+    },
+    {
+      "anon_after_load_mib": 708.9765625,
+      "backend_stats": {
+        "cancel_kills": 6,
+        "crashes": 0,
+        "graceful_cancels": 0,
+        "restarts": 6,
+        "spawns": 8
+      },
+      "bench": {
+        "reps": 3,
+        "tg128_avg_ts": 50.414173,
+        "tg128_stddev_ts": 3.528981
+      },
+      "cancel_decode": [
+        {
+          "cancelled": true,
+          "generate_returned_ms": 99.08123400000001,
+          "report": {
+            "confirmed_after_ms": 99.044934,
+            "during_decode": true,
+            "exited_after_ms": 99.034634,
+            "grace_ms": 60.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 64.31809700000001
+          },
+          "restart_ms": 614.050313
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 90.23157599999999,
+          "report": {
+            "confirmed_after_ms": 90.21157600000001,
+            "during_decode": true,
+            "exited_after_ms": 90.199476,
+            "grace_ms": 60.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 62.824203999999995
+          },
+          "restart_ms": 587.5868370000001
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 89.11218099999999,
+          "report": {
+            "confirmed_after_ms": 89.083281,
+            "during_decode": true,
+            "exited_after_ms": 89.066581,
+            "grace_ms": 60.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 62.625505
+          },
+          "restart_ms": 611.1699269999999
+        }
+      ],
+      "cancel_decode_stopped_max_ms": 64.31809700000001,
+      "cancel_kill_exit_max_ms": 99.034634,
+      "cancel_prefill": [
+        {
+          "cancelled": true,
+          "generate_returned_ms": 52.842851,
+          "report": {
+            "confirmed_after_ms": 52.727452,
+            "during_decode": false,
+            "exited_after_ms": 52.709552,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 24.659884
+          },
+          "restart_ms": 594.9537029999999
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 54.132446,
+          "report": {
+            "confirmed_after_ms": 54.015946,
+            "during_decode": false,
+            "exited_after_ms": 54.003846,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 25.681879000000002
+          },
+          "restart_ms": 589.934627
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 53.369949,
+          "report": {
+            "confirmed_after_ms": 53.31355,
+            "during_decode": false,
+            "exited_after_ms": 53.29985,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 25.098582
+          },
+          "restart_ms": 585.706746
+        }
+      ],
+      "cancel_prefill_stopped_max_ms": 25.681879000000002,
+      "cold_load_ms": 1698.249919,
+      "ctx": 4096,
+      "decode": {
+        "bench_tg128_tps": 50.414173,
+        "completion_tokens": [
+          128,
+          128,
+          128
+        ],
+        "nano_tps": [
+          50.67280275206146,
+          50.09274885443188,
+          49.04898028390421
+        ],
+        "nano_tps_median": 50.09274885443188,
+        "nano_vs_bench_pct": 0.6375670301447098,
+        "nano_vs_server_pct": 0.003947545268382173,
+        "server_tps": [
+          50.6752780057722,
+          50.09472636643227,
+          49.05022163361956
+        ],
+        "server_tps_median": 50.09472636643227,
+        "ttft_ms_median": 75.839444
+      },
+      "file_after_load_mib": 390.1015625,
+      "file_mib": 378.32781982421875,
+      "loadavg_after": 1.9900000095367432,
+      "loadavg_before": 2.0899999141693115,
+      "model": "qwen3-0.6b-q4_k_m",
+      "no_orphans": true,
+      "noisy": true,
+      "page_cache": "cold: model file evicted from page cache before load (runtime libraries stay cached); warm: cached",
+      "repack": true,
+      "rss_after_load_mib": 1099.078125,
+      "rss_hwm_after_decode_mib": 1102.84375,
+      "runtime": "llama.cpp b12859",
+      "threads": 2,
+      "warm_load_ms": 613.935715
+    },
+    {
+      "anon_after_load_mib": 504.2109375,
+      "backend_stats": {
+        "cancel_kills": 6,
+        "crashes": 0,
+        "graceful_cancels": 0,
+        "restarts": 6,
+        "spawns": 8
+      },
+      "bench": {
+        "reps": 3,
+        "tg128_avg_ts": 46.037915,
+        "tg128_stddev_ts": 0.092074
+      },
+      "cancel_decode": [
+        {
+          "cancelled": true,
+          "generate_returned_ms": 90.18328000000001,
+          "report": {
+            "confirmed_after_ms": 90.17327999999999,
+            "during_decode": true,
+            "exited_after_ms": 90.16308000000001,
+            "grace_ms": 60.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 62.486409
+          },
+          "restart_ms": 481.108761
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 83.906909,
+          "report": {
+            "confirmed_after_ms": 83.78260999999999,
+            "during_decode": true,
+            "exited_after_ms": 83.77020999999999,
+            "grace_ms": 60.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 63.853303
+          },
+          "restart_ms": 482.78855300000004
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 83.73531,
+          "report": {
+            "confirmed_after_ms": 83.72451,
+            "during_decode": true,
+            "exited_after_ms": 83.71221,
+            "grace_ms": 60.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 63.37860500000001
+          },
+          "restart_ms": 481.304061
+        }
+      ],
+      "cancel_decode_stopped_max_ms": 63.853303,
+      "cancel_kill_exit_max_ms": 90.16308000000001,
+      "cancel_prefill": [
+        {
+          "cancelled": true,
+          "generate_returned_ms": 47.975677000000005,
+          "report": {
+            "confirmed_after_ms": 47.820578000000005,
+            "during_decode": false,
+            "exited_after_ms": 47.803278,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 25.86038
+          },
+          "restart_ms": 478.93017100000003
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 46.460484,
+          "report": {
+            "confirmed_after_ms": 46.330685,
+            "during_decode": false,
+            "exited_after_ms": 46.317685,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 25.415782
+          },
+          "restart_ms": 481.889557
+        },
+        {
+          "cancelled": true,
+          "generate_returned_ms": 47.227981,
+          "report": {
+            "confirmed_after_ms": 47.142181,
+            "during_decode": false,
+            "exited_after_ms": 47.130181,
+            "grace_ms": 20.0,
+            "killed": true,
+            "skipped_shared": false,
+            "stopped_after_ms": 25.273681999999997
+          },
+          "restart_ms": 477.13838
+        }
+      ],
+      "cancel_prefill_stopped_max_ms": 25.86038,
+      "cold_load_ms": 1560.2730629999999,
+      "ctx": 4096,
+      "decode": {
+        "bench_tg128_tps": 46.037915,
+        "completion_tokens": [
+          128,
+          128,
+          128
+        ],
+        "nano_tps": [
+          44.55309407533892,
+          44.615934669596506,
+          44.26405111006728
+        ],
+        "nano_tps_median": 44.55309407533892,
+        "nano_vs_bench_pct": 3.2252132284033266,
+        "nano_vs_server_pct": -0.00008619445051180812,
+        "server_tps": [
+          44.553055673077395,
+          44.61378165382937,
+          44.26376463666768
+        ],
+        "server_tps_median": 44.553055673077395,
+        "ttft_ms_median": 79.005634
+      },
+      "file_after_load_mib": 391.640625,
+      "file_mib": 378.32781982421875,
+      "loadavg_after": 1.840000033378601,
+      "loadavg_before": 1.9900000095367432,
+      "model": "qwen3-0.6b-q4_k_m",
+      "no_orphans": true,
+      "noisy": false,
+      "page_cache": "cold: model file evicted from page cache before load (runtime libraries stay cached); warm: cached",
+      "repack": false,
+      "rss_after_load_mib": 895.8515625,
+      "rss_hwm_after_decode_mib": 899.61328125,
+      "runtime": "llama.cpp b12859",
+      "threads": 2,
+      "warm_load_ms": 478.980571
+    }
+  ]
+}

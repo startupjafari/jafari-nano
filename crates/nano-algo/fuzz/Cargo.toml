@@ -1,0 +1,64 @@
+# cargo-fuzz targets for nano-algo. Not a member of the product workspace (own [workspace]).
+# Run: cargo +nightly fuzz run <target> -- -max_total_time=600
+[package]
+name = "nano-algo-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+nano-algo = { path = ".." }
+nano-core = { path = "../../nano-core" }
+jiff = { version = "1.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
+
+[workspace]
+members = ["."]
+
+[profile.release]
+debug = 1
+
+[[bin]]
+name = "arith"
+path = "fuzz_targets/arith.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "datetime"
+path = "fuzz_targets/datetime.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "units"
+path = "fuzz_targets/units.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "json"
+path = "fuzz_targets/json.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "text_extract"
+path = "fuzz_targets/text_extract.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "auto"
+path = "fuzz_targets/auto.rs"
+test = false
+doc = false
+bench = false

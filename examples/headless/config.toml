@@ -1,0 +1,23 @@
+# Jafari Nano on a headless server (copy to ~/.config/jafari-nano/config.toml).
+#
+# Recommended: keep the API on loopback and put a TLS reverse proxy (nginx, Caddy) in
+# front of it. Direct exposure needs BOTH allow_external and require_auth, otherwise
+# `jafari-nano serve` refuses to start.
+
+[api]
+bind = "127.0.0.1"          # "0.0.0.0" only with allow_external + require_auth
+port = 8690
+allow_external = false
+require_auth = true         # keys: jafari-nano api-keys create <name> [--tenant T]
+max_body_kb = 1024
+rate_limit_per_minute = 120 # per API key (per IP without a key)
+max_concurrent_requests = 16
+request_timeout_secs = 300
+cors_origins = []           # e.g. ["https://studenthub.example"] for browser clients
+
+[logging]
+level = "info"
+to_file = true              # <data_dir>/logs/jafari-nano.log, read with `jafari-nano logs`
+
+[engine]
+resource_profile = "balanced"  # low_resource | balanced | performance | custom

@@ -1,0 +1,662 @@
+{
+  "schema": "jafari-nano.optimize.autotune.v1",
+  "created_utc": "2026-12-02T18:48:33Z",
+  "machine": {
+    "fingerprint": "41025e700597f105",
+    "summary": "x86_64 12th Gen Intel(R) Core(TM) i5-12400, 4 logical / 2 physical (affinity 4), 11.7 GiB, runtime b12859",
+    "fields": {
+      "affinity": "4",
+      "arch": "x86_64",
+      "cpu": "12th Gen Intel(R) Core(TM) i5-12400",
+      "cpu_quota": "none",
+      "gpus": "",
+      "logical": "4",
+      "physical": "2",
+      "ram_mib": "11776",
+      "runtime": "b12859",
+      "simd": "avx,avx2,bmi2,f16c,fma,sse4_2"
+    }
+  },
+  "model": {
+    "id": "qwen3-0.6b-q4_k_m",
+    "file": "Qwen3-0.6B-Q4_K_M.gguf",
+    "sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+    "size_bytes": 396705472,
+    "quantization": "Q4_K_M",
+    "architecture": "qwen3"
+  },
+  "runtime_build": "b12859",
+  "baseline_threads": 2,
+  "loadavg_before": [
+    0.46,
+    1.45,
+    1.88
+  ],
+  "loadavg_after": [
+    2.2,
+    2.03,
+    2.01
+  ],
+  "top_cpu_before": [
+    "2% redis-server"
+  ],
+  "max_quiet_load": 0.5,
+  "threads": {
+    "physical": 2,
+    "logical": 4,
+    "affinity": 4,
+    "candidates": [
+      2,
+      3,
+      4
+    ],
+    "decode": [
+      {
+        "value": 2,
+        "summary": {
+          "n": 9,
+          "mean": 44.703244444444444,
+          "median": 46.6754,
+          "stdev": 2.6851525785842743,
+          "cv": 0.06006616772349228,
+          "iqr": 3.8536999999999964,
+          "min": 40.2079,
+          "max": 46.8783,
+          "p95": 46.83786,
+          "p99": 46.870212
+        },
+        "samples": [
+          46.7649,
+          46.7367,
+          44.2441,
+          46.7772,
+          40.2079,
+          46.6754,
+          46.8783,
+          42.9112,
+          41.1335
+        ]
+      },
+      {
+        "value": 3,
+        "summary": {
+          "n": 9,
+          "mean": 58.81167777777777,
+          "median": 59.4733,
+          "stdev": 2.3062192760976665,
+          "cv": 0.0392136283683626,
+          "iqr": 2.230800000000002,
+          "min": 54.6696,
+          "max": 61.6516,
+          "p95": 61.5646,
+          "p99": 61.6342
+        },
+        "samples": [
+          61.4341,
+          59.5325,
+          54.6696,
+          58.2295,
+          60.1482,
+          57.9174,
+          56.2489,
+          61.6516,
+          59.4733
+        ]
+      },
+      {
+        "value": 4,
+        "summary": {
+          "n": 9,
+          "mean": 68.9967888888889,
+          "median": 69.7864,
+          "stdev": 1.1958553167549621,
+          "cv": 0.017332043070594844,
+          "iqr": 1.7989999999999924,
+          "min": 67.4035,
+          "max": 70.2979,
+          "p95": 70.22578,
+          "p99": 70.283476
+        },
+        "samples": [
+          70.1176,
+          69.8654,
+          68.0784,
+          68.0664,
+          67.524,
+          67.4035,
+          70.2979,
+          69.7864,
+          69.8315
+        ]
+      }
+    ],
+    "prefill": [
+      {
+        "value": 2,
+        "summary": {
+          "n": 9,
+          "mean": 280.51944444444445,
+          "median": 299.052,
+          "stdev": 30.767954197960226,
+          "cv": 0.10968207305163716,
+          "iqr": 53.40199999999999,
+          "min": 230.861,
+          "max": 303.74,
+          "p95": 303.2624,
+          "p99": 303.64448
+        },
+        "samples": [
+          299.052,
+          303.74,
+          241.421,
+          300.948,
+          230.861,
+          247.546,
+          298.199,
+          300.362,
+          302.546
+        ]
+      },
+      {
+        "value": 3,
+        "summary": {
+          "n": 9,
+          "mean": 376.913,
+          "median": 383.619,
+          "stdev": 25.228845034008202,
+          "cv": 0.06693545999742169,
+          "iqr": 40.78199999999998,
+          "min": 331.371,
+          "max": 404.12,
+          "p95": 403.3352,
+          "p99": 403.96304
+        },
+        "samples": [
+          356.405,
+          389.498,
+          402.158,
+          383.619,
+          404.12,
+          400.792,
+          364.244,
+          360.01,
+          331.371
+        ]
+      },
+      {
+        "value": 4,
+        "summary": {
+          "n": 9,
+          "mean": 508.68,
+          "median": 513.29,
+          "stdev": 34.58381924036151,
+          "cv": 0.06798737760549167,
+          "iqr": 13.476999999999975,
+          "min": 432.947,
+          "max": 550.636,
+          "p95": 548.4459999999999,
+          "p99": 550.198
+        },
+        "samples": [
+          506.976,
+          508.045,
+          432.947,
+          550.636,
+          485.503,
+          513.29,
+          545.161,
+          520.453,
+          515.109
+        ]
+      }
+    ],
+    "pp": 256,
+    "tg": 64,
+    "rounds": 3,
+    "reps": 3,
+    "repack": false,
+    "args": [
+      [
+        "~/.cache/jafari-nano/runtimes/llama-b12859/llama-b12859/llama-bench",
+        "-m",
+        "~/.cache/jafari-nano/models/Qwen3-0.6B-Q4_K_M.gguf",
+        "-r",
+        "3",
+        "--repack",
+        "0",
+        "-o",
+        "json",
+        "-t",
+        "2,3,4",
+        "-p",
+        "256",
+        "-n",
+        "64"
+      ],
+      [
+        "~/.cache/jafari-nano/runtimes/llama-b12859/llama-b12859/llama-bench",
+        "-m",
+        "~/.cache/jafari-nano/models/Qwen3-0.6B-Q4_K_M.gguf",
+        "-r",
+        "3",
+        "--repack",
+        "0",
+        "-o",
+        "json",
+        "-t",
+        "3,4,2",
+        "-p",
+        "256",
+        "-n",
+        "64"
+      ],
+      [
+        "~/.cache/jafari-nano/runtimes/llama-b12859/llama-b12859/llama-bench",
+        "-m",
+        "~/.cache/jafari-nano/models/Qwen3-0.6B-Q4_K_M.gguf",
+        "-r",
+        "3",
+        "--repack",
+        "0",
+        "-o",
+        "json",
+        "-t",
+        "4,2,3",
+        "-p",
+        "256",
+        "-n",
+        "64"
+      ]
+    ]
+  },
+  "batch": null,
+  "kv": {
+    "ctx": 2048,
+    "short": {
+      "label_a": "kv=f16",
+      "label_b": "kv=q8_0",
+      "file_a": "~/.local/share/jafari-nano/optimize/autotune/raw/41025e700597f105-ac2d97712095a558-20261202T184833Z/kv-short-kv-f16.json",
+      "file_b": "~/.local/share/jafari-nano/optimize/autotune/raw/41025e700597f105-ac2d97712095a558-20261202T184833Z/kv-short-kv-q8_0.json",
+      "comparable": true,
+      "warnings": [
+        "noisy input: a=true b=true (verdicts are less reliable)"
+      ],
+      "metrics": [
+        {
+          "metric": "server.cpu_s_per_request",
+          "unit": "s",
+          "a_median": 3.3500000000000014,
+          "b_median": 3.400000000000002,
+          "delta_rel": 0.014925373134328564,
+          "band_rel": 0.04457718378489766,
+          "ci95_abs": [
+            -0.07999999999999874,
+            0.06999999999999851
+          ],
+          "verdict": "no_significant_change"
+        },
+        {
+          "metric": "server.pp_tps",
+          "unit": "tok/s",
+          "a_median": 284.84576047141974,
+          "b_median": 268.8375297191488,
+          "delta_rel": -0.05619964547050771,
+          "band_rel": 0.19416619056605536,
+          "ci95_abs": [
+            -28.550673390954728,
+            -5.98451999530613
+          ],
+          "verdict": "no_significant_change"
+        },
+        {
+          "metric": "server.ready_ms",
+          "unit": "ms",
+          "a_median": 337.099153,
+          "b_median": 279.07533,
+          "delta_rel": -0.1721268727127297,
+          "band_rel": 0.0,
+          "ci95_abs": null,
+          "verdict": "insufficient_data"
+        },
+        {
+          "metric": "server.tg_tps",
+          "unit": "tok/s",
+          "a_median": 43.23965199629924,
+          "b_median": 43.21565641495262,
+          "delta_rel": -0.0005549439053920204,
+          "band_rel": 0.030576622965854637,
+          "ci95_abs": [
+            -0.513025852442027,
+            0.35425325467359414
+          ],
+          "verdict": "no_significant_change"
+        },
+        {
+          "metric": "server.ttft_ms",
+          "unit": "ms",
+          "a_median": 225.39219599999998,
+          "b_median": 238.76686999999998,
+          "delta_rel": 0.059339561162090985,
+          "band_rel": 0.23110825579283525,
+          "ci95_abs": [
+            5.192143999999985,
+            23.028413999999998
+          ],
+          "verdict": "no_significant_change"
+        }
+      ],
+      "anon_a_mib": 286.765625,
+      "anon_b_mib": 182.01953125,
+      "rss_a_mib": 678.5546875,
+      "rss_b_mib": 573.953125,
+      "loadavg": [
+        1.91,
+        2.08
+      ],
+      "noisy": true,
+      "max_cv": 0.11555412789641763,
+      "energy_j": null
+    },
+    "long": {
+      "label_a": "kv=f16",
+      "label_b": "kv=q8_0",
+      "file_a": "~/.local/share/jafari-nano/optimize/autotune/raw/41025e700597f105-ac2d97712095a558-20261202T184833Z/kv-long-kv-f16.json",
+      "file_b": "~/.local/share/jafari-nano/optimize/autotune/raw/41025e700597f105-ac2d97712095a558-20261202T184833Z/kv-long-kv-q8_0.json",
+      "comparable": true,
+      "warnings": [
+        "noisy input: a=true b=true (verdicts are less reliable)"
+      ],
+      "metrics": [
+        {
+          "metric": "server.cpu_s_per_request",
+          "unit": "s",
+          "a_median": 17.85000000000001,
+          "b_median": 33.325,
+          "delta_rel": 0.8669467787114838,
+          "band_rel": 0.10563589754346193,
+          "ci95_abs": [
+            13.845000000000013,
+            17.769999999999982
+          ],
+          "verdict": "regressed"
+        },
+        {
+          "metric": "server.pp_tps",
+          "unit": "tok/s",
+          "a_median": 205.57221145511,
+          "b_median": 99.93337181549742,
+          "delta_rel": -0.5138770405390153,
+          "band_rel": 0.12616160590711337,
+          "ci95_abs": [
+            -123.33503143699002,
+            -91.32325063576293
+          ],
+          "verdict": "regressed"
+        },
+        {
+          "metric": "server.ready_ms",
+          "unit": "ms",
+          "a_median": 328.860151,
+          "b_median": 280.668137,
+          "delta_rel": -0.14654257699954645,
+          "band_rel": 0.0,
+          "ci95_abs": null,
+          "verdict": "insufficient_data"
+        },
+        {
+          "metric": "server.tg_tps",
+          "unit": "tok/s",
+          "a_median": 21.437057342053834,
+          "b_median": 24.083456585998753,
+          "delta_rel": 0.12344974413784793,
+          "band_rel": 0.03,
+          "ci95_abs": [
+            2.435300356921431,
+            2.7403232655215533
+          ],
+          "verdict": "improved"
+        },
+        {
+          "metric": "server.ttft_ms",
+          "unit": "ms",
+          "a_median": 7472.87387,
+          "b_median": 15374.8189785,
+          "delta_rel": 1.0574171658674065,
+          "band_rel": 0.12853143898474495,
+          "ci95_abs": [
+            7067.915279999998,
+            9077.067093999998
+          ],
+          "verdict": "regressed"
+        }
+      ],
+      "anon_a_mib": 310.640625,
+      "anon_b_mib": 206.26953125,
+      "rss_a_mib": 702.54296875,
+      "rss_b_mib": 598.171875,
+      "loadavg": [
+        2.0,
+        2.14
+      ],
+      "noisy": true,
+      "max_cv": 0.06426571949237248,
+      "energy_j": null
+    }
+  },
+  "repack": {
+    "label_a": "repack=on",
+    "label_b": "repack=off",
+    "file_a": "~/.local/share/jafari-nano/optimize/autotune/raw/41025e700597f105-ac2d97712095a558-20261202T184833Z/repack-repack-on.json",
+    "file_b": "~/.local/share/jafari-nano/optimize/autotune/raw/41025e700597f105-ac2d97712095a558-20261202T184833Z/repack-repack-off.json",
+    "comparable": true,
+    "warnings": [
+      "noisy input: a=true b=true (verdicts are less reliable)"
+    ],
+    "metrics": [
+      {
+        "metric": "server.cpu_s_per_request",
+        "unit": "s",
+        "a_median": 4.83,
+        "b_median": 5.190000000000005,
+        "delta_rel": 0.07453416149068422,
+        "band_rel": 0.09205642863412987,
+        "ci95_abs": [
+          -0.00999999999999801,
+          0.4399999999999977
+        ],
+        "verdict": "no_significant_change"
+      },
+      {
+        "metric": "server.pp_tps",
+        "unit": "tok/s",
+        "a_median": 295.060049330352,
+        "b_median": 281.77881683716487,
+        "delta_rel": -0.04501196459273055,
+        "band_rel": 0.22247699912250846,
+        "ci95_abs": [
+          -20.74417894738548,
+          50.28737593477908
+        ],
+        "verdict": "no_significant_change"
+      },
+      {
+        "metric": "server.ready_ms",
+        "unit": "ms",
+        "a_median": 467.375322,
+        "b_median": 336.590917,
+        "delta_rel": -0.2798273653823768,
+        "band_rel": 0.0,
+        "ci95_abs": null,
+        "verdict": "insufficient_data"
+      },
+      {
+        "metric": "server.tg_tps",
+        "unit": "tok/s",
+        "a_median": 41.33044676244834,
+        "b_median": 37.37856416475522,
+        "delta_rel": -0.09561674037561309,
+        "band_rel": 0.03,
+        "ci95_abs": [
+          -4.231472411052046,
+          -3.616956354817823
+        ],
+        "verdict": "regressed"
+      },
+      {
+        "metric": "server.ttft_ms",
+        "unit": "ms",
+        "a_median": 868.2410900000001,
+        "b_median": 909.3442940000001,
+        "delta_rel": 0.047340772595777514,
+        "band_rel": 0.2486977721718522,
+        "ci95_abs": [
+          -175.57592999999997,
+          65.46205500000008
+        ],
+        "verdict": "no_significant_change"
+      }
+    ],
+    "anon_a_mib": 502.11328125,
+    "anon_b_mib": 297.54296875,
+    "rss_a_mib": 892.359375,
+    "rss_b_mib": 689.4609375,
+    "loadavg": [
+      1.98,
+      2.2
+    ],
+    "noisy": true,
+    "max_cv": 0.1243488860859261,
+    "energy_j": null
+  },
+  "lifecycle": {
+    "cold_start_file": "~/.local/share/jafari-nano/optimize/autotune/raw/41025e700597f105-ac2d97712095a558-20261202T184833Z/lifecycle-cold-start.json",
+    "cold_ready_ms": {
+      "n": 3,
+      "mean": 1431.695857,
+      "median": 1432.403621,
+      "stdev": 5.628701890508319,
+      "cv": 0.003931492755942451,
+      "iqr": 5.59522899999979,
+      "min": 1425.746746,
+      "max": 1436.9372039999998,
+      "p95": 1436.4838456999998,
+      "p99": 1436.8465323399998
+    },
+    "warm_ready_ms": {
+      "n": 3,
+      "mean": 334.331608,
+      "median": 336.731736,
+      "stdev": 5.427846647399313,
+      "cv": 0.016234919216490333,
+      "iqr": 5.014085999999963,
+      "min": 328.117458,
+      "max": 338.14563,
+      "p95": 338.0042406,
+      "p99": 338.11735211999996
+    },
+    "cold_model_load_ms": {
+      "n": 3,
+      "mean": 1419.5819023333333,
+      "median": 1420.1779669999999,
+      "stdev": 5.604801193046503,
+      "cv": 0.0039482055835130215,
+      "iqr": 5.580978999999843,
+      "min": 1413.7028910000001,
+      "max": 1424.8648489999998,
+      "p95": 1424.3961607999997,
+      "p99": 1424.7711113599998
+    },
+    "warm_model_load_ms": {
+      "n": 3,
+      "mean": 322.25502,
+      "median": 324.788181,
+      "stdev": 5.587329710228397,
+      "cv": 0.01733822396382963,
+      "iqr": 5.138635499999964,
+      "min": 315.849804,
+      "max": 326.127075,
+      "p95": 325.9931856,
+      "p99": 326.10029712
+    },
+    "unload_ms": {
+      "value": 0,
+      "summary": {
+        "n": 3,
+        "mean": 146.83181033333332,
+        "median": 145.392249,
+        "stdev": 4.687461659897647,
+        "cv": 0.03192402006933175,
+        "iqr": 4.518632999999994,
+        "min": 143.03295799999998,
+        "max": 152.070224,
+        "p95": 151.4024265,
+        "p99": 151.9366645
+      },
+      "samples": [
+        143.03295799999998,
+        145.392249,
+        152.070224
+      ]
+    },
+    "rss_before_unload_mib": {
+      "n": 3,
+      "mean": 671.8802083333334,
+      "median": 671.8828125,
+      "stdev": 0.01578692142315383,
+      "cv": 0.000023496631136545725,
+      "iqr": 0.015625,
+      "min": 671.86328125,
+      "max": 671.89453125,
+      "p95": 671.893359375,
+      "p99": 671.894296875
+    },
+    "notes": []
+  },
+  "quality": [
+    {
+      "param": "inference.kv_cache_type",
+      "baseline_value": "f16",
+      "candidate_value": "q8_0",
+      "baseline_model_sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+      "candidate_model_sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a",
+      "dataset_sha256": "5ffccefbc0c3f0d67e940a34700dcbb781f768f37aa56b4e6a6515e529393af9",
+      "n": 38,
+      "baseline_correct": 20,
+      "candidate_correct": 22,
+      "delta_acc": 0.05263157894736842,
+      "lost": 0,
+      "gained": 2,
+      "ci95": [
+        -0.16376141158961402,
+        0.2622641832613404
+      ],
+      "regressed_classes": [],
+      "policy": {
+        "tolerance": 0.02,
+        "min_tasks": 26
+      },
+      "passed": true,
+      "reasons": [],
+      "baseline_file": "~/.local/share/jafari-nano/optimize/autotune/raw/41025e700597f105-ac2d97712095a558-20261202T184833Z/quality-kv-f16.json",
+      "candidate_file": "~/.local/share/jafari-nano/optimize/autotune/raw/41025e700597f105-ac2d97712095a558-20261202T184833Z/quality-kv-q8_0.json",
+      "created_utc": "2026-12-02T18:56:39Z"
+    }
+  ],
+  "energy": {
+    "status": "not_measured",
+    "reason": "/sys/class/powercap does not exist; perf `power` PMU has no energy-* events"
+  },
+  "noisy": true,
+  "noisy_reasons": [
+    "threads decode t=2: CV 6.0 % > 5 %",
+    "threads prefill t=2: CV 11.0 % > 5 %",
+    "threads prefill t=3: CV 6.7 % > 5 %",
+    "threads prefill t=4: CV 6.8 % > 5 %",
+    "kv=f16 vs kv=q8_0: noisy (loadavg 1.91–2.08, max CV 11.6 %)",
+    "kv=f16 vs kv=q8_0: noisy (loadavg 2.00–2.14, max CV 6.4 %)",
+    "repack=on vs repack=off: noisy (loadavg 1.98–2.20, max CV 12.4 %)"
+  ],
+  "errors": [],
+  "raw_dir": "~/.local/share/jafari-nano/optimize/autotune/raw/41025e700597f105-ac2d97712095a558-20261202T184833Z",
+  "carried": []
+}

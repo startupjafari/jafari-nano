@@ -1,0 +1,722 @@
+/**
+ * Wire types of the Jafari Nano HTTP API v1 (TD-026), mirrored from the handlers in
+ * `crates/nano-api/src/routes/*` and the serde types they return. `docs/api/openapi.json`
+ * is the source of truth once it is complete; until then these follow the Rust code.
+ *
+ * Rules:
+ * - Only fields the Desktop reads are typed strictly; everything else stays optional so
+ *   a new server field never breaks the UI.
+ * - `null` and absent are both possible for `Option<T>` fields: types say `T | null`.
+ */
+
+// ---------------------------------------------------------------- errors
+
+/** `{"error": {...}}` — every non-2xx response and the SSE error event. */
+export interface WireError {
+  code: string;
+  message: string;
+  retryable?: boolean;
+  type?: string;
+  request_id?: string;
+}
+
+export interface ErrorEnvelope {
+  error: WireError;
+}
+
+// ---------------------------------------------------------------- service
+
+export interface Health {
+  status: string;
+  version: string;
+  uptime_secs: number;
+}
+
+export interface Capabilities {
+  /** Chat/completion endpoints are mounted (an engine is attached). */
+  chat: boolean;
+  /** `model: auto` is served by the Nano Router; otherwise only a pinned model (`pinned-model`). */
+  router: boolean;
+  local_inference: boolean;
+  embeddings: boolean;
+  auth_required: boolean;
+}
+
+export interface Ready {
+  ready: boolean;
+  status: 'ready' | 'not_ready' | 'shutting_down' | string;
+  capabilities: Capabilities;
+  notes: string[];
+}
+
+// ---------------------------------------------------------------- system / hardware
+
+export type HardwareProfile = 'A1' | 'A' | 'B' | 'C' | 'D';
+export type ResourceProfile = 'low_resource' | 'balanced' | 'performance' | 'custom';
+export type NeuralTier = 'small' | 'standard' | 'deep';
+export type Mode = 'fast' | 'standard' | 'deep';
+
+export interface OsInfo {
+  os: string;
+  arch: string;
+  kernel: string | null;
+  distro: string | null;
+  wsl: boolean;
+  container: string | null;
+}
+
+export interface ProfileLimits {
+  ram_budget_mb: number;
+  max_loaded_models: number;
+  max_parallel_inference: number;
+  max_context_tokens: number;
+  queue_capacity: number;
+  max_neural_tier: NeuralTier;
+  runtime_cache_ram_mb: number;
+}
+
+export interface ProcessSample {
+  elapsed_ms: number;
+  rss_bytes: number | null;
+  rss_peak_bytes: number | null;
+  cpu_time_us: number | null;
+  threads: number | null;
+  cgroup_memory_current_bytes: number | null;
+  cgroup_memory_peak_bytes: number | null;
+  cgroup_cpu_usage_us: number | null;
+}
+
+export interface ApiSummary {
+  bind: string;
+  port: number;
+  auth_required: boolean;
+  max_body_kb: number;
+  rate_limit_per_minute: number;
+  max_concurrent_requests: number;
+  request_timeout_secs: number;
+}
+
+/** `GET /api/v1/system`. */
+export interface SystemInfo {
+  name: string;
+  version: string;
+  pid: number;
+  started_at: number;
+  uptime_secs: number;
+  platform: OsInfo;
+  hardware_profile: HardwareProfile;
+  resource_profile: ResourceProfile;
+  limits: ProfileLimits;
+  api: ApiSummary;
+  data_dir: string;
+  process: ProcessSample | null;
+  models_loaded: string[];
+  inference_queue_depth: number;
+  engine_attached: boolean;
+  /** `nano-engine` (router) or `pinned-model` (no routing); null without an engine. */
+  engine: string | null;
+  local_backend: string | null;
+  runtime: string | null;
+  runtime_note: string | null;
+  jobs: { queued: number; running: number };
+  requests_in_flight: number;
+  http_requests_total: number;
+}
+
+export type GpuVendor = 'nvidia' | 'amd' | 'intel' | 'apple' | 'other';
+
+export interface GpuInfo {
+  index: number;
+  vendor: GpuVendor;
+  name: string;
+  vram_total_bytes: number | null;
+  vram_free_bytes: number | null;
+  apis: string[];
+}
+
+export interface ResourceSnapshot {
+  host_ram_total_bytes: number;
+  ram_available_bytes: number;
+  ram_limit_bytes: number | null;
+  cpu_quota_cores: number | null;
+  logical_cores: number;
+  physical_cores: number;
+  affinity_cores: number;
+  load_avg_1m: number | null;
+  cpu: { arch: string; model_name: string | null; features: string[] };
+  gpus: GpuInfo[];
+}
+
+export interface CgroupInfo {
+  version: number;
+  path: string;
+  memory_max_bytes: number | null;
+  memory_current_bytes: number | null;
+  memory_peak_bytes: number | null;
+  cpu_quota_cores: number | null;
+  cpu_usage_usec: number | null;
+  cpuset_cpus_effective: string | null;
+}
+
+/** `GET /api/v1/hardware` (same document as `jafari-nano hardware --json`). */
+export interface HardwareReport {
+  snapshot: ResourceSnapshot;
+  os: OsInfo;
+  cgroup: CgroupInfo | null;
+  topology: { affinity: number[]; smt_in_affinity: boolean; method: string };
+  /** Snapshot fields that could not be detected (placeholders must not be trusted). */
+  unknown: string[];
+  notes: string[];
+  usable_cores: number;
+  default_threads: number;
+  effective_ram_bytes: number | null;
+  hardware_profile: HardwareProfile;
+}
+
+// ---------------------------------------------------------------- models
+
+/** `ModelState`: `{"state": "loaded"}` or `{"state": "error", "detail": "..."}`. */
+export interface ModelState {
+  state:
+    | 'not_installed'
+    | 'downloading'
+    | 'verifying'
+    | 'ready'
+    | 'loading'
+    | 'loaded'
+    | 'busy'
+    | 'unloading'
+    | 'error'
+    | string;
+  detail?: unknown;
+}
+
+export interface ModelSource {
+  kind: 'local' | 'endpoint' | string;
+  path?: string;
+  url?: string;
+  provider?: string;
+  remote_model?: string;
+}
+
+export interface ModelSpec {
+  id: string;
+  display_name: string;
+  format: unknown;
+  source: ModelSource;
+  sha256: string | null;
+  size_bytes: number | null;
+  architecture: string | null;
+  quantization: string | null;
+  parameters: number | null;
+  context_length: number | null;
+  n_layers: number | null;
+  kv_bytes_per_token?: number | null;
+  tier: NeuralTier | null;
+  capabilities: string[];
+  license?: { name: string; requires_acceptance?: boolean } | null;
+}
+
+export interface ModelRecord {
+  spec: ModelSpec;
+  state: ModelState;
+  path: string | null;
+  install: 'copied' | 'hardlinked' | 'moved' | 'in_place' | 'endpoint' | string;
+  license_accepted: boolean;
+  last_error: string | null;
+  added_at: number;
+  updated_at: number;
+}
+
+export interface Footprint {
+  weights_bytes: number;
+  kv_bytes: number;
+  compute_bytes: number;
+  overhead_bytes: number;
+  vram_bytes: number;
+  confidence: unknown;
+}
+
+export interface RuntimeLimits {
+  threads: number;
+  threads_batch: number;
+  context_tokens: number;
+  parallel_slots: number;
+  cache_ram_mb: number;
+  device: unknown;
+  gpu_layers: number | null;
+  no_repack: boolean;
+  kv_cache_type: string | null;
+  ram_limit_bytes: number | null;
+  load_timeout_ms: number;
+}
+
+export interface LoadedInfo {
+  id: string;
+  backend: string;
+  state: ModelState;
+  footprint: Footprint;
+  limits: RuntimeLimits;
+  limits_key: string;
+  load_ms: number;
+  loaded_secs: number;
+  idle_secs: number;
+  active_generations: number;
+  leases: number;
+  pid: number | null;
+}
+
+export interface ModelStatus {
+  record: ModelRecord;
+  state: ModelState;
+  loaded: LoadedInfo | null;
+}
+
+export interface CompatibilityReport {
+  model: string;
+  compatible: boolean;
+  backend: string | null;
+  runtime: string | null;
+  device: string;
+  required_ram_bytes: number;
+  available_ram_bytes: number;
+  required_vram_bytes: number;
+  available_vram_bytes: number;
+  footprint: Footprint;
+  blockers: string[];
+  warnings: string[];
+  recommended: RuntimeLimits | null;
+}
+
+/** `GET /api/v1/models/{id}`: the status flattened + compatibility. */
+export interface ModelDetail extends ModelStatus {
+  compatibility: CompatibilityReport | null;
+  compatibility_error: WireError | null;
+}
+
+export interface AddModelRequest {
+  /** GGUF path on the daemon host, inside `inference.models_dir`. */
+  path: string;
+  id?: string;
+  mode?: 'copy' | 'hardlink' | 'move' | 'in_place';
+  sha256?: string;
+  display_name?: string;
+  tier?: NeuralTier;
+}
+
+// ---------------------------------------------------------------- runtimes
+
+export interface RuntimeInfo {
+  id: string;
+  dir: string;
+  server: string;
+  bench: string | null;
+  version: string | null;
+  build: number | null;
+  commit: string | null;
+  gpu_apis_built: string[];
+  devices: unknown[];
+  cpu_variants: string[];
+  probe_error: string | null;
+}
+
+export interface RuntimeList {
+  runtime_dir: string;
+  active: string | null;
+  runtimes: RuntimeInfo[];
+}
+
+export interface BackendStats {
+  spawns: number;
+  crashes: number;
+  restarts: number;
+  graceful_cancels: number;
+  cancel_kills: number;
+}
+
+export interface RuntimeStatus {
+  local_backend: string | null;
+  runtime: RuntimeInfo | null;
+  note: string | null;
+  stats: BackendStats | null;
+  loaded: LoadedInfo[];
+  inference_queue_depth: number;
+  max_parallel_inference: number;
+  queue_capacity: number;
+}
+
+// ---------------------------------------------------------------- jobs
+
+export type JobState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+
+export interface Job {
+  id: string;
+  /** `benchmark_run`, `knowledge_ingest`, `model_add`, `model_load`. */
+  kind: string;
+  state: JobState;
+  progress: number | null;
+  message: string | null;
+  created_at: number;
+  started_at: number | null;
+  finished_at: number | null;
+  cancel_requested: boolean;
+  result: unknown;
+  error: WireError | null;
+}
+
+export function isFinalJob(j: Pick<Job, 'state'>): boolean {
+  return j.state === 'succeeded' || j.state === 'failed' || j.state === 'cancelled';
+}
+
+// ---------------------------------------------------------------- benchmark
+
+export interface BenchSummary {
+  file: string;
+  suite: string;
+  name: string;
+  created_utc: string;
+  status: string;
+  noisy: boolean;
+  metrics: string[];
+  model: string | null;
+  error: string | null;
+  /** The full schema-v1 result (only with `?full=true`). */
+  result?: BenchResultDoc;
+}
+
+/** One metric of a schema-v1 result (`Summary` is flattened into it). */
+export interface BenchMetric {
+  def?: string;
+  unit: string;
+  better?: 'higher' | 'lower';
+  n?: number;
+  mean?: number;
+  median: number;
+  stdev?: number;
+  cv?: number;
+  min?: number;
+  max?: number;
+  p95?: number;
+  p99?: number;
+  noisy?: boolean;
+  samples?: number[];
+}
+
+/** Schema v1 result document (`nano-bench::schema::BenchResult`); only compared parts typed. */
+export interface BenchResultDoc {
+  schema?: string;
+  suite?: string;
+  name?: string;
+  created_utc?: string;
+  status?: string;
+  noisy?: boolean;
+  noisy_reasons?: string[];
+  metrics?: Record<string, BenchMetric>;
+  [k: string]: unknown;
+}
+
+export interface BenchList {
+  results_dir: string;
+  results: BenchSummary[];
+  skipped: string[];
+}
+
+export interface BenchRunRequest {
+  suite: 'micro';
+  filter?: string;
+  rounds?: number;
+  iters?: number;
+  warmup_ms?: number;
+  label?: string;
+}
+
+// ---------------------------------------------------------------- knowledge
+
+export interface DocumentInfo {
+  id: string;
+  tenant: string;
+  collection: string;
+  source: string;
+  doc_type: string;
+  content_hash: string;
+  raw_bytes: number;
+  text_bytes: number;
+  chunks: number;
+  title: string | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface KnowledgeStats {
+  documents: number;
+  chunks: number;
+  raw_bytes: number;
+  text_bytes: number;
+  vectors: number;
+  index_bytes: number;
+  /** `[name, documents]` pairs. */
+  collections: [string, number][];
+  embedder: string | null;
+  dense_ready: boolean;
+}
+
+export interface KnowledgeOverview {
+  tenant: string;
+  stats: KnowledgeStats;
+  documents: DocumentInfo[];
+  total_documents: number;
+}
+
+export type SearchMode = 'bm25' | 'dense' | 'hybrid';
+
+export interface SearchHit {
+  chunk_id: number;
+  ord: number;
+  document_id: string;
+  source: string;
+  collection: string;
+  heading_path: string;
+  text: string;
+  start: number;
+  end: number;
+  score: number;
+  bm25_rank: number | null;
+  dense_rank: number | null;
+}
+
+export interface SearchResults {
+  hits: SearchHit[];
+  mode: SearchMode;
+  reranked: boolean;
+  bm25_ms: number;
+  dense_ms: number;
+  total_ms: number;
+}
+
+export interface AddDocumentRequest {
+  collection?: string;
+  source?: string;
+  content?: string;
+  content_base64?: string;
+  /** A file or directory on the daemon host inside `knowledge.ingest_roots`. */
+  path?: string;
+  replace?: boolean;
+}
+
+// ---------------------------------------------------------------- memory / cache
+
+export interface MemoryStats {
+  enabled: boolean;
+  sessions: number;
+  messages: number;
+  facts: number;
+  knowledge_refs: number;
+  bytes: number;
+  max_bytes: number;
+  appends: number;
+  truncated_messages: number;
+  trimmed_messages: number;
+  compressions: number;
+  llm_summaries: number;
+  context_builds: number;
+  sessions_expired: number;
+  facts_evicted: number;
+}
+
+export interface CacheLayerStats {
+  layer: string;
+  enabled: boolean;
+  hits: number;
+  misses: number;
+  hit_rate: number;
+  inserts: number;
+  evictions: number;
+  expirations: number;
+  rejections: number;
+  invalidations: number;
+  entries: number;
+  bytes: number;
+}
+
+export interface CacheStats {
+  /** `true` = the engine's caches (real traffic); `false` = only this process. */
+  engine: boolean;
+  layers: CacheLayerStats[];
+  prompt?: Record<string, unknown>;
+}
+
+// ---------------------------------------------------------------- router
+
+export interface DecisionRecord {
+  seq: number;
+  unix_ms: number;
+  request_id: string;
+  tenant: string;
+  language: string;
+  preview: string;
+  class: string;
+  route: string;
+  confidence: number;
+  complexity: number;
+  decided_by: string;
+  latency_us: number;
+}
+
+export interface RouterStats {
+  decisions: number;
+  by_route: Record<string, number>;
+  by_class: Record<string, number>;
+  by_stage: Record<string, number>;
+  by_detector: Record<string, number>;
+  escalations: number;
+  replans: number;
+  latency: { n: number; p50_us: number; p99_us: number; max_us: number };
+  history_len: number;
+  history_capacity: number;
+  classifier_id: string;
+  classifier_bytes: number;
+}
+
+/** Engine-wide counters (`nano-engine::EngineStats`), if the router stats carry them. */
+export interface EngineStats {
+  requests: number;
+  succeeded: number;
+  errors: number;
+  errors_by_code: Record<string, number>;
+  by_route: Record<string, number>;
+  escalations: number;
+  replans: number;
+  degraded: number;
+  latency: { n: number; avg_ms: number | null; p50_ms: number | null; p95_ms: number | null };
+  prompt_tokens: number;
+  completion_tokens: number;
+  decode_tokens_per_s_avg: number | null;
+  cpu_ms_avg: number | null;
+  in_flight: number;
+  queue_depth: number;
+  queue_capacity: number;
+}
+
+// ---------------------------------------------------------------- chat
+
+export interface ChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export interface NanoOptions {
+  mode?: Mode;
+  collections?: string[];
+  session_id?: string;
+  use_memory?: boolean;
+  force_route?: string;
+  allow_neural?: boolean;
+  max_latency_ms?: number;
+}
+
+export interface ChatRequest {
+  /** `auto` (router decides) or a registered model id. */
+  model: string;
+  messages: ChatMessage[];
+  stream: boolean;
+  stream_options?: { include_usage: boolean };
+  max_tokens?: number;
+  nano?: NanoOptions;
+}
+
+export interface Escalation {
+  from: string;
+  to: string;
+  reason: string;
+}
+
+export interface RouteDecision {
+  class: string;
+  confidence: number;
+  complexity: number;
+  route: string;
+  decided_by: string;
+  reasons: string[];
+  alternatives: [string, number][];
+}
+
+export interface Provenance {
+  route: string;
+  executor: string;
+  model: string | null;
+  cache_layer: string | null;
+  decision: RouteDecision | null;
+  escalations: Escalation[];
+  degraded: boolean;
+}
+
+export interface ExecStats {
+  total_ms: number;
+  ttft_ms: number | null;
+  queue_ms: number;
+  cpu_ms: number | null;
+  prompt_tokens: number;
+  completion_tokens: number;
+  decode_tokens_per_s: number | null;
+}
+
+export interface Citation {
+  document_id: string;
+  source: string;
+  chunk_id: string;
+  text: string;
+  start: number;
+  end: number;
+  score: number;
+}
+
+/** The `nano` extension object on the final chunk / response. */
+export interface NanoExtension {
+  request_id: string;
+  provenance: Provenance;
+  stats: ExecStats;
+  citations: Citation[];
+  output_type: 'text' | 'json' | 'chunks' | string;
+  ignored_params: string[];
+  /** An escalation replaced a streamed draft; this is the final answer. */
+  final_output?: string;
+}
+
+export interface Usage {
+  prompt_tokens: number;
+  completion_tokens: number;
+  total_tokens: number;
+}
+
+export interface ChatChunk {
+  id: string;
+  object: string;
+  created: number;
+  model: string;
+  choices: {
+    index: number;
+    delta: { role?: string; content?: string };
+    finish_reason: string | null;
+  }[];
+  usage?: Usage;
+  nano?: NanoExtension;
+}
+
+export interface ChatCompletion {
+  id: string;
+  model: string;
+  choices: { index: number; message: ChatMessage; finish_reason: string | null }[];
+  usage?: Usage;
+  nano?: NanoExtension;
+}
+
+// ---------------------------------------------------------------- openapi
+
+export interface OpenApiDoc {
+  openapi: string;
+  info: { title: string; version: string; description?: string };
+  paths: Record<
+    string,
+    Record<string, { summary?: string; description?: string; tags?: string[] }>
+  >;
+}

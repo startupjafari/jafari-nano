@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main window: the four daemon-management commands and nothing else. No core window/event/path APIs, no shell, no fs, no opener — engine data comes over HTTP from the daemon.",
+  "windows": ["main"],
+  "permissions": [
+    "allow-daemon-status",
+    "allow-daemon-start",
+    "allow-daemon-stop",
+    "allow-daemon-log"
+  ]
+}

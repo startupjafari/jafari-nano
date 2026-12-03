@@ -1,0 +1,244 @@
+# Jafari Nano — regression gates (Phase 10, BENCHMARK_PLAN §9).
+#
+# Run:   cargo run -p nano-bench --release --bin nano-bench -- gate --profile ci
+#        (… --profile nightly for the model-backed gates; --strict makes pending/skipped fail;
+#         --list prints gates and profiles).
+#
+# This file is versioned: every threshold below cites its source (the exit criterion of a
+# phase and the measured value). Lowering a threshold is a reviewed change with a reason in
+# docs/quality/README.md; bump `version` whenever a gate or threshold changes.
+#
+# Statuses: pass | fail | pending (the component is not delivered yet: a `requires` path is
+# missing) | skipped (a resource outside the repo — model, embedder — is missing) | error.
+# pending/skipped are never a pass.
+#
+# Command placeholders: {out} = the gate's JSON report path, {repo} = repository root,
+# {home} = $HOME. Metrics are JSON pointers into the report (`~1` stands for `/`).
+
+schema = "jafari-nano.gates.v1"
+version = 1
+# A phase gate is enforced once the phase is closed (its docs/phases/PHASE-N.md exists);
+# before that it is `pending` and its numbers are informative only.
+# Timing checks are `noise_sensitive`: at loadavg(1m) ≥ quiet_load a failing timing check
+# makes the gate `skipped` (not evaluable), never a pass.
+quiet_load = 2.0
+
+[profile.ci]
+description = "Deterministic, no LLM: every push (embedder-based gates skip where the embedder cache is absent)"
+gates = [
+    "dataset-integrity",
+    "test-manifest",
+    "algo",
+    "router",
+    "retrieval",
+    "semantic-cache-calibration",
+    "semantic-cache-unit",
+]
+
+[profile.nightly]
+description = "ci + model-backed quality vs the stored baseline (workflow_dispatch / nightly, needs llama.cpp and models)"
+gates = [
+    "dataset-integrity",
+    "test-manifest",
+    "algo",
+    "router",
+    "retrieval",
+    "semantic-cache-calibration",
+    "semantic-cache-unit",
+    "quality-baseline",
+    "nano-pipeline",
+]
+
+# ---------------------------------------------------------------- datasets (Phase 2/10)
+
+[[gate]]
+id = "dataset-integrity"
+title = "Datasets: format, ids, check parameters, expected answers pass their own checks"
+phase = 10
+kind = "builtin"
+builtin = "dataset_integrity"
+params = { paths = ["datasets/quality", "datasets/algo"], classes_of = "datasets/quality" }
+[[gate.check]]
+metric = "/errors"
+op = "=="
+value = 0
+source = "datasets/README.md: every task must validate (self-check of expected)"
+[[gate.check]]
+metric = "/quality_classes"
+op = ">="
+value = 19
+source = "Phase 10: Jafari Mix covers all 19 TaskClasses"
+[[gate.check]]
+metric = "/min_class_tasks"
+op = ">="
+value = 60
+source = "Phase 10: ≥ 60 tasks per class (smallest class: search, 68)"
+
+[[gate]]
+id = "test-manifest"
+title = "Frozen test split unchanged (sha256 manifest, R-06)"
+phase = 10
+kind = "builtin"
+builtin = "test_manifest"
+params = { dir = "datasets/quality/jafari-mix/test" }
+[[gate.check]]
+metric = "/passed"
+op = "=="
+value = 1
+source = "R-06: test split frozen; any change must be an explicit re-freeze"
+
+# ---------------------------------------------------------------- Phase 3: Algorithmic Engine
+
+[[gate]]
+id = "algo"
+title = "Algorithmic Engine: test accuracy, traps, latency"
+phase = 3
+kind = "command"
+command = ["cargo", "run", "-q", "-p", "nano-algo", "--release", "--bin", "algo-eval", "--", "--iters", "5", "--json", "{out}"]
+requires = ["docs/phases/PHASE-3.md", "crates/nano-algo/src/bin/algo-eval.rs", "datasets/algo/test.jsonl", "datasets/algo/traps.jsonl"]
+# algo-eval exits 1 on any wrong answer; the checks below decide and say which one failed.
+allow_nonzero_exit = true
+[[gate.check]]
+metric = "/splits/test/accuracy_answered"
+op = ">="
+value = 0.995
+source = "ROADMAP Phase 3 exit: ≥ 99.5 % on test; measured 532/532 = 1.0 (docs/phases/PHASE-3.md)"
+[[gate.check]]
+metric = "/splits/test/wrong_answered"
+op = "=="
+value = 0
+source = "PHASE-3.md: 0 wrong on test"
+[[gate.check]]
+metric = "/splits/traps/trap_wrong"
+op = "=="
+value = 0
+source = "Traps: a wrong answer fails; correct or NotApplicable passes. Measured 0 wrong of 116 (50 correct, 66 NA)"
+[[gate.check]]
+metric = "/self_check_errors"
+op = "=="
+value = 0
+source = "dataset self-check inside algo-eval"
+[[gate.check]]
+metric = "/latency_ms/p99"
+op = "<"
+value = 1.0
+source = "ROADMAP Phase 3 exit: p99 < 1 ms; measured 0.105 ms (taskset -c 0, quiet host)"
+noise_sensitive = true
+
+# ---------------------------------------------------------------- Phase 4: Nano Router
+
+[[gate]]
+id = "router"
+title = "Nano Router: route accuracy and false ALGORITHMIC on the router test split"
+phase = 4
+kind = "command"
+command = ["cargo", "run", "-q", "-p", "nano-router", "--release", "--example", "router_eval", "--", "--split", "test", "--latency-passes", "3", "--out", "{out}"]
+requires = ["docs/phases/PHASE-4.md", "crates/nano-router/examples/router_eval.rs", "datasets/router/test.jsonl"]
+[[gate.check]]
+metric = "/slices/router-test/total/effective_route_accuracy"
+op = ">="
+value = 0.95
+source = "ROADMAP Phase 4 exit: route accuracy ≥ 95 % on test, measured as `effective` (PHASE-4.md §2: a miss counts only if the class module would have answered; strict is reported in the gate output)"
+[[gate.check]]
+metric = "/slices/router-test/total/n"
+op = ">="
+value = 1000
+source = "ROADMAP Phase 4 exit: test ≥ 1000 requests"
+[[gate.check]]
+metric = "/slices/router-test/total/false_algorithmic_rate_non_algo"
+op = "<="
+value = 0.005
+source = "ROADMAP Phase 4 exit: false ALGORITHMIC ≤ 0.5 %"
+[[gate.check]]
+metric = "/latency/p99_us"
+op = "<"
+value = 1000
+source = "ROADMAP Phase 4 exit: router p99 < 1 ms"
+noise_sensitive = true
+
+# ---------------------------------------------------------------- Phase 7: retrieval
+
+[[gate]]
+id = "retrieval"
+title = "Knowledge retrieval (default config: hybrid RRF w=1, dense floor 0.30): Recall@5 / MRR@10 on the own RU+EN set"
+phase = 7
+kind = "command"
+command = ["cargo", "run", "-q", "--release", "-p", "nano-knowledge", "--example", "eval", "--", "--own", "datasets/knowledge", "--embedder", "{home}/.cache/jafari-nano/embedders/blink-multilingual-64M-int8", "--out", "{out}"]
+requires = ["docs/phases/PHASE-7.md", "crates/nano-knowledge/examples/eval.rs", "datasets/knowledge/queries.jsonl"]
+resources = ["~/.cache/jafari-nano/embedders/blink-multilingual-64M-int8"]
+[[gate.check]]
+metric = "/own/metrics/hybrid_floor0.30~1all/recall@5"
+op = ">="
+value = 0.90
+source = "PHASE-7.md exit: own set R@5 ≥ 0.90; measured 0.933"
+[[gate.check]]
+metric = "/own/metrics/hybrid_floor0.30~1all/mrr@10"
+op = ">="
+value = 0.75
+source = "PHASE-7.md exit: own set MRR@10 ≥ 0.75; measured 0.790"
+
+# ---------------------------------------------------------------- Phase 8: semantic cache
+
+[[gate]]
+id = "semantic-cache-calibration"
+title = "Semantic cache: false-hit upper 95 % bound on the trap test split (static embedder)"
+phase = 8
+kind = "command"
+command = ["cargo", "run", "-q", "-p", "nano-memory", "--release", "--features", "calibration", "--example", "calibrate_semantic", "--", "--embedder", "static:{home}/.cache/jafari-nano/embedders/blink-multilingual-64M-int8", "--json", "{out}"]
+requires = ["docs/phases/PHASE-8.md", "crates/nano-memory/examples/calibrate_semantic.rs", "datasets/cache/traps.test.jsonl"]
+resources = ["~/.cache/jafari-nano/embedders/blink-multilingual-64M-int8"]
+# exit 1 = criterion not met; the check below reports the value.
+allow_nonzero_exit = true
+[[gate.check]]
+metric = "/test/false_hit_upper95"
+op = "<="
+value = 0.01
+source = "PHASE-8.md exit: false hits ≤ 1 % (upper 95 % bound) on test; measured 2/736, CP UB 0.98 %"
+
+[[gate]]
+id = "semantic-cache-unit"
+title = "Semantic cache calibration logic (no embedder)"
+phase = 8
+kind = "exit"
+command = ["cargo", "test", "-q", "-p", "nano-memory", "--test", "semantic_calibration"]
+requires = ["docs/phases/PHASE-8.md", "crates/nano-memory/tests/semantic_calibration.rs"]
+
+# ---------------------------------------------------------------- model-backed (nightly)
+
+[[gate]]
+id = "quality-baseline"
+title = "B-0 quality vs the stored baseline (Qwen3.5-0.8B, Profile B, 325 v0-dev tasks), Newcombe noise band"
+phase = 10
+kind = "builtin"
+builtin = "quality_baseline"
+resources = ["~/.cache/jafari-nano/models/Qwen3.5-0.8B-Q4_K_M.gguf"]
+requires = ["datasets/quality/baselines/b0-B-Qwen3.5-0.8B-v0dev.json"]
+timeout_s = 5400
+params = { baseline = "datasets/quality/baselines/b0-B-Qwen3.5-0.8B-v0dev.json", model = "Qwen3.5-0.8B-Q4_K_M.gguf", profile = "B", min_effect = 0.03 }
+[[gate.check]]
+metric = "/regressions"
+op = "=="
+value = 0
+source = "BENCHMARK_PLAN §9: no class may drop beyond the noise band (95 % Newcombe CI of Δ below 0 and |Δ| > 3 pp)"
+[[gate.check]]
+metric = "/missing_tasks"
+op = "=="
+value = 0
+source = "every baseline task must still exist (ids are stable across dataset versions)"
+
+[[gate]]
+id = "nano-pipeline"
+title = "Nano pipeline (jafari-nano serve, Standard) quality not below B-0 on the frozen test split"
+phase = 10
+kind = "command"
+# Needs a pipeline build that serves /v1/chat/completions with engine + router attached.
+command = ["cargo", "run", "-q", "-p", "nano-bench", "--release", "--bin", "nano-bench", "--", "hypothesis", "--skip-b0", "--b0-result", "datasets/quality/baselines/b0-test-B-Qwen3.5-2B.json", "--nano-cmd", "{repo}/target/release/jafari-nano serve --bind 127.0.0.1 --port {port}", "--modes", "standard", "--json", "{out}"]
+requires = ["target/release/jafari-nano", "datasets/quality/baselines/b0-test-B-Qwen3.5-2B.json"]
+resources = ["~/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf"]
+timeout_s = 14400
+allow_nonzero_exit = true
+[[gate.check]]
+metric = "/primary/quality_not_worse"
+op = "=="
+value = 1
+source = "Phase 10 hypothesis, quality half: Δaccuracy 95 % CI low ≥ −0.02 vs B-0 (non-inferiority margin)"

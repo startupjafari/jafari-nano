@@ -1,0 +1,23 @@
+{
+  "name": "@jafari/nano-client",
+  "version": "0.1.0",
+  "description": "Client for the Jafari Nano HTTP API (TD-028): fetch + SSE, typed errors, zero runtime dependencies.",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": ["src"],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "private": true,
+  "license": "UNLICENSED"
+}

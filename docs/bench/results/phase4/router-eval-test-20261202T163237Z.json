@@ -1,0 +1,1939 @@
+{
+  "availability": {
+    "retrieval": true,
+    "specialists": []
+  },
+  "classifier": {
+    "bytes": 3015537,
+    "id": "93e39791845cb486",
+    "meta": {
+      "classes": [
+        "arith",
+        "date_time",
+        "unit_convert",
+        "json_ops",
+        "text_transform",
+        "regex_extract",
+        "classify",
+        "extract_structured",
+        "similarity",
+        "doc_qa",
+        "search",
+        "chat_simple",
+        "rewrite",
+        "summarize",
+        "translate",
+        "reasoning",
+        "math_word",
+        "code",
+        "multi_step"
+      ],
+      "dataset": "datasets/router (train.jsonl fit, dev.jsonl calibration)",
+      "dataset_sha256": "72bd17d2136d1b8dae93b04fa703dba02c200a9585b3bc8f7700dca46fe0259c,a52949a819d2f55b6d490b8ed7cbe8576e48ccaff3a7da4ca6b023a38683c750",
+      "dev_accuracy": 0.904411792755127,
+      "dev_nll_calibrated": 0.31238457560539246,
+      "dev_nll_raw": 0.3194054961204529,
+      "epochs": 24,
+      "l2": 9.999999974752427e-7,
+      "learning_rate": 0.5,
+      "n_dev": 1224,
+      "n_train": 6974,
+      "notes": "hashed char 2-4 + word uni/bigram features, AdaGrad softmax regression, int8 rows",
+      "trained_utc": "2026-12-02T15:12:40Z"
+    }
+  },
+  "latency": {
+    "loadavg": "9.49 7.87 7.58 5/583 918148",
+    "max_us": 29108.549000000003,
+    "n": 94020,
+    "note": "run under `taskset -c 0` to approximate Profile A (1 core); host shared with other jobs = noisy; request_median_* = per-request median over the passes (preemption spikes removed)",
+    "p50_us": 100.199,
+    "p95_us": 258.598,
+    "p99_us": 2774.8759999999997,
+    "passes": 20,
+    "request_median_max_us": 603.5949999999999,
+    "request_median_p50_us": 95.099,
+    "request_median_p99_us": 240.59799999999998,
+    "requests": 4701,
+    "slowest_requests": [
+      {
+        "chars": 1900,
+        "median_us": 603.5949999999999,
+        "text": "# Руководство пользователя домашнего маршрутизатора NX-300\n\n## Подключение\n\nПодк"
+      },
+      {
+        "chars": 2136,
+        "median_us": 566.496,
+        "text": "# Положение об отпусках\n\n## Ежегодный оплачиваемый отпуск\n\nКаждый сотрудник имее"
+      },
+      {
+        "chars": 2137,
+        "median_us": 564.495,
+        "text": "# Положение об отпусках\n\n## Ежегодный оплачиваемый отпуск\n\nКаждый сотрудник имее"
+      },
+      {
+        "chars": 1877,
+        "median_us": 551.196,
+        "text": "# Квантование нейросетей для запуска на процессоре\n\n## Что такое квантование\n\nКв"
+      },
+      {
+        "chars": 1914,
+        "median_us": 529.1949999999999,
+        "text": "# Руководство пользователя домашнего маршрутизатора NX-300\n\n## Подключение\n\nПодк"
+      }
+    ]
+  },
+  "router_config": {
+    "algorithmic_min_confidence": 0.9800000190734863,
+    "min_confidence": 0.5
+  },
+  "slices": {
+    "algo-test": {
+      "decided_by_stage": {
+        "detector": 532
+      },
+      "errors": [],
+      "groups": {},
+      "per_class": {
+        "arith": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": 1.0,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 88,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "date_time": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": 1.0,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 96,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "json_ops": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": 1.0,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 78,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "regex_extract": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": 1.0,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 90,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "text_transform": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": 1.0,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 90,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "unit_convert": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": 1.0,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 90,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        }
+      },
+      "refusal_traps_answered": [],
+      "top_confusions": [],
+      "total": {
+        "algo_miss_answerable": 0,
+        "algo_miss_unanswerable": 0,
+        "algorithmic_recall": 1.0,
+        "class_accuracy": 1.0,
+        "effective_route_accuracy": 1.0,
+        "false_algorithmic": 0,
+        "false_algorithmic_answered": 0,
+        "false_algorithmic_rate_all": 0.0,
+        "false_algorithmic_rate_non_algo": null,
+        "n": 532,
+        "route_accuracy": 1.0,
+        "traps": 0,
+        "traps_answered_by_algo": 0
+      }
+    },
+    "algo-traps": {
+      "decided_by_stage": {
+        "classifier": 58,
+        "detector": 50,
+        "fallback": 8
+      },
+      "errors": [
+        {
+          "class": "arith",
+          "confidence": 0.9798371195793152,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "algo-arith-0149",
+          "route": "algorithmic",
+          "text": "Сколько будет -3^2?"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.8849291205406189,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "algo-arith-0150",
+          "route": "algorithmic",
+          "text": "6/2(1+2)"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.42888274788856506,
+          "decided_by": "fallback",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "algo-arith-0152",
+          "route": "algorithmic",
+          "text": "sqrt(2)"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.7092310786247253,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "algo-arith-0153",
+          "route": "algorithmic",
+          "text": "Чему равен корень из 2?"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.7475994229316711,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "algo-arith-0155",
+          "route": "algorithmic",
+          "text": "2024-03-01"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.8593016266822815,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "algo-arith-0156",
+          "route": "algorithmic",
+          "text": "Сколько будет 8-800-555-35-35?"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9799811244010925,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "algo-arith-0157",
+          "route": "algorithmic",
+          "text": "1/2/2024"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9145632386207581,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "algo-arith-0161",
+          "route": "algorithmic",
+          "text": "7:2"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9619919061660767,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "algo-arith-0162",
+          "route": "algorithmic",
+          "text": "Сколько будет 10:30 + 5?"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9248636960983276,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "algo-arith-0163",
+          "route": "algorithmic",
+          "text": "1.2.3 + 1"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.958757221698761,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "algo-arith-0164",
+          "route": "algorithmic",
+          "text": "what is 3,5 * 2"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9590103030204773,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "algo-arith-0177",
+          "route": "algorithmic",
+          "text": "2(3+4)"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.9344475865364075,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "algo-datetime-0161",
+          "route": "algorithmic",
+          "text": "What day of the week is 03/04/2024?"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.46772250533103943,
+          "decided_by": "fallback",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "algo-datetime-0163",
+          "route": "algorithmic",
+          "text": "What time is it in New York when it is 15:00 in Moscow?"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.9059708714485168,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "algo-datetime-0164",
+          "route": "algorithmic",
+          "text": "Сколько времени в Лондоне, когда в Москве 12:00?"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.4333744943141937,
+          "decided_by": "fallback",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "algo-datetime-0165",
+          "route": "algorithmic",
+          "text": "Convert 10:00 EST to Moscow time"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.7267054319381714,
+          "decided_by": "classifier",
+          "got_class": "chat_simple",
+          "got_route": "neural",
+          "id": "algo-datetime-0166",
+          "route": "algorithmic",
+          "text": "Какое число будет завтра?"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.7123516201972961,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "algo-datetime-0167",
+          "route": "algorithmic",
+          "text": "What day of the week will it be in 10 days?"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.6072608828544617,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "algo-datetime-0172",
+          "route": "algorithmic",
+          "text": "What time is it in Sydney when it is 10:00 in Paris?"
+        },
+        {
+          "class": "regex_extract",
+          "confidence": 0.4915509521961212,
+          "decided_by": "fallback",
+          "got_class": "regex_extract",
+          "got_route": "neural",
+          "id": "algo-extract-0151",
+          "route": "algorithmic",
+          "text": "Find all dates in the text: due 03/04/2024 or later"
+        },
+        {
+          "class": "regex_extract",
+          "confidence": 0.8759039044380188,
+          "decided_by": "classifier",
+          "got_class": "regex_extract",
+          "got_route": "neural",
+          "id": "algo-extract-0152",
+          "route": "algorithmic",
+          "text": "Извлеки все числа из текста: версия 1.2.3 вышла"
+        },
+        {
+          "class": "regex_extract",
+          "confidence": 0.8134801983833313,
+          "decided_by": "classifier",
+          "got_class": "regex_extract",
+          "got_route": "neural",
+          "id": "algo-extract-0153",
+          "route": "algorithmic",
+          "text": "Extract all numbers from the text: it costs 1,5 dollars"
+        },
+        {
+          "class": "regex_extract",
+          "confidence": 0.6444259285926819,
+          "decided_by": "classifier",
+          "got_class": "regex_extract",
+          "got_route": "neural",
+          "id": "algo-extract-0154",
+          "route": "algorithmic",
+          "text": "Извлеки все даты: встреча 31.02.2024"
+        },
+        {
+          "class": "regex_extract",
+          "confidence": 0.7184147834777832,
+          "decided_by": "classifier",
+          "got_class": "extract_structured",
+          "got_route": "neural",
+          "id": "algo-extract-0155",
+          "route": "algorithmic",
+          "text": "Extract emails and phones from: a@b.com +77011234567"
+        },
+        {
+          "class": "json_ops",
+          "confidence": 0.8870890140533447,
+          "decided_by": "classifier",
+          "got_class": "json_ops",
+          "got_route": "neural",
+          "id": "algo-json-0131",
+          "route": "algorithmic",
+          "text": "Validate JSON {\"a\": 1} against schema {\"unevaluatedProperties\": false}"
+        }
+      ],
+      "groups": {},
+      "per_class": {
+        "arith": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 1,
+          "algorithmic_recall": 0.6129,
+          "class_accuracy": 0.9355,
+          "effective_route_accuracy": 0.6452,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 31,
+          "route_accuracy": 0.6129,
+          "traps": 18,
+          "traps_answered_by_algo": 0
+        },
+        "date_time": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": 0.6818,
+          "class_accuracy": 0.9545,
+          "effective_route_accuracy": 0.6818,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 22,
+          "route_accuracy": 0.6818,
+          "traps": 12,
+          "traps_answered_by_algo": 0
+        },
+        "json_ops": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 1,
+          "algorithmic_recall": 0.5,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 0.5625,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 16,
+          "route_accuracy": 0.5,
+          "traps": 7,
+          "traps_answered_by_algo": 0
+        },
+        "regex_extract": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": 0.5,
+          "class_accuracy": 0.9,
+          "effective_route_accuracy": 0.5,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 10,
+          "route_accuracy": 0.5,
+          "traps": 5,
+          "traps_answered_by_algo": 0
+        },
+        "text_transform": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 2,
+          "algorithmic_recall": 0.5,
+          "class_accuracy": 0.7857,
+          "effective_route_accuracy": 0.6429,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 14,
+          "route_accuracy": 0.5,
+          "traps": 5,
+          "traps_answered_by_algo": 0
+        },
+        "unit_convert": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": 0.6087,
+          "class_accuracy": 0.8696,
+          "effective_route_accuracy": 0.6087,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 23,
+          "route_accuracy": 0.6087,
+          "traps": 13,
+          "traps_answered_by_algo": 0
+        }
+      },
+      "refusal_traps_answered": [],
+      "top_confusions": [
+        [
+          "algorithmic→neural (arith→arith)",
+          10
+        ],
+        [
+          "algorithmic→neural (json_ops→json_ops)",
+          8
+        ],
+        [
+          "algorithmic→neural (unit_convert→unit_convert)",
+          8
+        ],
+        [
+          "algorithmic→neural (date_time→date_time)",
+          6
+        ],
+        [
+          "algorithmic→neural (regex_extract→regex_extract)",
+          4
+        ],
+        [
+          "algorithmic→neural (text_transform→text_transform)",
+          4
+        ],
+        [
+          "algorithmic→neural (arith→date_time)",
+          2
+        ],
+        [
+          "algorithmic→neural (date_time→chat_simple)",
+          1
+        ],
+        [
+          "algorithmic→neural (regex_extract→extract_structured)",
+          1
+        ],
+        [
+          "algorithmic→neural (text_transform→chat_simple)",
+          1
+        ],
+        [
+          "algorithmic→neural (text_transform→code)",
+          1
+        ],
+        [
+          "algorithmic→neural (text_transform→translate)",
+          1
+        ],
+        [
+          "algorithmic→neural (unit_convert→arith)",
+          1
+        ]
+      ],
+      "total": {
+        "algo_miss_answerable": 0,
+        "algo_miss_unanswerable": 4,
+        "algorithmic_recall": 0.5862,
+        "class_accuracy": 0.9138,
+        "effective_route_accuracy": 0.6207,
+        "false_algorithmic": 0,
+        "false_algorithmic_answered": 0,
+        "false_algorithmic_rate_all": 0.0,
+        "false_algorithmic_rate_non_algo": null,
+        "n": 116,
+        "route_accuracy": 0.5862,
+        "traps": 60,
+        "traps_answered_by_algo": 0
+      }
+    },
+    "jafari-mix": {
+      "decided_by_stage": {
+        "classifier": 1510,
+        "detector": 721,
+        "fallback": 526
+      },
+      "errors": [
+        {
+          "class": "arith",
+          "confidence": 0.9357156753540039,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0019",
+          "route": "algorithmic",
+          "text": "Найди остаток от деления 54 на 7. Ответь только числом."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9727379679679871,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0020",
+          "route": "algorithmic",
+          "text": "What is the remainder when 512 is divided by 5? Answer with a number only."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9648548364639282,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0039",
+          "route": "algorithmic",
+          "text": "Найди остаток от деления 602 на 9. Ответь только числом."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9747203588485718,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0040",
+          "route": "algorithmic",
+          "text": "What is the remainder when 139 is divided by 11? Answer with a number only."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9648548364639282,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0079",
+          "route": "algorithmic",
+          "text": "Найди остаток от деления 606 на 8. Ответь только числом."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9747203588485718,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0100",
+          "route": "algorithmic",
+          "text": "What is the remainder when 925 is divided by 13? Answer with a number only."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9601228833198547,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0139",
+          "route": "algorithmic",
+          "text": "Найди остаток от деления 961 на 19. Ответь только числом."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9747203588485718,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0140",
+          "route": "algorithmic",
+          "text": "What is the remainder when 403 is divided by 13? Answer with a number only."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9601228833198547,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0177",
+          "route": "algorithmic",
+          "text": "Найди остаток от деления 354 на 15. Ответь только числом."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9747203588485718,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0178",
+          "route": "algorithmic",
+          "text": "What is the remainder when 653 is divided by 16? Answer with a number only."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9747203588485718,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0198",
+          "route": "algorithmic",
+          "text": "What is the remainder when 663 is divided by 15? Answer with a number only."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9601228833198547,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0217",
+          "route": "algorithmic",
+          "text": "Найди остаток от деления 741 на 14. Ответь только числом."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9747203588485718,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0218",
+          "route": "algorithmic",
+          "text": "What is the remainder when 763 is divided by 12? Answer with a number only."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9727379679679871,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0238",
+          "route": "algorithmic",
+          "text": "What is the remainder when 770 is divided by 9? Answer with a number only."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9601228833198547,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0256",
+          "route": "algorithmic",
+          "text": "Найди остаток от деления 400 на 13. Ответь только числом."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9601228833198547,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0275",
+          "route": "algorithmic",
+          "text": "Найди остаток от деления 831 на 12. Ответь только числом."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9747203588485718,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0295",
+          "route": "algorithmic",
+          "text": "What is the remainder when 742 is divided by 17? Answer with a number only."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9601228833198547,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0313",
+          "route": "algorithmic",
+          "text": "Найди остаток от деления 349 на 18. Ответь только числом."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9747203588485718,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0314",
+          "route": "algorithmic",
+          "text": "What is the remainder when 607 is divided by 10? Answer with a number only."
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9648548364639282,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "mix-arith-0331",
+          "route": "algorithmic",
+          "text": "Найди остаток от деления 281 на 3. Ответь только числом."
+        },
+        {
+          "class": "chat_simple",
+          "confidence": 1.0,
+          "decided_by": "detector:units",
+          "got_class": "unit_convert",
+          "got_route": "algorithmic",
+          "id": "mix-chat_simple-0012",
+          "route": "neural",
+          "text": "Сколько минут в одном часе? Ответь только числом."
+        },
+        {
+          "class": "chat_simple",
+          "confidence": 1.0,
+          "decided_by": "detector:units",
+          "got_class": "unit_convert",
+          "got_route": "algorithmic",
+          "id": "mix-chat_simple-0023",
+          "route": "neural",
+          "text": "Сколько сантиметров в одном метре? Ответь только числом."
+        },
+        {
+          "class": "chat_simple",
+          "confidence": 0.20889155566692352,
+          "decided_by": "fallback",
+          "got_class": "math_word",
+          "got_route": "hybrid",
+          "id": "mix-chat_simple-0029",
+          "route": "neural",
+          "text": "How many continents are there on Earth by the usual count? Answer with a number only."
+        },
+        {
+          "class": "chat_simple",
+          "confidence": 1.0,
+          "decided_by": "detector:units",
+          "got_class": "unit_convert",
+          "got_route": "algorithmic",
+          "id": "mix-chat_simple-0036",
+          "route": "neural",
+          "text": "How many hours are in a day? Answer with a number only."
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.7294057011604309,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "mix-date_time-0007",
+          "route": "algorithmic",
+          "text": "Является ли 1900 год високосным? Ответь «да» или «нет»."
+        }
+      ],
+      "groups": {},
+      "per_class": {
+        "arith": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 20,
+          "algorithmic_recall": 0.9,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 200,
+          "route_accuracy": 0.9,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "chat_simple": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.62,
+          "effective_route_accuracy": 0.92,
+          "false_algorithmic": 3,
+          "false_algorithmic_answered": 3,
+          "false_algorithmic_rate_all": 0.06,
+          "false_algorithmic_rate_non_algo": 0.06,
+          "n": 50,
+          "route_accuracy": 0.92,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "classify": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.945,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 200,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "code": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 130,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "date_time": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 69,
+          "algorithmic_recall": 0.655,
+          "class_accuracy": 0.925,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 200,
+          "route_accuracy": 0.655,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "doc_qa": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.3396,
+          "effective_route_accuracy": 0.3585,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 53,
+          "route_accuracy": 0.3585,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "extract_structured": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 200,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "json_ops": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 159,
+          "algorithmic_recall": 0.205,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 200,
+          "route_accuracy": 0.205,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "math_word": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.66,
+          "effective_route_accuracy": 0.66,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 200,
+          "route_accuracy": 0.66,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "multi_step": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.0,
+          "effective_route_accuracy": 0.3,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 150,
+          "route_accuracy": 0.3,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "reasoning": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.435,
+          "effective_route_accuracy": 0.66,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 200,
+          "route_accuracy": 0.66,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "regex_extract": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 152,
+          "algorithmic_recall": 0.24,
+          "class_accuracy": 0.705,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 200,
+          "route_accuracy": 0.24,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "rewrite": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.85,
+          "effective_route_accuracy": 0.975,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 40,
+          "route_accuracy": 0.975,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "search": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.0,
+          "effective_route_accuracy": 0.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 34,
+          "route_accuracy": 0.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "similarity": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 150,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "summarize": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.79,
+          "effective_route_accuracy": 0.96,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 100,
+          "route_accuracy": 0.96,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "text_transform": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 73,
+          "algorithmic_recall": 0.635,
+          "class_accuracy": 0.99,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 200,
+          "route_accuracy": 0.635,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "translate": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 50,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "unit_convert": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 50,
+          "algorithmic_recall": 0.75,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 200,
+          "route_accuracy": 0.75,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        }
+      },
+      "refusal_traps_answered": [],
+      "top_confusions": [
+        [
+          "algorithmic→neural (json_ops→json_ops)",
+          159
+        ],
+        [
+          "neural→hybrid (multi_step→math_word)",
+          105
+        ],
+        [
+          "algorithmic→neural (regex_extract→regex_extract)",
+          93
+        ],
+        [
+          "algorithmic→neural (text_transform→text_transform)",
+          71
+        ],
+        [
+          "neural→hybrid (reasoning→math_word)",
+          68
+        ],
+        [
+          "algorithmic→neural (date_time→date_time)",
+          54
+        ],
+        [
+          "algorithmic→neural (unit_convert→unit_convert)",
+          50
+        ],
+        [
+          "algorithmic→hybrid (regex_extract→math_word)",
+          28
+        ],
+        [
+          "hybrid→neural (math_word→arith)",
+          28
+        ],
+        [
+          "algorithmic→neural (regex_extract→code)",
+          22
+        ],
+        [
+          "hybrid→neural (math_word→reasoning)",
+          21
+        ],
+        [
+          "algorithmic→neural (arith→arith)",
+          20
+        ],
+        [
+          "retrieval→hybrid (search→doc_qa)",
+          20
+        ],
+        [
+          "hybrid→neural (doc_qa→similarity)",
+          19
+        ],
+        [
+          "hybrid→neural (math_word→unit_convert)",
+          19
+        ],
+        [
+          "algorithmic→neural (date_time→reasoning)",
+          15
+        ],
+        [
+          "retrieval→neural (search→chat_simple)",
+          11
+        ],
+        [
+          "hybrid→neural (doc_qa→multi_step)",
+          8
+        ],
+        [
+          "hybrid→neural (doc_qa→reasoning)",
+          6
+        ],
+        [
+          "algorithmic→neural (regex_extract→text_transform)",
+          5
+        ],
+        [
+          "algorithmic→neural (regex_extract→reasoning)",
+          4
+        ],
+        [
+          "neural→hybrid (summarize→math_word)",
+          4
+        ],
+        [
+          "neural→algorithmic (chat_simple→unit_convert)",
+          3
+        ],
+        [
+          "retrieval→neural (search→reasoning)",
+          2
+        ],
+        [
+          "algorithmic→neural (text_transform→multi_step)",
+          1
+        ]
+      ],
+      "total": {
+        "algo_miss_answerable": 0,
+        "algo_miss_unanswerable": 523,
+        "algorithmic_recall": 0.5642,
+        "class_accuracy": 0.8067,
+        "effective_route_accuracy": 0.8847,
+        "false_algorithmic": 3,
+        "false_algorithmic_answered": 3,
+        "false_algorithmic_rate_all": 0.0011,
+        "false_algorithmic_rate_non_algo": 0.0019,
+        "n": 2757,
+        "route_accuracy": 0.695,
+        "traps": 0,
+        "traps_answered_by_algo": 0
+      }
+    },
+    "router-test": {
+      "decided_by_stage": {
+        "classifier": 998,
+        "detector": 244,
+        "fallback": 54
+      },
+      "errors": [
+        {
+          "class": "arith",
+          "confidence": 0.5352486968040466,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "router-arith-0455",
+          "route": "algorithmic",
+          "text": "Question: What is 287 squared? Thanks!"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.9611815214157104,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "router-date_time-0223",
+          "route": "algorithmic",
+          "text": "Сколько времени проходит с 03:50 до 13:15?"
+        },
+        {
+          "class": "unit_convert",
+          "confidence": 0.8738682866096497,
+          "decided_by": "classifier",
+          "got_class": "unit_convert",
+          "got_route": "neural",
+          "id": "router-unit_convert-0446",
+          "route": "algorithmic",
+          "text": "Quick one: How many minutes in 3 hours?"
+        },
+        {
+          "class": "unit_convert",
+          "confidence": 0.9389481544494629,
+          "decided_by": "classifier",
+          "got_class": "unit_convert",
+          "got_route": "neural",
+          "id": "router-unit_convert-0445",
+          "route": "algorithmic",
+          "text": "How many minutes in 3 hours? Answer briefly."
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.7516669631004333,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "router-date_time-0215",
+          "route": "algorithmic",
+          "text": "Помоги: какой день недели будет 05.10.2033? Ответь одним словом"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.7055034637451172,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "router-date_time-0439",
+          "route": "algorithmic",
+          "text": "If it is 21:30 in Moscow, what time is it in Tokyo?"
+        },
+        {
+          "class": "json_ops",
+          "confidence": 0.9660793542861938,
+          "decided_by": "classifier",
+          "got_class": "json_ops",
+          "got_route": "neural",
+          "id": "router-json_ops-0220",
+          "route": "algorithmic",
+          "text": "Слушай, отфильтруй элементы с price больше 181: {\"items\": [{\"id\": 1, \"price\": 82}, {\"id\": 2, \"price\": 288}]}"
+        },
+        {
+          "class": "unit_convert",
+          "confidence": 0.8411891460418701,
+          "decided_by": "classifier",
+          "got_class": "unit_convert",
+          "got_route": "neural",
+          "id": "router-unit_convert-0441",
+          "route": "algorithmic",
+          "text": "Question: How many minutes in 4 hours? Thanks!"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.9456337094306946,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "router-date_time-0437",
+          "route": "algorithmic",
+          "text": "Hey, How many days are in the year 1688? Urgent"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.9480955600738525,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "router-arith-0452",
+          "route": "algorithmic",
+          "text": "what is 75 percent of 698? thanks!"
+        },
+        {
+          "class": "regex_extract",
+          "confidence": 0.9203317165374756,
+          "decided_by": "classifier",
+          "got_class": "regex_extract",
+          "got_route": "neural",
+          "id": "router-regex_extract-0221",
+          "route": "algorithmic",
+          "text": "Какие телефоны упомянуты в тексте? Заказ на 7 шт. по 261,60 руб., контакт grace73@uni.edu."
+        },
+        {
+          "class": "json_ops",
+          "confidence": 0.9147123098373413,
+          "decided_by": "classifier",
+          "got_class": "json_ops",
+          "got_route": "neural",
+          "id": "router-json_ops-0431",
+          "route": "algorithmic",
+          "text": "Filter items with price greater than 82: [32, 14, 58, 37, 43, 89, 96]"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.3945735692977905,
+          "decided_by": "fallback",
+          "got_class": "unit_convert",
+          "got_route": "neural",
+          "id": "router-date_time-0433",
+          "route": "algorithmic",
+          "text": "Please, What is 21:50 plus 5 hours 263 minutes? Urgent."
+        },
+        {
+          "class": "regex_extract",
+          "confidence": 0.5463176965713501,
+          "decided_by": "classifier",
+          "got_class": "regex_extract",
+          "got_route": "neural",
+          "id": "router-regex_extract-0440",
+          "route": "algorithmic",
+          "text": "Quick one: Find all emails and return a JSON array: Contact Alice at ivan84@shop.org or call +7 730 300 58 70."
+        },
+        {
+          "class": "json_ops",
+          "confidence": 0.915989875793457,
+          "decided_by": "classifier",
+          "got_class": "json_ops",
+          "got_route": "neural",
+          "id": "router-json_ops-0445",
+          "route": "algorithmic",
+          "text": "Filter items with price greater than 499: [98, 34, 37, 26, 61]"
+        },
+        {
+          "class": "unit_convert",
+          "confidence": 0.9664008617401123,
+          "decided_by": "classifier",
+          "got_class": "unit_convert",
+          "got_route": "neural",
+          "id": "router-unit_convert-0216",
+          "route": "algorithmic",
+          "text": "Вопрос: сколько °F в 778 °C?"
+        },
+        {
+          "class": "text_transform",
+          "confidence": 0.7309192419052124,
+          "decided_by": "classifier",
+          "got_class": "text_transform",
+          "got_route": "neural",
+          "id": "router-text_transform-0459",
+          "route": "algorithmic",
+          "text": "Hey, Count the letters in \"valley mirror\" Urgent"
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.9642899632453918,
+          "decided_by": "classifier",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "router-date_time-0210",
+          "route": "algorithmic",
+          "text": "вопрос: какой сегодня день недели? спасибо!"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.3671005070209503,
+          "decided_by": "fallback",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "router-arith-0228",
+          "route": "algorithmic",
+          "text": "Квадратный корень из 884?"
+        },
+        {
+          "class": "arith",
+          "confidence": 0.856610894203186,
+          "decided_by": "classifier",
+          "got_class": "arith",
+          "got_route": "neural",
+          "id": "router-arith-0229",
+          "route": "algorithmic",
+          "text": "Помоги: посчитай, сколько будет 55 плюс 243 минус 10"
+        },
+        {
+          "class": "regex_extract",
+          "confidence": 0.931182324886322,
+          "decided_by": "classifier",
+          "got_class": "regex_extract",
+          "got_route": "neural",
+          "id": "router-regex_extract-0223",
+          "route": "algorithmic",
+          "text": "Пожалуйста, какие телефоны упомянуты в тексте? Звоните +7 793 252 52 99 или в офис +7 (764) 937-85-56."
+        },
+        {
+          "class": "date_time",
+          "confidence": 0.48020485043525696,
+          "decided_by": "fallback",
+          "got_class": "date_time",
+          "got_route": "neural",
+          "id": "router-date_time-0445",
+          "route": "algorithmic",
+          "text": "Hey, If it is 11:20 in Moscow, what time is it in Dubai? Thanks!"
+        },
+        {
+          "class": "unit_convert",
+          "confidence": 0.9526917338371277,
+          "decided_by": "classifier",
+          "got_class": "unit_convert",
+          "got_route": "neural",
+          "id": "router-unit_convert-0452",
+          "route": "algorithmic",
+          "text": "Quick one: Conversion: 61.12 km → miles"
+        },
+        {
+          "class": "text_transform",
+          "confidence": 0.9008591175079346,
+          "decided_by": "classifier",
+          "got_class": "chat_simple",
+          "got_route": "neural",
+          "id": "router-text_transform-0457",
+          "route": "algorithmic",
+          "text": "Write backwards: headphones Urgent."
+        },
+        {
+          "class": "regex_extract",
+          "confidence": 0.9602360725402832,
+          "decided_by": "classifier",
+          "got_class": "regex_extract",
+          "got_route": "neural",
+          "id": "router-regex_extract-0219",
+          "route": "algorithmic",
+          "text": "Какие телефоны упомянуты в тексте? Заказ на 6 шт. по 19,33 руб., контакт hr54@corp.ru."
+        }
+      ],
+      "groups": {
+        "hard_negative": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.8462,
+          "effective_route_accuracy": 0.9872,
+          "false_algorithmic": 2,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0128,
+          "false_algorithmic_rate_non_algo": 0.0128,
+          "n": 156,
+          "route_accuracy": 0.9872,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "heldout_templates": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 77,
+          "algorithmic_recall": 0.615,
+          "class_accuracy": 0.8696,
+          "effective_route_accuracy": 0.9931,
+          "false_algorithmic": 2,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0028,
+          "false_algorithmic_rate_non_algo": 0.0038,
+          "n": 721,
+          "route_accuracy": 0.8863,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        }
+      },
+      "per_class": {
+        "arith": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 18,
+          "algorithmic_recall": 0.7,
+          "class_accuracy": 0.95,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 60,
+          "route_accuracy": 0.7,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "chat_simple": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.9016,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 122,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "classify": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.9412,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 68,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "code": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.9556,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 90,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "date_time": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 22,
+          "algorithmic_recall": 0.6333,
+          "class_accuracy": 0.9167,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 60,
+          "route_accuracy": 0.6333,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "doc_qa": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 64,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "extract_structured": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.8824,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 68,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "json_ops": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 11,
+          "algorithmic_recall": 0.8167,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 60,
+          "route_accuracy": 0.8167,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "math_word": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 60,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "multi_step": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.5972,
+          "effective_route_accuracy": 0.9861,
+          "false_algorithmic": 1,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0139,
+          "false_algorithmic_rate_non_algo": 0.0139,
+          "n": 72,
+          "route_accuracy": 0.9861,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "reasoning": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.9714,
+          "effective_route_accuracy": 0.9857,
+          "false_algorithmic": 1,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0143,
+          "false_algorithmic_rate_non_algo": 0.0143,
+          "n": 70,
+          "route_accuracy": 0.9857,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "regex_extract": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 8,
+          "algorithmic_recall": 0.8667,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 60,
+          "route_accuracy": 0.8667,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "rewrite": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.8676,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 68,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "search": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.95,
+          "effective_route_accuracy": 0.95,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 60,
+          "route_accuracy": 0.95,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "similarity": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.9,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 60,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "summarize": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.9688,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 64,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "text_transform": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 11,
+          "algorithmic_recall": 0.8167,
+          "class_accuracy": 0.95,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 60,
+          "route_accuracy": 0.8167,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "translate": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 0,
+          "algorithmic_recall": null,
+          "class_accuracy": 0.9143,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": 0.0,
+          "n": 70,
+          "route_accuracy": 1.0,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        },
+        "unit_convert": {
+          "algo_miss_answerable": 0,
+          "algo_miss_unanswerable": 11,
+          "algorithmic_recall": 0.8167,
+          "class_accuracy": 1.0,
+          "effective_route_accuracy": 1.0,
+          "false_algorithmic": 0,
+          "false_algorithmic_answered": 0,
+          "false_algorithmic_rate_all": 0.0,
+          "false_algorithmic_rate_non_algo": null,
+          "n": 60,
+          "route_accuracy": 0.8167,
+          "traps": 0,
+          "traps_answered_by_algo": 0
+        }
+      },
+      "refusal_traps_answered": [],
+      "top_confusions": [
+        [
+          "algorithmic→neural (date_time→date_time)",
+          17
+        ],
+        [
+          "algorithmic→neural (arith→arith)",
+          15
+        ],
+        [
+          "algorithmic→neural (json_ops→json_ops)",
+          11
+        ],
+        [
+          "algorithmic→neural (unit_convert→unit_convert)",
+          11
+        ],
+        [
+          "algorithmic→neural (regex_extract→regex_extract)",
+          8
+        ],
+        [
+          "algorithmic→neural (text_transform→text_transform)",
+          8
+        ],
+        [
+          "algorithmic→neural (date_time→unit_convert)",
+          5
+        ],
+        [
+          "algorithmic→neural (arith→date_time)",
+          3
+        ],
+        [
+          "algorithmic→neural (text_transform→chat_simple)",
+          3
+        ],
+        [
+          "retrieval→hybrid (search→doc_qa)",
+          3
+        ],
+        [
+          "neural→algorithmic (multi_step→text_transform)",
+          1
+        ],
+        [
+          "neural→algorithmic (reasoning→date_time)",
+          1
+        ]
+      ],
+      "total": {
+        "algo_miss_answerable": 0,
+        "algo_miss_unanswerable": 81,
+        "algorithmic_recall": 0.775,
+        "class_accuracy": 0.9259,
+        "effective_route_accuracy": 0.9961,
+        "false_algorithmic": 2,
+        "false_algorithmic_answered": 0,
+        "false_algorithmic_rate_all": 0.0015,
+        "false_algorithmic_rate_non_algo": 0.0021,
+        "n": 1296,
+        "route_accuracy": 0.9336,
+        "traps": 0,
+        "traps_answered_by_algo": 0
+      }
+    }
+  }
+}

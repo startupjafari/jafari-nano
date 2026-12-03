@@ -1,0 +1,15 @@
+[
+ {
+  "embedder": "blink-multilingual-64M-int8",
+  "threads": 2,
+  "passages": 12606,
+  "queries": 1252,
+  "recall@5": 0.8402555910543131,
+  "mrr@10": 0.6211246133171064,
+  "ndcg@10": 0.6265952504457292,
+  "load_s": 0.6592027469996538,
+  "index_passages_per_s": 2113.6591889098613,
+  "query_ms_mean": 0.04020892411992794,
+  "rss_mib_delta": 341.17578125
+ }
+]

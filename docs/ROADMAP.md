@@ -1,14 +1,19 @@
 # Jafari Nano — roadmap
 
-- Статус: **Proposed** (Phase 0, 2026-11-30)
-- Правило: фазы идут строго по очереди. Переход к следующей — только после
-  прохождения критериев выхода текущей **и** явного подтверждения владельца.
+- Статус: **Accepted** (Phase 0 подтверждён владельцем 2026-12-02). Требования нового ТЗ
+  владельца сопоставлены с этим roadmap в [GAP_ANALYSIS](GAP_ANALYSIS.md); второго
+  roadmap нет.
+- Правило: фазы идут по очереди зависимостей, критерии выхода обязательны.
+  **Исключение 2026-12-02 ([TD-030](TECHNICAL_DECISIONS.md#td-030)):** владелец разрешил
+  выполнить фазы 1–12 подряд, без остановки на подтверждение после каждой. Независимые
+  фазы идут параллельно волнами (см. «План волн»). Статус критериев каждой фазы —
+  в `docs/phases/PHASE-N.md`.
 - Workflow каждой фазы — 15 шагов из ТЗ §27. Отчёт фазы — по шаблону из
   [BENCHMARK_PLAN §9](BENCHMARK_PLAN.md).
 
-## Предлагаемые уточнения порядка
+## Уточнения порядка (приняты 2026-12-02)
 
-Порядок фаз из ТЗ сохранён. Предлагаются три уточнения, все требуют согласия владельца:
+Порядок фаз из ТЗ сохранён. Три уточнения приняты владельцем (новое ТЗ их содержит):
 
 1. **Каркас оценки качества — в Phase 2, а не только в Phase 10.**
    - Маршрутизатору (Phase 4) нужна таблица `quality[route, class]` уже при проектировании.
@@ -23,9 +28,28 @@
    - Нейронный шаг исполняется mock-backend'ом.
    - Сквозная проверка — после Phase 5.
 
+## Статус на 2026-12-02 (фазы 1–12, TD-030)
+
+Подробно — в [REPORT](REPORT.md) и `docs/phases/PHASE-N.md`.
+
+| Фаза | Статус | Не закрыто |
+|---|---|---|
+| 1 Core | ✅ | Windows/macOS — только кросс-проверка clippy |
+| 2 Benchmark | ✅ | CV < 5 % через сервер; `llama_bench.pp` 11 % в одном прогоне |
+| 3 Algorithmic | ✅ | — |
+| 4 Router | ✅ | strict-точность ниже effective (пропуски безопасны) |
+| 5 Inference | ✅ | GPU не проверен |
+| 6 Adaptive Compute | ⚠️ | гипотеза ≥ 3× не подтверждена на Mix v1 (1.26× при +10.5 п.п.); Deep на CPU непрактичен |
+| 7 Knowledge | ✅ ⚠️ | RAM хранилища > 30 MiB при 100k+ фрагментов |
+| 8 Memory/Cache | ✅ | запас semantic cache минимальный |
+| 9 Optimization | ✅ ⚠️ | на стенде 2C/4T записи формально `noisy`; нет VPS/ARM |
+| 10 Quality | ⚠️ | решение по гипотезе на test не принято; калибровка судьи не запускалась |
+| 11 CLI/API | ✅ ⚠️ | RSS daemon'а в простое 21.9 МиБ (цель < 15 МБ) |
+| 12 Desktop | ✅ ⚠️ | окно Tauri вручную не открывалось; Windows/macOS не собирались |
+
 ## Фазы
 
-### Phase 0 — Research ✅ (выполнена 2026-11-30, на подтверждении)
+### Phase 0 — Research ✅ (выполнена 2026-11-30, подтверждена 2026-12-02)
 - **Результат:**
   - [RESEARCH](RESEARCH.md), [ARCHITECTURE](ARCHITECTURE.md),
     [TECHNICAL_DECISIONS](TECHNICAL_DECISIONS.md),
@@ -38,11 +62,17 @@
 ### Phase 1 — Core Foundation
 - **Цели:**
   - cargo workspace;
-  - `nano-core` — типы, трейты, ошибки, `Budget`;
-  - configuration: TOML, профили A–D, env-переопределения, валидация;
+  - `nano-core` — типы, трейты, ошибки, `Budget`; разделение Model / Runtime / Backend /
+    Provider; `ModelState`, `CompatibilityReport`, `DevicePreference`;
+  - configuration: TOML, профили A1–D и ресурсные профили Low / Balanced / Performance /
+    Custom ([TD-024](TECHNICAL_DECISIONS.md#td-024)), env-переопределения, валидация
+    (небезопасный bind API отклоняется);
+  - `nano-resources` — обнаружение ресурсов с учётом cgroup, физические ядра, SIMD,
+    **обнаружение GPU/VRAM** ([TD-022](TECHNICAL_DECISIONS.md#td-022)), мониторинг;
   - logging (`tracing`);
-  - бинарник `jafari-nano` с `info`, `version`, `config`, `doctor` (окружение, SIMD,
-    cgroup-лимиты, физические ядра);
+  - бинарник `jafari-nano` ([TD-025](TECHNICAL_DECISIONS.md#td-025)) с `info`,
+    `version`, `config show|validate`, `doctor`, `hardware` (окружение, SIMD,
+    cgroup-лимиты, физические ядра, GPU); `--json` и коды выхода;
   - CI: fmt, clippy `-D warnings`, test, cargo-deny.
 - **Критерии выхода:**
   - unit- и интеграционные тесты зелёные;
@@ -92,9 +122,15 @@
 ### Phase 5 — Inference Engine
 - **Цели:**
   - `nano-infer`: `InferenceBackend`, `LlamaServerBackend` (супервизор, явные флаги,
-    API key);
-  - Model Registry (sha256, лицензии, footprint);
-  - Loader с проверкой бюджета;
+    API key), `OpenAiCompatBackend` для Ollama, внешнего llama-server и удалённых API
+    ([TD-023](TECHNICAL_DECISIONS.md#td-023)), `MockBackend` для тестов;
+  - capability detection backend'ов;
+  - Model Registry (sha256, лицензии, footprint, чтение метаданных GGUF);
+  - Model Manager: состояния модели, общий экземпляр для всех клиентов, LRU, выгрузка
+    по простою;
+  - Loader с проверкой бюджета (admission до старта процесса); Compatibility Report;
+  - GPU: выбор устройства и частичный offload по бюджету VRAM (проверка на железе —
+    когда будет GPU);
   - стриминг, отмена, таймауты, выгрузка;
   - Tokenizer через backend.
 - **Критерии выхода:**
@@ -109,7 +145,9 @@
   - политика с таблицами качества и стоимости;
   - режимы Fast / Standard / Deep;
   - эскалация по валидации;
-  - downgrade под давлением ресурсов.
+  - downgrade под давлением ресурсов;
+  - `nano-engine`: оркестратор (normalize → cache → router → plan → execute → validate →
+    escalate), очередь с ограничением, единый экземпляр движка.
 - **Критерии выхода:**
   - бенчмарк `modes` показывает измеримые различия: Fast — меньшие латентность и CPU,
     Deep — большее качество на сложном срезе;
@@ -117,7 +155,7 @@
 
 ### Phase 7 — Knowledge Engine
 - **Цели:**
-  - ingestion: txt, md, html, pdf (подпроцесс), docx;
+  - ingestion: txt, md, html, pdf (подпроцесс), docx; лимиты размера; дубликаты;
   - chunking с источниками;
   - FTS5 + RU/EN-стемминг;
   - int8-векторы;
@@ -131,7 +169,8 @@
 
 ### Phase 8 — Memory and Cache
 - **Цели:**
-  - память: сессия → summary → факты; TTL, лимиты, очистка, компрессия;
+  - память: запрос → сессия → summary → факты → ссылки на знания; TTL, лимиты, очистка,
+    компрессия; изоляция по `TenantId`/`SessionId`; отключаемость;
   - кэш: exact, prompt (слоты backend), retrieval, computation, semantic с guard'ами;
   - статистика.
 - **Критерии выхода:**
@@ -160,17 +199,24 @@
 
 ### Phase 11 — CLI and API
 - **Цели:**
-  - все команды CLI из ТЗ;
-  - `serve`: нативный API + OpenAI-совместимое подмножество, SSE, отмена;
-  - auth, лимиты, OpenAPI-документация.
+  - все команды CLI из ТЗ (models, runtimes, chat, run, serve, stop, status, benchmark,
+    knowledge, cache, memory, logs, diagnose);
+  - `serve`: API v1 ([TD-026](TECHNICAL_DECISIONS.md#td-026)) — `/health`, `/ready`,
+    `/metrics`, OpenAI-совместимые `/v1/*`, нативный `/api/v1/*`, jobs, SSE, отмена;
+  - auth (API keys), rate limit, лимиты размера, таймауты, graceful shutdown, OpenAPI;
+  - SDK Rust / TypeScript / Python и примеры ([TD-028](TECHNICAL_DECISIONS.md#td-028));
+  - примеры интеграций экосистемы ([TD-029](TECHNICAL_DECISIONS.md#td-029));
+  - systemd unit для Linux-сервиса.
 - **Критерии выхода:**
   - e2e-тесты API;
   - по умолчанию API недоступен снаружи (тест);
   - документация сгенерирована и проверена.
 
 ### Phase 12 — Desktop
-- **Цели:** Tauri 2 + React/TS — Dashboard, Playground, Models, Benchmark, Memory,
-  Knowledge, Optimization, Settings; клиент API; демон как sidecar.
+- **Цели:** Tauri 2 + React/TS — Dashboard, Playground, Models, Runtimes, Hardware,
+  Benchmark, Knowledge, Memory, Router, API, Settings (ТЗ-2 §10); клиент API (TS SDK);
+  демон как sidecar. Раздел без реальных данных показывает пустое состояние, а не
+  фиктивные цифры.
 - **Критерии выхода:**
   - Core работает без Desktop;
   - Desktop не грузит модели сам.
@@ -198,7 +244,29 @@
 - **Критерии выхода:** чек-лист релиза; все гейты качества и производительности зелёные
   на реальном железе профилей A–C.
 
-## Открытые вопросы к владельцу (нужны до или в Phase 1)
+## План волн (фазы 1–12, TD-030)
+
+Зависимости: всё зависит от контрактов `nano-core`; Router (Ф4) использует детекторы
+Ф3 и mock-backend Ф5; Adaptive Compute и оркестратор (Ф6) — Ф4 + Ф5; API (Ф11) — движок;
+Desktop (Ф12) — API.
+
+| Волна | Содержание | Параллельно |
+|---|---|---|
+| 0 | Контракты `nano-core`, workspace (координатор) | — |
+| 1 | Ф1 (`nano-resources`, `jafari-nano`, CI) · Ф2 (`nano-bench`, наборы, B-0) · Ф3 (`nano-algo`) · Ф5 (`nano-infer`) | 4 агента |
+| 2 | Ф4 + Ф6 (`nano-router`, `nano-engine`) · Ф7 (`nano-knowledge`, эмбеддер) · Ф8 (`nano-memory`) | 3 агента |
+| 3 | Ф11 (`nano-api`, CLI, SDK) · Ф9 (`nano-optimize`) · Ф10 (полные наборы, гейты) | 3 агента |
+| 4 | Ф12 (Desktop) | 1–2 агента |
+| Финал | Полный прогон проверок, официальные бенчмарки в тихом окне, security-проверки, отчёт | координатор |
+
+После каждой волны координатор интегрирует изменения и прогоняет все проверки workspace
+([TD-021](TECHNICAL_DECISIONS.md#td-021)).
+
+## Открытые вопросы к владельцу
+
+Закрыты 2026-12-02: хостинг — публичный GitHub; приоритет ОС — Linux → Windows → macOS;
+уточнения порядка 1–3 приняты. Остальные вопросы не блокируют фазы 1–12.
+
 
 1. **Лицензия проекта** и **хостинг репозитория.** Публичный ли он, как Jafari Nexus
    на github `startupjafari`?
@@ -206,7 +274,7 @@
    выбор моделей и токенизатора.
 3. **Основные сценарии использования** для весов Jafari Mix: чат-ассистент, вопросы по
    документам, извлечение данных, автоматизация.
-4. **Приоритет ОС.** Предложение: Linux → Windows → macOS.
+4. ~~**Приоритет ОС.**~~ Решено: Linux → Windows → macOS (ТЗ-2 §19).
 5. **Лицензии моделей.** Допустимы ли опциональные модели под LFM Open License и Gemma
    ToU, или только Apache-2.0/MIT?
 6. **Реальное железо Profile A/B** для проверки до релиза: VPS, Raspberry Pi, старый

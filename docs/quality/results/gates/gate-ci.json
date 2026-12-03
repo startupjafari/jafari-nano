@@ -1,0 +1,242 @@
+{
+  "schema": "jafari-nano.gate.v1",
+  "gates_file": "datasets/gates.toml",
+  "gates_version": 1,
+  "profile": "ci",
+  "created_utc": "2026-12-02T19:04:05Z",
+  "git_sha": "0a7d2ac86a5c823606599bb91628a337336b08b2",
+  "strict": false,
+  "loadavg_before": [
+    1.35,
+    1.56,
+    1.76
+  ],
+  "loadavg_after": [
+    1.67,
+    1.62,
+    1.78
+  ],
+  "summary": {
+    "error": 0,
+    "fail": 0,
+    "pass": 7,
+    "pending": 0,
+    "skipped": 0
+  },
+  "ok": true,
+  "gates": [
+    {
+      "id": "dataset-integrity",
+      "title": "Datasets: format, ids, check parameters, expected answers pass their own checks",
+      "phase": 10,
+      "status": "pass",
+      "reason": "3 checks passed",
+      "duration_s": 1.298235073,
+      "checks": [
+        {
+          "metric": "/errors",
+          "op": "==",
+          "threshold": 0.0,
+          "value": 0.0,
+          "pass": true,
+          "source": "datasets/README.md: every task must validate (self-check of expected)"
+        },
+        {
+          "metric": "/quality_classes",
+          "op": ">=",
+          "threshold": 19.0,
+          "value": 19.0,
+          "pass": true,
+          "source": "Phase 10: Jafari Mix covers all 19 TaskClasses"
+        },
+        {
+          "metric": "/min_class_tasks",
+          "op": ">=",
+          "threshold": 60.0,
+          "value": 68.0,
+          "pass": true,
+          "source": "Phase 10: ≥ 60 tasks per class (smallest class: search, 68)"
+        }
+      ],
+      "output": "target/nano-bench/gates/dataset-integrity.json"
+    },
+    {
+      "id": "test-manifest",
+      "title": "Frozen test split unchanged (sha256 manifest, R-06)",
+      "phase": 10,
+      "status": "pass",
+      "reason": "1 checks passed",
+      "duration_s": 0.001554795,
+      "checks": [
+        {
+          "metric": "/passed",
+          "op": "==",
+          "threshold": 1.0,
+          "value": 1.0,
+          "pass": true,
+          "source": "R-06: test split frozen; any change must be an explicit re-freeze"
+        }
+      ],
+      "output": "target/nano-bench/gates/test-manifest.json"
+    },
+    {
+      "id": "algo",
+      "title": "Algorithmic Engine: test accuracy, traps, latency",
+      "phase": 3,
+      "status": "pass",
+      "reason": "5 checks passed",
+      "duration_s": 0.453346484,
+      "checks": [
+        {
+          "metric": "/splits/test/accuracy_answered",
+          "op": ">=",
+          "threshold": 0.995,
+          "value": 1.0,
+          "pass": true,
+          "source": "ROADMAP Phase 3 exit: ≥ 99.5 % on test; measured 532/532 = 1.0 (docs/phases/PHASE-3.md)"
+        },
+        {
+          "metric": "/splits/test/wrong_answered",
+          "op": "==",
+          "threshold": 0.0,
+          "value": 0.0,
+          "pass": true,
+          "source": "PHASE-3.md: 0 wrong on test"
+        },
+        {
+          "metric": "/splits/traps/trap_wrong",
+          "op": "==",
+          "threshold": 0.0,
+          "value": 0.0,
+          "pass": true,
+          "source": "Traps: a wrong answer fails; correct or NotApplicable passes. Measured 0 wrong of 116 (50 correct, 66 NA)"
+        },
+        {
+          "metric": "/self_check_errors",
+          "op": "==",
+          "threshold": 0.0,
+          "value": 0.0,
+          "pass": true,
+          "source": "dataset self-check inside algo-eval"
+        },
+        {
+          "metric": "/latency_ms/p99",
+          "op": "<",
+          "threshold": 1.0,
+          "value": 0.1027,
+          "pass": true,
+          "source": "ROADMAP Phase 3 exit: p99 < 1 ms; measured 0.105 ms (taskset -c 0, quiet host)"
+        }
+      ],
+      "exit_code": 0,
+      "output": "target/nano-bench/gates/algo.json",
+      "log": "target/nano-bench/gates/algo.log"
+    },
+    {
+      "id": "router",
+      "title": "Nano Router: route accuracy and false ALGORITHMIC on the router test split",
+      "phase": 4,
+      "status": "pass",
+      "reason": "4 checks passed",
+      "duration_s": 8.679916889,
+      "checks": [
+        {
+          "metric": "/slices/router-test/total/effective_route_accuracy",
+          "op": ">=",
+          "threshold": 0.95,
+          "value": 0.9961,
+          "pass": true,
+          "source": "ROADMAP Phase 4 exit: route accuracy ≥ 95 % on test, measured as `effective` (PHASE-4.md §2: a miss counts only if the class module would have answered; strict is reported in the gate output)"
+        },
+        {
+          "metric": "/slices/router-test/total/n",
+          "op": ">=",
+          "threshold": 1000.0,
+          "value": 1296.0,
+          "pass": true,
+          "source": "ROADMAP Phase 4 exit: test ≥ 1000 requests"
+        },
+        {
+          "metric": "/slices/router-test/total/false_algorithmic_rate_non_algo",
+          "op": "<=",
+          "threshold": 0.005,
+          "value": 0.0021,
+          "pass": true,
+          "source": "ROADMAP Phase 4 exit: false ALGORITHMIC ≤ 0.5 %"
+        },
+        {
+          "metric": "/latency/p99_us",
+          "op": "<",
+          "threshold": 1000.0,
+          "value": 222.699,
+          "pass": true,
+          "source": "ROADMAP Phase 4 exit: router p99 < 1 ms"
+        }
+      ],
+      "exit_code": 0,
+      "output": "target/nano-bench/gates/router.json",
+      "log": "target/nano-bench/gates/router.log"
+    },
+    {
+      "id": "retrieval",
+      "title": "Knowledge retrieval (default config: hybrid RRF w=1, dense floor 0.30): Recall@5 / MRR@10 on the own RU+EN set",
+      "phase": 7,
+      "status": "pass",
+      "reason": "2 checks passed",
+      "duration_s": 0.553364053,
+      "checks": [
+        {
+          "metric": "/own/metrics/hybrid_floor0.30~1all/recall@5",
+          "op": ">=",
+          "threshold": 0.9,
+          "value": 0.9326923076923076,
+          "pass": true,
+          "source": "PHASE-7.md exit: own set R@5 ≥ 0.90; measured 0.933"
+        },
+        {
+          "metric": "/own/metrics/hybrid_floor0.30~1all/mrr@10",
+          "op": ">=",
+          "threshold": 0.75,
+          "value": 0.7898351648351649,
+          "pass": true,
+          "source": "PHASE-7.md exit: own set MRR@10 ≥ 0.75; measured 0.790"
+        }
+      ],
+      "exit_code": 0,
+      "output": "target/nano-bench/gates/retrieval.json",
+      "log": "target/nano-bench/gates/retrieval.log"
+    },
+    {
+      "id": "semantic-cache-calibration",
+      "title": "Semantic cache: false-hit upper 95 % bound on the trap test split (static embedder)",
+      "phase": 8,
+      "status": "pass",
+      "reason": "1 checks passed",
+      "duration_s": 0.404370356,
+      "checks": [
+        {
+          "metric": "/test/false_hit_upper95",
+          "op": "<=",
+          "threshold": 0.01,
+          "value": 0.00978137217819447,
+          "pass": true,
+          "source": "PHASE-8.md exit: false hits ≤ 1 % (upper 95 % bound) on test; measured 2/736, CP UB 0.98 %"
+        }
+      ],
+      "exit_code": 0,
+      "output": "target/nano-bench/gates/semantic-cache-calibration.json",
+      "log": "target/nano-bench/gates/semantic-cache-calibration.log"
+    },
+    {
+      "id": "semantic-cache-unit",
+      "title": "Semantic cache calibration logic (no embedder)",
+      "phase": 8,
+      "status": "pass",
+      "reason": "exit 0",
+      "duration_s": 1.102570306,
+      "checks": [],
+      "exit_code": 0,
+      "log": "target/nano-bench/gates/semantic-cache-unit.log"
+    }
+  ]
+}

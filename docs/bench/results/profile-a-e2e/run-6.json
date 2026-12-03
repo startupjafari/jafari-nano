@@ -1,0 +1,55 @@
+{
+  "citations": [],
+  "finish_reason": "length",
+  "model": "qwen3.5-0.8b",
+  "provenance": {
+    "cache_layer": null,
+    "decision": {
+      "alternatives": [
+        [
+          "multi_step",
+          0.0008066814625635743
+        ],
+        [
+          "math_word",
+          0.00021544034825637937
+        ],
+        [
+          "extract_structured",
+          0.0001666133030084893
+        ]
+      ],
+      "class": "classify",
+      "complexity": 0.19226711988449097,
+      "confidence": 0.9980409741401672,
+      "decided_by": "classifier",
+      "reasons": [
+        "classifier: classify p=0.998",
+        "no `classify` specialist executor: FAST neural with an explicit answer format",
+        "complexity 0.19 (length 0.48, steps 0.00, numbers 0.00, code/formula 0.0)",
+        "class: classify",
+        "mode: standard",
+        "Standard mode: best measured quality for classify: neural:small (table: neural:small 88%; source b0-smoke-0.8b)",
+        "attempt: neural:small"
+      ],
+      "route": "neural"
+    },
+    "degraded": false,
+    "escalations": [],
+    "executor": "llama-server:qwen3.5-0.8b",
+    "model": "qwen3.5-0.8b",
+    "route": "neural"
+  },
+  "request_id": "cli-96-ef9a363",
+  "stats": {
+    "completion_tokens": 64,
+    "cpu_ms": 4350.0,
+    "decode_tokens_per_s": 32.947785408720215,
+    "prompt_tokens": 44,
+    "queue_ms": 0.0027,
+    "total_ms": 2185.0833719999996,
+    "ttft_ms": 2185.081872
+  },
+  "text": "**Negative**\n\n**Обоснование:**\nОтзыв содержит негативные характеристики:\n1.  **Неудовлетворительная доставка:** Опоздала на неделю (отсутствие своевременности).\n2.  **Отсутствие ценности:** «Больше не закажу» (потер",
+  "via": "daemon http://127.0.0.1:8690"
+}

@@ -1,0 +1,392 @@
+//! Request bodies and streaming-response parsing shared by the llama-server and
+//! OpenAI-compatible backends (`/completion`, `/v1/chat/completions`, `/v1/completions`).
+
+use crate::http::{self, SseNext, SseReader, StopCause, StreamClock};
+use nano_core::{
+    CancellationToken, FinishReason, GenOutput, GenRequest, GenStats, NanoError, NanoResult, Role, TokenSink,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::time::{Duration, Instant};
+
+/// Timings reported by llama-server in the final chunk (not used for Nano's own stats,
+/// kept for diagnostics and the decode-overhead measurement).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+pub struct ServerTimings {
+    #[serde(default)]
+    pub cache_n: u32,
+    #[serde(default)]
+    pub prompt_n: u32,
+    #[serde(default)]
+    pub prompt_ms: f64,
+    #[serde(default)]
+    pub prompt_per_second: f64,
+    #[serde(default)]
+    pub predicted_n: u32,
+    #[serde(default)]
+    pub predicted_ms: f64,
+    #[serde(default)]
+    pub predicted_per_second: f64,
+}
+
+/// Wire format of a streaming endpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Wire {
+    /// llama-server native `/completion`.
+    LlamaCompletion,
+    /// OpenAI `/chat/completions`.
+    Chat,
+    /// OpenAI `/completions`.
+    Completion,
+}
+
+/// Reject malformed requests before any network traffic.
+pub(crate) fn validate(req: &GenRequest) -> NanoResult<()> {
+    match (&req.prompt, req.messages.is_empty()) {
+        (Some(_), false) => Err(NanoError::InvalidInput("set either `messages` or `prompt`, not both".into())),
+        (None, true) => Err(NanoError::InvalidInput("request has neither `messages` nor `prompt`".into())),
+        _ if req.params.max_tokens == 0 => Err(NanoError::InvalidInput("`max_tokens` must be > 0".into())),
+        _ if !(0.0..=10.0).contains(&req.params.temperature) => {
+            Err(NanoError::InvalidInput("`temperature` must be in 0..=10".into()))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn role(r: Role) -> &'static str {
+    match r {
+        Role::System => "system",
+        Role::User => "user",
+        Role::Assistant => "assistant",
+    }
+}
+
+/// Sampling fields common to all wires.
+fn sampling(req: &GenRequest, body: &mut serde_json::Map<String, Value>) {
+    let p = &req.params;
+    body.insert("temperature".into(), json!(p.temperature));
+    body.insert("top_p".into(), json!(p.top_p));
+    if let Some(seed) = p.seed {
+        body.insert("seed".into(), json!(seed));
+    }
+    if !p.stop.is_empty() {
+        body.insert("stop".into(), json!(p.stop));
+    }
+    body.insert("stream".into(), json!(true));
+}
+
+/// Body for llama-server `/completion` (raw prompt).
+pub(crate) fn llama_completion_body(req: &GenRequest) -> Value {
+    let mut b = serde_json::Map::new();
+    b.insert("prompt".into(), json!(req.prompt.clone().unwrap_or_default()));
+    b.insert("n_predict".into(), json!(req.params.max_tokens));
+    b.insert("top_k".into(), json!(req.params.top_k));
+    b.insert("cache_prompt".into(), json!(req.cache_prompt));
+    b.insert("timings_per_token".into(), json!(false));
+    if let Some(schema) = &req.json_schema {
+        b.insert("json_schema".into(), schema.clone());
+    }
+    sampling(req, &mut b);
+    Value::Object(b)
+}
+
+/// Body for `/chat/completions`. `llama_ext` adds llama-server extensions (top_k,
+/// cache_prompt, chat template kwargs for the thinking switch).
+pub(crate) fn chat_body(req: &GenRequest, model: Option<&str>, llama_ext: bool) -> Value {
+    let mut b = serde_json::Map::new();
+    if let Some(m) = model {
+        b.insert("model".into(), json!(m));
+    }
+    let msgs: Vec<Value> = req.messages.iter().map(|m| json!({"role": role(m.role), "content": m.content})).collect();
+    b.insert("messages".into(), Value::Array(msgs));
+    b.insert("max_tokens".into(), json!(req.params.max_tokens));
+    b.insert("stream_options".into(), json!({"include_usage": true}));
+    if let Some(schema) = &req.json_schema {
+        b.insert(
+            "response_format".into(),
+            json!({"type": "json_schema", "json_schema": {"name": "output", "schema": schema}}),
+        );
+    }
+    if llama_ext {
+        b.insert("top_k".into(), json!(req.params.top_k));
+        b.insert("cache_prompt".into(), json!(req.cache_prompt));
+        // Model-agnostic: templates without the switch ignore it.
+        b.insert("chat_template_kwargs".into(), json!({"enable_thinking": req.params.thinking}));
+    }
+    sampling(req, &mut b);
+    Value::Object(b)
+}
+
+/// Body for OpenAI `/completions`.
+pub(crate) fn completion_body(req: &GenRequest, model: &str) -> Value {
+    let mut b = serde_json::Map::new();
+    b.insert("model".into(), json!(model));
+    b.insert("prompt".into(), json!(req.prompt.clone().unwrap_or_default()));
+    b.insert("max_tokens".into(), json!(req.params.max_tokens));
+    b.insert("stream_options".into(), json!({"include_usage": true}));
+    sampling(req, &mut b);
+    Value::Object(b)
+}
+
+/// Parsed content of one chunk.
+#[derive(Debug, Default)]
+struct Chunk {
+    text: Option<String>,
+    /// Reasoning ("thinking") tokens: counted for timing, not added to the answer text.
+    reasoning: bool,
+    finish: Option<FinishReason>,
+    prompt_tokens: Option<u32>,
+    completion_tokens: Option<u32>,
+    cached_tokens: Option<u32>,
+    timings: Option<ServerTimings>,
+    last: bool,
+}
+
+fn finish_from(s: &str) -> Option<FinishReason> {
+    match s {
+        "length" | "limit" => Some(FinishReason::Length),
+        "stop" | "eos" | "word" | "tool_calls" | "content_filter" => Some(FinishReason::Stop),
+        _ => None,
+    }
+}
+
+fn parse_chunk(wire: Wire, v: &Value) -> NanoResult<Chunk> {
+    if let Some(err) = v.get("error") {
+        let msg = err.get("message").and_then(Value::as_str).map_or_else(|| err.to_string(), str::to_string);
+        return Err(NanoError::InvalidInput(msg));
+    }
+    let mut c =
+        Chunk { timings: v.get("timings").and_then(|t| serde_json::from_value(t.clone()).ok()), ..Default::default() };
+    if let Some(u) = v.get("usage").filter(|u| !u.is_null()) {
+        c.prompt_tokens = u.get("prompt_tokens").and_then(Value::as_u64).map(|x| x as u32);
+        c.completion_tokens = u.get("completion_tokens").and_then(Value::as_u64).map(|x| x as u32);
+        c.cached_tokens = u.pointer("/prompt_tokens_details/cached_tokens").and_then(Value::as_u64).map(|x| x as u32);
+    }
+    match wire {
+        Wire::LlamaCompletion => {
+            c.text = v.get("content").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+            if v.get("stop").and_then(Value::as_bool) == Some(true) {
+                c.last = true;
+                c.finish =
+                    v.get("stop_type").and_then(Value::as_str).and_then(finish_from).or(Some(FinishReason::Stop));
+                if let Some(t) = &c.timings {
+                    c.prompt_tokens = Some(t.prompt_n + t.cache_n);
+                    c.completion_tokens = Some(t.predicted_n);
+                    c.cached_tokens = Some(t.cache_n);
+                }
+            }
+        }
+        Wire::Chat | Wire::Completion => {
+            if let Some(choice) = v.get("choices").and_then(Value::as_array).and_then(|a| a.first()) {
+                let text = match wire {
+                    Wire::Chat => choice.pointer("/delta/content"),
+                    _ => choice.get("text"),
+                };
+                c.text = text.and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+                c.reasoning =
+                    choice.pointer("/delta/reasoning_content").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
+                c.finish = choice.get("finish_reason").and_then(Value::as_str).and_then(finish_from);
+            }
+            if let Some(t) = &c.timings {
+                c.cached_tokens = c.cached_tokens.or(Some(t.cache_n));
+            }
+        }
+    }
+    Ok(c)
+}
+
+/// Everything observed while streaming one generation.
+#[derive(Debug, Default)]
+pub(crate) struct Streamed {
+    pub text: String,
+    pub finish: Option<FinishReason>,
+    pub prompt_tokens: Option<u32>,
+    pub completion_tokens: Option<u32>,
+    pub cached_tokens: Option<u32>,
+    pub timings: Option<ServerTimings>,
+    pub clock: StreamClock,
+    /// Set when generation stopped because of the caller (cancel / sink closed).
+    pub stopped: Option<StopCause>,
+}
+
+impl Streamed {
+    /// Final output with stats measured by Nano.
+    pub(crate) fn into_output(self) -> GenOutput {
+        let end = Instant::now();
+        let completion = self.completion_tokens.unwrap_or(self.clock.chunks);
+        let prompt = self.prompt_tokens.unwrap_or(0);
+        let cached = self.cached_tokens.unwrap_or(0);
+        let ttft_ms = self.clock.ttft_ms();
+        let total_ms = self.clock.start.map_or(0.0, |s| end.saturating_duration_since(s).as_secs_f64() * 1000.0);
+        let evaluated = prompt.saturating_sub(cached);
+        GenOutput {
+            text: self.text,
+            finish_reason: self.finish.unwrap_or(FinishReason::Stop),
+            stats: GenStats {
+                prompt_tokens: prompt,
+                completion_tokens: completion,
+                cached_tokens: cached,
+                ttft_ms,
+                total_ms,
+                decode_tokens_per_s: self.clock.decode_tps(completion),
+                prefill_tokens_per_s: if ttft_ms > 0.0 { f64::from(evaluated) / (ttft_ms / 1000.0) } else { 0.0 },
+            },
+        }
+    }
+}
+
+/// Send a streaming request and read it to the end (or until cancel / sink closed).
+/// Text deltas go to `sink` in order. HTTP errors are mapped by status.
+pub(crate) async fn run(
+    backend: &str,
+    wire: Wire,
+    request: reqwest::RequestBuilder,
+    sink: &Option<TokenSink>,
+    cancel: &CancellationToken,
+    timeout: Duration,
+) -> NanoResult<Streamed> {
+    let mut out = Streamed::default();
+    let start = Instant::now();
+    out.clock.start = Some(start);
+    let deadline = start + timeout;
+    let timeout_ms = timeout.as_millis() as u64;
+    let resp = tokio::select! {
+        biased;
+        _ = cancel.cancelled() => {
+            out.stopped = Some(StopCause::Cancelled);
+            return Ok(out);
+        }
+        _ = tokio::time::sleep_until(deadline.into()) => return Err(NanoError::Timeout(timeout_ms)),
+        r = request.send() => r.map_err(|e| NanoError::backend(backend, format!("request failed: {e}")))?,
+    };
+    let resp = http::error_for_status(backend, resp).await?;
+    let mut reader = SseReader::new(backend, resp.bytes_stream());
+    loop {
+        match reader.next(cancel, sink, deadline, timeout_ms).await? {
+            SseNext::End => break,
+            SseNext::Stopped(cause) => {
+                out.stopped = Some(cause);
+                break;
+            }
+            SseNext::Event(data) => {
+                let v: Value = serde_json::from_str(&data)
+                    .map_err(|e| NanoError::backend(backend, format!("malformed stream chunk: {e}")))?;
+                let c = parse_chunk(wire, &v).map_err(|e| match e {
+                    NanoError::InvalidInput(m) => NanoError::backend(backend, m),
+                    other => other,
+                })?;
+                if c.text.is_some() || c.reasoning {
+                    out.clock.token(Instant::now());
+                }
+                if c.finish.is_some() {
+                    out.finish = c.finish;
+                }
+                out.prompt_tokens = c.prompt_tokens.or(out.prompt_tokens);
+                out.completion_tokens = c.completion_tokens.or(out.completion_tokens);
+                out.cached_tokens = c.cached_tokens.or(out.cached_tokens);
+                if c.timings.is_some() {
+                    out.timings = c.timings;
+                }
+                if let Some(t) = c.text {
+                    out.text.push_str(&t);
+                    if let Err(cause) = http::send_delta(sink, t, cancel).await {
+                        out.stopped = Some(cause);
+                        break;
+                    }
+                }
+                if c.last {
+                    break;
+                }
+            }
+        }
+    }
+    // Dropping `reader` here closes the connection if the server is still sending.
+    drop(reader);
+    if out.stopped.is_none() && cancel.is_cancelled() {
+        out.stopped = Some(StopCause::Cancelled);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nano_core::{GenParams, Message};
+
+    fn req() -> GenRequest {
+        GenRequest {
+            messages: vec![Message::user("hi")],
+            prompt: None,
+            params: GenParams::default(),
+            json_schema: None,
+            cache_prompt: true,
+        }
+    }
+
+    #[test]
+    fn validation() {
+        assert!(validate(&req()).is_ok());
+        let mut r = req();
+        r.prompt = Some("x".into());
+        assert!(validate(&r).is_err());
+        r.messages.clear();
+        assert!(validate(&r).is_ok());
+        r.prompt = None;
+        assert!(validate(&r).is_err());
+        let mut r = req();
+        r.params.max_tokens = 0;
+        assert!(validate(&r).is_err());
+    }
+
+    #[test]
+    fn bodies_carry_explicit_params() {
+        let b = chat_body(&req(), None, true);
+        assert_eq!(b["max_tokens"], 512);
+        assert_eq!(b["stream"], true);
+        assert_eq!(b["chat_template_kwargs"]["enable_thinking"], false);
+        assert!(b.get("model").is_none());
+        let b = chat_body(&req(), Some("m"), false);
+        assert_eq!(b["model"], "m");
+        assert!(b.get("top_k").is_none());
+        let mut r = req();
+        r.messages.clear();
+        r.prompt = Some("1, 2,".into());
+        r.params.seed = Some(7);
+        let b = llama_completion_body(&r);
+        assert_eq!(b["n_predict"], 512);
+        assert_eq!(b["seed"], 7);
+        assert_eq!(b["prompt"], "1, 2,");
+    }
+
+    #[test]
+    fn parses_llama_and_openai_chunks() {
+        let v: Value = serde_json::from_str(
+            r#"{"content":"","stop":true,"stop_type":"limit","timings":{"cache_n":2,"prompt_n":5,"predicted_n":4,"predicted_per_second":10.0}}"#,
+        )
+        .unwrap();
+        let c = parse_chunk(Wire::LlamaCompletion, &v).unwrap();
+        assert!(c.last);
+        assert_eq!(c.finish, Some(FinishReason::Length));
+        assert_eq!(c.prompt_tokens, Some(7));
+        assert_eq!(c.completion_tokens, Some(4));
+        assert_eq!(c.cached_tokens, Some(2));
+
+        let v: Value =
+            serde_json::from_str(r#"{"choices":[{"index":0,"delta":{"content":"Hi"},"finish_reason":null}]}"#).unwrap();
+        let c = parse_chunk(Wire::Chat, &v).unwrap();
+        assert_eq!(c.text.as_deref(), Some("Hi"));
+        let v: Value = serde_json::from_str(
+            r#"{"choices":[],"usage":{"completion_tokens":4,"prompt_tokens":32,"prompt_tokens_details":{"cached_tokens":3}}}"#,
+        )
+        .unwrap();
+        let c = parse_chunk(Wire::Chat, &v).unwrap();
+        assert_eq!((c.prompt_tokens, c.completion_tokens, c.cached_tokens), (Some(32), Some(4), Some(3)));
+        let v: Value = serde_json::from_str(r#"{"error":{"message":"too long","code":400}}"#).unwrap();
+        assert!(parse_chunk(Wire::Chat, &v).is_err());
+        let v: Value =
+            serde_json::from_str(r#"{"choices":[{"delta":{"reasoning_content":"hmm"},"finish_reason":null}]}"#)
+                .unwrap();
+        let c = parse_chunk(Wire::Chat, &v).unwrap();
+        assert!(c.reasoning && c.text.is_none());
+    }
+}

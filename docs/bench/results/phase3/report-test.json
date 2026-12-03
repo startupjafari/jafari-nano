@@ -1,0 +1,113 @@
+{
+  "classes": {
+    "test/arith": {
+      "accuracy_answered": 1.0,
+      "answered": 88,
+      "correct_answered": 88,
+      "n": 88,
+      "na_share": 0.0,
+      "not_applicable": 0,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "test/date_time": {
+      "accuracy_answered": 1.0,
+      "answered": 96,
+      "correct_answered": 96,
+      "n": 96,
+      "na_share": 0.0,
+      "not_applicable": 0,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "test/json_ops": {
+      "accuracy_answered": 1.0,
+      "answered": 78,
+      "correct_answered": 78,
+      "n": 78,
+      "na_share": 0.0,
+      "not_applicable": 0,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "test/regex_extract": {
+      "accuracy_answered": 1.0,
+      "answered": 90,
+      "correct_answered": 90,
+      "n": 90,
+      "na_share": 0.0,
+      "not_applicable": 0,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "test/text_transform": {
+      "accuracy_answered": 1.0,
+      "answered": 90,
+      "correct_answered": 90,
+      "n": 90,
+      "na_share": 0.0,
+      "not_applicable": 0,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    },
+    "test/unit_convert": {
+      "accuracy_answered": 1.0,
+      "answered": 90,
+      "correct_answered": 90,
+      "n": 90,
+      "na_share": 0.0,
+      "not_applicable": 0,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    }
+  },
+  "env": {
+    "cpu_affinity": "0",
+    "loadavg_after": "2.23 3.65 4.75 1/615 728714",
+    "loadavg_before": "2.23 3.65 4.75 1/615 728714",
+    "release": true
+  },
+  "failures": [],
+  "files": [
+    "~/projects-me/jafari-nano/datasets/algo/test.jsonl"
+  ],
+  "latency_ms": {
+    "answered_p50": 0.033199,
+    "answered_p99": 0.10499900000000001,
+    "iters": 30,
+    "max": 0.148698,
+    "p50": 0.033199,
+    "p99": 0.10499900000000001,
+    "runs": 15960,
+    "task_median_max": 0.12429899999999999,
+    "task_median_p50": 0.0324,
+    "task_median_p99": 0.091799
+  },
+  "self_check_errors": [],
+  "splits": {
+    "test": {
+      "accuracy_answered": 1.0,
+      "answered": 532,
+      "correct_answered": 532,
+      "n": 532,
+      "na_share": 0.0,
+      "not_applicable": 0,
+      "not_applicable_expected": 0,
+      "trap_wrong": 0,
+      "traps": 0,
+      "wrong_answered": 0
+    }
+  }
+}

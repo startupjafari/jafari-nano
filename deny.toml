@@ -1,0 +1,53 @@
+# Dependency policy (TD-019). Runs in CI on every push and weekly (new RustSec advisories
+# appear without code changes). Adapted from Jafari Terminal's deny.toml.
+
+[graph]
+# Check every feature combination the workspace can build (CI clippy uses --all-features).
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+confidence-threshold = 0.9
+# The allowlist is policy, not an inventory: entries no crate uses yet are fine.
+unused-allowed-license = "allow"
+# Permissive licences only (TD-019). Copyleft (GPL/LGPL/AGPL) is forbidden in linked code;
+# MPL-2.0 needs an explicit, per-crate exception after review ("по согласованию").
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+]
+exceptions = [
+    # Mozilla's CA root certificates as data (rustls-platform-verifier → reqwest TLS for
+    # remote providers). CDLA-Permissive-2.0 is a permissive data licence; allowed for this
+    # crate only.
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+]
+
+# Workspace crates are `publish = false` and carry the placeholder `UNLICENSED` until the
+# project licence is chosen (TD-020).
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Workspace crates are path dependencies and never published.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -1,0 +1,375 @@
+{
+  "schema": "jafari-nano.bench.v1",
+  "suite": "cold_start",
+  "suite_version": "0.1",
+  "name": "cold_start.cold_warm",
+  "created_utc": "2026-12-02T13:58:02Z",
+  "engine": {
+    "git_sha": "a2b0d1bbaa47142d6ac805edc5ab47a5ffbc8638",
+    "dirty": false,
+    "version": "0.1.0"
+  },
+  "runtime": {
+    "backend": "llama-server",
+    "build": "b12859",
+    "version": "1.1.0-dev (build 12859, commit aa631e031)",
+    "binary": "/jn/runtimes/llama-b12859/llama-b12859/llama-server",
+    "args": [
+      "-m",
+      "/jn/models/Qwen3.5-0.8B-Q4_K_M.gguf",
+      "-t",
+      "2",
+      "-tb",
+      "2",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "--cache-ram",
+      "0",
+      "-fit",
+      "off",
+      "--no-webui",
+      "--reasoning",
+      "off",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "36339",
+      "--api-key",
+      "<redacted>",
+      "--no-repack"
+    ],
+    "endpoint": "http://127.0.0.1:36339"
+  },
+  "profile": {
+    "id": "B",
+    "emulated": true,
+    "cpuset": "0-3",
+    "mem_limit_mib": 4096,
+    "threads": 2,
+    "ctx": 4096
+  },
+  "env": {
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12400",
+    "simd": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "f16c",
+      "sha_ni"
+    ],
+    "arch": "x86_64",
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "virtualized": "wsl2+container",
+    "host_logical_cpus": 4,
+    "host_mem_mib": 11964,
+    "affinity_cpus": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "physical_cores": 2,
+    "cgroup": {
+      "path": "/sys/fs/cgroup/",
+      "memory_max_mib": 4096,
+      "memory_swap_max_mib": 0,
+      "cpu_quota_cores": null,
+      "cpuset_effective": "0-3"
+    },
+    "docker_version": "29.4.1"
+  },
+  "noise": {
+    "before": {
+      "loadavg": [
+        2.93,
+        3.47,
+        2.82
+      ],
+      "top_cpu": []
+    },
+    "after": {
+      "loadavg": [
+        2.63,
+        3.39,
+        2.8
+      ],
+      "top_cpu": []
+    },
+    "max_quiet_load": 0.5,
+    "noisy_host": true
+  },
+  "model": {
+    "id": "Qwen3.5-0.8B",
+    "file": "Qwen3.5-0.8B-Q4_K_M.gguf",
+    "sha256": "bd258782e35f7f458f8aced1adc053e6e92e89bc735ba3be89d38a06121dc517",
+    "size_bytes": 532517120,
+    "quant": "Q4_K_M"
+  },
+  "repeats": {
+    "warmup": 0,
+    "repeats": 2,
+    "max_repeats": 2,
+    "cv_threshold": 0.05,
+    "key_metrics": [
+      "cold.ready_ms",
+      "warm.ready_ms"
+    ]
+  },
+  "metric_defs_ref": "docs/BENCHMARK_PLAN.md#3-метрики-точные-определения",
+  "metrics": {
+    "cold.first_token_ms": {
+      "def": "ttft",
+      "unit": "ms",
+      "better": "lower",
+      "n": 2,
+      "mean": 2169.8829530000003,
+      "median": 2169.8829530000003,
+      "stdev": 2.4237640560088485,
+      "cv": 0.0011170022109523656,
+      "iqr": 1.7138600000002953,
+      "min": 2168.169093,
+      "max": 2171.596813,
+      "p95": 2171.425427,
+      "p99": 2171.5625358,
+      "noisy": false,
+      "samples": [
+        2168.169093,
+        2171.596813
+      ]
+    },
+    "cold.model_load_ms": {
+      "def": "model_load",
+      "unit": "ms",
+      "better": "lower",
+      "n": 2,
+      "mean": 1994.295192,
+      "median": 1994.295192,
+      "stdev": 14.813731502366252,
+      "cv": 0.007428053560872372,
+      "iqr": 10.47488999999996,
+      "min": 1983.820302,
+      "max": 2004.770082,
+      "p95": 2003.722593,
+      "p99": 2004.5605842,
+      "noisy": false,
+      "samples": [
+        1983.820302,
+        2004.770082
+      ]
+    },
+    "cold.ready_ms": {
+      "def": "cold_start",
+      "unit": "ms",
+      "better": "lower",
+      "n": 2,
+      "mean": 2011.858453,
+      "median": 2011.858453,
+      "stdev": 6.777663752506966,
+      "cv": 0.0033688571591109673,
+      "iqr": 4.792531999999937,
+      "min": 2007.0659210000001,
+      "max": 2016.650985,
+      "p95": 2016.1717318,
+      "p99": 2016.55513436,
+      "noisy": false,
+      "samples": [
+        2007.0659210000001,
+        2016.650985
+      ]
+    },
+    "cold.vm_hwm_mib": {
+      "def": "peak_ram",
+      "unit": "MiB",
+      "better": "lower",
+      "n": 2,
+      "mean": 701.73046875,
+      "median": 701.73046875,
+      "stdev": 0.08838834764831845,
+      "cv": 0.00012595768829272235,
+      "iqr": 0.0625,
+      "min": 701.66796875,
+      "max": 701.79296875,
+      "p95": 701.78671875,
+      "p99": 701.79171875,
+      "noisy": false,
+      "samples": [
+        701.66796875,
+        701.79296875
+      ]
+    },
+    "warm.first_token_ms": {
+      "def": "ttft",
+      "unit": "ms",
+      "better": "lower",
+      "n": 2,
+      "mean": 767.27027,
+      "median": 767.27027,
+      "stdev": 152.2910879447365,
+      "cv": 0.19848428109268001,
+      "iqr": 107.686061,
+      "min": 659.584209,
+      "max": 874.9563310000001,
+      "p95": 864.1877249,
+      "p99": 872.8026097800001,
+      "noisy": true,
+      "samples": [
+        659.584209,
+        874.9563310000001
+      ]
+    },
+    "warm.model_load_ms": {
+      "def": "model_load",
+      "unit": "ms",
+      "better": "lower",
+      "n": 2,
+      "mean": 458.9728265,
+      "median": 458.9728265,
+      "stdev": 13.739163247307419,
+      "cv": 0.029934589705622624,
+      "iqr": 9.715055500000062,
+      "min": 449.25777099999993,
+      "max": 468.68788200000006,
+      "p95": 467.71637645000004,
+      "p99": 468.49358089000003,
+      "noisy": false,
+      "samples": [
+        468.68788200000006,
+        449.25777099999993
+      ]
+    },
+    "warm.ready_ms": {
+      "def": "warm_start",
+      "unit": "ms",
+      "better": "lower",
+      "n": 2,
+      "mean": 606.86928,
+      "median": 606.86928,
+      "stdev": 146.43257108389028,
+      "cv": 0.2412917837658388,
+      "iqr": 103.54346400000009,
+      "min": 503.32581600000003,
+      "max": 710.412744,
+      "p95": 700.0583976,
+      "p99": 708.34187472,
+      "noisy": true,
+      "samples": [
+        503.32581600000003,
+        710.412744
+      ]
+    },
+    "warm.vm_hwm_mib": {
+      "def": "peak_ram",
+      "unit": "MiB",
+      "better": "lower",
+      "n": 2,
+      "mean": 701.666015625,
+      "median": 701.666015625,
+      "stdev": 0.030383494504109463,
+      "cv": 0.000043301932582620175,
+      "iqr": 0.021484375,
+      "min": 701.64453125,
+      "max": 701.6875,
+      "p95": 701.6853515625,
+      "p99": 701.6870703125,
+      "noisy": false,
+      "samples": [
+        701.6875,
+        701.64453125
+      ]
+    }
+  },
+  "resources": null,
+  "quality": null,
+  "noisy": true,
+  "noisy_reasons": [
+    "host loadavg(1m) before=2.93 after=2.63 ≥ quiet threshold 0.50",
+    "warm.ready_ms: CV 24.1% > 5.0%"
+  ],
+  "status": "ok",
+  "error": null,
+  "notes": [],
+  "extra": {
+    "definitions": {
+      "first_token_ms": "exec → first streamed token of an 8-token request sent right after ready",
+      "model_load_ms": "first /health answer (503 while loading) → 200",
+      "ready_ms": "exec → /health 200"
+    },
+    "runs": [
+      {
+        "measure": {
+          "first_token_ms": 2168.169093,
+          "model_load_ms": 1983.820302,
+          "ready_ms": 2007.0659210000001,
+          "vm_hwm_mib": 701.66796875
+        },
+        "mode": "cold",
+        "page_cache": {
+          "after": {
+            "cached_fraction": null,
+            "method": "unverified"
+          },
+          "before": {
+            "cached_fraction": null,
+            "method": "unverified"
+          },
+          "meminfo_cached_drop_mib": 507.67578125,
+          "ok": true
+        },
+        "rep": 0
+      },
+      {
+        "measure": {
+          "first_token_ms": 659.584209,
+          "model_load_ms": 468.68788200000006,
+          "ready_ms": 503.32581600000003,
+          "vm_hwm_mib": 701.6875
+        },
+        "mode": "warm",
+        "page_cache": {
+          "cached_fraction": null,
+          "method": "unverified"
+        },
+        "rep": 0
+      },
+      {
+        "measure": {
+          "first_token_ms": 2171.596813,
+          "model_load_ms": 2004.770082,
+          "ready_ms": 2016.650985,
+          "vm_hwm_mib": 701.79296875
+        },
+        "mode": "cold",
+        "page_cache": {
+          "after": {
+            "cached_fraction": null,
+            "method": "unverified"
+          },
+          "before": {
+            "cached_fraction": null,
+            "method": "unverified"
+          },
+          "meminfo_cached_drop_mib": 507.73828125,
+          "ok": true
+        },
+        "rep": 1
+      },
+      {
+        "measure": {
+          "first_token_ms": 874.9563310000001,
+          "model_load_ms": 449.25777099999993,
+          "ready_ms": 710.412744,
+          "vm_hwm_mib": 701.64453125
+        },
+        "mode": "warm",
+        "page_cache": {
+          "cached_fraction": null,
+          "method": "unverified"
+        },
+        "rep": 1
+      }
+    ]
+  }
+}

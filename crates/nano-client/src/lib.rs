@@ -1,0 +1,651 @@
+//! # nano-client
+//!
+//! Thin async Rust client for the Jafari Nano HTTP API (TD-028). It contains no engine
+//! logic: every call is one HTTP request to a running `jafari-nano serve`.
+//!
+//! ```no_run
+//! # async fn demo() -> Result<(), nano_client::ClientError> {
+//! use futures_util::StreamExt;
+//! use nano_client::{ChatRequest, NanoClient};
+//!
+//! let client = NanoClient::new("http://127.0.0.1:8690", None)?;
+//! println!("{:?}", client.health().await?);
+//! let mut stream = client.chat_stream(&ChatRequest::user("Привет!"), None).await?;
+//! while let Some(ev) = stream.next().await {
+//!     if let Some(text) = ev?.delta_text() {
+//!         print!("{text}");
+//!     }
+//! }
+//! # Ok(()) }
+//! ```
+//!
+//! Errors are typed ([`ClientError`]): API errors carry the stable `code` from the server
+//! (`not_found`, `rate_limited`, ...), the HTTP status, `retryable` and the request id.
+
+mod daemon;
+mod sse;
+mod types;
+
+pub use daemon::{DAEMON_FILE, DaemonInfo};
+pub use types::*;
+
+use futures_util::{Stream, StreamExt};
+use reqwest::{Method, RequestBuilder, StatusCode};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use std::pin::Pin;
+use std::time::Duration;
+
+/// Header carrying the request id (also used to cancel a running request).
+pub const REQUEST_ID_HEADER: &str = "x-request-id";
+
+/// Errors of the client.
+#[derive(Debug, Clone, thiserror::Error)]
+pub enum ClientError {
+    /// The server answered with a structured error.
+    #[error("{message}")]
+    Api {
+        status: u16,
+        /// Stable code (`NanoError::code` on the server).
+        code: String,
+        message: String,
+        retryable: bool,
+        request_id: Option<String>,
+        retry_after_secs: Option<u64>,
+    },
+    /// The daemon could not be reached (not running, wrong address, firewall).
+    #[error("cannot connect to {url}: {message}")]
+    Connect { url: String, message: String },
+    #[error("request timed out")]
+    Timeout,
+    #[error("transport error: {0}")]
+    Transport(String),
+    /// The server's answer was not what the API specifies.
+    #[error("invalid response: {0}")]
+    Decode(String),
+    #[error("invalid client configuration: {0}")]
+    Config(String),
+}
+
+impl ClientError {
+    /// The stable error code: the server's for API errors, `transport`/`connect`/... else.
+    pub fn code(&self) -> &str {
+        match self {
+            ClientError::Api { code, .. } => code,
+            ClientError::Connect { .. } => "connect",
+            ClientError::Timeout => "timeout",
+            ClientError::Transport(_) => "transport",
+            ClientError::Decode(_) => "decode",
+            ClientError::Config(_) => "config",
+        }
+    }
+
+    pub fn status(&self) -> Option<u16> {
+        match self {
+            ClientError::Api { status, .. } => Some(*status),
+            _ => None,
+        }
+    }
+
+    pub fn is_retryable(&self) -> bool {
+        match self {
+            ClientError::Api { retryable, .. } => *retryable,
+            ClientError::Connect { .. } | ClientError::Timeout | ClientError::Transport(_) => true,
+            _ => false,
+        }
+    }
+
+    fn from_reqwest(e: reqwest::Error, url: &str) -> Self {
+        if e.is_timeout() {
+            ClientError::Timeout
+        } else if e.is_connect() {
+            ClientError::Connect { url: url.to_string(), message: root_cause(&e) }
+        } else if e.is_decode() {
+            ClientError::Decode(e.to_string())
+        } else {
+            ClientError::Transport(root_cause(&e))
+        }
+    }
+}
+
+fn root_cause(e: &(dyn std::error::Error + 'static)) -> String {
+    let mut cur = e;
+    while let Some(next) = cur.source() {
+        cur = next;
+    }
+    cur.to_string()
+}
+
+pub type ClientResult<T> = Result<T, ClientError>;
+
+/// A boxed stream of SSE events.
+pub type EventStream<T> = Pin<Box<dyn Stream<Item = ClientResult<T>> + Send>>;
+
+/// The client. Cheap to clone (shares the connection pool).
+#[derive(Debug, Clone)]
+pub struct NanoClient {
+    http: reqwest::Client,
+    base: String,
+    api_key: Option<String>,
+    timeout: Option<Duration>,
+}
+
+fn is_loopback_url(url: &str) -> bool {
+    let rest = url.split("://").nth(1).unwrap_or(url);
+    let host = rest.split('/').next().unwrap_or("");
+    let host = if host.starts_with('[') {
+        host.split(']').next().unwrap_or("").trim_start_matches('[')
+    } else {
+        host.rsplit_once(':').map_or(host, |(h, _)| h)
+    };
+    host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Install the process-wide rustls crypto provider (ring) if none is installed yet.
+///
+/// reqwest panics when building a client if its `rustls-no-provider` feature is on (it is
+/// whenever `nano-infer` with its default `tls` feature is in the same build) and no
+/// provider was installed. Programs that build their own `reqwest` clients next to
+/// nano-client call this once at startup. No-op without the `tls` feature.
+pub fn ensure_tls_provider() {
+    #[cfg(feature = "tls")]
+    install_tls_provider();
+}
+
+#[cfg(feature = "tls")]
+fn install_tls_provider() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        if rustls::crypto::CryptoProvider::get_default().is_none() {
+            let _ = rustls::crypto::ring::default_provider().install_default();
+        }
+    });
+}
+
+impl NanoClient {
+    /// `base_url` like `http://127.0.0.1:8690`. `api_key` is sent as `Authorization: Bearer`.
+    pub fn new(base_url: &str, api_key: Option<String>) -> ClientResult<Self> {
+        let base = base_url.trim_end_matches('/').to_string();
+        if !(base.starts_with("http://") || base.starts_with("https://")) {
+            return Err(ClientError::Config(format!("base URL must start with http:// or https://: `{base}`")));
+        }
+        #[cfg(not(feature = "tls"))]
+        if base.starts_with("https://") {
+            return Err(ClientError::Config("https:// needs nano-client built with the `tls` feature".into()));
+        }
+        #[cfg(feature = "tls")]
+        install_tls_provider();
+        let mut b = reqwest::Client::builder().connect_timeout(Duration::from_secs(3)).tcp_nodelay(true);
+        if is_loopback_url(&base) {
+            // A system proxy must never see local traffic or the API key.
+            b = b.no_proxy();
+        }
+        // Plain-HTTP clients need no root store: an empty one keeps the client buildable
+        // where the system has no CA certificates (minimal containers).
+        #[cfg(feature = "tls")]
+        if base.starts_with("http://") {
+            b = b.tls_certs_only(Vec::<reqwest::Certificate>::new());
+        }
+        let http = b.build().map_err(|e| ClientError::Config(e.to_string()))?;
+        Ok(NanoClient { http, base, api_key, timeout: None })
+    }
+
+    /// Connect to the daemon described by `<data_dir>/daemon.json`.
+    pub fn from_daemon(info: &DaemonInfo, api_key: Option<String>) -> ClientResult<Self> {
+        NanoClient::new(&info.address, api_key)
+    }
+
+    /// Overall timeout for non-streaming calls (default: none).
+    pub fn with_timeout(mut self, timeout: Duration) -> Self {
+        self.timeout = Some(timeout);
+        self
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base
+    }
+
+    fn url(&self, path: &str) -> String {
+        format!("{}{path}", self.base)
+    }
+
+    fn request(&self, method: Method, path: &str) -> RequestBuilder {
+        let mut rb = self.http.request(method, self.url(path));
+        if let Some(k) = &self.api_key {
+            rb = rb.bearer_auth(k);
+        }
+        rb
+    }
+
+    async fn send(&self, rb: RequestBuilder, streaming: bool) -> ClientResult<reqwest::Response> {
+        let rb = match (self.timeout, streaming) {
+            (Some(t), false) => rb.timeout(t),
+            _ => rb,
+        };
+        let resp = rb.send().await.map_err(|e| ClientError::from_reqwest(e, &self.base))?;
+        if resp.status().is_success() { Ok(resp) } else { Err(api_error(resp).await) }
+    }
+
+    async fn json<T: DeserializeOwned>(&self, rb: RequestBuilder) -> ClientResult<T> {
+        let resp = self.send(rb, false).await?;
+        let bytes = resp.bytes().await.map_err(|e| ClientError::from_reqwest(e, &self.base))?;
+        serde_json::from_slice(&bytes).map_err(|e| ClientError::Decode(format!("{e}: {}", preview(&bytes))))
+    }
+
+    async fn get<T: DeserializeOwned>(&self, path: &str) -> ClientResult<T> {
+        self.json(self.request(Method::GET, path)).await
+    }
+
+    async fn post<B: Serialize + ?Sized, T: DeserializeOwned>(&self, path: &str, body: &B) -> ClientResult<T> {
+        self.json(self.request(Method::POST, path).json(body)).await
+    }
+
+    // ------------------------------------------------------------------ service
+
+    pub async fn health(&self) -> ClientResult<Health> {
+        self.get("/health").await
+    }
+
+    /// Readiness. Returns the body for both 200 and 503 (`ready = false`).
+    pub async fn ready(&self) -> ClientResult<Ready> {
+        let rb = self.request(Method::GET, "/ready");
+        let resp = rb.send().await.map_err(|e| ClientError::from_reqwest(e, &self.base))?;
+        let status = resp.status();
+        if status.is_success() || status == StatusCode::SERVICE_UNAVAILABLE {
+            let bytes = resp.bytes().await.map_err(|e| ClientError::from_reqwest(e, &self.base))?;
+            serde_json::from_slice(&bytes).map_err(|e| ClientError::Decode(e.to_string()))
+        } else {
+            Err(api_error(resp).await)
+        }
+    }
+
+    /// Prometheus text exposition.
+    pub async fn metrics(&self) -> ClientResult<String> {
+        let resp = self.send(self.request(Method::GET, "/metrics"), false).await?;
+        resp.text().await.map_err(|e| ClientError::from_reqwest(e, &self.base))
+    }
+
+    pub async fn openapi(&self) -> ClientResult<serde_json::Value> {
+        self.get("/openapi.json").await
+    }
+
+    // ------------------------------------------------------------------ native
+
+    pub async fn system(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/system").await
+    }
+
+    pub async fn hardware(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/hardware").await
+    }
+
+    pub async fn models(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/models").await
+    }
+
+    pub async fn model(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/models/{}", encode_segment(id))).await
+    }
+
+    /// Register a GGUF that is already inside the daemon's models directory (job).
+    pub async fn add_model(&self, req: &AddModel) -> ClientResult<Job> {
+        self.post("/api/v1/models", req).await
+    }
+
+    pub async fn remove_model(&self, id: &str, delete_file: bool) -> ClientResult<serde_json::Value> {
+        let rb = self
+            .request(Method::DELETE, &format!("/api/v1/models/{}", encode_segment(id)))
+            .query(&[("delete_file", delete_file)]);
+        self.json(rb).await
+    }
+
+    /// Start loading a model (job). Use [`NanoClient::wait_job`] to wait for it.
+    pub async fn load_model(&self, id: &str) -> ClientResult<Job> {
+        self.post(&format!("/api/v1/models/{}/load", encode_segment(id)), &serde_json::json!({})).await
+    }
+
+    pub async fn unload_model(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.post(&format!("/api/v1/models/{}/unload", encode_segment(id)), &serde_json::json!({})).await
+    }
+
+    pub async fn runtimes(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/runtimes").await
+    }
+
+    pub async fn runtime_status(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/runtimes/status").await
+    }
+
+    /// `{router, recent}`: router decision statistics and the 50 latest decisions.
+    pub async fn router_stats(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/router/stats").await
+    }
+
+    /// Engine counters (`EngineStats`): requests, errors, routes, latency, tokens/s, queue.
+    pub async fn stats(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/stats").await
+    }
+
+    /// Benchmark result files (`full = true` includes the schema-v1 documents).
+    pub async fn benchmarks(&self, limit: usize, full: bool) -> ClientResult<serde_json::Value> {
+        self.json(
+            self.request(Method::GET, "/api/v1/benchmark")
+                .query(&[("limit", limit.to_string()), ("full", full.to_string())]),
+        )
+        .await
+    }
+
+    pub async fn run_benchmark(&self, req: &BenchRun) -> ClientResult<Job> {
+        self.post("/api/v1/benchmark/run", req).await
+    }
+
+    pub async fn knowledge(&self, collection: Option<&str>) -> ClientResult<serde_json::Value> {
+        let mut rb = self.request(Method::GET, "/api/v1/knowledge");
+        if let Some(c) = collection {
+            rb = rb.query(&[("collection", c)]);
+        }
+        self.json(rb).await
+    }
+
+    /// Add a document from text, base64 or a daemon-side path (job).
+    pub async fn add_document(&self, req: &AddDocument) -> ClientResult<Job> {
+        self.post("/api/v1/knowledge/documents", req).await
+    }
+
+    /// Upload a file's raw bytes (job).
+    pub async fn upload_document(&self, collection: Option<&str>, source: &str, bytes: Vec<u8>) -> ClientResult<Job> {
+        let mut q = vec![("source", source.to_string())];
+        if let Some(c) = collection {
+            q.push(("collection", c.to_string()));
+        }
+        let rb = self
+            .request(Method::POST, "/api/v1/knowledge/documents")
+            .query(&q)
+            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+            .body(bytes);
+        self.json(rb).await
+    }
+
+    pub async fn search(&self, query: &str, k: usize, collection: Option<&str>) -> ClientResult<serde_json::Value> {
+        let mut q = vec![("q", query.to_string()), ("k", k.to_string())];
+        if let Some(c) = collection {
+            q.push(("collection", c.to_string()));
+        }
+        self.json(self.request(Method::GET, "/api/v1/knowledge/search").query(&q)).await
+    }
+
+    pub async fn cache_stats(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/cache/stats").await
+    }
+
+    pub async fn memory_stats(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/memory/stats").await
+    }
+
+    /// Sessions of the caller's tenant.
+    pub async fn memory_sessions(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/memory/sessions").await
+    }
+
+    /// One session: info, summary and stored messages.
+    pub async fn memory_session(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/memory/sessions/{}", encode_segment(id))).await
+    }
+
+    pub async fn delete_memory_session(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::DELETE, &format!("/api/v1/memory/sessions/{}", encode_segment(id)))).await
+    }
+
+    pub async fn memory_facts(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/memory/facts").await
+    }
+
+    pub async fn delete_memory_fact(&self, id: i64) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::DELETE, &format!("/api/v1/memory/facts/{id}"))).await
+    }
+
+    /// Delete all memory of the caller's tenant.
+    pub async fn clear_memory(&self) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::POST, "/api/v1/memory/clear")).await
+    }
+
+    pub async fn delete_document(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::DELETE, &format!("/api/v1/knowledge/documents/{}", encode_segment(id)))).await
+    }
+
+    pub async fn collections(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/knowledge/collections").await
+    }
+
+    pub async fn delete_collection(&self, name: &str) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::DELETE, &format!("/api/v1/knowledge/collections/{}", encode_segment(name))))
+            .await
+    }
+
+    // ------------------------------------------------------------------ admin (admin key)
+
+    pub async fn keys(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/keys").await
+    }
+
+    /// Create an API key; the response holds the secret (`key`) — the only time it is shown.
+    pub async fn create_key(&self, name: &str, tenant: Option<&str>, admin: bool) -> ClientResult<serde_json::Value> {
+        self.post("/api/v1/keys", &serde_json::json!({ "name": name, "tenant": tenant, "admin": admin })).await
+    }
+
+    pub async fn revoke_key(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::DELETE, &format!("/api/v1/keys/{}", encode_segment(id)))).await
+    }
+
+    /// Last `tail` lines of the daemon log file (redacted).
+    pub async fn logs(&self, tail: usize) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::GET, "/api/v1/logs").query(&[("tail", tail)])).await
+    }
+
+    /// Effective configuration with value sources (redacted).
+    pub async fn config(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/config").await
+    }
+
+    /// nano-optimize recommendations (`workload`: short | mixed | long).
+    pub async fn optimize_recommendations(
+        &self,
+        model: Option<&str>,
+        workload: Option<&str>,
+    ) -> ClientResult<serde_json::Value> {
+        let mut rb = self.request(Method::GET, "/api/v1/optimize/recommendations");
+        if let Some(m) = model {
+            rb = rb.query(&[("model", m)]);
+        }
+        if let Some(w) = workload {
+            rb = rb.query(&[("workload", w)]);
+        }
+        self.json(rb).await
+    }
+
+    pub async fn jobs(&self) -> ClientResult<Vec<Job>> {
+        #[derive(serde::Deserialize)]
+        struct L {
+            jobs: Vec<Job>,
+        }
+        Ok(self.get::<L>("/api/v1/jobs").await?.jobs)
+    }
+
+    pub async fn job(&self, id: &str) -> ClientResult<Job> {
+        self.get(&format!("/api/v1/jobs/{}", encode_segment(id))).await
+    }
+
+    pub async fn cancel_job(&self, id: &str) -> ClientResult<Job> {
+        self.post(&format!("/api/v1/jobs/{}/cancel", encode_segment(id)), &serde_json::json!({})).await
+    }
+
+    /// Poll a job until it is final (`succeeded`, `failed`, `cancelled`) or `timeout`.
+    pub async fn wait_job(&self, id: &str, poll: Duration, timeout: Option<Duration>) -> ClientResult<Job> {
+        let start = std::time::Instant::now();
+        loop {
+            let j = self.job(id).await?;
+            if j.is_final() {
+                return Ok(j);
+            }
+            if timeout.is_some_and(|t| start.elapsed() >= t) {
+                return Err(ClientError::Timeout);
+            }
+            tokio::time::sleep(poll).await;
+        }
+    }
+
+    /// Cancel a running chat/completion by its request id.
+    pub async fn cancel_request(&self, request_id: &str) -> ClientResult<serde_json::Value> {
+        self.post(&format!("/api/v1/requests/{}/cancel", encode_segment(request_id)), &serde_json::json!({})).await
+    }
+
+    // ------------------------------------------------------------------ OpenAI-compatible
+
+    pub async fn openai_models(&self) -> ClientResult<serde_json::Value> {
+        self.get("/v1/models").await
+    }
+
+    pub async fn embeddings(&self, req: &EmbeddingsRequest) -> ClientResult<EmbeddingsResponse> {
+        self.post("/v1/embeddings", req).await
+    }
+
+    /// Non-streaming chat completion. `request_id` makes the call cancellable by id.
+    pub async fn chat(&self, req: &ChatRequest, request_id: Option<&str>) -> ClientResult<ChatCompletion> {
+        let mut body = req.clone();
+        body.stream = false;
+        let mut rb = self.request(Method::POST, "/v1/chat/completions").json(&body);
+        if let Some(id) = request_id {
+            rb = rb.header(REQUEST_ID_HEADER, id);
+        }
+        self.json(rb).await
+    }
+
+    /// Streaming chat completion (SSE). Dropping the stream closes the connection, which
+    /// cancels the generation on the server.
+    pub async fn chat_stream(
+        &self,
+        req: &ChatRequest,
+        request_id: Option<&str>,
+    ) -> ClientResult<EventStream<ChatChunk>> {
+        let mut body = req.clone();
+        body.stream = true;
+        let mut rb = self.request(Method::POST, "/v1/chat/completions").json(&body);
+        if let Some(id) = request_id {
+            rb = rb.header(REQUEST_ID_HEADER, id);
+        }
+        let resp = self.send(rb, true).await?;
+        Ok(sse::json_events::<ChatChunk>(resp))
+    }
+
+    pub async fn completions(&self, req: &CompletionRequest, request_id: Option<&str>) -> ClientResult<Completion> {
+        let mut body = req.clone();
+        body.stream = false;
+        let mut rb = self.request(Method::POST, "/v1/completions").json(&body);
+        if let Some(id) = request_id {
+            rb = rb.header(REQUEST_ID_HEADER, id);
+        }
+        self.json(rb).await
+    }
+
+    pub async fn completions_stream(
+        &self,
+        req: &CompletionRequest,
+        request_id: Option<&str>,
+    ) -> ClientResult<EventStream<Completion>> {
+        let mut body = req.clone();
+        body.stream = true;
+        let mut rb = self.request(Method::POST, "/v1/completions").json(&body);
+        if let Some(id) = request_id {
+            rb = rb.header(REQUEST_ID_HEADER, id);
+        }
+        let resp = self.send(rb, true).await?;
+        Ok(sse::json_events::<Completion>(resp))
+    }
+
+    /// Collect a streamed chat into the full text (convenience).
+    pub async fn chat_collect(&self, req: &ChatRequest) -> ClientResult<(String, Option<ChatChunk>)> {
+        let mut s = self.chat_stream(req, None).await?;
+        let mut text = String::new();
+        let mut last = None;
+        while let Some(ev) = s.next().await {
+            let ev = ev?;
+            if let Some(t) = ev.delta_text() {
+                text.push_str(t);
+            }
+            if ev.finish_reason().is_some() {
+                last = Some(ev);
+            }
+        }
+        Ok((text, last))
+    }
+}
+
+/// Percent-encode one path segment (model ids may contain `/`).
+pub fn encode_segment(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn preview(bytes: &[u8]) -> String {
+    let s = String::from_utf8_lossy(&bytes[..bytes.len().min(200)]);
+    s.into_owned()
+}
+
+/// Turn a non-2xx response into [`ClientError::Api`].
+async fn api_error(resp: reqwest::Response) -> ClientError {
+    let status = resp.status().as_u16();
+    let retry_after_secs =
+        resp.headers().get(reqwest::header::RETRY_AFTER).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
+    let header_id = resp.headers().get(REQUEST_ID_HEADER).and_then(|v| v.to_str().ok()).map(str::to_string);
+    let bytes = resp.bytes().await.unwrap_or_default();
+    match serde_json::from_slice::<ErrorEnvelope>(&bytes) {
+        Ok(env) => ClientError::Api {
+            status,
+            code: env.error.code,
+            message: env.error.message,
+            retryable: env.error.retryable,
+            request_id: env.error.request_id.or(header_id),
+            retry_after_secs,
+        },
+        Err(_) => ClientError::Api {
+            status,
+            code: format!("http_{status}"),
+            message: format!("HTTP {status}: {}", preview(&bytes)),
+            retryable: status >= 500,
+            request_id: header_id,
+            retry_after_secs,
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loopback_detection() {
+        assert!(is_loopback_url("http://127.0.0.1:8690"));
+        assert!(is_loopback_url("http://localhost:8690/x"));
+        assert!(is_loopback_url("http://[::1]:8690"));
+        assert!(!is_loopback_url("http://10.0.0.5:8690"));
+        assert!(!is_loopback_url("https://nano.example.com"));
+    }
+
+    #[test]
+    fn segment_encoding() {
+        assert_eq!(encode_segment("ollama/qwen3:0.6b"), "ollama%2Fqwen3%3A0.6b");
+        assert_eq!(encode_segment("plain-id_1.0"), "plain-id_1.0");
+    }
+
+    #[test]
+    fn bad_base_url() {
+        assert!(matches!(NanoClient::new("127.0.0.1:8690", None), Err(ClientError::Config(_))));
+    }
+}

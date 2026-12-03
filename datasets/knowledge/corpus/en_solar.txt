@@ -1,0 +1,13 @@
+Home Solar Panels: What to Know Before Installing
+
+How much power. A typical residential panel today converts about 20 percent of the sunlight that hits it into electricity. A 5 kilowatt system on a sunny roof produces roughly 6,000 to 7,500 kilowatt-hours per year, which covers most of the needs of an average family home.
+
+Orientation. In the northern hemisphere panels work best facing south at a tilt close to the local latitude. East and west roofs lose about 15 percent of yearly output. Shade from trees or chimneys matters more than orientation, because a shaded cell can drag down the whole string.
+
+Inverters. Panels produce direct current, and an inverter converts it into alternating current for the home. String inverters are cheap; microinverters on every panel cost more but keep the system productive when part of the roof is shaded. Inverters usually need replacing after 10 to 15 years, while panels last 25 years or more.
+
+Net metering and batteries. With net metering, surplus electricity flows into the grid and the utility credits it against your bill. A home battery stores daytime surplus for the evening and keeps essential circuits running during a power cut, but it adds a large cost to the installation.
+
+Maintenance. Panels need little care: rain washes most dust away. In dry, dusty regions cleaning them twice a year with soft brushes and plain water restores lost output. Never use high-pressure washers, which can damage the seals.
+
+Payback. Depending on local electricity prices and subsidies, a home solar system pays for itself in 7 to 10 years. After that the electricity it produces is essentially free for the rest of the panels' lifetime.
