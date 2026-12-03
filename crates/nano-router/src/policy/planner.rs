@@ -5,24 +5,38 @@
 //! resource snapshot; the plan's `reasons` say which):
 //! - **Tier per mode.** Fast: the smallest installed tier. Deep: the largest tier the
 //!   budget allows. Standard: the tier with the best measured quality for the class (ties
-//!   → cheaper); when not every allowed tier is measured, the largest allowed tier.
+//!   → cheaper); the largest allowed tier when not every allowed tier is measured, when the
+//!   classifier was unsure about the class (`fallback`), or when a numeric class asks several
+//!   numbered questions (the table measures single short answers).
+//! - **Output length** follows the answer the user asked for (`nano_core::answer_style`):
+//!   only an explicit short-answer instruction gets the class's measured cap (2 × the
+//!   Jafari Mix `completion_tokens_p99`, at least 64); every other answer gets the mode's
+//!   full output budget. Formalize steps only write an expression and keep a small cap.
 //! - **Program-aided HYBRID** for numeric classes (`math_word`, and arithmetic/units/dates
 //!   that missed the algorithmic threshold): the model writes an expression, the
 //!   Algorithmic Engine computes it. Chosen over direct neural when the table measures it
 //!   at least as good, or by the architectural default (`math_word` → HYBRID) when not measured.
+//!   A request with several numbered questions is answered directly instead: one expression
+//!   answers only one of them.
+//! - **Calculator as a tool** (compose): when the answer of a numeric class would be a bare
+//!   value from the Algorithmic Engine (ALGORITHMIC, or formalize → compute) but the user
+//!   asked for an explanation, steps or a format, a final neural step writes the answer
+//!   around the exact values (`StepKind::Neural { compose: true }`).
 //! - **Retrieval**: `k` and rerank from the budget; rerank only if a reranker exists.
 //! - **Downgrade** when the chosen model does not fit the available RAM (+ RAM of
 //!   evictable loaded models − reserve) or its measured p95 latency exceeds the budget:
 //!   the next cheaper tier, `degraded = true`.
 //! - **Escalation** (≤ `max_escalations`: Fast 0, Standard 1, Deep 2): next tier up; then a
 //!   method switch (program-aided ↔ direct) at the same tier; never an option tried before.
+//!   A compose plan only moves its model up: the exact values are kept.
 
 use super::catalog::{CatalogModel, ModelCatalog};
 use super::table::{PlanOption, QualityCostTable, tier_str};
-use crate::router::{Availability, algorithmic_handler};
+use crate::router::{Availability, FALLBACK, UNSURE_REASON, algorithmic_handler};
+use nano_algo::common::split_instruction;
 use nano_core::{
-    Budget, ExecutionPlan, Mode, NanoError, NanoResult, NeuralTier, NormalizedRequest, Planner, ResourceSnapshot,
-    RouteDecision, RouteKind, Step, StepKind, TaskClass,
+    AnswerStyle, Budget, ExecutionPlan, Mode, NanoError, NanoResult, NeuralTier, NormalizedRequest, Planner,
+    ResourceSnapshot, RouteDecision, RouteKind, Step, StepKind, TaskClass, answer_style, numbered_questions,
 };
 use std::sync::Arc;
 
@@ -30,12 +44,21 @@ const ALGO_TIMEOUT_MS: u64 = 2_000;
 const RETRIEVAL_TIMEOUT_MS: u64 = 10_000;
 const TIERS: [NeuralTier; 3] = [NeuralTier::Small, NeuralTier::Standard, NeuralTier::Deep];
 const MIB: u64 = 1024 * 1024;
+/// Output cap of a formalize step: it writes one expression (the largest measured formalize
+/// p99 is 240 tokens), however large the mode's answer budget is.
+const FORMALIZE_MAX_TOKENS: u32 = 512;
+/// Smallest measured cap for a short answer.
+const MIN_SHORT_TOKENS: u32 = 64;
 
 /// Validator names (as registered by `nano_algo::validate::all()`).
 pub const V_FORMAT: &str = "format_length";
 pub const V_LANGUAGE: &str = "language_match";
 pub const V_ARITH: &str = "arith_recompute";
 pub const V_JSON: &str = "json_schema";
+
+/// Reason of a plan that ends with a compose step.
+pub const COMPOSE_REASON: &str =
+    "compose: the user asked for an explanation/format; exact values from the Algorithmic Engine";
 
 #[derive(Debug, Clone, Default)]
 pub struct PlannerSettings {
@@ -94,6 +117,14 @@ pub fn validators_for(class: TaskClass, final_route: RouteKind) -> Vec<String> {
     }
 }
 
+/// Validators for the text a compose step writes around exact values: format and language
+/// only. The numbers come from the Algorithmic Engine; the numeric checks of a direct
+/// answer (the final number of the text against a recomputation) would misread a step-by-
+/// step explanation.
+pub fn compose_validators() -> Vec<String> {
+    vec![V_FORMAT.to_string(), V_LANGUAGE.to_string()]
+}
+
 /// `decided_by` prefix of a decision the engine re-plans after `NotApplicable`
 /// (`replan:<failed route>`). The planner then builds a direct plan: the program-aided
 /// compute step (or the exact route) has just refused this request.
@@ -101,6 +132,8 @@ pub const REPLAN_PREFIX: &str = "replan:";
 
 const CLASS_MARK: &str = "class: ";
 const ATTEMPT_MARK: &str = "attempt: ";
+/// Attempt option of a compose step (`attempt: compose:<tier>`); not a table option.
+const COMPOSE_OPTION: &str = "compose:";
 
 fn class_of(plan: &ExecutionPlan) -> Option<TaskClass> {
     plan.reasons
@@ -112,6 +145,39 @@ fn class_of(plan: &ExecutionPlan) -> Option<TaskClass> {
 fn tried(plan: &ExecutionPlan, option: PlanOption) -> bool {
     let s = format!("{ATTEMPT_MARK}{}", option.as_string());
     plan.reasons.iter().any(|r| r.starts_with(&s))
+}
+
+fn compose_attempt(t: NeuralTier) -> String {
+    format!("{ATTEMPT_MARK}{COMPOSE_OPTION}{}", tier_str(t))
+}
+
+/// The classifier was unsure about the class: a `fallback` decision, also after the engine
+/// re-planned it (a re-plan rewrites `decided_by` but keeps the reasons).
+fn is_fallback(d: &RouteDecision) -> bool {
+    d.decided_by == FALLBACK
+        || (d.decided_by.starts_with(REPLAN_PREFIX) && d.reasons.iter().any(|r| r.starts_with(UNSURE_REASON)))
+}
+
+/// Number of numbered questions when the user asked several in one prose request.
+fn several_questions(req: &NormalizedRequest) -> Option<usize> {
+    if answer_style(&req.text) != AnswerStyle::Prose {
+        return None;
+    }
+    Some(numbered_questions(&req.text)).filter(|n| *n >= 2)
+}
+
+/// Why the class's measured quality must not pick the tier in Standard mode, if it must not:
+/// the classifier was unsure about the class, or a numeric class asks several questions
+/// (answered directly instead of program-aided; the table measures single short answers).
+fn table_does_not_apply(d: &RouteDecision, req: &NormalizedRequest) -> Option<String> {
+    if is_fallback(d) {
+        Some(format!("the classifier is unsure about {}, so its measured table does not pick the tier", d.class))
+    } else if is_numeric(d.class) {
+        several_questions(req)
+            .map(|n| format!("{n} numbered questions in one request; the table measures single short answers"))
+    } else {
+        None
+    }
 }
 
 impl AdaptivePlanner {
@@ -164,12 +230,15 @@ impl AdaptivePlanner {
     }
 
     /// Pick the start tier for `kind` (mode rule + table), then walk down until the model fits.
+    /// `no_table`: why the measured table must not pick the Standard tier (then the largest
+    /// allowed tier, like an unmeasured class).
     fn choose(
         &self,
         class: TaskClass,
         kind: Kind,
         req: &NormalizedRequest,
         res: &ResourceSnapshot,
+        no_table: Option<&str>,
         reasons: &mut Vec<String>,
     ) -> NanoResult<(CatalogModel, bool)> {
         let budget = &req.budget;
@@ -206,6 +275,12 @@ impl AdaptivePlanner {
             Mode::Deep => {
                 let i = ladder.len() - 1;
                 reasons.push(format!("Deep mode: largest allowed tier ({})", tier_str(ladder[i].0)));
+                i
+            }
+            Mode::Standard if no_table.is_some() => {
+                let i = ladder.len() - 1;
+                let why = no_table.unwrap_or_default();
+                reasons.push(format!("Standard mode: {why}; largest allowed tier ({})", tier_str(ladder[i].0)));
                 i
             }
             Mode::Standard => {
@@ -262,11 +337,48 @@ impl AdaptivePlanner {
         )))
     }
 
-    fn neural_step(&self, class: TaskClass, kind: Kind, m: &CatalogModel, budget: &Budget) -> Step {
+    /// A neural step of `kind`. The output cap: formalize → a small cap; a short answer the
+    /// user asked for → 2 × the measured p99 of the class (at least 64); otherwise the full
+    /// output budget of the mode. Thinking (Deep) adds its own budget on top.
+    fn neural_step(
+        &self,
+        class: TaskClass,
+        kind: Kind,
+        m: &CatalogModel,
+        req: &NormalizedRequest,
+        reasons: &mut Vec<String>,
+    ) -> Step {
+        let budget = &req.budget;
         let option = kind.option(m.tier);
         let measured = self.table.get(class, option).and_then(|e| e.completion_tokens_p99);
-        let base =
-            measured.map_or(budget.max_output_tokens, |p| (p.saturating_mul(2)).max(64).min(budget.max_output_tokens));
+        let base = match kind {
+            Kind::Formalize => {
+                let cap = FORMALIZE_MAX_TOKENS.min(budget.max_output_tokens);
+                measured.map_or(cap, |p| p.saturating_mul(2).max(MIN_SHORT_TOKENS).min(cap))
+            }
+            Kind::Neural | Kind::Rag => {
+                let style = answer_style(&req.text);
+                match measured.filter(|_| style == AnswerStyle::Short) {
+                    Some(p) => {
+                        let n = p.saturating_mul(2).max(MIN_SHORT_TOKENS).min(budget.max_output_tokens);
+                        reasons.push(format!(
+                            "max_tokens {n}: the user asked for a short answer; 2 × measured p99 of {} ({p} tokens)",
+                            option.as_string()
+                        ));
+                        n
+                    }
+                    None => {
+                        reasons.push(format!(
+                            "max_tokens {}: full {} output budget (answer style: {})",
+                            budget.max_output_tokens,
+                            budget.mode.as_str(),
+                            style.as_str()
+                        ));
+                        budget.max_output_tokens
+                    }
+                }
+            }
+        };
         let thinking = budget.thinking && kind != Kind::Formalize;
         let max_tokens = if thinking { base + budget.thinking_budget_tokens } else { base };
         Step {
@@ -283,6 +395,88 @@ impl AdaptivePlanner {
         }
     }
 
+    /// The final step of a compose plan: `m` writes the answer around the exact values of
+    /// the earlier algorithmic step, with the full output budget.
+    fn compose_step(
+        &self,
+        class: TaskClass,
+        m: &CatalogModel,
+        req: &NormalizedRequest,
+        reasons: &mut Vec<String>,
+    ) -> Step {
+        let mut step = self.neural_step(class, Kind::Neural, m, req, reasons);
+        if let StepKind::Neural { compose, .. } = &mut step.kind {
+            *compose = true;
+        }
+        step
+    }
+
+    fn algorithmic_step(handler: &str, budget: &Budget) -> Step {
+        Step {
+            kind: StepKind::Algorithmic { handler: handler.to_string() },
+            timeout_ms: ALGO_TIMEOUT_MS.min(budget.max_latency_ms),
+        }
+    }
+
+    /// Calculator as a tool: should a model write the answer around the exact value(s) the
+    /// Algorithmic Engine computes for `class`? Yes when the user asked for an explanation,
+    /// steps, a format or several answers (`AnswerStyle::Prose`), except when:
+    /// - the class is not a computed value (`json_ops`, `text_transform`, `regex_extract`):
+    ///   the exact result is the requested artifact, and "в формате ..." there describes it;
+    /// - the request ends with a value-format instruction the Algorithmic Engine itself
+    ///   honours ("Ответь в формате ГГГГ-ММ-ДД.", "Answer with a number only.");
+    /// - the route was forced (debugging, evaluations) or neural steps are not allowed.
+    fn wants_compose(&self, class: TaskClass, req: &NormalizedRequest, reasons: &mut Vec<String>) -> bool {
+        if answer_style(&req.text) != AnswerStyle::Prose {
+            return false;
+        }
+        let skip = if !is_numeric(class) {
+            Some(format!("{class} is an extraction/transformation, its exact result is the requested artifact"))
+        } else if let (_, Some(instr)) = split_instruction(&req.text) {
+            Some(format!("the request ends with a value-format instruction ({instr:?})"))
+        } else if req.request.force_route.is_some() {
+            Some("the route was forced by the request".to_string())
+        } else if !req.budget.allow_neural {
+            Some("the budget forbids neural steps (allow_neural = false)".to_string())
+        } else {
+            None
+        };
+        match skip {
+            Some(why) => {
+                reasons.push(format!("no compose step: {why}; the exact value is the answer"));
+                false
+            }
+            None => {
+                reasons.push(COMPOSE_REASON.to_string());
+                true
+            }
+        }
+    }
+
+    /// `[algorithmic, compose]`: the exact value(s), then `m` writes the answer.
+    #[allow(clippy::too_many_arguments)]
+    fn algorithmic_compose_plan(
+        &self,
+        class: TaskClass,
+        algo: Step,
+        m: &CatalogModel,
+        degraded: bool,
+        req: &NormalizedRequest,
+        mut reasons: Vec<String>,
+        max_escalations: u8,
+    ) -> ExecutionPlan {
+        reasons.push(compose_attempt(m.tier));
+        let compose = self.compose_step(class, m, req, &mut reasons);
+        ExecutionPlan {
+            route: RouteKind::Hybrid,
+            steps: vec![algo, compose],
+            validators: compose_validators(),
+            max_escalations,
+            degraded,
+            reasons,
+        }
+    }
+
     fn retrieval_step(&self, req: &NormalizedRequest, reasons: &mut Vec<String>) -> Step {
         let b = &req.budget;
         let rerank = b.rerank && self.settings.availability.rerank;
@@ -295,7 +489,9 @@ impl AdaptivePlanner {
         }
     }
 
-    /// Build a model-based plan of `kind`.
+    /// Build a model-based plan of `kind`. A program-aided plan gets a compose step when the
+    /// user asked for more than the bare value ([`Self::wants_compose`]).
+    #[allow(clippy::too_many_arguments)]
     fn model_plan(
         &self,
         class: TaskClass,
@@ -304,42 +500,62 @@ impl AdaptivePlanner {
         res: &ResourceSnapshot,
         mut reasons: Vec<String>,
         max_escalations: u8,
+        no_table: Option<&str>,
     ) -> NanoResult<ExecutionPlan> {
         if !req.budget.allow_neural {
             return Err(NanoError::not_applicable(
                 "this request needs a generative model, but the budget forbids neural steps (allow_neural = false)",
             ));
         }
-        let (m, degraded) = self.choose(class, kind, req, res, &mut reasons)?;
+        let (m, degraded) = self.choose(class, kind, req, res, no_table, &mut reasons)?;
         let option = kind.option(m.tier);
         reasons.push(format!("{ATTEMPT_MARK}{}", option.as_string()));
-        let neural = self.neural_step(class, kind, &m, &req.budget);
-        let (route, steps) = match kind {
+        let neural = self.neural_step(class, kind, &m, req, &mut reasons);
+        let (route, mut steps) = match kind {
             Kind::Neural => (RouteKind::Neural, vec![neural]),
             Kind::Formalize => {
                 let n = req.budget.self_consistency;
                 if n > 1 {
                     reasons.push(format!("self-consistency: {n} program-aided samples, majority vote"));
                 }
-                let algo =
-                    Step { kind: StepKind::Algorithmic { handler: "arith".into() }, timeout_ms: ALGO_TIMEOUT_MS };
-                (RouteKind::Hybrid, vec![neural, algo])
+                (RouteKind::Hybrid, vec![neural, Self::algorithmic_step("arith", &req.budget)])
             }
             Kind::Rag => (RouteKind::Hybrid, vec![self.retrieval_step(req, &mut reasons), neural]),
         };
         let final_route = if kind == Kind::Formalize { RouteKind::Algorithmic } else { RouteKind::Neural };
-        Ok(ExecutionPlan {
-            route,
-            steps,
-            validators: validators_for(class, final_route),
-            max_escalations,
-            degraded,
-            reasons,
-        })
+        let mut validators = validators_for(class, final_route);
+        if kind == Kind::Formalize && self.wants_compose(class, req, &mut reasons) {
+            // The formalize model is already chosen (and loaded) for this request: it writes
+            // the answer too, instead of swapping models on a CPU box.
+            reasons.push(format!("compose: `{}` writes the answer around the computed value", m.id));
+            steps.push(self.compose_step(class, &m, req, &mut reasons));
+            validators = compose_validators();
+        }
+        Ok(ExecutionPlan { route, steps, validators, max_escalations, degraded, reasons })
     }
 
     /// Program-aided or direct for a numeric class at the tier the mode would pick.
     fn numeric_kind(
+        &self,
+        class: TaskClass,
+        default: Kind,
+        req: &NormalizedRequest,
+        reasons: &mut Vec<String>,
+    ) -> Kind {
+        let kind = self.table_numeric_kind(class, default, req, reasons);
+        if kind == Kind::Formalize
+            && let Some(n) = several_questions(req)
+        {
+            reasons.push(format!(
+                "{class}: {n} numbered questions; one program-aided expression answers only one, so the model \
+                 answers directly with the full output budget"
+            ));
+            return Kind::Neural;
+        }
+        kind
+    }
+
+    fn table_numeric_kind(
         &self,
         class: TaskClass,
         default: Kind,
@@ -376,6 +592,35 @@ impl AdaptivePlanner {
             }
         }
     }
+
+    /// Escalation of `[algorithmic, compose]`: the next tier up writes the answer around the
+    /// same exact values. A pinned model is never replaced.
+    #[allow(clippy::too_many_arguments)]
+    fn escalate_compose_writer(
+        &self,
+        failed: &ExecutionPlan,
+        class: TaskClass,
+        tier: NeuralTier,
+        req: &NormalizedRequest,
+        res: &ResourceSnapshot,
+        carried: Vec<String>,
+        left: u8,
+    ) -> Option<ExecutionPlan> {
+        if req.request.model.is_some() {
+            return None;
+        }
+        let algo = failed.steps.iter().find(|s| matches!(s.kind, StepKind::Algorithmic { .. }))?.clone();
+        let (t, m) = self.ladder(class, &req.budget).into_iter().find(|(t, m)| {
+            *t > tier && !failed.reasons.iter().any(|r| r == &compose_attempt(*t)) && self.fits(m, res).is_ok()
+        })?;
+        let mut reasons = carried;
+        reasons.push(format!(
+            "compose: tier {} → {} for the writer; the exact values are kept",
+            tier_str(tier),
+            tier_str(t)
+        ));
+        Some(self.algorithmic_compose_plan(class, algo, &m, false, req, reasons, left))
+    }
 }
 
 impl Planner for AdaptivePlanner {
@@ -385,6 +630,8 @@ impl Planner for AdaptivePlanner {
         let mut reasons = vec![format!("{CLASS_MARK}{class}"), format!("mode: {}", budget.mode.as_str())];
         let avail = &self.settings.availability;
         let direct_only = d.decided_by.starts_with(REPLAN_PREFIX);
+        let no_table = table_does_not_apply(d, req);
+        let no_table = no_table.as_deref();
         if direct_only {
             reasons.push(format!("re-planned after NotApplicable ({})", &d.decided_by[REPLAN_PREFIX.len()..]));
         }
@@ -402,12 +649,28 @@ impl Planner for AdaptivePlanner {
                         e.source
                     ));
                 }
+                let algo = Self::algorithmic_step(&handler, budget);
+                if self.wants_compose(class, req, &mut reasons) {
+                    let mut writer = Vec::new();
+                    match self.choose(class, Kind::Neural, req, res, no_table, &mut writer) {
+                        Ok((m, degraded)) => {
+                            reasons.extend(writer);
+                            return Ok(self.algorithmic_compose_plan(
+                                class,
+                                algo,
+                                &m,
+                                degraded,
+                                req,
+                                reasons,
+                                budget.max_escalations,
+                            ));
+                        }
+                        Err(e) => reasons.push(format!("compose skipped, the exact value is returned as is: {e}")),
+                    }
+                }
                 Ok(ExecutionPlan {
                     route: RouteKind::Algorithmic,
-                    steps: vec![Step {
-                        kind: StepKind::Algorithmic { handler },
-                        timeout_ms: ALGO_TIMEOUT_MS.min(budget.max_latency_ms),
-                    }],
+                    steps: vec![algo],
                     validators: Vec::new(),
                     max_escalations: budget.max_escalations,
                     degraded: false,
@@ -430,7 +693,7 @@ impl Planner for AdaptivePlanner {
                     })
                 } else {
                     reasons.push(format!("no `{class}` specialist: direct neural"));
-                    self.model_plan(class, Kind::Neural, req, res, reasons, budget.max_escalations)
+                    self.model_plan(class, Kind::Neural, req, res, reasons, budget.max_escalations, no_table)
                 }
             }
             RouteKind::Retrieval => {
@@ -456,7 +719,7 @@ impl Planner for AdaptivePlanner {
                 } else {
                     Kind::Neural
                 };
-                self.model_plan(class, kind, req, res, reasons, budget.max_escalations)
+                self.model_plan(class, kind, req, res, reasons, budget.max_escalations, no_table)
             }
             RouteKind::Hybrid => {
                 let kind = if is_numeric(class) {
@@ -471,7 +734,7 @@ impl Planner for AdaptivePlanner {
                     reasons.push("HYBRID without a knowledge engine: direct neural".into());
                     Kind::Neural
                 };
-                self.model_plan(class, kind, req, res, reasons, budget.max_escalations)
+                self.model_plan(class, kind, req, res, reasons, budget.max_escalations, no_table)
             }
         }
     }
@@ -488,10 +751,15 @@ impl Planner for AdaptivePlanner {
         }
         let class = class_of(failed)?;
         let left = failed.max_escalations - 1;
-        let neural = failed.steps.iter().rev().find_map(|s| match &s.kind {
-            StepKind::Neural { tier, formalize, .. } => Some((*tier, *formalize)),
-            _ => None,
-        });
+        let neural_steps = || {
+            failed.steps.iter().filter_map(|s| match &s.kind {
+                StepKind::Neural { tier, formalize, compose, .. } => Some((*tier, *formalize, *compose)),
+                _ => None,
+            })
+        };
+        // The method is set by the formalize step when there is one (a compose step may follow it).
+        let neural = neural_steps().find(|(_, f, _)| *f).or_else(|| neural_steps().next_back());
+        let composed = neural_steps().any(|(_, _, c)| c);
         let has_retrieval = failed.steps.iter().any(|s| matches!(s.kind, StepKind::Retrieval { .. }));
         let carried: Vec<String> = failed
             .reasons
@@ -500,12 +768,15 @@ impl Planner for AdaptivePlanner {
             .cloned()
             .chain(std::iter::once(format!("escalated after validation failure: {reason}")))
             .collect();
-        let Some((tier, formalize)) = neural else {
+        let Some((tier, formalize, _)) = neural else {
             // A specialist that failed validation hands over to a model; exact routes do not escalate.
             return (failed.route == RouteKind::Specialist)
-                .then(|| self.model_plan(class, Kind::Neural, req, res, carried, left).ok())
+                .then(|| self.model_plan(class, Kind::Neural, req, res, carried, left, None).ok())
                 .flatten();
         };
+        if composed && !formalize {
+            return self.escalate_compose_writer(failed, class, tier, req, res, carried, left);
+        }
         let kind = if formalize {
             Kind::Formalize
         } else if has_retrieval {
@@ -524,16 +795,21 @@ impl Planner for AdaptivePlanner {
             let mut sub = req.clone();
             sub.request.model = Some(m.id.clone());
             sub.budget.max_tier = t;
-            return self.model_plan(class, kind, &sub, res, reasons, left).ok().map(|mut p| {
+            return self.model_plan(class, kind, &sub, res, reasons, left, None).ok().map(|mut p| {
                 // The pinned-model reason is an implementation detail of the escalation.
                 p.reasons.retain(|r| !r.starts_with("pinned model"));
                 p
             });
         }
-        // 2. Method switch at the same tier (program-aided ↔ direct).
+        // 2. Method switch at the same tier (program-aided ↔ direct). Not for a compose plan:
+        // its values are exact, a direct answer would drop them over a writing problem. Not
+        // to program-aided for several questions: one expression answers only one.
+        if composed {
+            return None;
+        }
         let switch = match kind {
             Kind::Formalize => Some(Kind::Neural),
-            Kind::Neural if is_numeric(class) => Some(Kind::Formalize),
+            Kind::Neural if is_numeric(class) && several_questions(req).is_none() => Some(Kind::Formalize),
             _ => None,
         }?;
         if tried(failed, switch.option(tier)) {
@@ -550,7 +826,7 @@ impl Planner for AdaptivePlanner {
         let mut sub = req.clone();
         sub.request.model = Some(m.id.clone());
         sub.budget.max_tier = tier;
-        self.model_plan(class, switch, &sub, res, reasons, left).ok().map(|mut p| {
+        self.model_plan(class, switch, &sub, res, reasons, left, None).ok().map(|mut p| {
             p.reasons.retain(|r| !r.starts_with("pinned model"));
             p
         })
@@ -563,6 +839,13 @@ mod tests {
     use super::*;
     use nano_core::normalize::normalize;
     use nano_core::{HardwareProfile, ModelId, Request};
+
+    const PERCENT_STEPS: &str = "Посчитай 15% от 3200 и прибавь к результату 120. Покажи вычисления.";
+    const PETYA: &str =
+        "У Пети было 5 яблок. Он отдал 2 Маше, а потом купил ещё 4. Сколько яблок у Пети? Объясни по шагам.";
+    const APPLES: &str = "Реши задачу:\n\nУ тебя есть 3 коробки. В первой 12 яблок, во второй в 2 раза больше.\n\n\
+                          1. Сколько яблок всего?\n2. Если отдать 7 яблок, сколько останется?\n\
+                          3. Объясни решение кратко, по шагам.\n\nОтвет дай строго в формате:\nВсего: ...";
 
     fn catalog(loaded: bool) -> Arc<StaticCatalog> {
         Arc::new(StaticCatalog {
@@ -587,7 +870,8 @@ mod tests {
                 {"class":"classify","option":"neural:small","n":25,"quality":0.88,"completion_tokens_p99":10,"source":"t"},
                 {"class":"classify","option":"neural:standard","n":25,"quality":1.0,"source":"t"},
                 {"class":"math_word","option":"neural:small","n":25,"quality":0.36,"source":"t"},
-                {"class":"math_word","option":"neural:standard","n":25,"quality":0.28,"source":"t"}
+                {"class":"math_word","option":"neural:standard","n":25,"quality":0.28,"source":"t"},
+                {"class":"chat_simple","option":"neural:standard","n":25,"quality":0.96,"completion_tokens_p99":25,"source":"t"}
             ]}"#,
             )
             .unwrap(),
@@ -616,6 +900,10 @@ mod tests {
         }
     }
 
+    fn detector(class: TaskClass, handler: &str) -> RouteDecision {
+        RouteDecision { decided_by: format!("detector:{handler}"), ..decision(class, RouteKind::Algorithmic) }
+    }
+
     fn snap(avail_mb: u64) -> ResourceSnapshot {
         ResourceSnapshot { ram_available_bytes: avail_mb * MIB, ..Default::default() }
     }
@@ -630,6 +918,31 @@ mod tests {
             .unwrap()
     }
 
+    fn max_tokens(s: &Step) -> u32 {
+        match s.kind {
+            StepKind::Neural { max_tokens, .. } => max_tokens,
+            _ => panic!("not a neural step: {s:?}"),
+        }
+    }
+
+    /// `(formalize, compose)` flags of every neural step, `None` for other steps.
+    fn shape(p: &ExecutionPlan) -> Vec<Option<(bool, bool)>> {
+        p.steps
+            .iter()
+            .map(|s| match s.kind {
+                StepKind::Neural { formalize, compose, .. } => Some((formalize, compose)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn model_of(s: &Step) -> Option<ModelId> {
+        match &s.kind {
+            StepKind::Neural { model, .. } => model.clone(),
+            _ => None,
+        }
+    }
+
     #[test]
     fn modes_pick_tiers_from_budget_and_table() {
         let p = planner();
@@ -637,8 +950,6 @@ mod tests {
         let fast = p.plan(&d, &req("x", Mode::Fast, HardwareProfile::D), &snap(8000)).unwrap();
         assert_eq!(tier_of(&fast), NeuralTier::Small);
         assert_eq!(fast.max_escalations, 0);
-        // classify: max_tokens from the measured p99 (10 → 2×, at least 64).
-        assert!(matches!(fast.steps[0].kind, StepKind::Neural { max_tokens: 64, .. }));
         let std = p.plan(&d, &req("x", Mode::Standard, HardwareProfile::D), &snap(8000)).unwrap();
         assert_eq!(tier_of(&std), NeuralTier::Standard, "{:?}", std.reasons);
         let deep = p.plan(&d, &req("x", Mode::Deep, HardwareProfile::D), &snap(8000)).unwrap();
@@ -656,6 +967,61 @@ mod tests {
             )
             .unwrap();
         assert_eq!(tier_of(&chat), NeuralTier::Standard);
+    }
+
+    #[test]
+    fn output_cap_follows_the_answer_style() {
+        let p = planner();
+        let d = decision(TaskClass::Classify, RouteKind::Neural);
+        // An explicit short answer keeps the measured cap (p99 10 → 2×, at least 64).
+        let short = p
+            .plan(&d, &req("Это спам? Ответь только да или нет.", Mode::Fast, HardwareProfile::D), &snap(8000))
+            .unwrap();
+        assert_eq!(max_tokens(&short.steps[0]), 64);
+        assert!(short.reasons.iter().any(|r| r.starts_with("max_tokens 64: the user asked for a short answer")));
+        // Anything else gets the mode's full output budget, measured class or not.
+        for text in ["Это спам?", "Объясни, почему это письмо похоже на спам."]
+        {
+            let fast = p.plan(&d, &req(text, Mode::Fast, HardwareProfile::D), &snap(8000)).unwrap();
+            assert_eq!(max_tokens(&fast.steps[0]), 512, "{text}");
+            assert!(fast.reasons.iter().any(|r| r.starts_with("max_tokens 512: full fast output budget")), "{text}");
+        }
+        let chat = decision(TaskClass::ChatSimple, RouteKind::Neural);
+        let std = p.plan(&chat, &req("Какая столица Австралии?", Mode::Standard, HardwareProfile::B), &snap(8000));
+        assert_eq!(max_tokens(&std.unwrap().steps[0]), 1024);
+        let std_short = p
+            .plan(
+                &chat,
+                &req("Столица Австралии? Ответь одним словом.", Mode::Standard, HardwareProfile::B),
+                &snap(8000),
+            )
+            .unwrap();
+        assert_eq!(max_tokens(&std_short.steps[0]), 64, "chat_simple p99 25 → 2× = 50 → at least 64");
+        // Deep adds the thinking budget on top of the answer budget.
+        let deep = p.plan(&d, &req("Это спам?", Mode::Deep, HardwareProfile::D), &snap(8000)).unwrap();
+        assert_eq!(max_tokens(&deep.steps[0]), 1536 + 1024);
+        // A client override narrows (or raises) the budget the plan uses.
+        let mut r = Request::prompt("Какая столица Австралии?");
+        r.overrides.max_output_tokens = Some(2000);
+        let raised = p.plan(&chat, &normalize(r, &HardwareProfile::B.limits()), &snap(8000)).unwrap();
+        assert_eq!(max_tokens(&raised.steps[0]), 2000);
+    }
+
+    #[test]
+    fn formalize_steps_keep_a_small_cap() {
+        let p = planner();
+        for mode in [Mode::Fast, Mode::Standard, Mode::Deep] {
+            let plan = p
+                .plan(
+                    &decision(TaskClass::MathWord, RouteKind::Hybrid),
+                    &req("Сколько яблок? Ответь только числом.", mode, HardwareProfile::D),
+                    &snap(8000),
+                )
+                .unwrap();
+            assert_eq!(shape(&plan), vec![Some((true, false)), None], "{mode:?}");
+            // Unmeasured formalize: the expression cap, not the answer budget (no thinking).
+            assert_eq!(max_tokens(&plan.steps[0]), FORMALIZE_MAX_TOKENS, "{mode:?}");
+        }
     }
 
     #[test]
@@ -680,6 +1046,151 @@ mod tests {
             )
             .unwrap();
         assert_eq!(tier_of(&direct), NeuralTier::Small, "{:?}", direct.reasons);
+    }
+
+    #[test]
+    fn fallback_decisions_use_the_mode_tier_not_the_class_table() {
+        let p = planner();
+        let r = req("x", Mode::Standard, HardwareProfile::D);
+        // The table prefers small for direct math_word, but the class itself is a guess.
+        let mut d = decision(TaskClass::MathWord, RouteKind::Neural);
+        d.decided_by = FALLBACK.into();
+        let plan = p.plan(&d, &r, &snap(8000)).unwrap();
+        assert_eq!(tier_of(&plan), NeuralTier::Standard, "{:?}", plan.reasons);
+        assert!(plan.reasons.iter().any(|x| x.contains("classifier is unsure")), "{:?}", plan.reasons);
+        // Still a fallback after the engine re-planned it (`decided_by` rewritten, reasons kept).
+        let replanned = RouteDecision {
+            decided_by: format!("{REPLAN_PREFIX}hybrid"),
+            reasons: vec![format!("{UNSURE_REASON}: math_word p=0.30 < min_confidence 0.50")],
+            ..d.clone()
+        };
+        assert_eq!(tier_of(&p.plan(&replanned, &r, &snap(8000)).unwrap()), NeuralTier::Standard);
+        // Fast and Deep keep their mode tiers.
+        assert_eq!(
+            tier_of(&p.plan(&d, &req("x", Mode::Fast, HardwareProfile::D), &snap(8000)).unwrap()),
+            NeuralTier::Small
+        );
+        // A confident classifier decision keeps the measured choice.
+        let confident = decision(TaskClass::MathWord, RouteKind::Neural);
+        assert_eq!(tier_of(&p.plan(&confident, &r, &snap(8000)).unwrap()), NeuralTier::Small);
+    }
+
+    #[test]
+    fn prose_on_an_algorithmic_answer_adds_a_compose_step() {
+        let p = planner();
+        let d = decision(TaskClass::Arith, RouteKind::Algorithmic);
+        let plan = p.plan(&d, &req(PERCENT_STEPS, Mode::Standard, HardwareProfile::B), &snap(8000)).unwrap();
+        assert_eq!(plan.route, RouteKind::Hybrid);
+        assert!(matches!(&plan.steps[0].kind, StepKind::Algorithmic { handler } if handler == "auto"));
+        assert_eq!(shape(&plan), vec![None, Some((false, true))]);
+        assert_eq!(max_tokens(&plan.steps[1]), 1024, "the full Standard output budget");
+        assert_eq!(tier_of(&plan), NeuralTier::Standard, "chosen like a normal neural step of the class");
+        assert_eq!(plan.validators, vec![V_FORMAT.to_string(), V_LANGUAGE.to_string()], "text validators only");
+        assert!(plan.reasons.iter().any(|r| r == COMPOSE_REASON), "{:?}", plan.reasons);
+        assert_eq!(plan.max_escalations, 1);
+        // Deep: the writer thinks like any Deep neural step.
+        let deep = p.plan(&d, &req(PERCENT_STEPS, Mode::Deep, HardwareProfile::D), &snap(8000)).unwrap();
+        assert!(matches!(deep.steps[1].kind, StepKind::Neural { compose: true, thinking: true, max_tokens: 2560, .. }));
+        // Short and default questions keep the bare exact value.
+        for text in ["Сколько будет 2+2? Ответь только числом.", "Сколько будет 17% от 2450?"]
+        {
+            let bare = p.plan(
+                &detector(TaskClass::Arith, "arith"),
+                &req(text, Mode::Standard, HardwareProfile::B),
+                &snap(8000),
+            );
+            let bare = bare.unwrap();
+            assert_eq!(bare.route, RouteKind::Algorithmic, "{text}");
+            assert_eq!(bare.steps.len(), 1, "{text}");
+            assert!(bare.validators.is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn compose_is_skipped_where_the_bare_value_is_the_answer() {
+        let p = planner();
+        let r = |text: &str| req(text, Mode::Standard, HardwareProfile::B);
+        let bare = |plan: &ExecutionPlan| plan.route == RouteKind::Algorithmic && plan.steps.len() == 1;
+        // A trailing value-format instruction the Algorithmic Engine honours (Jafari Mix style).
+        // A plain value format is not prose ...
+        let plain = "Какая дата будет через 231 день после 2022-03-05? Ответь в формате ГГГГ-ММ-ДД.";
+        assert_eq!(answer_style(plain), AnswerStyle::Default);
+        let plan = p.plan(&detector(TaskClass::DateTime, "datetime"), &r(plain), &snap(8000)).unwrap();
+        assert!(bare(&plan), "{:?}", plan.reasons);
+        // ... and a prose request that still ends with a value format keeps the bare value.
+        let date = "Какая дата будет через 231 день после 2022-03-05? Объясни. Ответь в формате ГГГГ-ММ-ДД.";
+        assert_eq!(answer_style(date), AnswerStyle::Prose);
+        let plan = p.plan(&detector(TaskClass::DateTime, "datetime"), &r(date), &snap(8000)).unwrap();
+        assert!(bare(&plan), "{:?}", plan.reasons);
+        assert!(plan.reasons.iter().any(|x| x.contains("value-format instruction")), "{:?}", plan.reasons);
+        // Extraction: the result is the requested artifact.
+        let phones =
+            "Найди все номера телефонов и верни JSON-массив строк в формате +7XXXXXXXXXX. Текст: \"+7 900 123-45-67\"";
+        let plan = p.plan(&detector(TaskClass::RegexExtract, "extract"), &r(phones), &snap(8000)).unwrap();
+        assert!(bare(&plan), "{:?}", plan.reasons);
+        // Neural steps not allowed, or a forced route.
+        let mut no_neural = r(PERCENT_STEPS);
+        no_neural.budget.allow_neural = false;
+        assert!(bare(&p.plan(&decision(TaskClass::Arith, RouteKind::Algorithmic), &no_neural, &snap(8000)).unwrap()));
+        let mut forced = r(PERCENT_STEPS);
+        forced.request.force_route = Some(RouteKind::Algorithmic);
+        assert!(bare(&p.plan(&decision(TaskClass::Arith, RouteKind::Algorithmic), &forced, &snap(8000)).unwrap()));
+        // No model fits: the exact value is still returned, with the reason.
+        let plan = p.plan(&decision(TaskClass::Arith, RouteKind::Algorithmic), &r(PERCENT_STEPS), &snap(300)).unwrap();
+        assert!(bare(&plan));
+        assert!(plan.reasons.iter().any(|x| x.starts_with("compose skipped")), "{:?}", plan.reasons);
+    }
+
+    #[test]
+    fn prose_on_a_program_aided_answer_adds_a_compose_step() {
+        let p = planner();
+        let d = decision(TaskClass::MathWord, RouteKind::Hybrid);
+        let plan = p.plan(&d, &req(PETYA, Mode::Standard, HardwareProfile::B), &snap(8000)).unwrap();
+        assert_eq!(plan.route, RouteKind::Hybrid);
+        assert_eq!(shape(&plan), vec![Some((true, false)), None, Some((false, true))]);
+        assert!(matches!(&plan.steps[1].kind, StepKind::Algorithmic { handler } if handler == "arith"));
+        assert_eq!(model_of(&plan.steps[2]), model_of(&plan.steps[0]), "the formalize model writes the answer");
+        assert_eq!(max_tokens(&plan.steps[0]), FORMALIZE_MAX_TOKENS);
+        assert_eq!(max_tokens(&plan.steps[2]), 1024);
+        assert_eq!(plan.validators, compose_validators());
+        // The same task with a short-answer instruction keeps the benchmark plan.
+        let short = p
+            .plan(
+                &d,
+                &req(
+                    "У Пети было 5 яблок. Сколько яблок у Пети? Ответь только числом.",
+                    Mode::Standard,
+                    HardwareProfile::B,
+                ),
+                &snap(8000),
+            )
+            .unwrap();
+        assert_eq!(shape(&short), vec![Some((true, false)), None]);
+        assert!(short.validators.is_empty());
+    }
+
+    #[test]
+    fn several_numbered_questions_are_answered_directly() {
+        let p = planner();
+        let r = req(APPLES, Mode::Standard, HardwareProfile::B);
+        let plan = p.plan(&decision(TaskClass::MathWord, RouteKind::Hybrid), &r, &snap(8000)).unwrap();
+        assert_eq!(plan.route, RouteKind::Neural);
+        assert_eq!(shape(&plan), vec![Some((false, false))]);
+        assert_eq!(max_tokens(&plan.steps[0]), 1024);
+        assert!(plan.reasons.iter().any(|x| x.contains("2 numbered questions")), "{:?}", plan.reasons);
+        assert_eq!(tier_of(&plan), NeuralTier::Standard);
+        // Escalation never switches it to one program-aided expression (the plan is already
+        // at the top tier of the Standard ladder, so only a method switch could follow).
+        let next = p.escalate(&plan, "arith_recompute: wrong claim", &r, &snap(8000));
+        assert!(next.is_none(), "{next:?}");
+        // Without several questions the same direct plan would switch to program-aided.
+        let one = req("x", Mode::Standard, HardwareProfile::B);
+        let mut d = decision(TaskClass::MathWord, RouteKind::Neural);
+        d.decided_by = FALLBACK.into();
+        let direct = p.plan(&d, &one, &snap(8000)).unwrap();
+        assert_eq!((tier_of(&direct), shape(&direct)), (NeuralTier::Standard, vec![Some((false, false))]));
+        let switched = p.escalate(&direct, "arith_recompute: wrong claim", &one, &snap(8000)).unwrap();
+        assert_eq!(shape(&switched), vec![Some((true, false)), None]);
     }
 
     #[test]
@@ -728,6 +1239,56 @@ mod tests {
         let next = p.escalate(&first, "bad number", &r, &snap(8000)).unwrap();
         assert!(matches!(next.steps[0].kind, StepKind::Neural { formalize: false, .. }), "{:?}", next.reasons);
         assert_eq!(next.max_escalations, 0);
+        // A direct prose answer that fails the arithmetic check switches to program-aided and
+        // keeps the explanation: formalize → compute → compose (the re-plan after an
+        // algorithmic refusal, as in the live "покажи вычисления" case).
+        let prose = req(PERCENT_STEPS, Mode::Standard, HardwareProfile::B);
+        let mut d = decision(TaskClass::Arith, RouteKind::Neural);
+        d.decided_by = format!("{REPLAN_PREFIX}hybrid");
+        let direct = p.plan(&d, &prose, &snap(8000)).unwrap();
+        assert_eq!(shape(&direct), vec![Some((false, false))]);
+        assert_eq!(max_tokens(&direct.steps[0]), 1024);
+        let switched = p.escalate(&direct, "arith_recompute: wrong", &prose, &snap(8000)).unwrap();
+        assert_eq!(shape(&switched), vec![Some((true, false)), None, Some((false, true))], "{:?}", switched.reasons);
+        assert_eq!(switched.validators, compose_validators());
+    }
+
+    #[test]
+    fn compose_plans_escalate_the_writer_and_keep_the_exact_values() {
+        let p = planner();
+        let r = req(PERCENT_STEPS, Mode::Deep, HardwareProfile::D);
+        let d = detector(TaskClass::Arith, "arith");
+        let mut small = r.clone();
+        small.budget.max_tier = NeuralTier::Small;
+        let first = p.plan(&d, &small, &snap(8000)).unwrap();
+        assert_eq!(tier_of(&first), NeuralTier::Small);
+        let second = p.escalate(&first, "language_match: wrong language", &r, &snap(8000)).unwrap();
+        assert!(matches!(&second.steps[0].kind, StepKind::Algorithmic { handler } if handler == "arith"));
+        assert_eq!(shape(&second), vec![None, Some((false, true))]);
+        assert_eq!(tier_of(&second), NeuralTier::Standard);
+        assert_eq!(second.validators, compose_validators());
+        assert_eq!(second.max_escalations, 1);
+        let third = p.escalate(&second, "format_length: too long", &r, &snap(8000)).unwrap();
+        assert_eq!(tier_of(&third), NeuralTier::Deep);
+        assert!(p.escalate(&third, "x", &r, &snap(8000)).is_none(), "no higher tier and no method switch");
+        // A pinned writer is never replaced.
+        let mut pinned = small.clone();
+        pinned.request.model = Some(ModelId::new("small"));
+        let plan = p.plan(&d, &pinned, &snap(8000)).unwrap();
+        assert!(p.escalate(&plan, "x", &pinned, &snap(8000)).is_none());
+
+        // formalize → compute → compose: tier up for both model steps, then stop (no switch
+        // to a direct answer that would drop the computed value).
+        let r = req(PETYA, Mode::Deep, HardwareProfile::D);
+        let mut low = r.clone();
+        low.budget.max_tier = NeuralTier::Standard;
+        let first = p.plan(&decision(TaskClass::MathWord, RouteKind::Hybrid), &low, &snap(8000)).unwrap();
+        assert_eq!(shape(&first), vec![Some((true, false)), None, Some((false, true))]);
+        let next = p.escalate(&first, "language_match: wrong language", &r, &snap(8000)).unwrap();
+        assert_eq!(shape(&next), vec![Some((true, false)), None, Some((false, true))], "{:?}", next.reasons);
+        assert_eq!(tier_of(&next), NeuralTier::Deep);
+        assert_eq!(model_of(&next.steps[2]), Some(ModelId::new("deep")));
+        assert!(p.escalate(&next, "x", &r, &snap(8000)).is_none());
     }
 
     #[test]
