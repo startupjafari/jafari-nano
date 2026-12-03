@@ -24,6 +24,7 @@ docker run -d --name "$NAME" --cpuset-cpus 0,2 --memory 2g --memory-swap 2g --ne
   -v "$JN_HOME:/home/jn/.cache/jafari-nano:ro" -v "$BIN:/opt/jafari-nano:ro" -v "$OUT:/out" \
   -e HOME=/home/jn -e XDG_CONFIG_HOME=/out/config \
   -e JAFARI_NANO_ENGINE__DATA_DIR=/out/data \
+  -e JAFARI_NANO_INFERENCE__SAMPLING=greedy \
   -e JAFARI_NANO_INFERENCE__RUNTIME_DIR=/home/jn/.cache/jafari-nano/runtimes \
   -e JAFARI_NANO_INFERENCE__MODELS_DIR=/home/jn/.cache/jafari-nano/models \
   "$IMAGE" sleep infinity >/dev/null || { log "docker run failed"; exit 1; }
