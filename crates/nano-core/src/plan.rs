@@ -42,6 +42,11 @@ pub enum StepKind {
         /// Ask the model for a formal representation (expression/JSON) that the next
         /// step computes or validates (program-aided, "нейросеть предлагает, алгоритм считает").
         formalize: bool,
+        /// Write the final answer around exact results of earlier algorithmic steps
+        /// (calculator as a tool): the prompt carries the verified values and the model
+        /// writes the explanation, steps or requested format around them.
+        #[serde(default)]
+        compose: bool,
     },
 }
 

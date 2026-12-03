@@ -126,6 +126,14 @@ pub struct InferenceConfig {
     pub parallel_slots: Option<u32>,
     pub batch_size: Option<u32>,
     pub ubatch_size: Option<u32>,
+    /// Sampling of interactive answers: `"chat"` (the values below) or `"greedy"`
+    /// (temperature 0, fixed seed: reproducible; benchmarks and evals always use greedy).
+    pub sampling: String,
+    pub temperature: f32,
+    pub top_p: f32,
+    pub top_k: u32,
+    /// Discourages loops in small models (0 = off).
+    pub presence_penalty: f32,
     /// Allow remote providers at all. Requests must also allow them.
     pub allow_remote: bool,
     pub providers: Vec<ProviderConfig>,
@@ -148,6 +156,11 @@ impl Default for InferenceConfig {
             parallel_slots: None,
             batch_size: None,
             ubatch_size: None,
+            sampling: "chat".to_string(),
+            temperature: 0.7,
+            top_p: 0.8,
+            top_k: 20,
+            presence_penalty: 1.0,
             allow_remote: false,
             providers: Vec::new(),
         }
@@ -534,6 +547,18 @@ impl NanoConfig {
         positive("inference.request_timeout_secs", inf.request_timeout_secs)?;
         if !matches!(inf.kv_cache_type.as_str(), "f16" | "q8_0") {
             return Err(NanoError::config("inference.kv_cache_type", "must be \"f16\" or \"q8_0\""));
+        }
+        if !matches!(inf.sampling.as_str(), "chat" | "greedy") {
+            return Err(NanoError::config("inference.sampling", "must be \"chat\" or \"greedy\""));
+        }
+        if !(0.0..=2.0).contains(&inf.temperature) {
+            return Err(NanoError::config("inference.temperature", "must be in 0..=2"));
+        }
+        if !(inf.top_p > 0.0 && inf.top_p <= 1.0) {
+            return Err(NanoError::config("inference.top_p", "must be in (0, 1]"));
+        }
+        if !(-2.0..=2.0).contains(&inf.presence_penalty) {
+            return Err(NanoError::config("inference.presence_penalty", "must be in -2..=2"));
         }
         for (i, p) in inf.providers.iter().enumerate() {
             if !(p.base_url.starts_with("http://") || p.base_url.starts_with("https://")) {

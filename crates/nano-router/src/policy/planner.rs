@@ -277,6 +277,7 @@ impl AdaptivePlanner {
                 context_tokens: budget.max_context_tokens,
                 thinking,
                 formalize: kind == Kind::Formalize,
+                compose: false,
             },
             timeout_ms: budget.max_latency_ms,
         }
