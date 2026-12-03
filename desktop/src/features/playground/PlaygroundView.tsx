@@ -1,11 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
-import { MessageSquare, Plus, Send, Square, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  CircleStop,
+  MessageSquare,
+  Plus,
+  Scissors,
+  Send,
+  Square,
+  StepForward,
+  Trash2,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
 
 import { NanoApiError, describeError } from '../../api/errors';
 import type { ChatMessage, Mode } from '../../api/types';
 import { Unavailable } from '../../components/states';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
+import { num, plural } from '../../lib/format';
 import { sectionById } from '../../app/sections';
 import { cn } from '../../shared/lib/utils';
 import { Button } from '../../shared/ui/button';
@@ -21,7 +33,15 @@ import {
 import { Textarea } from '../../shared/ui/textarea';
 import { ToggleSwitch } from '../../shared/ui/toggle-switch';
 import { MessageMeta } from './MessageMeta';
-import { usePlayground, type PlayMessage } from './store';
+import {
+  ANSWER_LENGTHS,
+  maxTokensOf,
+  readAnswerLength,
+  usePlayground,
+  writeAnswerLength,
+  type AnswerLength,
+  type PlayMessage,
+} from './store';
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'fast', label: 'Fast' },
@@ -31,6 +51,9 @@ const MODES: { value: Mode; label: string }[] = [
 
 /** Radix Select forbids `''`: "no model to choose" is a sentinel. */
 const NONE = '__none__';
+
+/** What «Продолжить» sends after an answer cut by the length limit (`finish_reason: length`). */
+const CONTINUE_PROMPT = 'Продолжи с того места, где остановился.';
 
 /** In-flight streams by assistant message id (abort + server-side cancel). */
 const inflight = new Map<string, { ctl: AbortController; requestId: string }>();
@@ -44,6 +67,7 @@ export function PlaygroundView() {
   const [model, setModel] = useState('auto');
   const [mode, setMode] = useState<Mode>('standard');
   const [useMemory, setUseMemory] = useState(false);
+  const [answerLength, setAnswerLength] = useState<AnswerLength>(readAnswerLength);
   const [input, setInput] = useState('');
   const streaming = active?.messages.some((m) => m.status === 'streaming') ?? false;
   const listRef = useRef<HTMLDivElement>(null);
@@ -54,24 +78,34 @@ export function PlaygroundView() {
   const modelIds = (models.data ?? []).map((m) => m.record.spec.id);
   const effectiveModel = routing || model !== 'auto' ? model : (modelIds[0] ?? null);
   const canSend = chat && !!client && effectiveModel !== null;
+  const canStart = canSend && !streaming;
 
-  const lastLen = active?.messages.at(-1)?.content.length ?? 0;
+  const last = active?.messages.at(-1);
+  const lastLen = last?.content.length ?? 0;
   useEffect(() => {
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [active?.messages.length, lastLen]);
+    // The status too: a notice (cut by the limit, stopped, failed) appears when a stream ends.
+  }, [active?.messages.length, lastLen, last?.status]);
 
-  async function send() {
-    const text = input.trim();
-    if (!text || !client || streaming || effectiveModel === null) return;
+  /**
+   * One turn: the session's finished history plus `text`, with the header's model, mode,
+   * answer length and memory flag, under the session's `nano.session_id`. Both the input
+   * and «Продолжить» go through here.
+   */
+  async function send(text: string) {
+    if (!client || effectiveModel === null) return;
     const sid = active?.id ?? newSession();
     const st = usePlayground.getState();
-    const history: ChatMessage[] = (st.sessions.find((s) => s.id === sid)?.messages ?? [])
+    const prior = st.sessions.find((s) => s.id === sid)?.messages ?? [];
+    // The store, not this render's `streaming`: a double click must not start two streams.
+    if (prior.some((m) => m.status === 'streaming')) return;
+    const history: ChatMessage[] = prior
       .filter((m) => m.status === 'done' && m.content)
       .map((m) => ({ role: m.role, content: m.content }));
     st.addMessage(sid, { role: 'user', content: text, status: 'done' });
     const aid = st.addMessage(sid, { role: 'assistant', content: '', status: 'streaming' });
-    setInput('');
+    const maxTokens = maxTokensOf(answerLength);
     const ctl = new AbortController();
     const requestId = `desk-${aid.slice(4, 40)}`;
     inflight.set(aid, { ctl, requestId });
@@ -80,6 +114,7 @@ export function PlaygroundView() {
         {
           model: effectiveModel,
           messages: [...history, { role: 'user', content: text }],
+          max_tokens: maxTokens,
           nano: { mode, session_id: sid.slice(0, 128), use_memory: useMemory || undefined },
         },
         {
@@ -101,6 +136,7 @@ export function PlaygroundView() {
           clientTtftMs: r.clientTtftMs,
           mode,
           pinnedModel: effectiveModel,
+          maxTokens,
         },
       });
     } catch (e) {
@@ -115,6 +151,17 @@ export function PlaygroundView() {
     } finally {
       inflight.delete(aid);
     }
+  }
+
+  function submit() {
+    const text = input.trim();
+    if (!text || !canStart) return;
+    setInput('');
+    void send(text);
+  }
+
+  function continueAnswer() {
+    if (canStart) void send(CONTINUE_PROMPT);
   }
 
   async function cancel() {
@@ -219,6 +266,37 @@ export function PlaygroundView() {
               aria-label="Режим Adaptive Compute"
               compact
             />
+            <div className="flex items-center gap-2">
+              <label className="text-label" htmlFor="pg-length">
+                Длина ответа
+              </label>
+              <Select
+                value={answerLength}
+                onValueChange={(v) => {
+                  setAnswerLength(v as AnswerLength);
+                  writeAnswerLength(v as AnswerLength);
+                }}
+              >
+                <SelectTrigger
+                  id="pg-length"
+                  size="md"
+                  className="w-24"
+                  title="Авто — длину выбирает движок по типу вопроса. Число — до скольких токенов отвечать; движок ограничит его потолком режима."
+                >
+                  {/* The list says «до N токенов»; the trigger stays narrow in the toolbar. */}
+                  <SelectValue>
+                    {ANSWER_LENGTHS.find((l) => l.value === answerLength)?.short}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {ANSWER_LENGTHS.map((l) => (
+                    <SelectItem key={l.value} value={l.value}>
+                      {l.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <label className="flex items-center gap-2 text-label">
               <ToggleSwitch checked={useMemory} onChange={setUseMemory} label="Память сессии" />
               Память сессии
@@ -259,7 +337,15 @@ export function PlaygroundView() {
                       : 'Задайте вопрос. Под ответом будут время, токены и модель, которая ответила.'}
                   </p>
                 ) : (
-                  active.messages.map((m) => <Bubble key={m.id} m={m} />)
+                  active.messages.map((m, i, all) => (
+                    <Bubble
+                      key={m.id}
+                      m={m}
+                      // Only the latest answer continues: the request carries the whole history.
+                      onContinue={i === all.length - 1 ? continueAnswer : undefined}
+                      continueDisabled={!canStart}
+                    />
+                  ))
                 )}
               </div>
             </div>
@@ -269,7 +355,7 @@ export function PlaygroundView() {
             className="flex items-end gap-2 border-t border-border p-3"
             onSubmit={(e) => {
               e.preventDefault();
-              void send();
+              submit();
             }}
           >
             <Textarea
@@ -285,7 +371,7 @@ export function PlaygroundView() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
-                  void send();
+                  submit();
                 }
               }}
               rows={2}
@@ -309,7 +395,16 @@ export function PlaygroundView() {
   );
 }
 
-function Bubble({ m }: { m: PlayMessage }) {
+function Bubble({
+  m,
+  onContinue,
+  continueDisabled = false,
+}: {
+  m: PlayMessage;
+  /** Set on the latest message only: «Продолжить» under an answer cut by the length limit. */
+  onContinue?: () => void;
+  continueDisabled?: boolean;
+}) {
   if (m.role === 'user') {
     return (
       <div className="flex justify-end" data-role="user">
@@ -319,23 +414,112 @@ function Bubble({ m }: { m: PlayMessage }) {
       </div>
     );
   }
+  const truncated = m.status === 'done' && m.meta?.finishReason === 'length';
+  const tokens = m.meta?.usage?.completion_tokens || m.meta?.nano?.stats?.completion_tokens || 0;
   return (
-    <div className="flex flex-col gap-2" data-role="assistant" data-status={m.status}>
-      <div className="max-w-[95%] rounded-xl border border-border bg-card px-3 py-2 whitespace-pre-wrap">
-        {m.content ||
-          (m.status === 'streaming' ? (
-            <span className="animate-pulse text-muted-foreground">…</span>
-          ) : null)}
-        {m.status === 'cancelled' && (
-          <p className="mt-1 text-caption text-muted-foreground">Отменено.</p>
-        )}
-        {m.status === 'error' && m.error && (
-          <p className="mt-1 text-caption text-destructive">
-            {m.error.message} <span className="font-mono">({m.error.code})</span>
+    <div
+      className="flex flex-col gap-2"
+      data-role="assistant"
+      data-status={m.status}
+      data-finish={m.meta?.finishReason ?? undefined}
+    >
+      {(m.content || m.status === 'streaming') && (
+        <div
+          className={cn(
+            'max-w-[95%] rounded-xl border bg-card px-3 py-2 whitespace-pre-wrap',
+            m.status === 'error'
+              ? 'border-destructive/40'
+              : m.status === 'cancelled'
+                ? 'border-dashed border-border'
+                : 'border-border',
+          )}
+        >
+          {m.content || <span className="animate-pulse text-muted-foreground">…</span>}
+        </div>
+      )}
+      {truncated && (
+        <Notice
+          tone="warning"
+          icon={Scissors}
+          data-truncated=""
+          action={
+            onContinue && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={continueDisabled}
+                onClick={onContinue}
+                title={`Отправить в этот диалог: «${CONTINUE_PROMPT}»`}
+              >
+                <StepForward aria-hidden />
+                Продолжить
+              </Button>
+            )
+          }
+        >
+          <span className="font-medium">Ответ обрезан по лимиту длины</span>
+          {tokens > 0 && (
+            <span className="text-muted-foreground">
+              {' '}
+              · {num(tokens)} {plural(tokens, 'токен', 'токена', 'токенов')}
+            </span>
+          )}
+        </Notice>
+      )}
+      {m.status === 'cancelled' && (
+        <Notice tone="muted" icon={CircleStop} data-cancelled="">
+          {m.content
+            ? 'Генерация остановлена, ответ неполный.'
+            : 'Генерация остановлена до начала ответа.'}
+        </Notice>
+      )}
+      {m.status === 'error' && (
+        <Notice tone="destructive" icon={TriangleAlert} role="alert" data-error="">
+          <p className="break-words">
+            {m.content ? 'Ответ прерван ошибкой' : 'Ответ не получен'}
+            {m.error ? `: ${m.error.message}` : '.'}
           </p>
-        )}
-      </div>
+          {m.error && (
+            <p className="font-mono text-mono text-muted-foreground">код: {m.error.code}</p>
+          )}
+        </Notice>
+      )}
       {m.meta && <MessageMeta meta={m.meta} />}
+    </div>
+  );
+}
+
+const NOTICE_TONE = {
+  warning: { box: 'border-warning/40 bg-warning/10', icon: 'text-warning' },
+  muted: { box: 'border-border bg-muted/50', icon: 'text-muted-foreground' },
+  destructive: { box: 'border-destructive/30 bg-destructive/5', icon: 'text-destructive' },
+} as const;
+
+/** A strip under an answer: how it ended when that was not a normal stop. */
+function Notice({
+  tone,
+  icon: Icon,
+  action,
+  children,
+  className,
+  ...props
+}: ComponentProps<'div'> & {
+  tone: keyof typeof NOTICE_TONE;
+  icon: LucideIcon;
+  action?: ReactNode;
+}) {
+  return (
+    <div
+      className={cn(
+        'flex max-w-[95%] items-center gap-3 rounded-lg border px-3 py-2 text-body',
+        NOTICE_TONE[tone].box,
+        className,
+      )}
+      {...props}
+    >
+      <Icon className={cn('size-4 shrink-0', NOTICE_TONE[tone].icon)} aria-hidden />
+      <div className="min-w-0 flex-1">{children}</div>
+      {action && <div className="shrink-0">{action}</div>}
     </div>
   );
 }

@@ -18,6 +18,8 @@ export interface PlayMeta {
   clientTtftMs: number | null;
   mode: Mode;
   pinnedModel: string;
+  /** `max_tokens` the Desktop asked for; absent when the engine chose the length («Авто»). */
+  maxTokens?: number;
 }
 
 export interface PlayMessage {
@@ -39,8 +41,36 @@ export interface PlaySession {
 }
 
 const KEY = 'jafari-nano.desktop.playground';
+const LENGTH_KEY = 'jafari-nano.desktop.playground.answer-length';
 const MAX_SESSIONS = 50;
 const MAX_MESSAGES = 200;
+
+/**
+ * «Длина ответа»: `auto` sends no `max_tokens` (the engine picks the length for the task
+ * class); a number asks for up to that many tokens, and the engine clamps it to the
+ * mode's ceiling. A per-device setting, like the history.
+ */
+export type AnswerLength = 'auto' | '1024' | '2048';
+
+export const ANSWER_LENGTHS: readonly { value: AnswerLength; label: string; short: string }[] = [
+  { value: 'auto', label: 'Авто', short: 'Авто' },
+  { value: '1024', label: 'до 1024 токенов', short: '1024' },
+  { value: '2048', label: 'до 2048 токенов', short: '2048' },
+];
+
+export function readAnswerLength(): AnswerLength {
+  const v = readJson<unknown>(LENGTH_KEY, 'auto');
+  return ANSWER_LENGTHS.some((l) => l.value === v) ? (v as AnswerLength) : 'auto';
+}
+
+export function writeAnswerLength(v: AnswerLength): void {
+  writeJson(LENGTH_KEY, v);
+}
+
+/** `max_tokens` for the chat request; `undefined` leaves the choice to the engine. */
+export function maxTokensOf(v: AnswerLength): number | undefined {
+  return v === 'auto' ? undefined : Number(v);
+}
 
 function uid(prefix: string): string {
   const c = globalThis.crypto;
