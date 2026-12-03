@@ -6,6 +6,7 @@
 //! This crate is **coordinator-owned**: other crates depend on it and must not change
 //! it unilaterally (ТЗ §22 rule 3). See `docs/ARCHITECTURE.md` §6–7.
 
+pub mod answer_style;
 pub mod budget;
 pub mod config;
 pub mod error;
@@ -20,6 +21,7 @@ pub mod resources;
 pub mod task;
 pub mod traits;
 
+pub use answer_style::{AnswerStyle, answer_style, numbered_questions};
 pub use budget::{Budget, BudgetOverrides};
 pub use config::{LoadedConfig, NanoConfig};
 pub use error::{ErrorBody, NanoError, NanoResult};

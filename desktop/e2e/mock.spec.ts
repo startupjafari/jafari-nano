@@ -31,6 +31,23 @@ test.describe('mock daemon (router attached)', () => {
     await shot(page, 'mock-playground');
   });
 
+  test('playground marks an answer cut by the length limit and continues it', async ({ page }) => {
+    await openApp(page, MOCK, 'playground');
+    await expectConnected(page);
+    await page.getByRole('textbox', { name: 'Сообщение' }).fill('Составь подробный план на месяц');
+    await page.getByRole('button', { name: 'Отправить' }).click();
+    const cut = page.locator('[data-role="assistant"][data-finish="length"]');
+    await expect(cut.locator('[data-truncated]')).toContainText('Ответ обрезан по лимиту длины');
+    await cut.getByRole('button', { name: 'Продолжить' }).click();
+    await expect(page.locator('[data-role="user"]').last()).toHaveText(
+      'Продолжи с того места, где остановился.',
+    );
+    const rest = page.locator('[data-role="assistant"]').last();
+    await expect(rest).toHaveAttribute('data-status', 'done');
+    await expect(rest).toContainText('неделя 3 — практика, неделя 4 — итоги.');
+    await expect(page.getByRole('button', { name: 'Продолжить' })).toHaveCount(0);
+  });
+
   test('router shows decisions and statistics', async ({ page }) => {
     await openApp(page, MOCK, 'router');
     await expectConnected(page);

@@ -29,6 +29,6 @@ pub mod stats;
 pub use builder::EngineBuilder;
 pub use catalog::ManagerCatalog;
 pub use engine::{Engine, Explanation};
-pub use neural::NeuralExecutor;
+pub use neural::{NeuralExecutor, Sampling};
 pub use snapshot::CachedSnapshot;
 pub use stats::EngineStats;

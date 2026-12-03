@@ -397,7 +397,9 @@ impl LlamaServerBackend {
         let port = inst.port.load(Ordering::SeqCst);
         let (wire, path, body) = match &req.prompt {
             Some(_) => (Wire::LlamaCompletion, "/completion", genstream::llama_completion_body(&req)),
-            None => (Wire::Chat, "/v1/chat/completions", genstream::chat_body(&req, None, true)),
+            None => {
+                (Wire::Chat, "/v1/chat/completions", genstream::chat_body(&req, None, genstream::Dialect::LlamaServer))
+            }
         };
         let rb =
             self.shared.client.post(format!("http://127.0.0.1:{port}{path}")).bearer_auth(&inst.api_key).json(&body);

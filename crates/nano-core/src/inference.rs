@@ -69,6 +69,9 @@ pub struct GenParams {
     pub temperature: f32,
     pub top_p: f32,
     pub top_k: u32,
+    /// OpenAI-style presence penalty (llama.cpp `presence_penalty`); 0 = off.
+    #[serde(default)]
+    pub presence_penalty: f32,
     pub seed: Option<u64>,
     pub stop: Vec<String>,
     /// Allow the model's reasoning/"thinking" mode when it has one.
@@ -85,6 +88,7 @@ impl Default for GenParams {
             temperature: 0.2,
             top_p: 0.95,
             top_k: 40,
+            presence_penalty: 0.0,
             seed: None,
             stop: Vec::new(),
             thinking: false,
