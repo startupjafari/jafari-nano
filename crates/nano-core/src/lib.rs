@@ -21,7 +21,7 @@ pub mod resources;
 pub mod task;
 pub mod traits;
 
-pub use answer_style::{AnswerStyle, answer_style};
+pub use answer_style::{AnswerStyle, answer_style, numbered_questions};
 pub use budget::{Budget, BudgetOverrides};
 pub use config::{LoadedConfig, NanoConfig};
 pub use error::{ErrorBody, NanoError, NanoResult};

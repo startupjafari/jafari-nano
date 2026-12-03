@@ -47,6 +47,25 @@ const SHORT: &[&str] = &[
     "без комментариев",
     "ответь да или нет",
     "только да или нет",
+    "«да» или «нет»",
+    "ответь только",
+    "напиши только",
+    "выведи только",
+    "верни только",
+    "дай только",
+    "укажи только",
+    "только json",
+    "ответь коротко",
+    "коротко ответь",
+    "ответь одной фразой",
+    "одним предложением",
+    "в одном предложении",
+    "в двух предложениях",
+    "в 1–2 предложениях",
+    "в 1-2 предложениях",
+    "ответь именем",
+    "ответь числом",
+    "ответь словом",
     "answer only",
     "only the answer",
     "only the number",
@@ -60,7 +79,25 @@ const SHORT: &[&str] = &[
     "no explanation",
     "without explanation",
     "yes or no only",
+    "answer yes or no",
+    "in one sentence",
+    "in 1–2 sentences",
+    "in 1-2 sentences",
+    "in two sentences",
+    "json only",
+    "only json",
+    "only the json",
 ];
+
+/// English "answer/reply/respond/return/output ... only" within one sentence
+/// ("Answer with the option letter only.").
+fn english_only_instruction(folded: &str) -> bool {
+    folded.split(['.', '!', '?', '\n']).any(|sentence| {
+        let words: Vec<&str> = sentence.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        words.contains(&"only")
+            && words.iter().any(|w| matches!(*w, "answer" | "reply" | "respond" | "return" | "output" | "give"))
+    })
+}
 
 /// Prose markers: matched as substrings of the folded text.
 const PROSE: &[&str] = &[
@@ -81,8 +118,6 @@ const PROSE: &[&str] = &[
     "ход решения",
     "с решением",
     "с объяснением",
-    "в формате",
-    "ответ дай",
     "решение:",
     "explain",
     "why",
@@ -91,7 +126,6 @@ const PROSE: &[&str] = &[
     "show the steps",
     "show the calculation",
     "show your calculation",
-    "in the format",
     "justify",
 ];
 
@@ -99,24 +133,26 @@ fn fold(text: &str) -> String {
     text.to_lowercase().replace('ё', "е")
 }
 
-/// Lines that start a numbered list item: `1.`, `2)`, `3 .`
-fn numbered_items(text: &str) -> usize {
-    text.lines()
-        .filter(|l| {
-            let t = l.trim_start();
-            let digits = t.chars().take_while(char::is_ascii_digit).count();
-            digits > 0 && digits <= 2 && matches!(t[digits..].trim_start().chars().next(), Some('.' | ')'))
-        })
-        .count()
+/// Is this line a numbered list item (`1.`, `2)`, `3 .`)?
+fn is_numbered(line: &str) -> bool {
+    let t = line.trim_start();
+    let digits = t.chars().take_while(char::is_ascii_digit).count();
+    digits > 0 && digits <= 2 && matches!(t[digits..].trim_start().chars().next(), Some('.' | ')'))
+}
+
+/// Numbered list items that are questions (contain `?`): "1. Сколько яблок всего?".
+/// Numbered *data* (two texts to compare, options) does not count.
+pub fn numbered_questions(text: &str) -> usize {
+    text.lines().filter(|l| is_numbered(l) && l.contains('?')).count()
 }
 
 /// Classify the answer the user asked for (see the module docs).
 pub fn answer_style(text: &str) -> AnswerStyle {
     let f = fold(text);
-    if SHORT.iter().any(|p| f.contains(p)) {
+    if SHORT.iter().any(|p| f.contains(p)) || english_only_instruction(&f) {
         return AnswerStyle::Short;
     }
-    if PROSE.iter().any(|p| f.contains(p)) || numbered_items(text) >= 2 || f.matches('?').count() >= 2 {
+    if PROSE.iter().any(|p| f.contains(p)) || numbered_questions(text) >= 2 || f.matches('?').count() >= 2 {
         return AnswerStyle::Prose;
     }
     AnswerStyle::Default
@@ -133,6 +169,10 @@ mod tests {
         assert_eq!(answer_style("What is 2+2? Answer with a number only."), AnswerStyle::Short);
         // Short wins over prose markers.
         assert_eq!(answer_style("Почему 2+2=4? Ответь только числом."), AnswerStyle::Short);
+        assert_eq!(answer_style("Переведи на английский. Ответь только переводом."), AnswerStyle::Short);
+        assert_eq!(answer_style("Which option fits? Answer with the option letter only."), AnswerStyle::Short);
+        assert_eq!(answer_style("Извлеки поля. Только JSON."), AnswerStyle::Short);
+        assert_eq!(answer_style("Это спам? Ответь «да» или «нет»."), AnswerStyle::Short);
     }
 
     #[test]
@@ -154,11 +194,17 @@ mod tests {
         assert_eq!(answer_style("Сколько будет 17% от 2450?"), AnswerStyle::Default);
         assert_eq!(answer_style("Как посмотреть логи в docker контейнере pension-api?"), AnswerStyle::Default);
         assert_eq!(answer_style("Ответь кратко и структурированно: что делать?"), AnswerStyle::Default);
+        // A value format is not a request for prose.
+        assert_eq!(answer_style("Какая дата будет через 10 дней? Ответь в формате ГГГГ-ММ-ДД."), AnswerStyle::Default);
+        // Numbered data (texts to compare) is not several questions.
+        assert_eq!(answer_style("Насколько похожи тексты:\n1) Кот спит.\n2) Кошка дремлет."), AnswerStyle::Default);
+        assert_eq!(answer_style("Only a few people came. What happened?"), AnswerStyle::Default);
     }
 
     #[test]
-    fn numbered_items_are_counted() {
-        assert_eq!(numbered_items("1. a\n2) b\n 3 . c\n10. d\n2026 год"), 4);
-        assert_eq!(numbered_items("В 2026 году"), 0);
+    fn numbered_questions_are_counted() {
+        assert_eq!(numbered_questions("1. a?\n2) b?\n 3 . c\n10. d?\n2026 год?"), 3);
+        assert_eq!(numbered_questions("1) Кот спит.\n2) Кошка дремлет."), 0);
+        assert_eq!(numbered_questions("В 2026 году?"), 0);
     }
 }
