@@ -537,7 +537,7 @@ async fn unsupported_and_unavailable_features() {
                 .unwrap_err();
             assert_eq!(e.code(), "unsupported", "no dimension truncation");
         }
-        Err(e) => assert_eq!(e.code(), "not_found", "{e:?}"),
+        Err(e) => assert_eq!((e.code(), e.status()), ("unsupported", Some(501)), "{e:?}"),
     }
     let list = c.benchmarks(10, false).await.unwrap();
     assert_eq!(list["results"], serde_json::json!([]));
