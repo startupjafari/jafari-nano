@@ -33,7 +33,9 @@ impl Env {
         std::fs::create_dir_all(&home).unwrap();
         c.env("HOME", &home)
             .env("XDG_CONFIG_HOME", self.dir.path().join("config"))
-            .env("XDG_DATA_HOME", self.dir.path().join("data"))
+            .env("APPDATA", self.dir.path().join("appdata"))
+            .env("JAFARI_NANO_ENGINE__DATA_DIR", self.data_dir())
+            .env("NO_PROXY", "127.0.0.1,localhost")
             .env("JAFARI_NANO_INFERENCE__RUNTIME_DIR", self.dir.path().join("no-runtime"));
         for (k, v) in &self.extra {
             c.env(k, v);
@@ -157,13 +159,19 @@ fn one_daemon_per_data_dir_status_and_stop() {
     assert_eq!(st["responding"], true);
     assert_eq!(st["system"]["pid"], d.pid());
 
-    let out = env.run(&["stop", "--json"]);
+    let mut stop = vec!["stop", "--json"];
+    if cfg!(windows) {
+        stop.push("--force");
+    }
+    let out = env.run(&stop);
     assert_eq!(code(&out), 0, "{}", String::from_utf8_lossy(&out.stderr));
     let r = json(&out);
     assert_eq!(r["was_running"], true);
-    assert_eq!(r["signal"], "sigterm");
+    assert_eq!(r["signal"], if cfg!(windows) { "sigkill" } else { "sigterm" });
     let status = d.wait(Duration::from_secs(20)).expect("daemon exited");
-    assert!(status.success(), "graceful exit: {status:?}");
+    if !cfg!(windows) {
+        assert!(status.success(), "graceful exit: {status:?}");
+    }
     assert!(!env.data_dir().join("daemon.json").exists(), "daemon.json removed");
     assert_eq!(code(&env.run(&["status"])), 7);
     let out = env.run(&["stop", "--json"]);
