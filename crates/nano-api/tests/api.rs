@@ -71,14 +71,14 @@ async fn system_and_metrics() {
     assert_eq!(r.status(), 200);
     assert!(r.headers()["content-type"].to_str().unwrap().starts_with("text/plain"));
     let text = r.text().await.unwrap();
-    for name in [
-        "nano_http_requests_total",
-        "nano_http_request_duration_seconds_bucket",
-        "nano_process_resident_memory_bytes",
-        "nano_uptime_seconds",
-    ] {
+    for name in ["nano_http_requests_total", "nano_http_request_duration_seconds_bucket", "nano_uptime_seconds"] {
         assert!(text.contains(name), "missing metric {name}:\n{text}");
     }
+    assert_eq!(
+        text.contains("nano_process_resident_memory_bytes"),
+        cfg!(target_os = "linux"),
+        "process metrics are available on Linux"
+    );
     assert!(text.contains("route=\"/api/v1/system\""), "requests are labelled by matched route");
     h.shutdown().await;
 }
