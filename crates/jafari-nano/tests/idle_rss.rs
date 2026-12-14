@@ -56,7 +56,7 @@ fn smaps_summary(pid: u32) -> String {
             _ => {}
         }
     }
-    rows.sort_by(|a, b| b.0.cmp(&a.0));
+    rows.sort_by_key(|r| std::cmp::Reverse(r.0));
     rows.iter().map(|(k, h)| format!("  {k:>6} KiB  {h}\n")).collect()
 }
 
