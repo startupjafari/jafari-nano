@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   CircleStop,
+  Info,
   MessageSquare,
   Plus,
   Scissors,
@@ -9,19 +10,22 @@ import {
   StepForward,
   Trash2,
   TriangleAlert,
-  type LucideIcon,
 } from 'lucide-react';
 
 import { NanoApiError, describeError } from '../../api/errors';
 import type { ChatMessage, Mode } from '../../api/types';
+import { Page } from '../../components/Page';
 import { Unavailable } from '../../components/states';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
 import { num, plural } from '../../lib/format';
-import { sectionById } from '../../app/sections';
 import { cn } from '../../shared/lib/utils';
+import { Alert, AlertDescription, AlertTitle } from '../../shared/ui/alert';
 import { Button } from '../../shared/ui/button';
-import { PageHeader } from '../../shared/ui/page-header';
+import { Card } from '../../shared/ui/card';
+import { useConfirm } from '../../shared/ui/confirm-dialog';
+import { EmptyState } from '../../shared/ui/empty-state';
+import { Label } from '../../shared/ui/label';
 import { SegmentedTabs } from '../../shared/ui/segmented-tabs';
 import {
   Select,
@@ -32,6 +36,7 @@ import {
 } from '../../shared/ui/select';
 import { Textarea } from '../../shared/ui/textarea';
 import { ToggleSwitch } from '../../shared/ui/toggle-switch';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
 import { MessageMeta } from './MessageMeta';
 import {
   ANSWER_LENGTHS,
@@ -62,6 +67,7 @@ export function PlaygroundView() {
   const client = useConnection((s) => s.client);
   const ready = useConnection((s) => s.ready);
   const { sessions, activeId, newSession, select, remove } = usePlayground();
+  const confirm = useConfirm();
   const active = sessions.find((s) => s.id === activeId) ?? null;
   const models = useApi((c, signal) => c.models({ signal }), []);
   const [model, setModel] = useState('auto');
@@ -174,68 +180,80 @@ export function PlaygroundView() {
     }
   }
 
-  const s = sectionById('playground');
+  async function removeSession(id: string, title: string) {
+    const ok = await confirm({
+      title: 'Удалить диалог?',
+      description: `«${title}» и все его сообщения будут удалены с этого устройства.`,
+      confirmLabel: 'Удалить',
+      destructive: true,
+    });
+    if (ok) remove(id);
+  }
+
+  const lengthTitle = ANSWER_LENGTHS.find((l) => l.value === answerLength)?.short;
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-page="playground">
-      <PageHeader
-        title={s.label}
-        subtitle={s.subtitle}
-        bleed={false}
-        className="min-h-(--header-height) shrink-0"
-        actions={
-          <Button size="md" variant="outline" onClick={() => newSession()}>
-            <Plus aria-hidden />
-            Новый диалог
-          </Button>
-        }
-      />
-      <div className="flex min-h-0 flex-1">
+    <Page
+      id="playground"
+      fill
+      actions={
+        <Button size="md" variant="outline" onClick={() => newSession()}>
+          <Plus aria-hidden />
+          Новый диалог
+        </Button>
+      }
+    >
+      <Card className="min-h-0 flex-1 flex-row gap-0 py-0">
         <aside
           aria-label="История диалогов"
-          className="hidden w-60 shrink-0 flex-col border-r border-border @container min-[1000px]:flex"
+          className="hidden w-60 shrink-0 flex-col border-r border-border lg:flex"
         >
-          <p className="px-3 pt-3 pb-1 text-caption text-muted-foreground">
-            История на этом устройстве
-          </p>
-          <ul className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
+          <p className="px-4 pt-3 pb-1 text-xs text-muted-foreground">История на этом устройстве</p>
+          <ul className="sh-scroll flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">
             {sessions.length === 0 && (
-              <li className="px-2 py-1 text-caption text-muted-foreground">Диалогов пока нет.</li>
+              <li className="px-2 py-1 text-xs text-muted-foreground">Диалогов пока нет.</li>
             )}
-            {sessions.map((x) => (
-              <li key={x.id} className="group flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => select(x.id)}
-                  aria-current={x.id === activeId ? 'true' : undefined}
-                  className={cn(
-                    'flex h-(--h-md) min-w-0 flex-1 items-center gap-2 rounded-lg px-2 text-left text-body',
-                    x.id === activeId ? 'bg-sidebar-accent font-medium' : 'hover:bg-muted',
-                  )}
-                >
-                  <MessageSquare className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-                  <span className="truncate">{x.title}</span>
-                </button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon
-                  aria-label={`Удалить «${x.title}»`}
-                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-                  onClick={() => remove(x.id)}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              </li>
-            ))}
+            {sessions.map((x) => {
+              const current = x.id === activeId;
+              return (
+                <li key={x.id} className="group flex items-center gap-1">
+                  <Button
+                    variant="ghost"
+                    size="md"
+                    onClick={() => select(x.id)}
+                    aria-current={current ? 'true' : undefined}
+                    className={cn(
+                      'min-w-0 flex-1 justify-start px-2 font-normal',
+                      current
+                        ? 'bg-primary/10 font-medium text-primary hover:bg-primary/10 hover:text-primary'
+                        : 'text-foreground',
+                    )}
+                  >
+                    <MessageSquare
+                      className={cn(!current && 'text-muted-foreground')}
+                      aria-hidden
+                    />
+                    <span className="truncate">{x.title}</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon
+                    aria-label={`Удалить «${x.title}»`}
+                    className="text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    onClick={() => void removeSession(x.id, x.title)}
+                  >
+                    <Trash2 aria-hidden />
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         </aside>
 
         <section className="flex min-w-0 flex-1 flex-col" aria-label="Диалог">
-          <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-2">
             <div className="flex items-center gap-2">
-              <label className="text-label" htmlFor="pg-model">
-                Модель
-              </label>
+              <Label htmlFor="pg-model">Модель</Label>
               <Select
                 value={effectiveModel ?? NONE}
                 onValueChange={setModel}
@@ -267,9 +285,7 @@ export function PlaygroundView() {
               compact
             />
             <div className="flex items-center gap-2">
-              <label className="text-label" htmlFor="pg-length">
-                Длина ответа
-              </label>
+              <Label htmlFor="pg-length">Длина ответа</Label>
               <Select
                 value={answerLength}
                 onValueChange={(v) => {
@@ -277,17 +293,18 @@ export function PlaygroundView() {
                   writeAnswerLength(v as AnswerLength);
                 }}
               >
-                <SelectTrigger
-                  id="pg-length"
-                  size="md"
-                  className="w-24"
-                  title="Авто — длину выбирает движок по типу вопроса. Число — до скольких токенов отвечать; движок ограничит его потолком режима."
-                >
-                  {/* The list says «до N токенов»; the trigger stays narrow in the toolbar. */}
-                  <SelectValue>
-                    {ANSWER_LENGTHS.find((l) => l.value === answerLength)?.short}
-                  </SelectValue>
-                </SelectTrigger>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <SelectTrigger id="pg-length" size="md" className="w-24">
+                      {/* The list says «до N токенов»; the trigger stays narrow in the toolbar. */}
+                      <SelectValue>{lengthTitle}</SelectValue>
+                    </SelectTrigger>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Авто — длину выбирает движок по типу вопроса. Число — до скольких токенов
+                    отвечать; движок ограничит его потолком режима.
+                  </TooltipContent>
+                </Tooltip>
                 <SelectContent>
                   {ANSWER_LENGTHS.map((l) => (
                     <SelectItem key={l.value} value={l.value}>
@@ -297,14 +314,14 @@ export function PlaygroundView() {
                 </SelectContent>
               </Select>
             </div>
-            <label className="flex items-center gap-2 text-label">
-              <ToggleSwitch checked={useMemory} onChange={setUseMemory} label="Память сессии" />
-              Память сессии
-            </label>
+            <div className="flex items-center gap-2">
+              <ToggleSwitch id="pg-memory" checked={useMemory} onChange={setUseMemory} />
+              <Label htmlFor="pg-memory">Память сессии</Label>
+            </div>
           </div>
 
           {!chat ? (
-            <div className="p-4">
+            <div className="flex min-h-0 flex-1 flex-col p-4">
               <Unavailable
                 title="Чат недоступен"
                 reason={
@@ -317,25 +334,35 @@ export function PlaygroundView() {
               />
             </div>
           ) : (
-            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4" data-selectable>
-              <div className="mx-auto flex max-w-3xl flex-col gap-4">
+            <div
+              ref={listRef}
+              className="sh-scroll min-h-0 flex-1 overflow-y-auto p-4"
+              data-selectable
+            >
+              <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-4">
                 {!routing && (
-                  <p
-                    className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-caption text-muted-foreground"
-                    data-no-router
-                  >
-                    Nano Router не подключён (движок pinned-model):{' '}
-                    <code className="font-mono">model: auto</code> недоступен, отвечает выбранная
-                    модель без маршрутизации.
-                    {effectiveModel === null && ' Зарегистрируйте модель в разделе «Модели».'}
-                  </p>
+                  <Alert variant="info" data-no-router="">
+                    <Info />
+                    <AlertTitle>Nano Router не подключён</AlertTitle>
+                    <AlertDescription>
+                      <p>
+                        Движок pinned-model: <code className="font-mono text-xs">model: auto</code>{' '}
+                        недоступен, отвечает выбранная модель без маршрутизации.
+                        {effectiveModel === null && ' Зарегистрируйте модель в разделе «Модели».'}
+                      </p>
+                    </AlertDescription>
+                  </Alert>
                 )}
                 {!active || active.messages.length === 0 ? (
-                  <p className="py-10 text-center text-body text-muted-foreground">
-                    {routing
-                      ? 'Задайте вопрос. Под ответом будет видно, какой маршрут выбрал маршрутизатор и почему, сколько это заняло времени и ресурсов.'
-                      : 'Задайте вопрос. Под ответом будут время, токены и модель, которая ответила.'}
-                  </p>
+                  <EmptyState
+                    icon={<MessageSquare className="size-6" aria-hidden />}
+                    title="Задайте вопрос"
+                    description={
+                      routing
+                        ? 'Под ответом будет видно, какой маршрут выбрал маршрутизатор и почему, сколько это заняло времени и ресурсов.'
+                        : 'Под ответом будут время, токены и модель, которая ответила.'
+                    }
+                  />
                 ) : (
                   active.messages.map((m, i, all) => (
                     <Bubble
@@ -378,20 +405,20 @@ export function PlaygroundView() {
               className="max-h-48 min-h-16 resize-none"
             />
             {streaming ? (
-              <Button type="button" size="md" variant="destructive" onClick={() => void cancel()}>
+              <Button type="button" variant="destructive" onClick={() => void cancel()}>
                 <Square aria-hidden />
                 Стоп
               </Button>
             ) : (
-              <Button type="submit" size="md" disabled={!canSend || !input.trim()}>
+              <Button type="submit" disabled={!canSend || !input.trim()}>
                 <Send aria-hidden />
                 Отправить
               </Button>
             )}
           </form>
         </section>
-      </div>
-    </div>
+      </Card>
+    </Page>
   );
 }
 
@@ -426,100 +453,79 @@ function Bubble({
       {(m.content || m.status === 'streaming') && (
         <div
           className={cn(
-            'max-w-[95%] rounded-xl border bg-card px-3 py-2 whitespace-pre-wrap',
+            'max-w-[95%] self-start rounded-xl bg-card px-3 py-2 whitespace-pre-wrap',
             m.status === 'error'
-              ? 'border-destructive/40'
+              ? 'ring-1 ring-destructive/40'
               : m.status === 'cancelled'
-                ? 'border-dashed border-border'
-                : 'border-border',
+                ? 'border border-dashed border-foreground/20'
+                : 'ring-1 ring-foreground/10',
           )}
         >
-          {m.content || <span className="animate-pulse text-muted-foreground">…</span>}
+          {m.content || (
+            <span className="animate-pulse text-muted-foreground motion-reduce:animate-none">
+              …
+            </span>
+          )}
         </div>
       )}
       {truncated && (
-        <Notice
-          tone="warning"
-          icon={Scissors}
-          data-truncated=""
-          action={
-            onContinue && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={continueDisabled}
-                onClick={onContinue}
-                title={`Отправить в этот диалог: «${CONTINUE_PROMPT}»`}
-              >
-                <StepForward aria-hidden />
-                Продолжить
-              </Button>
-            )
-          }
-        >
-          <span className="font-medium">Ответ обрезан по лимиту длины</span>
-          {tokens > 0 && (
-            <span className="text-muted-foreground">
-              {' '}
-              · {num(tokens)} {plural(tokens, 'токен', 'токена', 'токенов')}
-            </span>
-          )}
-        </Notice>
+        <Alert variant="warning" className={NOTICE} data-truncated="">
+          <Scissors />
+          <AlertTitle>Ответ обрезан по лимиту длины</AlertTitle>
+          <AlertDescription>
+            <p>
+              {tokens > 0 &&
+                `Получено ${num(tokens)} ${plural(tokens, 'токен', 'токена', 'токенов')}. `}
+              Поднимите «Длину ответа» или попросите модель продолжить.
+            </p>
+            {onContinue && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="mt-1"
+                    disabled={continueDisabled}
+                    onClick={onContinue}
+                  >
+                    <StepForward aria-hidden />
+                    Продолжить
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Отправить в этот диалог: «{CONTINUE_PROMPT}»</TooltipContent>
+              </Tooltip>
+            )}
+          </AlertDescription>
+        </Alert>
       )}
       {m.status === 'cancelled' && (
-        <Notice tone="muted" icon={CircleStop} data-cancelled="">
-          {m.content
-            ? 'Генерация остановлена, ответ неполный.'
-            : 'Генерация остановлена до начала ответа.'}
-        </Notice>
+        <Alert className={NOTICE} data-cancelled="">
+          <CircleStop />
+          <AlertTitle>
+            {m.content
+              ? 'Генерация остановлена, ответ неполный.'
+              : 'Генерация остановлена до начала ответа.'}
+          </AlertTitle>
+        </Alert>
       )}
       {m.status === 'error' && (
-        <Notice tone="destructive" icon={TriangleAlert} role="alert" data-error="">
-          <p className="break-words">
+        <Alert variant="destructive" className={NOTICE} data-error="">
+          <TriangleAlert />
+          <AlertTitle className="break-words">
             {m.content ? 'Ответ прерван ошибкой' : 'Ответ не получен'}
             {m.error ? `: ${m.error.message}` : '.'}
-          </p>
+          </AlertTitle>
           {m.error && (
-            <p className="font-mono text-mono text-muted-foreground">код: {m.error.code}</p>
+            <AlertDescription>
+              <p className="font-mono text-xs">код: {m.error.code}</p>
+            </AlertDescription>
           )}
-        </Notice>
+        </Alert>
       )}
       {m.meta && <MessageMeta meta={m.meta} />}
     </div>
   );
 }
 
-const NOTICE_TONE = {
-  warning: { box: 'border-warning/40 bg-warning/10', icon: 'text-warning' },
-  muted: { box: 'border-border bg-muted/50', icon: 'text-muted-foreground' },
-  destructive: { box: 'border-destructive/30 bg-destructive/5', icon: 'text-destructive' },
-} as const;
-
-/** A strip under an answer: how it ended when that was not a normal stop. */
-function Notice({
-  tone,
-  icon: Icon,
-  action,
-  children,
-  className,
-  ...props
-}: ComponentProps<'div'> & {
-  tone: keyof typeof NOTICE_TONE;
-  icon: LucideIcon;
-  action?: ReactNode;
-}) {
-  return (
-    <div
-      className={cn(
-        'flex max-w-[95%] items-center gap-3 rounded-lg border px-3 py-2 text-body',
-        NOTICE_TONE[tone].box,
-        className,
-      )}
-      {...props}
-    >
-      <Icon className={cn('size-4 shrink-0', NOTICE_TONE[tone].icon)} aria-hidden />
-      <div className="min-w-0 flex-1">{children}</div>
-      {action && <div className="shrink-0">{action}</div>}
-    </div>
-  );
-}
+/** A notice under an answer (how it ended when that was not a normal stop): the answer's width. */
+const NOTICE = 'max-w-[95%] self-start';

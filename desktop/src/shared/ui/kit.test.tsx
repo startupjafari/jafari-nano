@@ -12,6 +12,7 @@ import {
 import { Badge } from './badge';
 import { Button } from './button';
 import { Card } from './card';
+import { CodeBlock } from './code-block';
 import { EmptyState } from './empty-state';
 import { ErrorState } from './error-state';
 import { Input } from './input';
@@ -213,5 +214,24 @@ describe('composition pieces', () => {
       />,
     );
     expect(screen.getByText('пусто')).toBeInTheDocument();
+  });
+
+  it('code block: nested muted surface, technical text, selectable, no wrapping', () => {
+    render(<CodeBlock>{'[api]\ncors_origins = ["tauri://localhost"]'}</CodeBlock>);
+    const block = screen.getByText(/cors_origins/);
+    expect(block.tagName).toBe('PRE');
+    expect(cls(block)).toEqual(
+      expect.arrayContaining([
+        'rounded-lg',
+        'bg-muted',
+        'p-3',
+        'font-mono',
+        'text-xs',
+        'whitespace-pre',
+      ]),
+    );
+    expect(block).toHaveAttribute('data-selectable');
+    // Nothing to scroll (jsdom has no layout): not a tab stop.
+    expect(block).not.toHaveAttribute('tabindex');
   });
 });

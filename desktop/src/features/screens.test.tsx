@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
 import { useUi } from '../app/ui-store';
 import { stopConnectionPolling, useConnection } from '../daemon/store';
+import { ConfirmProvider } from '../shared/ui/confirm-dialog';
+import { TooltipProvider } from '../shared/ui/tooltip';
 import * as fx from '../test/fixtures';
 import { connectMock, jsonResponse, pending, wireError, type Route } from '../test/mock-api';
 import { DashboardView } from './dashboard/DashboardView';
@@ -11,8 +13,6 @@ import { KnowledgeView } from './knowledge/KnowledgeView';
 import { ModelsView } from './models/ModelsView';
 import { PlaygroundView } from './playground/PlaygroundView';
 import { RouterView } from './router/RouterView';
-import { ConfirmProvider } from '../shared/ui/confirm-dialog';
-import { TooltipProvider } from '../shared/ui/tooltip';
 import type { ReactElement } from 'react';
 
 const text =
@@ -170,7 +170,13 @@ describe('Dashboard', () => {
 describe('Playground', () => {
   it('is unavailable without chat endpoints', () => {
     connectMock({ '/api/v1/models': { models: [] } }, fx.readyNoEngine);
-    const { container } = render(<PlaygroundView />);
+    const { container } = render(
+      <TooltipProvider>
+        <ConfirmProvider>
+          <PlaygroundView />
+        </ConfirmProvider>
+      </TooltipProvider>,
+    );
     expect(container.querySelector('[data-unavailable]')).toHaveTextContent('/v1/chat/completions');
   });
 });
