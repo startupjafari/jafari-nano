@@ -123,7 +123,6 @@ const LEGACY_FILES = [
   './features/memory/MemoryView.tsx',
   './features/playground/MessageMeta.tsx',
   './features/playground/PlaygroundView.tsx',
-  './features/router/RouterView.tsx',
   './features/runtimes/RuntimesView.tsx',
   './features/settings/SettingsView.tsx',
 ];
