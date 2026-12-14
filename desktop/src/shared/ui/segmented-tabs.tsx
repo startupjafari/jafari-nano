@@ -120,7 +120,9 @@ export function SegmentedTabs<T extends string>({
       tone === 'accent'
         ? 'bg-primary text-primary-foreground'
         : tone === 'muted'
-          ? 'bg-muted-foreground/60 text-white'
+          ? // StudentHub: `text-white` — против собственного §2.2 (в тёмной теме подложка
+            // светлеет). Desktop: текст тоном фона, читается на подложке в обеих темах.
+            'bg-muted-foreground/60 text-background'
           : isActive
             ? 'bg-primary/15 text-primary'
             : 'bg-foreground/10 text-muted-foreground',

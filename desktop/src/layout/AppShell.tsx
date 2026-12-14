@@ -97,7 +97,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main
           ref={main}
           tabIndex={-1}
-          className="sh-scroll sh-page-fill flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 outline-none md:p-6"
+          className="sh-scroll sh-page-fill flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain p-4 md:p-6"
         >
           {children}
         </main>
