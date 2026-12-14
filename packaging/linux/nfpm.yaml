@@ -1,0 +1,59 @@
+# deb and rpm of the jafari-nano CLI + daemon, built with nfpm (https://nfpm.goreleaser.com).
+# scripts/release/package-cli.sh fills target/nfpm/ and runs nfpm; by hand:
+#
+#   cargo build --release --locked -p jafari-nano
+#   scripts/release/package-cli.sh x86_64-unknown-linux-gnu target/release/jafari-nano dist
+#
+# Contents: /usr/bin/jafari-nano, the systemd *user* unit (packaging/linux/render-unit.sh)
+# and the server config template. Nothing is enabled or started on install: the daemon runs
+# as the user that owns the data (docs/api/SERVICE.md).
+#
+# The Desktop packages (jafari-nano-desktop) carry the same binary and unit, so the two
+# conflict; the Desktop one provides and replaces jafari-nano.
+name: jafari-nano
+arch: ${NFPM_ARCH}
+platform: linux
+version: ${VERSION}
+release: "1"
+section: utils
+priority: optional
+maintainer: ${NFPM_MAINTAINER}
+vendor: Mehman Jafari
+homepage: https://github.com/startupjafari/jafari-nano
+license: Proprietary
+description: |
+  Jafari Nano: a CPU-first local AI engine.
+  The jafari-nano command line and daemon (`jafari-nano serve`, HTTP API on
+  127.0.0.1:8690). Models and the llama.cpp runtime are downloaded separately.
+
+conflicts:
+  - jafari-nano-desktop
+
+contents:
+  - src: target/nfpm/jafari-nano
+    dst: /usr/bin/jafari-nano
+    file_info:
+      mode: 0755
+  - src: target/nfpm/jafari-nano.service
+    dst: /usr/lib/systemd/user/jafari-nano.service
+    file_info:
+      mode: 0644
+  - src: packaging/systemd/config.toml
+    dst: /usr/share/doc/jafari-nano/examples/config.toml
+    file_info:
+      mode: 0644
+  - src: README.md
+    dst: /usr/share/doc/jafari-nano/README.md
+    file_info:
+      mode: 0644
+  - src: docs/api/SERVICE.md
+    dst: /usr/share/doc/jafari-nano/SERVICE.md
+    file_info:
+      mode: 0644
+
+scripts:
+  postinstall: packaging/linux/scripts/postinstall.sh
+
+rpm:
+  group: Applications/System
+  summary: Jafari Nano local AI engine (CLI and daemon)

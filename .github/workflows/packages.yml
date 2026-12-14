@@ -1,0 +1,306 @@
+name: Packages
+
+# Builds every release package (docs/release/RELEASE_CHECKLIST.md) and keeps them as
+# workflow artifacts. Publishes nothing: release.yml turns the result into a draft
+# GitHub Release on a vX.Y.Z tag.
+#
+#   CLI/daemon  jafari-nano-<V>-<triple>.tar.gz (Linux x86_64/aarch64, macOS arm64),
+#               .zip (Windows x86_64), jafari-nano_<V>-1_<arch>.deb and .rpm (Linux)
+#   Desktop     deb, rpm, AppImage (Linux x86_64), NSIS .exe and .msi (Windows x86_64),
+#               .dmg (macOS arm64); each carries the daemon as a Tauri sidecar
+#   SBOM        CycloneDX JSON for the Rust crates and the npm UI dependencies
+#   SHA256SUMS  over all of the above (+ SHA256SUMS.asc with a GPG key)
+#
+# Signing runs only with `sign: true` AND the secrets present (docs/release/SIGNING.md);
+# otherwise everything is built unsigned. Called by desktop.yml (CI, unsigned) and
+# release.yml; can also be started by hand.
+
+on:
+  workflow_call:
+    inputs:
+      sign:
+        description: 'Sign with the repository certificates when they exist'
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: 'Sign with the repository certificates when they exist'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  NFPM_VERSION: 2.49.1
+
+jobs:
+  version:
+    name: version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: v
+        run: echo "version=$(scripts/release/version.sh)" >> "$GITHUB_OUTPUT"
+
+  cli:
+    name: CLI (${{ matrix.target }})
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # 22.04: the binary runs on glibc >= 2.35 (Debian 12, Ubuntu 22.04, RHEL 9).
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, exe: jafari-nano, nfpm: x86_64 }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, exe: jafari-nano, nfpm: arm64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, exe: jafari-nano.exe }
+          - { os: macos-latest, target: aarch64-apple-darwin, exe: jafari-nano }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      SIGN_WINDOWS: ${{ inputs.sign && secrets.WINDOWS_CERTIFICATE != '' }}
+      SIGN_MACOS: ${{ inputs.sign && secrets.APPLE_CERTIFICATE != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: release-${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --locked -p jafari-nano --target ${{ matrix.target }}
+      - name: Stage the binary
+        shell: bash
+        run: |
+          mkdir -p bin
+          cp "target/${{ matrix.target }}/release/${{ matrix.exe }}" bin/
+          "bin/${{ matrix.exe }}" --version
+
+      - name: Authenticode (Windows)
+        if: runner.os == 'Windows' && env.SIGN_WINDOWS == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+        run: |
+          ./scripts/release/windows-sign.ps1 import
+          ./scripts/release/windows-sign.ps1 sign bin/jafari-nano.exe
+      - name: Developer ID + notarization (macOS)
+        if: runner.os == 'macOS' && env.SIGN_MACOS == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          scripts/release/macos-sign.sh import
+          if [ -z "$APPLE_SIGNING_IDENTITY" ]; then
+            APPLE_SIGNING_IDENTITY="$(sed -n 's/^APPLE_SIGNING_IDENTITY=//p' "$GITHUB_ENV" | tail -1)"
+            export APPLE_SIGNING_IDENTITY
+          fi
+          scripts/release/macos-sign.sh sign bin/jafari-nano
+
+      - name: nfpm (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          case "${{ matrix.nfpm }}" in
+            x86_64) sum=381db5efc5b65219f14b91aae0493577191ac399d1108abd5d1387a6ff900dd6 ;;
+            arm64) sum=c28f963b7fca909f4cd26d2b3b0103bd091dcf528850e82bda9beb6ffd610a6d ;;
+          esac
+          f="nfpm_${NFPM_VERSION}_Linux_${{ matrix.nfpm }}.tar.gz"
+          curl -fsSL -o "$RUNNER_TEMP/$f" "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/$f"
+          echo "$sum  $RUNNER_TEMP/$f" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/nfpm" && tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP/nfpm" nfpm
+          echo "$RUNNER_TEMP/nfpm" >> "$GITHUB_PATH"
+      - name: Package
+        shell: bash
+        run: scripts/release/package-cli.sh "${{ matrix.target }}" "bin/${{ matrix.exe }}" dist
+      - name: Install the deb and check the systemd unit (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./dist/jafari-nano_*.deb
+          dpkg -L jafari-nano
+          test -x /usr/bin/jafari-nano && jafari-nano --version
+          systemd-analyze verify --user --man=no /usr/lib/systemd/user/jafari-nano.service
+          grep -q '^ExecStart=/usr/bin/jafari-nano serve$' /usr/lib/systemd/user/jafari-nano.service
+          sudo apt-get remove -y jafari-nano
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-cli-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+      # The (signed) daemon for the Desktop sidecar of the same target.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sidecar-${{ matrix.target }}
+          path: bin/*
+          if-no-files-found: error
+          retention-days: 3
+
+  desktop:
+    name: Desktop (${{ matrix.os }})
+    needs: [version, cli]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, exe: jafari-nano }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, exe: jafari-nano.exe }
+          - { os: macos-latest, target: aarch64-apple-darwin, exe: jafari-nano }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      SIGN_WINDOWS: ${{ inputs.sign && secrets.WINDOWS_CERTIFICATE != '' }}
+      SIGN_MACOS: ${{ inputs.sign && secrets.APPLE_CERTIFICATE != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Linux system packages (Tauri 2)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev rpm
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: desktop/src-tauri -> target
+          key: desktop
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: desktop/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: desktop
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sidecar-${{ matrix.target }}
+          path: sidecar
+      - name: Shell tests on this OS (sidecar start/stop with the real daemon included)
+        working-directory: desktop/src-tauri
+        shell: bash
+        run: |
+          chmod +x "../../sidecar/${{ matrix.exe }}"
+          JAFARI_NANO_TEST_BIN="$PWD/../../sidecar/${{ matrix.exe }}" \
+            cargo test --locked --no-fail-fast -- --include-ignored
+
+      - name: Authenticode certificate (Windows)
+        if: runner.os == 'Windows' && env.SIGN_WINDOWS == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: ./scripts/release/windows-sign.ps1 import
+      - name: Developer ID certificate (macOS)
+        if: runner.os == 'macOS' && env.SIGN_MACOS == 'true'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+        run: |
+          scripts/release/macos-sign.sh import
+          if [ -n "$APPLE_SIGNING_IDENTITY" ]; then
+            echo "APPLE_SIGNING_IDENTITY=$APPLE_SIGNING_IDENTITY" >> "$GITHUB_ENV"
+          fi
+      - name: Build installers
+        shell: bash
+        env:
+          WINDOWS_TIMESTAMP_URL: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+          # Notarization by Tauri (used only together with a signing identity).
+          APPLE_ID: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ env.SIGN_MACOS == 'true' && secrets.APPLE_TEAM_ID || '' }}
+        run: scripts/release/build-desktop.sh "sidecar/${{ matrix.exe }}" dist
+      - name: Check the deb (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          deb=$(ls dist/jafari-nano-desktop_*_amd64.deb)
+          dpkg-deb -I "$deb"
+          dpkg-deb -c "$deb" | tee contents.txt
+          grep -q '/usr/bin/jafari-nano$' contents.txt
+          grep -q '/usr/bin/jafari-nano-desktop$' contents.txt
+          grep -q '/usr/lib/systemd/user/jafari-nano.service$' contents.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-desktop-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  sbom:
+    name: SBOM (CycloneDX)
+    needs: version
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust toolchain (rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-cyclonedx@0.5.10
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: desktop/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - run: scripts/release/sbom.sh dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pkg-sbom
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  collect:
+    name: Release files + SHA256SUMS
+    needs: [version, cli, desktop, sbom]
+    runs-on: ubuntu-24.04
+    env:
+      SIGN_SUMS: ${{ inputs.sign && secrets.RELEASE_GPG_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pkg-*
+          path: release
+          merge-multiple: true
+      - name: Checksums
+        working-directory: release
+        run: |
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+      - name: GPG signature of SHA256SUMS
+        if: env.SIGN_SUMS == 'true'
+        working-directory: release
+        env:
+          RELEASE_GPG_PRIVATE_KEY: ${{ secrets.RELEASE_GPG_PRIVATE_KEY }}
+          RELEASE_GPG_PASSPHRASE: ${{ secrets.RELEASE_GPG_PASSPHRASE }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$RELEASE_GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$RELEASE_GPG_PASSPHRASE" \
+            --armor --detach-sign --output SHA256SUMS.asc SHA256SUMS
+          gpg --batch --verify SHA256SUMS.asc SHA256SUMS
+          rm -rf "$GNUPGHOME"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: jafari-nano-release-v${{ needs.version.outputs.version }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
