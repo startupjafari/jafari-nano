@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { ChatRequest } from '../../api/types';
 import { stopConnectionPolling, useConnection } from '../../daemon/store';
+import { ConfirmProvider } from '../../shared/ui/confirm-dialog';
+import { TooltipProvider } from '../../shared/ui/tooltip';
 import * as fx from '../../test/fixtures';
 import { connectMock, jsonResponse, wireError, type Route } from '../../test/mock-api';
 import { PlaygroundView } from './PlaygroundView';
@@ -84,6 +86,17 @@ function connect(chat: Route) {
   return routes;
 }
 
+/** The screen with the providers `App`/`AppShell` mount around it. */
+function renderView() {
+  return render(
+    <TooltipProvider>
+      <ConfirmProvider>
+        <PlaygroundView />
+      </ConfirmProvider>
+    </TooltipProvider>,
+  );
+}
+
 async function ask(text: string) {
   fireEvent.change(screen.getByRole('textbox', { name: 'Сообщение' }), {
     target: { value: text },
@@ -126,7 +139,7 @@ describe('Playground: answer cut by the length limit', () => {
       () => (second = openStream()).response,
     );
     connect(chat.route);
-    render(<PlaygroundView />);
+    renderView();
     fireEvent.click(screen.getByRole('button', { name: 'Deep' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Память сессии' }));
     await ask('Составь подробный план на месяц');
@@ -188,14 +201,14 @@ describe('Playground: answer cut by the length limit', () => {
       { id: 'u2', role: 'user', content: 'q2', status: 'done' },
       { id: 'a2', role: 'assistant', content: 'полный', status: 'done', meta: meta() },
     ]);
-    render(<PlaygroundView />);
+    renderView();
     expect(screen.getByText('Ответ обрезан по лимиту длины')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Продолжить' })).not.toBeInTheDocument();
   });
 
   it('does not mark a normally finished answer', async () => {
     connect(chatRoute(() => answer('Привет!', 'stop')).route);
-    render(<PlaygroundView />);
+    renderView();
     await ask('Привет');
     await waitFor(() => expect(assistants()[0]).toHaveAttribute('data-status', 'done'));
     expect(screen.queryByText('Ответ обрезан по лимиту длины')).not.toBeInTheDocument();
@@ -208,7 +221,7 @@ describe('Playground: stopped and failed answers', () => {
     let stream!: ReturnType<typeof openStream>;
     const chat = chatRoute(() => (stream = openStream()).response);
     const routes = connect(chat.route);
-    render(<PlaygroundView />);
+    renderView();
     await ask('Расскажи про TCP');
     await act(async () => stream.push(chunk('TCP — это', null)));
     // «Стоп» asks the daemon to cancel; the daemon ends the stream with a `cancelled` error.
@@ -224,7 +237,7 @@ describe('Playground: stopped and failed answers', () => {
 
   it('marks a failed answer with the message and the stable code', async () => {
     connect(chatRoute(() => wireError('backend_error', 'llama-server died', 502)).route);
-    render(<PlaygroundView />);
+    renderView();
     await ask('Привет');
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Ответ не получен: llama-server died');
@@ -237,7 +250,7 @@ describe('Playground: stopped and failed answers', () => {
       { id: 'u1', role: 'user', content: 'q', status: 'done' },
       { id: 'a1', role: 'assistant', content: '', status: 'cancelled' },
     ]);
-    render(<PlaygroundView />);
+    renderView();
     expect(screen.getByText('Генерация остановлена до начала ответа.')).toBeInTheDocument();
   });
 });
@@ -246,7 +259,7 @@ describe('Playground: answer length', () => {
   it('sends no max_tokens on «Авто»', async () => {
     const chat = chatRoute(() => answer('ok', 'stop'));
     connect(chat.route);
-    render(<PlaygroundView />);
+    renderView();
     expect(screen.getByRole('combobox', { name: 'Длина ответа' })).toHaveTextContent('Авто');
     await ask('q');
     await waitFor(() => expect(chat.bodies).toHaveLength(1));
@@ -257,12 +270,33 @@ describe('Playground: answer length', () => {
     localStorage.setItem(LENGTH_KEY, JSON.stringify('2048'));
     const chat = chatRoute(() => answer('ok', 'stop'));
     connect(chat.route);
-    render(<PlaygroundView />);
+    renderView();
     expect(screen.getByRole('combobox', { name: 'Длина ответа' })).toHaveTextContent('2048');
     await ask('q');
     await waitFor(() => expect(assistants()[0]).toHaveAttribute('data-status', 'done'));
     expect(chat.bodies[0]?.max_tokens).toBe(2048);
     expect(usePlayground.getState().sessions[0]?.messages[1]?.meta?.maxTokens).toBe(2048);
+  });
+});
+
+describe('Playground: history', () => {
+  it('deletes a dialog only after confirmation', async () => {
+    connect(chatRoute().route);
+    seed([{ id: 'u1', role: 'user', content: 'q', status: 'done' }]);
+    renderView();
+    const del = screen.getByRole('button', { name: 'Удалить «t»' });
+
+    fireEvent.click(del);
+    let dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Удалить диалог?');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Отмена' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(usePlayground.getState().sessions).toHaveLength(1);
+
+    fireEvent.click(del);
+    dialog = await screen.findByRole('alertdialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Удалить' }));
+    await waitFor(() => expect(usePlayground.getState().sessions).toHaveLength(0));
   });
 });
 
