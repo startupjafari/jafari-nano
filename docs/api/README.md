@@ -187,5 +187,5 @@ curl -s localhost:8690/v1/chat/completions -H 'content-type: application/json' \
 - `examples/terminal/` и `crates/nano-client/examples/terminal.rs` — start/stop/status из Jafari Terminal;
 - `examples/studenthub/` — очередь и пул воркеров;
 - `examples/charts/` — метрики и бенчмарки в формате Jafari Charts;
-- `examples/headless/` — сервер без GUI;
-- `examples/cli/` — тур по CLI.
+- сервер без GUI — `./deploy.sh server install` ([SERVICE.md](SERVICE.md));
+- тур по CLI — [`examples/README.md`](../../examples/README.md#тур-по-cli).

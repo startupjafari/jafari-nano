@@ -6,7 +6,7 @@ as "title\\n\\ntext", every dev query is embedded, cosine top-10 by brute force.
 match crates/nano-knowledge/examples/eval.rs: recall@5 (= success@5), MRR@10, nDCG@10.
 
 Embedder implementations are reused from research/phase0-spike/embed_bench.py (numpy +
-tokenizers + onnxruntime; models from ~/.cache/jafari-nano/embedders, see fetch_models.py).
+tokenizers + onnxruntime; models from ~/.cache/jafari-nano/embedders).
 
 Usage:
   python3 -P compare_embedders.py [miracl_dir] [--threads 2] [--only NAME] [--out results.json]

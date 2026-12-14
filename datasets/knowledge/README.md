@@ -72,7 +72,7 @@ cargo run --release -p nano-knowledge --example eval -- \
     --miracl ~/.cache/jafari-nano/datasets/miracl-ru-dev --miracl-distractors --out miracl100k.json
 
 # TD-005: статический против e5-small / granite (нужны numpy, tokenizers, onnxruntime
-# и модели из research/phase0-spike/fetch_models.py)
+# и эмбеддеры в ~/.cache/jafari-nano/embedders, см. research/phase0-spike/embed_bench.py)
 python3 -P datasets/knowledge/miracl-ru/compare_embedders.py --only multilingual-e5-small-qint8
 ```
 

@@ -14,9 +14,11 @@ __pycache__/
 *.safetensors
 /models/
 /runtimes/
-research/phase0-spike/docker-ctx/libgomp.so.1
 
 # Local
 .env
+# deploy.sh state and local settings
+/.deploy/
+/deploy.env
 *.log
 !research/phase0-spike/results/*.log
