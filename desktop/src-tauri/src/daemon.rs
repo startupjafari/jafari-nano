@@ -601,25 +601,31 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let home = dir.path().display().to_string();
         let port = free_port();
+        // Explicit: the platform default (XDG, Application Support, %LOCALAPPDATA%) differs.
+        let data_dir = dir.path().join("data/jafari-nano");
         let m = manager(&[
             ("JAFARI_NANO_BIN", std::path::PathBuf::from(bin).display().to_string()),
             ("HOME", home.clone()),
             ("XDG_CONFIG_HOME", format!("{home}/config")),
             ("XDG_DATA_HOME", format!("{home}/data")),
+            ("JAFARI_NANO_ENGINE__DATA_DIR", data_dir.display().to_string()),
             ("JAFARI_NANO_API__PORT", port.to_string()),
         ]);
         let st = m.start();
         assert_eq!(st.status, Status::Running, "{st:?}");
         assert_eq!(st.owner, Some(Owner::Sidecar));
         assert_eq!(st.address.as_deref(), Some(format!("http://127.0.0.1:{port}").as_str()));
-        let data_dir = dir.path().join("data/jafari-nano");
         let info = DaemonInfo::read(&data_dir).unwrap().expect("serve writes daemon.json");
         assert_eq!(Some(info.pid), st.pid, "daemon.json pid is our child");
         // A second start connects instead of spawning.
         assert_eq!(m.start().pid, st.pid);
         let st = m.stop();
         assert_ne!(st.status, Status::Running, "{st:?}");
+        // Unix: SIGTERM → graceful stop, the daemon removes daemon.json itself. Windows:
+        // `taskkill /T /F` (no drain), daemon.json stays and is recognised as stale.
+        #[cfg(unix)]
         assert!(DaemonInfo::read(&data_dir).unwrap().is_none(), "serve removes daemon.json on a graceful stop");
+        assert_ne!(m.status().status, Status::Running, "the stopped sidecar is not found again");
         assert!(m.log_lines().iter().any(|l| l.contains("listening on")), "{:?}", m.log_lines());
     }
 
