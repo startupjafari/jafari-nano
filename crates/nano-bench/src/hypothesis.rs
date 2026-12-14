@@ -9,7 +9,9 @@
 //!
 //! The Nano arm must decode greedily like B-0: a spawned server (`--nano-cmd`) gets
 //! `JAFARI_NANO_INFERENCE__SAMPLING=greedy`; a running one (`--nano-endpoint`) must be
-//! started with `inference.sampling = "greedy"` (the default `chat` samples answers).
+//! started with `inference.sampling = "greedy"` (the default `chat` samples answers). A
+//! spawned server also gets `JAFARI_NANO_API__RATE_LIMIT_PER_MINUTE=0`; a running one needs
+//! `api.rate_limit_per_minute = 0`, otherwise fast answers hit HTTP 429 and count as wrong.
 //!
 //! Every request is measured the same way in both arms: CPU seconds of the server process
 //! tree (procfs, before/after), the peak RSS of that tree during the request (a 50 ms
@@ -38,6 +40,10 @@ use std::time::{Duration, Instant};
 pub const SCHEMA: &str = "jafari-nano.hypothesis.v1";
 /// Config override that makes a spawned Nano server decode greedily (B-0 settings).
 pub const GREEDY_ENV: (&str, &str) = ("JAFARI_NANO_INFERENCE__SAMPLING", "greedy");
+/// Config override that turns off the per-client rate limiter of a spawned Nano server. The
+/// harness sends requests back to back, and algorithmic answers take microseconds, so the
+/// default 120/min bucket refused 220 of 2207 test tasks with HTTP 429 (run 49398877989).
+pub const NO_RATE_LIMIT_ENV: (&str, &str) = ("JAFARI_NANO_API__RATE_LIMIT_PER_MINUTE", "0");
 const Z95: f64 = 1.959_963_985;
 const ANSWER_KEEP: usize = 2000;
 
@@ -629,6 +635,8 @@ impl NanoServer {
             .arg(format!("exec {line}"))
             // Comparable with B-0: the daemon's answers are greedy, not chat-sampled.
             .env(GREEDY_ENV.0, GREEDY_ENV.1)
+            // One client, sequential requests: a rate limit only turns answers into errors.
+            .env(NO_RATE_LIMIT_ENV.0, NO_RATE_LIMIT_ENV.1)
             .stdin(std::process::Stdio::null())
             .stdout(logf)
             .stderr(errf)
