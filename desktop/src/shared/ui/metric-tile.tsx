@@ -30,7 +30,8 @@ import { cn } from '../lib/utils';
  *
  * Desktop: плитка — именованная группа (`role="group"`, `aria-label={label}`, `data-stat`),
  * чтобы число находилось по подписи в тестах и читалось скринридером как «подпись: значение»;
- * обрезанное строковое пояснение доступно целиком во всплывающем `title`.
+ * обрезанное строковое пояснение доступно целиком во всплывающем `title`. Строковое значение
+ * (id модели) тоже не переносится, а обрезается многоточием с полным текстом в `title`.
  */
 export function MetricTile({
   icon: Icon,
@@ -106,8 +107,14 @@ export function MetricTile({
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-1.5">
+            {/* Длинная строка (id модели) не переносится: обрезка многоточием, целиком — в
+                `title`; текст в DOM полный, скринридер читает его весь (D14). */}
             <span
-              className={cn('block text-xl leading-tight font-semibold tabular-nums', valueTone)}
+              title={typeof value === 'string' && !loading ? value : undefined}
+              className={cn(
+                'block min-w-0 truncate text-xl leading-tight font-semibold tabular-nums',
+                valueTone,
+              )}
             >
               {loading ? <Skeleton className="h-5 w-10" /> : shown}
             </span>
