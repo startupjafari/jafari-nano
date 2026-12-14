@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { Page, SPAN } from '../components/Page';
+import { Page } from '../components/Page';
 import { ConnectionPanel } from '../daemon/ConnectionPanel';
 import { useConnection } from '../daemon/store';
 import { ApiView } from '../features/api/ApiView';
@@ -53,7 +53,7 @@ export function App() {
         <View key={section} />
       ) : (
         <Page id={section}>
-          <Card className={`${SPAN.full} px-4`}>
+          <Card className="px-4">
             <ConnectionPanel />
           </Card>
         </Page>

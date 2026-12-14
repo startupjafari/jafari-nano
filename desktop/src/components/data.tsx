@@ -1,12 +1,37 @@
-import type { ReactNode } from 'react';
+import { isValidElement, type ReactNode } from 'react';
+import { Activity, type LucideIcon } from 'lucide-react';
 
-import { cn } from '../shared/lib/utils';
-import { Card } from '../shared/ui/card';
+import { BarList } from '../shared/ui/chart/bar-list';
+import { Meter as KitMeter } from '../shared/ui/chart/meter';
+import { KeyValueList } from '../shared/ui/key-value-list';
+import { MetricTile } from '../shared/ui/metric-tile';
+import {
+  Table as KitTable,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../shared/ui/table';
 
-/**
- * KPI tile: label, one number, a caption that says where it comes from. `value = null`
- * renders a dash and the caption must then explain why there is no number.
+/*
+ * @deprecated ВЕСЬ ФАЙЛ — переходные обёртки над китом (DESIGN_MIGRATION.md). Старые экраны
+ * продолжают собираться, а выглядят уже как StudentHub. Новый код берёт компоненты кита
+ * напрямую:
+ *   Stat      → shared/ui/metric-tile (MetricTile)
+ *   KeyValues → shared/ui/key-value-list (KeyValueList)
+ *   Meter     → shared/ui/chart (Meter)
+ *   Table     → shared/ui/table (Table + TableHeader/TableHead/TableBody/TableRow/TableCell)
+ *   Bars      → shared/ui/chart (BarList)
  */
+
+const VALUE_TONE = {
+  ok: 'text-success',
+  warn: 'text-warning',
+  bad: 'text-destructive',
+} as const;
+
+/** @deprecated → `MetricTile`. `icon` — элемент lucide (`<Cpu />`), отсюда берётся его тип. */
 export function Stat({
   label,
   value,
@@ -22,38 +47,23 @@ export function Stat({
   className?: string;
   tone?: 'ok' | 'warn' | 'bad';
 }) {
+  const Icon = (isValidElement(icon) ? icon.type : Activity) as LucideIcon;
   return (
-    <Card
-      role="group"
-      aria-label={label}
-      className={cn('justify-center gap-1 px-4', className)}
-      data-stat={label}
-    >
-      <span className="flex h-4 items-center gap-2 text-caption text-muted-foreground">
-        {icon && (
-          <span aria-hidden className="grid size-4 place-items-center [&_svg]:size-4">
-            {icon}
-          </span>
-        )}
-        {label}
-      </span>
-      <span
-        className={cn(
-          'truncate text-display tabular-nums',
-          value === null && 'text-muted-foreground',
-          tone === 'ok' && 'text-success',
-          tone === 'warn' && 'text-warning',
-          tone === 'bad' && 'text-destructive',
-        )}
-      >
-        {value === null ? '—' : value}
-      </span>
-      {caption && <span className="text-caption text-muted-foreground">{caption}</span>}
-    </Card>
+    <div role="group" aria-label={label} data-stat={label} className={className}>
+      <MetricTile
+        icon={Icon}
+        label={label}
+        value={
+          value === null ? null : typeof value === 'number' ? String(value) : (value as string)
+        }
+        valueTone={value === null ? 'text-muted-foreground' : tone && VALUE_TONE[tone]}
+        hint={caption}
+      />
+    </div>
   );
 }
 
-/** Two-column definition list: label on the left, value on the right. */
+/** @deprecated → `KeyValueList`. */
 export function KeyValues({
   items,
   className,
@@ -61,26 +71,10 @@ export function KeyValues({
   items: [string, ReactNode][];
   className?: string;
 }) {
-  return (
-    <dl
-      className={cn(
-        'grid grid-cols-[minmax(8rem,auto)_1fr] gap-x-4 gap-y-1.5 text-body',
-        className,
-      )}
-    >
-      {items.map(([k, v]) => (
-        <div key={k} className="contents">
-          <dt className="text-muted-foreground">{k}</dt>
-          <dd className="min-w-0 break-words" data-selectable>
-            {v === null || v === undefined || v === '' ? '—' : v}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <KeyValueList items={items} className={className} />;
 }
 
-/** A horizontal meter (used/limit). Value outside [0,1] is clamped; null shows nothing. */
+/** @deprecated → `Meter` из shared/ui/chart. Значение вне [0,1] зажимается; null — ничего. */
 export function Meter({
   value,
   label,
@@ -91,28 +85,10 @@ export function Meter({
   className?: string;
 }) {
   if (value === null || !Number.isFinite(value)) return null;
-  const v = Math.max(0, Math.min(1, value));
-  return (
-    <div
-      role="meter"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={Math.round(v * 100)}
-      className={cn('h-1.5 w-full overflow-hidden rounded-full bg-muted', className)}
-    >
-      <div
-        className={cn(
-          'h-full rounded-full transition-[width]',
-          v > 0.9 ? 'bg-destructive' : v > 0.75 ? 'bg-warning' : 'bg-primary',
-        )}
-        style={{ width: `${v * 100}%` }}
-      />
-    </div>
-  );
+  return <KitMeter ratio={value} label={label} className={className} />;
 }
 
-/** Compact table in the kit's language: 32 px rows, caption header, hairlines. */
+/** @deprecated → `Table` кита (§10.7): шапка `bg-muted`, ширины колонок, «пусто». */
 export function Table({
   head,
   rows,
@@ -125,45 +101,40 @@ export function Table({
   empty?: string;
 }) {
   return (
-    <div className={cn('w-full overflow-x-auto', className)}>
-      <table className="w-full border-collapse text-body">
-        <thead>
-          <tr className="border-b border-border">
+    <div className={className}>
+      <KitTable>
+        <TableHeader>
+          <TableRow>
             {head.map((h, i) => (
-              <th
-                key={i}
-                className="h-(--table-row-height) px-2 text-left text-caption font-medium whitespace-nowrap text-muted-foreground"
-              >
+              <TableHead key={i} className="whitespace-nowrap">
                 {h}
-              </th>
+              </TableHead>
             ))}
-          </tr>
-        </thead>
-        <tbody>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {rows.length === 0 && empty ? (
-            <tr>
-              <td colSpan={head.length} className="px-2 py-4 text-center text-muted-foreground">
+            <TableRow>
+              <TableCell colSpan={head.length} className="py-4 text-center text-muted-foreground">
                 {empty}
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           ) : (
             rows.map((r, i) => (
-              <tr key={i} className="border-b border-border/60 last:border-0 hover:bg-muted/40">
+              <TableRow key={i} className="hover:bg-muted/40">
                 {r.map((c, j) => (
-                  <td key={j} className="h-(--table-row-height) px-2 align-middle">
-                    {c}
-                  </td>
+                  <TableCell key={j}>{c}</TableCell>
                 ))}
-              </tr>
+              </TableRow>
             ))
           )}
-        </tbody>
-      </table>
+        </TableBody>
+      </KitTable>
     </div>
   );
 }
 
-/** Horizontal bars for a `name → count` map (router routes, classes). */
+/** @deprecated → `BarList` из shared/ui/chart. */
 export function Bars({
   data,
   label,
@@ -171,23 +142,9 @@ export function Bars({
   data: Record<string, number>;
   label: (k: string) => string;
 }) {
-  const entries = Object.entries(data).sort((a, b) => b[1] - a[1]);
-  const total = entries.reduce((s, [, v]) => s + v, 0);
-  if (entries.length === 0) return <p className="text-body text-muted-foreground">Нет данных.</p>;
   return (
-    <ul className="flex flex-col gap-2">
-      {entries.map(([k, v]) => (
-        <li key={k} className="grid grid-cols-[minmax(7rem,10rem)_1fr_auto] items-center gap-3">
-          <span className="truncate text-body">{label(k)}</span>
-          <span className="h-2 overflow-hidden rounded-full bg-muted">
-            <span
-              className="block h-full rounded-full bg-primary"
-              style={{ width: `${total ? (v / total) * 100 : 0}%` }}
-            />
-          </span>
-          <span className="text-caption text-muted-foreground tabular-nums">{v}</span>
-        </li>
-      ))}
-    </ul>
+    <BarList
+      items={Object.entries(data).map(([key, value]) => ({ key, label: label(key), value }))}
+    />
   );
 }

@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CircleCheck, CircleX, Loader2, Square } from 'lucide-react';
-import { toast } from 'sonner';
 
-import { describeError } from '../api/errors';
 import { jobKindLabel, jobStateLabel, waitForJob } from '../api/jobs';
 import { isFinalJob, type Job } from '../api/types';
 import { useConnection } from '../daemon/store';
 import { cn } from '../shared/lib/utils';
+import { Badge } from '../shared/ui/badge';
 import { Button } from '../shared/ui/button';
+import { Card } from '../shared/ui/card';
+import { Progress } from '../shared/ui/progress';
+import { Skeleton } from '../shared/ui/skeleton';
+import { useApiErrorToast } from './errors';
 
 /**
  * Run a job-returning action (`POST` → 202 + Job) and follow the job until it ends.
@@ -15,6 +18,7 @@ import { Button } from '../shared/ui/button';
  */
 export function useJobRunner(onDone?: (job: Job) => void) {
   const client = useConnection((s) => s.client);
+  const { show: showError } = useApiErrorToast('job-cancel');
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [starting, setStarting] = useState(false);
@@ -55,15 +59,19 @@ export function useJobRunner(onDone?: (job: Job) => void) {
     try {
       setJob(await client.cancelJob(job.id));
     } catch (e) {
-      toast.error(describeError(e));
+      showError(e);
     }
-  }, [client, job]);
+  }, [client, job, showError]);
 
   const active = starting || (job !== null && !isFinalJob(job));
   return { job, error, starting, active, run, cancel, reset: () => setJob(null) };
 }
 
-/** One job: kind, state, progress, message, error, cancel. */
+/**
+ * One job as a row-card (StudentHub DESIGN_SYSTEM §10.2): a status icon in a rounded square,
+ * kind and state, the job id (technical, monospace), a cancel action; a progress bar while it
+ * runs. Not clickable — no chevron. Status = colour AND text (§1 p. 5): the badge says it.
+ */
 export function JobCard({
   job,
   onCancel,
@@ -75,34 +83,44 @@ export function JobCard({
 }) {
   const final = isFinalJob(job);
   const pct = job.progress === null ? null : Math.round(job.progress * 100);
+  const tone =
+    job.state === 'succeeded'
+      ? 'success'
+      : job.state === 'failed'
+        ? 'destructive'
+        : job.state === 'cancelled'
+          ? 'secondary'
+          : 'default';
+  const Icon =
+    job.state === 'succeeded'
+      ? CircleCheck
+      : job.state === 'failed' || job.state === 'cancelled'
+        ? CircleX
+        : Loader2;
   return (
-    <div
-      data-job={job.state}
-      className={cn('flex flex-col gap-2 rounded-lg border border-border p-3', className)}
-      aria-live="polite"
-    >
-      <div className="flex items-center gap-2">
-        {job.state === 'succeeded' ? (
-          <CircleCheck className="size-4 text-success" aria-hidden />
-        ) : job.state === 'failed' || job.state === 'cancelled' ? (
-          <CircleX
-            className={cn(
-              'size-4',
-              job.state === 'failed' ? 'text-destructive' : 'text-muted-foreground',
-            )}
-            aria-hidden
-          />
-        ) : (
-          <Loader2 className="size-4 animate-spin text-primary" aria-hidden />
-        )}
-        <span className="text-label">{jobKindLabel(job.kind)}</span>
-        <span className="text-caption text-muted-foreground">
+    <Card data-job={job.state} className={cn('gap-3 p-4', className)} aria-live="polite">
+      <div className="flex items-center gap-3">
+        <span
+          className={cn(
+            'flex size-10 shrink-0 items-center justify-center rounded-lg',
+            tone === 'success' && 'bg-success/10 text-success',
+            tone === 'destructive' && 'bg-destructive/10 text-destructive',
+            tone === 'secondary' && 'bg-muted text-muted-foreground',
+            tone === 'default' && 'bg-primary/10 text-primary',
+          )}
+        >
+          <Icon className={cn('size-5', !final && 'animate-spin')} aria-hidden />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className="truncate font-medium">{jobKindLabel(job.kind)}</span>
+          <span className="truncate font-mono text-xs text-muted-foreground" data-selectable>
+            {job.id}
+          </span>
+        </div>
+        <Badge variant={tone}>
           {jobStateLabel(job.state)}
           {job.cancel_requested && !final ? ' · отмена запрошена' : ''}
-        </span>
-        <span className="ml-auto font-mono text-mono text-muted-foreground" data-selectable>
-          {job.id}
-        </span>
+        </Badge>
         {!final && onCancel && (
           <Button size="sm" variant="ghost" onClick={onCancel} disabled={job.cancel_requested}>
             <Square aria-hidden />
@@ -110,33 +128,25 @@ export function JobCard({
           </Button>
         )}
       </div>
-      {!final && (
-        <div
-          className="h-1.5 overflow-hidden rounded-full bg-muted"
-          role="progressbar"
-          aria-label="Прогресс задачи"
-          aria-valuenow={pct ?? undefined}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          {pct === null ? (
-            <div className="h-full w-1/3 animate-pulse rounded-full bg-primary/60" />
-          ) : (
-            <div
-              className="h-full rounded-full bg-primary transition-[width]"
-              style={{ width: `${pct}%` }}
-            />
-          )}
-        </div>
-      )}
-      {job.message && (
-        <p className="text-caption break-words text-muted-foreground">{job.message}</p>
-      )}
+      {!final &&
+        (pct === null ? (
+          <Skeleton
+            role="progressbar"
+            className="h-2 w-full rounded-full"
+            aria-label="Прогресс задачи"
+          />
+        ) : (
+          <Progress value={pct} aria-label="Прогресс задачи" />
+        ))}
+      {job.message && <p className="text-xs break-words text-muted-foreground">{job.message}</p>}
       {job.error && (
-        <p className="text-caption break-words text-destructive">
-          {job.error.message} <span className="font-mono">({job.error.code})</span>
+        <p className="text-xs break-words text-destructive">
+          {job.error.message}{' '}
+          <span className="font-mono" data-selectable>
+            ({job.error.code})
+          </span>
         </p>
       )}
-    </div>
+    </Card>
   );
 }
