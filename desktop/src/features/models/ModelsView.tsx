@@ -495,7 +495,7 @@ function AddModelDialog({
 
 /**
  * Removing a model whose weight file Nano owns: the confirmation carries a control (delete
- * the file too?), which `useConfirm` cannot hold — the kit `AlertDialog` (DESIGN_MIGRATION §2.2).
+ * the file too?), which `useConfirm` cannot hold — the kit `AlertDialog`.
  */
 function RemoveModelDialog({
   id,
