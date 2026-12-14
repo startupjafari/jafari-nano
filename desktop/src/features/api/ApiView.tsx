@@ -72,6 +72,7 @@ export function ApiView() {
   const [log, setLog] = useState<string[] | null>(null);
   const sys = system.data;
   const isSidecar = conn.mode === 'tauri' && conn.daemon?.owner === 'sidecar';
+  const address = hostPort(conn.baseUrl);
   const authRequired = conn.ready?.capabilities.auth_required ?? sys?.api.auth_required ?? false;
 
   return (
@@ -92,8 +93,13 @@ export function ApiView() {
         <MetricTile
           icon={Globe}
           label="Адрес"
-          value={conn.baseUrl.replace(/^https?:\/\//, '')}
-          hint={sys ? `bind ${sys.api.bind}, порт ${sys.api.port}` : 'адрес подключения Desktop'}
+          // Host in the value, port in the hint: «127.0.0.1:18690» does not fit a quarter tile.
+          value={address.host}
+          hint={
+            sys
+              ? `порт ${address.port} · bind ${sys.api.bind}:${sys.api.port}`
+              : `порт ${address.port} · адрес подключения Desktop`
+          }
           index={1}
         />
         <MetricTile
@@ -413,6 +419,13 @@ export function ApiView() {
   );
 }
 
+/** `http://127.0.0.1:8690` → host and port (the scheme's default port when none is given). */
+function hostPort(url: string): { host: string; port: string } {
+  const m = /^(https?):\/\/(\[[^\]]+\]|[^/:]+)(?::(\d+))?/.exec(url);
+  if (!m) return { host: url, port: '—' };
+  return { host: m[2]!, port: m[3] ?? (m[1] === 'https' ? '443' : '80') };
+}
+
 /** A technical value in the key-value list (URL, PID, path): mono, read character by character (D8). */
 function tech(v: string | number | null | undefined) {
   return v === null || v === undefined || v === '' ? null : (
@@ -432,7 +445,7 @@ function TrafficHead() {
   );
 }
 
-const ROUTE_COLS = ['55%', '25%', '20%'] as const;
+const ROUTE_COLS = ['50%', '25%', '25%'] as const;
 const DOC_COLS = ['10%', '40%', '50%'] as const;
 
 function DocsHead() {
