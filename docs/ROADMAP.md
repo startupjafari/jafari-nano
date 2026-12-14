@@ -28,24 +28,26 @@
    - Нейронный шаг исполняется mock-backend'ом.
    - Сквозная проверка — после Phase 5.
 
-## Статус на 2026-12-02 (фазы 1–12, TD-030)
+## Статус на 2026-12-15 (фазы 1–12, TD-030; Phase 14 — частично)
 
-Подробно — в [REPORT](REPORT.md) и `docs/phases/PHASE-N.md`.
+Подробно — в [REPORT](REPORT.md) и `docs/phases/PHASE-N.md`. Обновлено 2026-12-15 по
+PR #9–#20.
 
 | Фаза | Статус | Не закрыто |
 |---|---|---|
-| 1 Core | ✅ | Windows/macOS — только кросс-проверка clippy |
+| 1 Core | ✅ | — (сборка и тесты на Linux, Windows, macOS в CI) |
 | 2 Benchmark | ✅ | CV < 5 % через сервер; `llama_bench.pp` 11 % в одном прогоне |
 | 3 Algorithmic | ✅ | — |
 | 4 Router | ✅ | strict-точность ниже effective (пропуски безопасны) |
 | 5 Inference | ✅ | GPU не проверен |
 | 6 Adaptive Compute | ⚠️ | гипотеза ≥ 3× не подтверждена на Mix v1 (1.26× при +10.5 п.п.); Deep на CPU непрактичен |
-| 7 Knowledge | ✅ ⚠️ | RAM хранилища > 30 MiB при 100k+ фрагментов |
+| 7 Knowledge | ✅ | — (118k фрагментов: +12.0 MiB при бюджете 30 MiB, R@5/MRR@10 без изменений; PHASE-7) |
 | 8 Memory/Cache | ✅ | запас semantic cache минимальный |
 | 9 Optimization | ✅ ⚠️ | на стенде 2C/4T записи формально `noisy`; нет VPS/ARM |
-| 10 Quality | ⚠️ | решение по гипотезе на test не принято; калибровка судьи не запускалась |
-| 11 CLI/API | ✅ ⚠️ | RSS daemon'а в простое 21.9 МиБ (цель < 15 МБ) |
-| 12 Desktop | ✅ ⚠️ | окно Tauri вручную не открывалось; Windows/macOS не собирались |
+| 10 Quality | ⚠️ | гипотеза: все смоуки на test — `refuted` (+10.1 п.п., CPU 1.30× при цели 3×); полный прогон 2207 задач — на hosted runner, шумный. Калибровка судьи выполнена: ни один класс не допущен (κ 0.32 / 0.53) |
+| 11 CLI/API | ✅ | — (RSS в простое 9.3 MiB при цели < 15 МБ; регрессионный тест 11 MiB; PHASE-11 §5) |
+| 12 Desktop | ✅ ⚠️ | окно Tauri на Windows/macOS вручную не открывалось (сборка и тесты sidecar на трёх ОС — в CI). UI на дизайн-системе StudentHub (`desktop/DESIGN_RULES.md`) |
+| 14 Production | ⚠️ частично | сделано: пакеты CLI (tar.gz/zip, deb/rpm x86_64 и arm64, systemd user unit), Desktop (deb/rpm/AppImage, NSIS/MSI, dmg), SBOM, `SHA256SUMS`, workflow `Release` (черновик по тегу). Не сделано: подпись (нужны сертификаты владельца, `docs/release/SIGNING.md`), soak 24 ч, гейты на реальном железе A–C |
 
 ## Фазы
 
