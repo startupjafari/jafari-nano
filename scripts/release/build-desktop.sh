@@ -54,9 +54,15 @@ EOF
     args+=(--bundles "nsis,msi")
     ;;
   *apple*)
+    # Tauri notarizes as soon as APPLE_ID is in the environment, even when empty (GitHub
+    # passes absent secrets as empty strings): notarize only with all three set and a
+    # signing identity, otherwise drop them.
+    if [[ -z "${APPLE_SIGNING_IDENTITY:-}" || -z "${APPLE_ID:-}" || -z "${APPLE_PASSWORD:-}" || -z "${APPLE_TEAM_ID:-}" ]]; then
+      unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+    fi
     if [[ -n "${APPLE_SIGNING_IDENTITY:-}" ]]; then
       echo "build-desktop: signing with '$APPLE_SIGNING_IDENTITY'"
-      [[ -n "${APPLE_ID:-}" ]] || echo "build-desktop: APPLE_ID not set, the app is NOT notarized"
+      [[ -n "${APPLE_ID:-}" ]] || echo "build-desktop: APPLE_ID/APPLE_PASSWORD/APPLE_TEAM_ID not all set, the app is NOT notarized"
     else
       echo '{ "bundle": { "macOS": { "signingIdentity": "-" } } }' >target/packaging/tauri.sign.conf.json
       args+=(--config ../target/packaging/tauri.sign.conf.json)
