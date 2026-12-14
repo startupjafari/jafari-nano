@@ -265,7 +265,9 @@ $J models add $M/Qwen3.5-4B-Q4_K_M.gguf --mode in-place --id qwen3.5-4b --tier d
 $J knowledge add datasets/knowledge/corpus --collection corpus
 
 # Гипотеза на всём test, B-0 и Nano на одном стенде (тихое окно; на 4 ядрах — часы).
-# Смоук: --limit-per-class 40 (754 задачи).
+# Смоук: --limit-per-class 40 (754 задачи). Тот же прогон на hosted-раннере GitHub:
+# Actions → Quality gates → Run workflow, task = hypothesis, limit_per_class (пусто = весь test;
+# ≈ 5–6 ч, впритык к лимиту hosted job — для полного test лучше свой раннер, runner = <метка>).
 $B hypothesis --profile B --model Qwen3.5-2B-Q4_K_M.gguf --split test \
     --nano-cmd "$PWD/target/release/jafari-nano serve --bind 127.0.0.1 --port {port}" \
     --modes standard --out-dir docs/quality/results/hypothesis
