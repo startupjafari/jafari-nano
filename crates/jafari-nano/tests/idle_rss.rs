@@ -10,8 +10,8 @@
 //!   eager allocations such as copying the router weights (3 MB) or loading the embedder
 //!   (~64 MB) at startup, in debug builds too.
 //! - Optimized builds only (`cargo test --release`, or `JAFARI_NANO_RSS_BIN` pointing at a
-//!   release binary): total RSS below 15 MiB. A debug binary is several times larger and
-//!   says nothing about it.
+//!   release binary): total RSS below 11 MiB, under the 15 MiB target with room to spare.
+//!   A debug binary is several times larger and says nothing about it.
 
 #![cfg(target_os = "linux")]
 
@@ -19,8 +19,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// Total RSS limit for an optimized binary (Phase 1/11 target: < 15 MB).
-const MAX_RSS_KIB: u64 = 15 * 1024;
+/// Total RSS limit for an optimized binary. The Phase 1/11 target is < 15 MB; measured
+/// 7.8 MiB locally and 8.5 MiB on CI. Without the hot-function layout (see
+/// `crates/jafari-nano/build.rs`) it is 13.6–15.9 MiB, so a list gone stale after a
+/// toolchain update or a refactoring fails here before the target is at risk.
+const MAX_RSS_KIB: u64 = 11 * 1024;
 /// Anonymous memory limit (heap, thread stacks, relocated `.data.rel.ro`). Measured
 /// 1.7 MiB (release) and 2.8 MiB (debug); with the router weights copied to the heap it
 /// was 4.6 MiB.
@@ -119,6 +122,10 @@ fn serve_idle_rss() {
     println!("{}: idle RSS {rss} KiB (anon {anon} KiB, file {file} KiB)\n{summary}", bin.display());
     assert!(anon <= MAX_ANON_KIB, "idle anonymous memory {anon} KiB > {MAX_ANON_KIB} KiB");
     if optimized {
-        assert!(rss < MAX_RSS_KIB, "idle RSS {rss} KiB >= {MAX_RSS_KIB} KiB");
+        assert!(
+            rss < MAX_RSS_KIB,
+            "idle RSS {rss} KiB >= {MAX_RSS_KIB} KiB. If the executable's code (r-xp) dominates, \
+             regenerate crates/jafari-nano/link/hot-functions.txt with scripts/hot-functions.py"
+        );
     }
 }
