@@ -28,7 +28,7 @@ on:
         options: [gates, hypothesis]
         default: gates
       limit_per_class:
-        description: 'hypothesis: at most N test tasks per class (empty = the whole frozen test split, 2207 tasks)'
+        description: 'hypothesis: at most N test tasks per class, or all = the whole frozen test split (2207 tasks, ~4 h on a hosted runner)'
         type: string
         default: '10'
       profile:
@@ -182,8 +182,13 @@ jobs:
       - name: Hypothesis (B-0 then Nano/standard on the same tasks)
         run: |
           export JAFARI_NANO_ENGINE__DATA_DIR="$JN_DATA" JAFARI_NANO_INFERENCE__RUNTIME_DIR="$HOME/.cache/jafari-nano/runtimes" JAFARI_NANO_INFERENCE__MODELS_DIR="$HOME/.cache/jafari-nano/models"
+          # An empty dispatch input arrives as its default, so the full split is spelled `all`.
           LIMIT=()
-          if [ -n "${{ inputs.limit_per_class }}" ]; then LIMIT=(--limit-per-class "${{ inputs.limit_per_class }}"); fi
+          case "${{ inputs.limit_per_class }}" in
+            all) ;;
+            *[!0-9]* | '') echo "limit_per_class must be a number or all" >&2; exit 2 ;;
+            *) LIMIT=(--limit-per-class "${{ inputs.limit_per_class }}") ;;
+          esac
           target/release/nano-bench hypothesis --profile B --model Qwen3.5-2B-Q4_K_M.gguf --split test "${LIMIT[@]}" \
             --nano-cmd "$PWD/target/release/jafari-nano serve --bind 127.0.0.1 --port {port}" \
             --modes standard --out-dir target/hypothesis --json target/hypothesis/hypothesis.json

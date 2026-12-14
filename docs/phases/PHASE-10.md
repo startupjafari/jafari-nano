@@ -266,7 +266,7 @@ $J knowledge add datasets/knowledge/corpus --collection corpus
 
 # Гипотеза на всём test, B-0 и Nano на одном стенде (тихое окно; на 4 ядрах — часы).
 # Смоук: --limit-per-class 40 (754 задачи). Тот же прогон на hosted-раннере GitHub:
-# Actions → Quality gates → Run workflow, task = hypothesis, limit_per_class (пусто = весь test;
+# Actions → Quality gates → Run workflow, task = hypothesis, limit_per_class (all = весь test;
 # ≈ 4 ч на hosted-раннере; тихий стенд — свой раннер, runner = <метка>).
 $B hypothesis --profile B --model Qwen3.5-2B-Q4_K_M.gguf --split test \
     --nano-cmd "$PWD/target/release/jafari-nano serve --bind 127.0.0.1 --port {port}" \
@@ -341,6 +341,7 @@ Standard: модели 0.8B/2B/4B по уровням small/standard/deep, ко�
 (16 документов). Обе ветки идут в одном job на одних задачах. Стенд шумный (`noisy`),
 поэтому вердикт предварительный. Отчёты:
 [lpc40](../quality/results/hypothesis/hypothesis-test-lpc40-gh-20261214.json),
+[lpc10](../quality/results/hypothesis/hypothesis-test-lpc10-gh-20261214.json),
 [lpc3](../quality/results/hypothesis/hypothesis-test-lpc3-gh-20261214.json).
 
 **Test, `--limit-per-class 40`: 754 задачи, 19 классов** (search — 34). Xeon Platinum
@@ -387,10 +388,14 @@ Standard: модели 0.8B/2B/4B по уровням small/standard/deep, ко�
 [49370181888](https://github.com/startupjafari/jafari-nano/actions/runs/49370181888))
 показал то же: 43/57 против 36/57, отношение CPU 1.41 [1.05, 1.95], `refuted`.
 
-Решение по критерию — только по полному test в тихое окно (§9). Полный test на
-hosted-раннере запущен вручную: прогон
+Смоук `--limit-per-class 10` (190 задач, Xeon 6975P-C, прогон
 [49388951677](https://github.com/startupjafari/jafari-nano/actions/runs/49388951677),
-≈ 4 ч, результат — в артефакте `hypothesis`.
+[отчёт](../quality/results/hypothesis/hypothesis-test-lpc10-gh-20261214.json)): 128/190
+против 111/190, Δ +8.9 п.п. [+4.2, +14.2], отношение CPU 1.30 [1.11, 1.54], `refuted`.
+Этот прогон задумывался как полный test, но пустой ввод `limit_per_class` GitHub
+подменил значением по умолчанию (10). Теперь весь test задаётся как `all`.
+
+Решение по критерию — только по полному test в тихое окно (§9).
 
 ### 10.5 Калибровка судьи
 
@@ -416,6 +421,6 @@ hosted-раннере запущен вручную: прогон
 - Гипотеза на всём test, B-0 и Nano на одном тихом стенде. На этом 4-ядерном стенде,
   который делят несколько агентов, это много часов CPU, поэтому прогон здесь не
   запускался. На hosted-раннере 754 задачи заняли 78 мин, полный test (2207) — около
-  4 ч. Такой прогон запущен (§10.4), но раннер не тихий.
+  4 ч (`task = hypothesis`, `limit_per_class = all`), но раннер не тихий.
 - Судья: правка рубрики на dev и/или перепроверка разметки человеком, затем повтор
   `judge calibrate` (≈ 40 мин на этом стенде).

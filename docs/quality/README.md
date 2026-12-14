@@ -263,7 +263,7 @@ loadavg(1m) ≥ `quiet_load` (2.0), гейт получает `skipped` («не 
 
 - **workflow_dispatch, `task = hypothesis`**: `nano-bench hypothesis` на одном раннере —
   B-0 (Qwen3.5-2B) и `jafari-nano serve` (Standard, Qwen3.5 0.8B/2B/4B по уровням,
-  коллекция `corpus`) на одних задачах test. `limit_per_class` задаёт смоук (пусто — весь
+  коллекция `corpus`) на одних задачах test. `limit_per_class` задаёт смоук (`all` — весь
   test). Отчёт и логи серверов — артефакт `hypothesis`. Hosted-раннер шумный: вердикт
   предварительный.
 
