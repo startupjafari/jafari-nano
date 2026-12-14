@@ -1,0 +1,45 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Jafari Nano Desktop",
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage", "nsis", "msi", "app", "dmg"],
+    "externalBin": ["binaries/jafari-nano"],
+    "category": "DeveloperTool",
+    "shortDescription": "Desktop for the Jafari Nano local AI engine",
+    "longDescription": "Jafari Nano Desktop manages the local jafari-nano daemon (bundled as a sidecar) and talks to its HTTP API on loopback: models, runtimes, playground, knowledge, memory, router, benchmarks. It never loads models itself.",
+    "linux": {
+      "deb": {
+        "section": "utils",
+        "provides": ["jafari-nano"],
+        "conflicts": ["jafari-nano"],
+        "replaces": ["jafari-nano"],
+        "files": {
+          "/usr/lib/systemd/user/jafari-nano.service": "../../target/packaging/jafari-nano.service",
+          "/usr/share/doc/jafari-nano/examples/config.toml": "../../packaging/systemd/config.toml"
+        },
+        "postInstallScript": "../../packaging/linux/scripts/postinstall.sh"
+      },
+      "rpm": {
+        "release": "1",
+        "provides": ["jafari-nano"],
+        "conflicts": ["jafari-nano"],
+        "obsoletes": ["jafari-nano"],
+        "files": {
+          "/usr/lib/systemd/user/jafari-nano.service": "../../target/packaging/jafari-nano.service",
+          "/usr/share/doc/jafari-nano/examples/config.toml": "../../packaging/systemd/config.toml"
+        },
+        "postInstallScript": "../../packaging/linux/scripts/postinstall.sh"
+      }
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "hardenedRuntime": true
+    }
+  }
+}

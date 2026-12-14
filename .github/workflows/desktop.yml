@@ -1,0 +1,69 @@
+name: Desktop
+
+# Desktop (Tauri 2 + React, Phase 12) on Linux, Windows and macOS:
+# - frontend: typecheck, lint, format, unit tests, production build;
+# - packages: the full package build (packages.yml, unsigned): the daemon for every target,
+#   the Desktop installers with the daemon as a sidecar, the shell's tests (sidecar
+#   start/stop against the real daemon) on each OS, SBOMs.
+# Heavy, so not on every PR: only when the Desktop, packaging or these workflows change,
+# on main/develop pushes touching them, weekly (catches drift from crates/ and new
+# toolchains) and by hand.
+
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'packaging/**'
+      - 'scripts/release/**'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/desktop.yml'
+      - '.github/workflows/packages.yml'
+  push:
+    branches: [main, develop]
+    paths:
+      - 'desktop/**'
+      - 'packaging/**'
+      - 'scripts/release/**'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/desktop.yml'
+      - '.github/workflows/packages.yml'
+  schedule:
+    - cron: '41 3 * * 2'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: desktop frontend
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: desktop/package.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: desktop/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm test
+      - run: pnpm build
+
+  packages:
+    name: packages
+    uses: ./.github/workflows/packages.yml
+    with:
+      sign: false
