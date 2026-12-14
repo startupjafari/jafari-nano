@@ -23,6 +23,11 @@ const alertVariants = cva(
   },
 );
 
+/**
+ * StudentHub: `role="alert"` у любого варианта. Desktop: тревога (`alert`, срочное
+ * объявление скринридером) — только у `destructive`; информационная плашка (нет роутера,
+ * CORS) — `note`, иначе каждая подсказка звучала бы как авария. Переопределяется `role`.
+ */
 function Alert({
   className,
   variant,
@@ -31,7 +36,7 @@ function Alert({
   return (
     <div
       data-slot="alert"
-      role="alert"
+      role={variant === 'destructive' ? 'alert' : 'note'}
       className={cn(alertVariants({ variant }), className)}
       {...props}
     />

@@ -27,6 +27,10 @@ import { cn } from '../lib/utils';
  *
  * `progress` добавляет полоску под числом — там, где показатель это доля (успеваемость,
  * посещаемость, набранные кредиты): «68%» и «68% из 100 при пороге 75» читаются по-разному.
+ *
+ * Desktop: плитка — именованная группа (`role="group"`, `aria-label={label}`, `data-stat`),
+ * чтобы число находилось по подписи в тестах и читалось скринридером как «подпись: значение»;
+ * обрезанное строковое пояснение доступно целиком во всплывающем `title`.
  */
 export function MetricTile({
   icon: Icon,
@@ -75,6 +79,9 @@ export function MetricTile({
   const tile = (
     <Card
       size="sm"
+      role="group"
+      aria-label={label}
+      data-stat={label}
       style={{ animationDelay: `${staggerDelay(index)}ms` }}
       className={cn(
         'h-full gap-2',
@@ -117,7 +124,12 @@ export function MetricTile({
           </span>
           <span className="block truncate text-xs text-muted-foreground">{label}</span>
           {hint && (
-            <span className="block truncate text-[0.6875rem] text-muted-foreground">{hint}</span>
+            <span
+              className="block truncate text-[0.6875rem] text-muted-foreground"
+              title={typeof hint === 'string' ? hint : undefined}
+            >
+              {hint}
+            </span>
           )}
         </span>
         {onSelect && (

@@ -49,7 +49,7 @@ export function Stat({
 }) {
   const Icon = (isValidElement(icon) ? icon.type : Activity) as LucideIcon;
   return (
-    <div role="group" aria-label={label} data-stat={label} className={className}>
+    <div className={className}>
       <MetricTile
         icon={Icon}
         label={label}
