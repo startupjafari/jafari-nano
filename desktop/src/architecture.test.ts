@@ -116,15 +116,11 @@ const ui = files.filter(([p]) => /\.(tsx|ts)$/.test(p));
  * delete styles/legacy.css, `PageGrid`/`SPAN` and components/data.tsx.
  */
 const LEGACY_FILES = [
-  './features/api/ApiView.tsx',
   './features/benchmark/BenchmarkView.tsx',
   './features/knowledge/KnowledgeView.tsx',
   './features/models/ModelDetailDialog.tsx',
   './features/models/ModelsView.tsx',
-  './features/playground/MessageMeta.tsx',
-  './features/playground/PlaygroundView.tsx',
   './features/router/RouterView.tsx',
-  './features/settings/SettingsView.tsx',
 ];
 /** Where the legacy names are defined; they go away together with legacy.css. */
 const LEGACY_HOMES = ['./components/Page.tsx', './shared/lib/utils.ts'];
@@ -136,7 +132,7 @@ const LEGACY =
  * `<select>`, `<table>`, `<h1>`, `<dialog>`). The kit has Button, Input, Textarea, Select,
  * Table, PageHeader, Modal. Only shrinks, like LEGACY_FILES.
  */
-const RAW_CONTROL_FILES = ['./features/playground/PlaygroundView.tsx'];
+const RAW_CONTROL_FILES: string[] = [];
 /**
  * Permanent exceptions, each with its reason (DESIGN_RULES.md §6):
  * - AppShell: navigation rows and the status strip are hand-rolled in StudentHub too
