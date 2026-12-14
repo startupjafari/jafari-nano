@@ -42,7 +42,7 @@
   - `doc_qa` → `Retrieval` + `Neural` (RAG), `k` и `rerank` из бюджета.
   - Rerank ставится, только если реранкер есть, иначе пишется причина.
   - Без Knowledge Engine: `doc_qa` → прямой NEURAL, `search` → ошибка с объяснением.
-- **Лимиты режима** из `Budget`: `max_tokens` = min(2 × измеренный `completion_tokens_p99` класса, бюджет), но не меньше 64. Ещё из `Budget` берутся `context_tokens`, `thinking` (+ `thinking_budget_tokens`), `max_latency_ms` (таймаут шага) и `self_consistency`.
+- **Лимиты режима** из `Budget`. `max_tokens` = min(2 × измеренный `completion_tokens_p99` класса, бюджет), но не меньше 64, — **только если пользователь явно просит короткий ответ** (`answer_style = short`, с 2026-12-03, [TD-045](../TECHNICAL_DECISIONS.md#td-045)); иначе полный бюджет режима. До этого правило действовало для всех запросов и обрезало живые ответы. Ещё из `Budget` берутся `context_tokens`, `thinking` (+ `thinking_budget_tokens`), `max_latency_ms` (таймаут шага) и `self_consistency`.
 - **Downgrade под давлением ресурсов.** Если модель не помещается по RAM (`available + reclaimable(idle loaded) − min_free_ram`) или её измеренный p95 превышает бюджет латентности, берётся следующий уровень вниз, `degraded = true`. Если не подходит ничего, возвращается `ResourceExhausted` с причиной.
 - **Эскалация** (`escalate`, ≤ `max_escalations`: Fast 0, Standard 1, Deep 2):
   1. следующий уровень тем же методом;

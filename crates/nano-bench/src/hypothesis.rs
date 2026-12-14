@@ -7,6 +7,10 @@
 //! > confirmed when CPU-seconds per correct answer are ≥ `target_ratio` (3×) lower than
 //! > B-0 **and** accuracy is not worse (Δ accuracy, 95 % CI low ≥ −`margin`).
 //!
+//! The Nano arm must decode greedily like B-0: a spawned server (`--nano-cmd`) gets
+//! `JAFARI_NANO_INFERENCE__SAMPLING=greedy`; a running one (`--nano-endpoint`) must be
+//! started with `inference.sampling = "greedy"` (the default `chat` samples answers).
+//!
 //! Every request is measured the same way in both arms: CPU seconds of the server process
 //! tree (procfs, before/after), the peak RSS of that tree during the request (a 50 ms
 //! poller), and latency. Confidence intervals: Wilson per arm, paired bootstrap (same
@@ -32,6 +36,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub const SCHEMA: &str = "jafari-nano.hypothesis.v1";
+/// Config override that makes a spawned Nano server decode greedily (B-0 settings).
+pub const GREEDY_ENV: (&str, &str) = ("JAFARI_NANO_INFERENCE__SAMPLING", "greedy");
 const Z95: f64 = 1.959_963_985;
 const ANSWER_KEEP: usize = 2000;
 
@@ -57,7 +63,8 @@ pub struct HypothesisOpts {
     /// Do not run B-0 here (needs --b0-result for a verdict).
     #[arg(long)]
     pub skip_b0: bool,
-    /// Running Nano API base URL (e.g. http://127.0.0.1:8690).
+    /// Running Nano API base URL (e.g. http://127.0.0.1:8690); start that server with
+    /// `inference.sampling = "greedy"` so its answers are comparable with B-0.
     #[arg(long)]
     pub nano_endpoint: Option<String>,
     #[arg(long, env = "JN_NANO_API_KEY", hide_env_values = true)]
@@ -65,7 +72,8 @@ pub struct HypothesisOpts {
     /// PID of the server behind --nano-endpoint (CPU/RAM are unknown without it).
     #[arg(long)]
     pub nano_pid: Option<u32>,
-    /// Spawn the Nano server: a command line with `{port}` (run as `sh -c "exec …"`).
+    /// Spawn the Nano server: a command line with `{port}` (run as `sh -c "exec …"`), with
+    /// greedy sampling forced (`JAFARI_NANO_INFERENCE__SAMPLING=greedy`).
     #[arg(long, conflicts_with = "nano_endpoint")]
     pub nano_cmd: Option<String>,
     #[arg(long, default_value_t = 900)]
@@ -617,6 +625,8 @@ impl NanoServer {
         let child = std::process::Command::new("sh")
             .arg("-c")
             .arg(format!("exec {line}"))
+            // Comparable with B-0: the daemon's answers are greedy, not chat-sampled.
+            .env(GREEDY_ENV.0, GREEDY_ENV.1)
             .stdin(std::process::Stdio::null())
             .stdout(logf)
             .stderr(errf)
@@ -786,6 +796,11 @@ pub async fn run(o: &HypothesisOpts) -> BenchResultT<Value> {
         "noise": {"before": noise0, "after": noise1, "max_quiet_load": o.common.max_quiet_load, "noisy": noisy},
         "b0": b0.as_ref().map(|a| json!({"meta": b0_meta, "summary": summarize(a)})),
         "nano": {"status": nano_status, "endpoint": o.nano_endpoint, "cmd": o.nano_cmd,
+            "sampling": if o.nano_cmd.is_some() && o.nano_endpoint.is_none() {
+                format!("greedy ({}={})", GREEDY_ENV.0, GREEDY_ENV.1)
+            } else {
+                "as configured on the running server (needs inference.sampling = greedy)".to_string()
+            },
             "modes": nano_runs.iter().map(|(m, a)| (m.clone(), json!(summarize(a)))).collect::<serde_json::Map<_, _>>()},
         "comparisons": comparisons,
         "primary": match primary {

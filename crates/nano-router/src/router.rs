@@ -4,7 +4,11 @@
 //! Route policy:
 //! - a detector fires → its class with confidence 1.0;
 //! - the classifier's top class `c` with probability `p`:
-//!   - `p < router.min_confidence` → `fallback`: the neural route of `c`;
+//!   - `p < router.min_confidence` on a follow-up turn → the classifier also reads the
+//!     previous user message with the last one and keeps that result when it is more
+//!     confident (`classifier:context`; an algorithmic class found this way goes NEURAL,
+//!     because the Algorithmic Engine only sees the last message);
+//!   - still `p < router.min_confidence` → `fallback`: the neural route of `c`;
 //!   - `c` algorithmic → ALGORITHMIC only if `p ≥ router.algorithmic_min_confidence`
 //!     (R-04: a wrong exact answer sounds confident), otherwise NEURAL;
 //!   - otherwise the class route, adjusted to what is available (no specialist executor →
@@ -16,10 +20,19 @@ use crate::complexity;
 use crate::detect;
 use crate::history::{DecisionRecord, History, RouterStats};
 use nano_core::config::RouterConfig;
-use nano_core::{NanoResult, NormalizedRequest, ResourceSnapshot, RouteDecision, RouteKind, Router, TaskClass};
+use nano_core::normalize::key_text;
+use nano_core::{NanoResult, NormalizedRequest, ResourceSnapshot, Role, RouteDecision, RouteKind, Router, TaskClass};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Instant;
+
+/// `decided_by` of a decision taken while the classifier is unsure (`p < min_confidence`).
+pub const FALLBACK: &str = "fallback";
+/// `decided_by` of a follow-up turn classified together with the previous user message.
+pub const CONTEXT: &str = "classifier:context";
+/// Start of the reason every fallback decision carries. The engine rewrites `decided_by`
+/// when it re-plans; the planner still recognises the fallback by this reason.
+pub const UNSURE_REASON: &str = "classifier unsure";
 
 /// What the engine can execute. The router adjusts routes to it and explains why.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -133,12 +146,22 @@ impl NanoRouter {
         self.classifier.predict(&req.text, &req.key_text)
     }
 
+    /// Stage 2 on "previous user message + last message" for a follow-up turn (a
+    /// conversation with an earlier non-empty user message), `None` otherwise.
+    pub fn classify_with_context(&self, req: &NormalizedRequest) -> Option<Prediction> {
+        let mut users = req.request.messages.iter().rev().filter(|m| m.role == Role::User);
+        users.next()?;
+        let previous = users.map(|m| m.content.trim()).find(|c| !c.is_empty())?;
+        let text = format!("{previous}\n\n{}", req.text);
+        Some(self.classifier.predict(&text, &key_text(&text)))
+    }
+
     /// The full decision without recording it in the history.
     pub fn decide(&self, req: &NormalizedRequest) -> RouteDecision {
         let pred = self.classify(req);
         let cx = complexity::estimate(&req.text);
         let (top, p) = pred.top();
-        let alternatives: Vec<(TaskClass, f32)> = pred.ranked.iter().skip(1).take(3).copied().collect();
+        let mut alternatives: Vec<(TaskClass, f32)> = pred.ranked.iter().skip(1).take(3).copied().collect();
         let mut reasons = Vec::new();
 
         // Stage 1.
@@ -160,11 +183,46 @@ impl NanoRouter {
                 (class, 1.0, route, by)
             }
             None if p < self.cfg.min_confidence => {
-                reasons.push(format!(
-                    "classifier unsure: {top} p={p:.2} < min_confidence {:.2}; neural route of the most likely class",
-                    self.cfg.min_confidence
-                ));
-                (top, p, neural_route(top, &self.avail), "fallback".to_string())
+                let min = self.cfg.min_confidence;
+                match self.classify_with_context(req).filter(|c| c.top().1 > p) {
+                    Some(ctx) => {
+                        let (ctop, cp) = ctx.top();
+                        alternatives = ctx.ranked.iter().skip(1).take(3).copied().collect();
+                        if cp >= min {
+                            reasons.push(format!(
+                                "follow-up: the last message alone is unsure ({top} p={p:.2} < min_confidence \
+                                 {min:.2}); with the previous user message: {ctop} p={cp:.3}"
+                            ));
+                            let route = if is_algorithmic(ctop) {
+                                reasons.push(
+                                    "the class comes from the conversation, but the Algorithmic Engine sees only \
+                                     the last message: NEURAL"
+                                        .into(),
+                                );
+                                neural_route(ctop, &self.avail)
+                            } else {
+                                let (route, note) = class_route(ctop, &self.avail);
+                                reasons.extend(note);
+                                route
+                            };
+                            (ctop, cp, route, CONTEXT.to_string())
+                        } else {
+                            reasons.push(format!(
+                                "{UNSURE_REASON}: {top} p={p:.2} on the last message, {ctop} p={cp:.2} with the \
+                                 previous user message, both < min_confidence {min:.2}; neural route of the most \
+                                 likely class"
+                            ));
+                            (ctop, cp, neural_route(ctop, &self.avail), FALLBACK.to_string())
+                        }
+                    }
+                    None => {
+                        reasons.push(format!(
+                            "{UNSURE_REASON}: {top} p={p:.2} < min_confidence {min:.2}; neural route of the most \
+                             likely class"
+                        ));
+                        (top, p, neural_route(top, &self.avail), FALLBACK.to_string())
+                    }
+                }
             }
             None if is_algorithmic(top) => {
                 if p >= self.cfg.algorithmic_min_confidence {

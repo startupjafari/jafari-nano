@@ -8,9 +8,13 @@ use nano_infer::contract::{ContractCase, run_backend_contract};
 use nano_infer::mock::{MockBackend, MockConfig};
 use nano_infer::openai::{OpenAiCompatBackend, OpenAiCompatConfig};
 use nano_infer::testing::test_limits;
+use std::sync::Mutex;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
+
+/// Bodies of every generation request the fake server received (all tests of this binary).
+static BODIES: Mutex<Vec<serde_json::Value>> = Mutex::new(Vec::new());
 
 fn mock_spec() -> ModelSpec {
     ModelSpec {
@@ -113,6 +117,7 @@ async fn handle(mut sock: TcpStream) {
                 .await;
         }
         ("POST", "/v1/chat/completions") | ("POST", "/v1/completions") => {
+            BODIES.lock().unwrap().push(body.clone());
             let chat = path.ends_with("chat/completions");
             let max = body["max_tokens"].as_u64().unwrap_or(16) as usize;
             let prompt = if chat {
@@ -202,5 +207,49 @@ async fn contract_openai_compat_against_fake_server() {
     missing.source = ModelSource::Endpoint { url: base.clone(), provider: "fake".into(), remote_model: "nope".into() };
     let e = backend.load(&missing, &test_limits(2048), Default::default()).await.unwrap_err();
     assert!(matches!(e, nano_core::NanoError::NotFound { .. }), "{e}");
+    server.abort();
+}
+
+/// Chat sampling reaches a local OpenAI-compatible server on the wire: temperature, top_p,
+/// top_k (local servers accept it), presence_penalty and seed.
+#[tokio::test]
+async fn openai_compat_sends_chat_sampling() {
+    let (base, server) = fake_openai_server().await;
+    let provider = ProviderConfig { name: "fake".into(), base_url: base.clone(), api_key_env: None, models: vec![] };
+    let backend = OpenAiCompatBackend::new(OpenAiCompatConfig::new(provider, false)).unwrap();
+    let handle = backend.load(&endpoint_spec(&base), &test_limits(2048), Default::default()).await.unwrap();
+    let marker = "Once upon a sampling test";
+    let req = nano_core::GenRequest {
+        messages: vec![nano_core::Message::user(marker)],
+        prompt: None,
+        params: nano_core::GenParams {
+            max_tokens: 8,
+            temperature: 0.7,
+            top_p: 0.8,
+            top_k: 20,
+            presence_penalty: 1.0,
+            seed: Some(42),
+            ..nano_core::GenParams::default()
+        },
+        json_schema: None,
+        cache_prompt: false,
+    };
+    let out = backend.generate(&handle, req, None, Default::default()).await.unwrap();
+    assert!(!out.text.is_empty());
+    let body = BODIES
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|b| b["messages"][0]["content"] == marker)
+        .cloned()
+        .expect("the request reached the server");
+    assert_eq!(body["model"], "fake-model");
+    assert_eq!(body["top_k"], 20, "{body}");
+    assert_eq!(body["presence_penalty"], 1.0, "{body}");
+    assert_eq!(body["seed"], 42, "{body}");
+    assert!((body["temperature"].as_f64().unwrap() - 0.7).abs() < 1e-6, "{body}");
+    assert!((body["top_p"].as_f64().unwrap() - 0.8).abs() < 1e-6, "{body}");
+    assert!(body.get("cache_prompt").is_none(), "llama-server extensions only go to Nano's own runtime");
+    backend.unload(&handle).await.unwrap();
     server.abort();
 }
