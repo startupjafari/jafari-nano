@@ -134,7 +134,10 @@ mod tests {
         }
     }
 
+    // The fake sysfs tree uses RAPL zone names (`intel-rapl:0`); `:` is invalid in Windows
+    // file names.
     #[test]
+    #[cfg(unix)]
     fn readable_rapl_zone_is_available_and_meter_handles_wrap() {
         let d = tempfile::tempdir().unwrap();
         let z = d.path().join("class/powercap/intel-rapl:0");
@@ -151,6 +154,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn unreadable_zone_is_reported() {
         let d = tempfile::tempdir().unwrap();
         let z = d.path().join("class/powercap/intel-rapl:0");

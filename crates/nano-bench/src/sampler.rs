@@ -344,6 +344,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(target_os = "linux")] // the sampler reads /proc
     fn samples_self_at_10hz() {
         let h = start(std::process::id(), Duration::from_millis(20));
         std::thread::sleep(Duration::from_millis(250));

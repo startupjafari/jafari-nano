@@ -359,6 +359,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn self_is_readable() {
         let me = std::process::id();
         assert!(read_stat(me).is_some());

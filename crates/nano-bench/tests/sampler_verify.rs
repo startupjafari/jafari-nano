@@ -4,6 +4,9 @@
 //! N MiB on request. The RSS delta between the baseline window and the post-allocation
 //! window must equal N MiB ± 5 %. Run with `--nocapture` to see the measured numbers.
 
+// The sampler reads /proc: Linux only.
+#![cfg(target_os = "linux")]
+
 use nano_bench::sampler::{self, ResourceReport};
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};

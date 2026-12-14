@@ -1,0 +1,2 @@
+# Hashed fixtures (MANIFEST.sha256) must be byte-identical on every OS: no CRLF on Windows.
+datasets/** -text
