@@ -105,5 +105,5 @@ Desktop: `cd desktop && pnpm install && pnpm typecheck && pnpm lint && pnpm test
 
 ## Лицензия
 
-Не выбрана (см. [TD-020](docs/TECHNICAL_DECISIONS.md#td-020)). До выбора все права
-защищены.
+© 2026 Mehman Jafari. Лицензия не выбрана (см. [TD-020](docs/TECHNICAL_DECISIONS.md#td-020)).
+До выбора все права защищены.

@@ -39,6 +39,8 @@
     }
   },
   "bundle": {
+    "publisher": "Mehman Jafari",
+    "copyright": "© 2026 Mehman Jafari",
     "active": false,
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.png", "icons/icon.ico"]
   }

@@ -19,5 +19,6 @@
     "test": "node --test"
   },
   "private": true,
+  "author": "Mehman Jafari",
   "license": "UNLICENSED"
 }
