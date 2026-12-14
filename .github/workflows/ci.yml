@@ -59,6 +59,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --release -p jafari-nano --locked
       - run: scripts/docker-doctor-test.sh target/release/jafari-nano
+      # Phase 11: `serve` idle RSS < 15 MiB (crates/jafari-nano/tests/idle_rss.rs); only an
+      # optimized binary says anything about it, and this job has one already.
+      - name: daemon idle RSS (release)
+        run: cargo test --release -p jafari-nano --test idle_rss --locked -- --nocapture
 
   supply-chain:
     name: cargo-deny
