@@ -1,16 +1,19 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { App } from '../app/App';
 import { useUi } from '../app/ui-store';
 import { stopConnectionPolling, useConnection } from '../daemon/store';
+import { ConfirmProvider } from '../shared/ui/confirm-dialog';
+import { TooltipProvider } from '../shared/ui/tooltip';
 import * as fx from '../test/fixtures';
-import { connectMock, pending, wireError, type Route } from '../test/mock-api';
+import { connectMock, jsonResponse, pending, wireError, type Route } from '../test/mock-api';
 import { DashboardView } from './dashboard/DashboardView';
 import { KnowledgeView } from './knowledge/KnowledgeView';
 import { ModelsView } from './models/ModelsView';
 import { PlaygroundView } from './playground/PlaygroundView';
 import { RouterView } from './router/RouterView';
+import type { ReactElement } from 'react';
 
 const text =
   (body: string): Route =>
@@ -22,10 +25,19 @@ afterEach(() => {
   useConnection.setState({ phase: 'init', client: null, ready: null, health: null, error: null });
 });
 
+/** Group B screens use tooltips (AppShell) and confirmations (App): a direct render needs both. */
+function renderB(ui: ReactElement) {
+  return render(
+    <ConfirmProvider>
+      <TooltipProvider>{ui}</TooltipProvider>
+    </ConfirmProvider>,
+  );
+}
+
 describe('Models screen', () => {
   it('shows a skeleton while loading', () => {
     connectMock({ '/api/v1/models': pending, '/api/v1/system': pending }, fx.readyFull);
-    render(<ModelsView />);
+    renderB(<ModelsView />);
     expect(screen.getAllByRole('status', { name: 'Загрузка' }).length).toBeGreaterThan(0);
   });
 
@@ -37,7 +49,7 @@ describe('Models screen', () => {
       },
       fx.readyFull,
     );
-    render(<ModelsView />);
+    renderB(<ModelsView />);
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('registry is locked');
     expect(alert).toHaveTextContent('код: internal');
@@ -46,7 +58,7 @@ describe('Models screen', () => {
 
   it('shows an honest empty state', async () => {
     connectMock({ '/api/v1/models': { models: [] }, '/api/v1/system': fx.system }, fx.readyFull);
-    render(<ModelsView />);
+    renderB(<ModelsView />);
     expect(await screen.findByText('Моделей нет')).toBeInTheDocument();
   });
 
@@ -55,18 +67,53 @@ describe('Models screen', () => {
       { '/api/v1/models': { models: fx.models }, '/api/v1/system': fx.system },
       fx.readyFull,
     );
-    render(<ModelsView />);
+    renderB(<ModelsView />);
     expect(await screen.findByText('Qwen3.5 2B Q4_K_M')).toBeInTheDocument();
+  });
+
+  it('import: a path that is not a .gguf is a field error, not a request', async () => {
+    const posts: string[] = [];
+    connectMock(
+      {
+        '/api/v1/models': (_url: URL, init: RequestInit) => {
+          if (init.method === 'POST') posts.push('add');
+          return jsonResponse({ models: [] });
+        },
+        '/api/v1/system': fx.system,
+      },
+      fx.readyFull,
+    );
+    renderB(<ModelsView />);
+    await screen.findByText('Моделей нет');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Импорт GGUF' })[0]!);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Импортировать' }));
+    expect(within(dialog).getByLabelText('Путь к .gguf')).toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialog).getByText('Нужен путь к файлу .gguf')).toBeInTheDocument();
+    expect(posts).toEqual([]);
   });
 });
 
 describe('Knowledge screen', () => {
   it('shows the empty state and names the missing delete endpoints', async () => {
     connectMock({ '/api/v1/knowledge': fx.knowledgeEmpty }, fx.readyFull);
-    const { container } = render(<KnowledgeView />);
+    const { container } = renderB(<KnowledgeView />);
     expect(await screen.findByText('Документов нет')).toBeInTheDocument();
     const unavailable = container.querySelector('[data-unavailable]');
     expect(unavailable).toHaveTextContent('DELETE /api/v1/knowledge/documents/{id}');
+  });
+
+  it('validates the add and search forms on the fields', async () => {
+    connectMock({ '/api/v1/knowledge': fx.knowledgeEmpty }, fx.readyFull);
+    renderB(<KnowledgeView />);
+    await screen.findByText('Документов нет');
+    fireEvent.click(screen.getByRole('button', { name: 'Текст' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Индексировать' }));
+    expect(screen.getByLabelText('Текст')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Введите текст')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
+    expect(screen.getByRole('textbox', { name: 'Запрос' })).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Введите запрос')).toBeInTheDocument();
   });
 });
 
@@ -74,7 +121,7 @@ describe('Router screen', () => {
   it('is unavailable without an engine and does not call the stats endpoint', () => {
     const fetchSpy = vi.fn(pending);
     connectMock({ '/api/v1/router/stats': fetchSpy }, fx.readyNoEngine);
-    render(<RouterView />);
+    renderB(<RouterView />);
     expect(screen.getByText('Маршрутизатор недоступен')).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
@@ -84,13 +131,13 @@ describe('Router screen', () => {
       {},
       { ...fx.readyFull, capabilities: { ...fx.readyFull.capabilities, router: false } },
     );
-    render(<RouterView />);
+    renderB(<RouterView />);
     expect(screen.getByText(/pinned-model/)).toBeInTheDocument();
   });
 
   it('shows router statistics', async () => {
     connectMock({ '/api/v1/router/stats': fx.routerStats }, fx.readyFull);
-    render(<RouterView />);
+    renderB(<RouterView />);
     const decisions = await screen.findByRole('group', { name: 'Решений' });
     expect(decisions).toHaveTextContent('12');
   });
@@ -109,12 +156,14 @@ describe('Dashboard', () => {
       fx.readyFull,
     );
     render(<DashboardView />);
-    const model = await screen.findByRole('group', { name: 'Загруженная модель' });
-    expect(model).toHaveTextContent('qwen3.5-2b-q4');
+    // Tiles render with their labels at once (a skeleton in place of the number) and fill
+    // in as each source answers, so wait for the value rather than for the tile.
+    const model = screen.getByRole('group', { name: 'Загруженная модель' });
+    expect(await within(model).findByText('qwen3.5-2b-q4')).toBeInTheDocument();
     // Router stats without EngineStats: no token rate is invented.
     const tps = screen.getByRole('group', { name: 'Токенов в секунду' });
+    expect(await within(tps).findByText('GET /api/v1/stats')).toBeInTheDocument();
     expect(tps).toHaveTextContent('—');
-    expect(tps).toHaveTextContent('GET /api/v1/stats');
     // CPU needs two samples: one poll is not enough to compute it.
     expect(screen.getByRole('group', { name: 'CPU демона' })).toHaveTextContent('—');
   });
@@ -123,7 +172,13 @@ describe('Dashboard', () => {
 describe('Playground', () => {
   it('is unavailable without chat endpoints', () => {
     connectMock({ '/api/v1/models': { models: [] } }, fx.readyNoEngine);
-    const { container } = render(<PlaygroundView />);
+    const { container } = render(
+      <TooltipProvider>
+        <ConfirmProvider>
+          <PlaygroundView />
+        </ConfirmProvider>
+      </TooltipProvider>,
+    );
     expect(container.querySelector('[data-unavailable]')).toHaveTextContent('/v1/chat/completions');
   });
 });

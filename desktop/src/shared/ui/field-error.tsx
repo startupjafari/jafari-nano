@@ -31,9 +31,8 @@ export function FieldError({
   const box = useRef<HTMLParagraphElement>(null);
   const text = useRef<HTMLSpanElement>(null);
   const [overflow, setOverflow] = useState(0);
-  // Сообщение схемы из shared-schemas приходит ключом (`validation.…`) — переводим здесь,
-  // чтобы `{errors.x?.message}` работало в любой форме без своего перевода. Готовый текст
-  // и незнакомый ключ проходят как есть.
+  // В StudentHub здесь переводился ключ схемы (`validation.…`); у Desktop схем с ключами нет —
+  // текст ошибки приходит готовым.
   const children = raw;
   const visible = Boolean(children);
 
@@ -68,7 +67,7 @@ export function FieldError({
       role="alert"
       data-field-error=""
       title={overflow > 0 && typeof children === 'string' ? children : undefined}
-      className={cn('min-w-0 overflow-hidden text-caption text-destructive', className)}
+      className={cn('min-w-0 overflow-hidden text-xs leading-tight text-destructive', className)}
     >
       <span
         ref={text}

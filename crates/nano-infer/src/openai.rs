@@ -14,7 +14,7 @@
 //!   stops computing is outside Nano's control; for an external llama-server the same
 //!   disconnect semantics as in [`crate::llama`] apply (decode stops, prefill does not).
 
-use crate::genstream::{self, Wire};
+use crate::genstream::{self, Dialect, Wire};
 use async_trait::async_trait;
 use nano_core::config::ProviderConfig;
 use nano_core::{
@@ -359,9 +359,11 @@ impl InferenceBackend for OpenAiCompatBackend {
     ) -> NanoResult<GenOutput> {
         genstream::validate(&req)?;
         let remote = self.remote_of(handle)?;
+        // `top_k` only to local servers: remote APIs may reject unknown arguments.
+        let dialect = if self.remote { Dialect::Remote } else { Dialect::LocalCompat };
         let (wire, path, body) = match &req.prompt {
-            Some(_) => (Wire::Completion, "completions", genstream::completion_body(&req, &remote.model)),
-            None => (Wire::Chat, "chat/completions", genstream::chat_body(&req, Some(&remote.model), false)),
+            Some(_) => (Wire::Completion, "completions", genstream::completion_body(&req, &remote.model, dialect)),
+            None => (Wire::Chat, "chat/completions", genstream::chat_body(&req, Some(&remote.model), dialect)),
         };
         let rb = self.auth(self.client.post(format!("{}/{path}", self.base))).json(&body);
         let s = genstream::run(BACKEND_ID, wire, rb, &sink, &cancel, self.cfg.request_timeout).await?;

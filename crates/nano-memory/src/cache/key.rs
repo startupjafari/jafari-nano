@@ -98,6 +98,7 @@ fn sampling_bytes(p: &GenParams) -> Vec<u8> {
     b.extend(p.temperature.to_bits().to_le_bytes());
     b.extend(p.top_p.to_bits().to_le_bytes());
     b.extend(p.top_k.to_le_bytes());
+    b.extend(p.presence_penalty.to_bits().to_le_bytes());
     match p.seed {
         None => b.push(0),
         Some(s) => {
@@ -212,6 +213,11 @@ mod tests {
         let s2 =
             AnswerContext { sampling: Some(GenParams { temperature: 0.7, ..GenParams::default() }), ..ctx.clone() };
         assert_ne!(ExactKey::for_request(&req("2+2"), &t, &s1), ExactKey::for_request(&req("2+2"), &t, &s2));
+        let s3 = AnswerContext {
+            sampling: Some(GenParams { presence_penalty: 1.0, ..GenParams::default() }),
+            ..ctx.clone()
+        };
+        assert_ne!(ExactKey::for_request(&req("2+2"), &t, &s1), ExactKey::for_request(&req("2+2"), &t, &s3));
         let sp = AnswerContext { system_prompt_hash: Some(hash_text("be brief")), ..ctx.clone() };
         assert_ne!(base, ExactKey::for_request(&req("2+2"), &t, &sp));
         let kv = AnswerContext { knowledge_version: Some("kn:7".into()), ..ctx.clone() };

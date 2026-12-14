@@ -78,3 +78,19 @@ describe('usePlayground', () => {
     expect(store.getState().sessions).toEqual([]);
   });
 });
+
+describe('answer length', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('is «Авто» by default and for an unknown stored value, and persists per device', async () => {
+    const { readAnswerLength, writeAnswerLength, maxTokensOf } = await import('./store');
+    expect(readAnswerLength()).toBe('auto');
+    localStorage.setItem('jafari-nano.desktop.playground.answer-length', JSON.stringify(99999));
+    expect(readAnswerLength()).toBe('auto');
+    writeAnswerLength('1024');
+    expect(readAnswerLength()).toBe('1024');
+    expect(maxTokensOf('auto')).toBeUndefined();
+    expect(maxTokensOf('1024')).toBe(1024);
+    expect(maxTokensOf('2048')).toBe(2048);
+  });
+});

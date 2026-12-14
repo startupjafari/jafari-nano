@@ -15,7 +15,7 @@ export function MessageMeta({ meta }: { meta: PlayMeta }) {
   const st = n?.stats;
   const d = p?.decision;
   return (
-    <div className="flex flex-col gap-1.5 text-caption text-muted-foreground" data-meta>
+    <div className="flex flex-col gap-1.5 text-xs text-muted-foreground" data-meta>
       <div className="flex flex-wrap items-center gap-1.5">
         {p ? (
           <Badge data-route={p.route}>{routeLabel(p.route)}</Badge>
@@ -54,30 +54,30 @@ export function MessageMeta({ meta }: { meta: PlayMeta }) {
         (n && n.citations.length > 0) ||
         (n && n.ignored_params.length > 0)) && (
         <details className="group">
-          <summary className="flex cursor-default items-center gap-1 text-foreground/80 hover:text-foreground">
+          <summary className="flex w-fit cursor-default items-center gap-1 rounded-lg text-foreground/80 outline-none hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/20">
             <ChevronRight
               className="size-3.5 transition-transform group-open:rotate-90"
               aria-hidden
             />
             Почему этот маршрут
           </summary>
-          <div className="mt-1.5 flex flex-col gap-2 rounded-lg border border-border p-3 text-body text-foreground">
+          <div className="mt-1.5 flex flex-col gap-2 rounded-lg bg-muted/40 p-3 text-sm text-foreground">
             {d && (
               <div className="flex flex-col gap-1">
                 <p>
-                  Класс <b>{d.class}</b> (уверенность {num(d.confidence * 100)} %, сложность{' '}
-                  {num(d.complexity, 2)}), решил{' '}
-                  <code className="font-mono text-mono">{d.decided_by}</code>.
+                  Класс <span className="font-semibold">{d.class}</span> (уверенность{' '}
+                  {num(d.confidence * 100)} %, сложность {num(d.complexity, 2)}), решил{' '}
+                  <code className="font-mono text-xs">{d.decided_by}</code>.
                 </p>
                 {d.reasons.length > 0 && (
-                  <ol className="list-decimal pl-5 text-caption text-muted-foreground">
+                  <ol className="list-decimal pl-5 text-xs text-muted-foreground">
                     {d.reasons.map((r, i) => (
                       <li key={i}>{r}</li>
                     ))}
                   </ol>
                 )}
                 {d.alternatives.length > 0 && (
-                  <p className="text-caption text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Альтернативы:{' '}
                     {d.alternatives.map(([c, pr]) => `${c} ${num(pr * 100)} %`).join(', ')}
                   </p>
@@ -86,8 +86,10 @@ export function MessageMeta({ meta }: { meta: PlayMeta }) {
             )}
             {p && p.escalations.length > 0 && (
               <div>
-                <p className="text-label">Эскалации (результат валидации)</p>
-                <ul className="list-disc pl-5 text-caption text-muted-foreground">
+                <p className="text-xs font-semibold text-foreground">
+                  Эскалации (результат валидации)
+                </p>
+                <ul className="list-disc pl-5 text-xs text-muted-foreground">
                   {p.escalations.map((e, i) => (
                     <li key={i}>
                       {e.from} → {e.to}: {e.reason}
@@ -98,8 +100,8 @@ export function MessageMeta({ meta }: { meta: PlayMeta }) {
             )}
             {n && n.citations.length > 0 && (
               <div>
-                <p className="text-label">Источники</p>
-                <ul className="list-disc pl-5 text-caption text-muted-foreground">
+                <p className="text-xs font-semibold text-foreground">Источники</p>
+                <ul className="list-disc pl-5 text-xs text-muted-foreground">
                   {n.citations.map((c) => (
                     <li key={c.chunk_id}>
                       {c.source} · {num(c.score, 2)}
@@ -109,13 +111,11 @@ export function MessageMeta({ meta }: { meta: PlayMeta }) {
               </div>
             )}
             {n && n.ignored_params.length > 0 && (
-              <p className="text-caption text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Не применены (движок выбирает сэмплинг сам): {n.ignored_params.join(', ')}
               </p>
             )}
-            <p className="font-mono text-mono text-muted-foreground">
-              request_id: {meta.requestId}
-            </p>
+            <p className="font-mono text-xs text-muted-foreground">request_id: {meta.requestId}</p>
           </div>
         </details>
       )}

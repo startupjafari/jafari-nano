@@ -1,19 +1,18 @@
-import { useState } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Download, FolderInput, Info, Layers, Power, PowerOff, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { describeError } from '../../api/errors';
 import type { AddModelRequest, ModelStatus, NeuralTier } from '../../api/types';
 import { JobCard, useJobRunner } from '../../components/JobCard';
-import { Page, SPAN } from '../../components/Page';
-import { Table } from '../../components/data';
-import { ErrorState, QueryView } from '../../components/states';
+import { Page } from '../../components/Page';
+import { useApiErrorToast } from '../../components/errors';
+import { QueryView } from '../../components/states';
+import { useJobErrorToast } from '../../components/useJobErrorToast';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
 import { bytes, modelStateLabel, num } from '../../lib/format';
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -24,16 +23,11 @@ import {
 import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
 import { Checkbox } from '../../shared/ui/checkbox';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '../../shared/ui/dialog';
+import { useConfirm } from '../../shared/ui/confirm-dialog';
+import { FieldError } from '../../shared/ui/field-error';
 import { Input } from '../../shared/ui/input';
 import { Label } from '../../shared/ui/label';
+import { Modal } from '../../shared/ui/modal';
 import { SectionPanel } from '../../shared/ui/section-panel';
 import {
   Select,
@@ -42,6 +36,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../shared/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableSkeletonRows,
+  TableText,
+} from '../../shared/ui/table';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
 import { ModelDetailDialog } from './ModelDetailDialog';
 
 function stateVariant(state: string) {
@@ -61,8 +66,61 @@ function stateVariant(state: string) {
   }
 }
 
+/** Weight files Nano copied/linked/moved itself: removing the model may delete them too. */
+function ownsWeights(m: ModelStatus): boolean {
+  return ['copied', 'hardlinked', 'moved'].includes(m.record.install);
+}
+
+/** An icon button with its name in a tooltip (DESIGN_RULES §6.1: icon button + Tooltip). */
+function IconAction({
+  label,
+  children,
+  ...props
+}: { label: string; children: ReactNode } & Omit<
+  ComponentProps<typeof Button>,
+  'aria-label' | 'icon' | 'size' | 'variant'
+>) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button size="sm" variant="ghost" icon aria-label={label} {...props}>
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Registry table frame: the header stays on screen while the rows load (§10.7 p. 7). */
+function RegistryTable({ children }: { children: ReactNode }) {
+  return (
+    <Table fixed cols={['25%', '12%', '10%', '14%', '10%', '13%', '16%']}>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="truncate">Модель</TableHead>
+          <TableHead className="truncate">Архитектура</TableHead>
+          <TableHead className="truncate">Квант.</TableHead>
+          <TableHead numeric className="truncate">
+            Размер
+          </TableHead>
+          <TableHead className="truncate">Уровень</TableHead>
+          <TableHead className="truncate">Состояние</TableHead>
+          <TableHead>
+            <span className="sr-only">Действия</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>{children}</TableBody>
+    </Table>
+  );
+}
+
 export function ModelsView() {
   const client = useConnection((s) => s.client);
+  const confirm = useConfirm();
+  const { show: showUnloadError } = useApiErrorToast('model-unload');
+  const { show: showRemoveError } = useApiErrorToast('model-remove');
   const models = useApi((c, signal) => c.models({ signal }), [], { intervalMs: 10_000 });
   const system = useApi((c, signal) => c.system({ signal }), []);
   const runner = useJobRunner((job) => {
@@ -70,6 +128,7 @@ export function ModelsView() {
       toast.success(job.kind === 'model_add' ? 'Модель добавлена' : 'Модель загружена');
     models.refetch();
   });
+  useJobErrorToast('models-job', runner.error);
   const [adding, setAdding] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
   const [removing, setRemoving] = useState<ModelStatus | null>(null);
@@ -83,11 +142,43 @@ export function ModelsView() {
       toast.success(`Модель ${id} выгружена`);
       models.refetch();
     } catch (e) {
-      toast.error(describeError(e));
+      showUnloadError(e);
     } finally {
       setBusyId(null);
     }
   }
+
+  /** Removes the model; resolves to whether the daemon accepted it (errors are toasted). */
+  async function remove(id: string, deleteFile: boolean): Promise<boolean> {
+    if (!client) return false;
+    try {
+      const r = await client.removeModel(id, deleteFile);
+      toast.success(`Модель ${r.removed} удалена${r.was_loaded ? ' (была загружена)' : ''}`);
+      models.refetch();
+      return true;
+    } catch (e) {
+      showRemoveError(e);
+      return false;
+    }
+  }
+
+  async function askRemove(m: ModelStatus) {
+    // A file Nano owns needs a choice (delete the weights too?) — a control inside the
+    // confirmation, so it keeps its own AlertDialog. Otherwise it is a plain confirmation.
+    if (ownsWeights(m)) return setRemoving(m);
+    const id = m.record.spec.id;
+    const ok = await confirm({
+      title: `Удалить модель ${id}?`,
+      description:
+        'Демон выгрузит её (если загружена) и уберёт из реестра. Файл весов останется на месте.',
+      confirmLabel: 'Удалить',
+      destructive: true,
+    });
+    if (ok) await remove(id, false);
+  }
+
+  // The table reaches the panel's edges; the empty and error states keep the panel padding.
+  const bare = models.data ? models.data.length > 0 : !models.error;
 
   return (
     <Page
@@ -99,23 +190,22 @@ export function ModelsView() {
         </Button>
       }
     >
-      {(runner.job !== null || runner.error !== null) && (
-        <div className={SPAN.full}>
-          {runner.job && <JobCard job={runner.job} onCancel={() => void runner.cancel()} />}
-          {runner.error ? <ErrorState error={runner.error} compact className="mt-2" /> : null}
-        </div>
-      )}
+      {runner.job && <JobCard job={runner.job} onCancel={() => void runner.cancel()} />}
       <SectionPanel
-        className={SPAN.full}
         title="Реестр моделей"
         subtitle="Модели, известные демону. Загружает в память только демон; Desktop лишь просит его об этом."
-        bodyClassName="px-2 py-1"
+        bodyClassName={bare ? 'p-0' : 'flex flex-col'}
       >
         <QueryView
           state={models}
           isEmpty={(d) => d.length === 0}
+          skeleton={
+            <RegistryTable>
+              <TableSkeletonRows columns={7} rows={4} />
+            </RegistryTable>
+          }
           empty={{
-            icon: <Layers className="size-5" />,
+            icon: <Layers className="size-6" aria-hidden />,
             title: 'Моделей нет',
             description:
               'Импортируйте GGUF из каталога моделей демона или выполните в терминале: jafari-nano models add <путь>.',
@@ -128,109 +218,117 @@ export function ModelsView() {
           }}
         >
           {(list) => (
-            <Table
-              head={['Модель', 'Архитектура', 'Квант.', 'Размер', 'Уровень', 'Состояние', '']}
-              rows={list.map((m) => {
+            <RegistryTable>
+              {list.map((m) => {
                 const sp = m.record.spec;
                 const st = m.state.state;
                 const loaded = st === 'loaded' || st === 'busy';
-                return [
-                  <div key="id" className="min-w-0">
-                    <p className="truncate font-medium" data-selectable>
-                      {sp.id}
-                    </p>
-                    {sp.display_name && sp.display_name !== sp.id && (
-                      <p className="truncate text-caption text-muted-foreground">
-                        {sp.display_name}
-                      </p>
-                    )}
-                  </div>,
-                  sp.architecture ?? '—',
-                  sp.quantization ?? '—',
-                  <span key="size" className="tabular-nums">
-                    {bytes(sp.size_bytes)}
-                    {sp.parameters ? (
-                      <span className="text-caption text-muted-foreground">
-                        {' '}
-                        · {num(sp.parameters / 1e9, 1)}B
+                const stateDetail = typeof m.state.detail === 'string' ? m.state.detail : null;
+                const badge = <Badge variant={stateVariant(st)}>{modelStateLabel(st)}</Badge>;
+                return (
+                  <TableRow key={sp.id}>
+                    <TableCell data-selectable>
+                      <TableText value={sp.id} className="font-medium" />
+                      {sp.display_name && sp.display_name !== sp.id && (
+                        <TableText
+                          value={sp.display_name}
+                          className="text-xs text-muted-foreground"
+                        />
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <TableText value={sp.architecture} />
+                    </TableCell>
+                    <TableCell>
+                      <TableText value={sp.quantization} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      <span className="block truncate">
+                        {bytes(sp.size_bytes)}
+                        {sp.parameters ? (
+                          <span className="text-xs text-muted-foreground">
+                            {' '}
+                            · {num(sp.parameters / 1e9, 1)}B
+                          </span>
+                        ) : null}
                       </span>
-                    ) : null}
-                  </span>,
-                  sp.tier ?? '—',
-                  <Badge
-                    key="st"
-                    variant={stateVariant(st)}
-                    title={typeof m.state.detail === 'string' ? m.state.detail : undefined}
-                  >
-                    {modelStateLabel(st)}
-                  </Badge>,
-                  <div key="act" className="flex justify-end gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon
-                      aria-label={`Подробнее о ${sp.id}`}
-                      onClick={() => setDetail(sp.id)}
-                    >
-                      <Info aria-hidden />
-                    </Button>
-                    {loaded ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        loading={busyId === sp.id}
-                        onClick={() => void unload(sp.id)}
-                      >
-                        <PowerOff aria-hidden />
-                        Выгрузить
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        disabled={runner.active}
-                        onClick={() => client && void runner.run(() => client.loadModel(sp.id))}
-                      >
-                        <Power aria-hidden />
-                        Загрузить
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon
-                      aria-label={`Удалить ${sp.id}`}
-                      onClick={() => setRemoving(m)}
-                    >
-                      <Trash2 aria-hidden />
-                    </Button>
-                  </div>,
-                ];
+                    </TableCell>
+                    <TableCell>
+                      <TableText value={sp.tier} />
+                    </TableCell>
+                    <TableCell>
+                      {stateDetail ? (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span
+                              tabIndex={0}
+                              className="inline-flex rounded-full outline-none focus-visible:ring-4 focus-visible:ring-ring/20"
+                            >
+                              {badge}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>{stateDetail}</TooltipContent>
+                        </Tooltip>
+                      ) : (
+                        badge
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex justify-end gap-1">
+                        <IconAction label={`Подробнее о ${sp.id}`} onClick={() => setDetail(sp.id)}>
+                          <Info aria-hidden />
+                        </IconAction>
+                        {loaded ? (
+                          <IconAction
+                            label={`Выгрузить ${sp.id}`}
+                            loading={busyId === sp.id}
+                            onClick={() => void unload(sp.id)}
+                          >
+                            <PowerOff aria-hidden />
+                          </IconAction>
+                        ) : (
+                          <IconAction
+                            label={`Загрузить ${sp.id}`}
+                            disabled={runner.active}
+                            onClick={() => client && void runner.run(() => client.loadModel(sp.id))}
+                          >
+                            <Power aria-hidden />
+                          </IconAction>
+                        )}
+                        <IconAction label={`Удалить ${sp.id}`} onClick={() => void askRemove(m)}>
+                          <Trash2 aria-hidden />
+                        </IconAction>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
               })}
-            />
+            </RegistryTable>
           )}
         </QueryView>
       </SectionPanel>
 
-      <AddModelDialog
-        open={adding}
-        onOpenChange={setAdding}
-        dataDir={system.data?.data_dir ?? null}
-        disabled={runner.active}
-        onSubmit={(req) => {
-          setAdding(false);
-          if (client) void runner.run(() => client.addModel(req));
-        }}
-      />
-      <ModelDetailDialog id={detail} onClose={() => setDetail(null)} />
-      <RemoveModelDialog
-        model={removing}
-        onClose={() => setRemoving(null)}
-        onRemoved={() => {
-          setRemoving(null);
-          models.refetch();
-        }}
-      />
+      {adding && (
+        <AddModelDialog
+          onClose={() => setAdding(false)}
+          dataDir={system.data?.data_dir ?? null}
+          busy={runner.active}
+          onSubmit={(req) => {
+            setAdding(false);
+            if (client) void runner.run(() => client.addModel(req));
+          }}
+        />
+      )}
+      {detail !== null && <ModelDetailDialog id={detail} onClose={() => setDetail(null)} />}
+      {removing && (
+        <RemoveModelDialog
+          id={removing.record.spec.id}
+          onClose={() => setRemoving(null)}
+          onConfirm={async (deleteFile) => {
+            if (await remove(removing.record.spec.id, deleteFile)) setRemoving(null);
+          }}
+        />
+      )}
     </Page>
   );
 }
@@ -243,17 +341,16 @@ const TIERS: { value: NeuralTier | 'none'; label: string }[] = [
 ];
 
 function AddModelDialog({
-  open,
-  onOpenChange,
+  onClose,
   onSubmit,
   dataDir,
-  disabled,
+  busy,
 }: {
-  open: boolean;
-  onOpenChange: (o: boolean) => void;
+  onClose: () => void;
   onSubmit: (req: AddModelRequest) => void;
   dataDir: string | null;
-  disabled: boolean;
+  /** Another daemon job of this screen is still running. */
+  busy: boolean;
 }) {
   const [path, setPath] = useState('');
   const [id, setId] = useState('');
@@ -261,184 +358,190 @@ function AddModelDialog({
   const [sha, setSha] = useState('');
   const [mode, setMode] = useState<NonNullable<AddModelRequest['mode']>>('in_place');
   const [tier, setTier] = useState<NeuralTier | 'none'>('none');
-  const valid = path.trim().toLowerCase().endsWith('.gguf');
+  const [submitted, setSubmitted] = useState(false);
+  const pathError = path.trim().toLowerCase().endsWith('.gguf') ? null : 'Нужен путь к файлу .gguf';
+  const showPathError = submitted ? pathError : null;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Импорт локальной GGUF-модели</DialogTitle>
-          <DialogDescription>
-            Путь на машине демона внутри каталога моделей
-            {dataDir ? (
-              <>
-                {' '}
-                (по умолчанию <code className="font-mono text-mono">{dataDir}/models</code>)
-              </>
-            ) : null}
-            . Файлы вне него API не принимает: их импортирует CLI —{' '}
-            <code className="font-mono text-mono">jafari-nano models add &lt;путь&gt;</code>.
-            Хэширование крупного файла занимает секунды — это задача с прогрессом.
-          </DialogDescription>
-        </DialogHeader>
-        <form
-          id="add-model"
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!valid) return;
-            onSubmit({
-              path: path.trim(),
-              id: id.trim() || undefined,
-              display_name: name.trim() || undefined,
-              sha256: sha.trim() || undefined,
-              mode,
-              tier: tier === 'none' ? undefined : tier,
-            });
-          }}
-        >
-          <div className="grid gap-1">
-            <Label htmlFor="m-path">Путь к .gguf</Label>
+    <Modal size="lg" title="Импорт локальной GGUF-модели" onClose={onClose}>
+      <form
+        className="flex flex-col gap-4"
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          setSubmitted(true);
+          if (pathError || busy) return;
+          onSubmit({
+            path: path.trim(),
+            id: id.trim() || undefined,
+            display_name: name.trim() || undefined,
+            sha256: sha.trim() || undefined,
+            mode,
+            tier: tier === 'none' ? undefined : tier,
+          });
+        }}
+      >
+        <p className="text-sm text-muted-foreground">
+          Путь на машине демона внутри каталога моделей
+          {dataDir ? (
+            <>
+              {' '}
+              (по умолчанию{' '}
+              <code className="font-mono text-xs" data-selectable>
+                {dataDir}/models
+              </code>
+              )
+            </>
+          ) : null}
+          . Файлы вне него API не принимает: их импортирует CLI —{' '}
+          <code className="font-mono text-xs" data-selectable>
+            jafari-nano models add &lt;путь&gt;
+          </code>
+          . Хэширование крупного файла занимает секунды — это задача с прогрессом.
+        </p>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="m-path">Путь к .gguf</Label>
+          <Input
+            id="m-path"
+            value={path}
+            onChange={(e) => setPath(e.target.value)}
+            spellCheck={false}
+            placeholder="/…/models/qwen.gguf"
+            aria-invalid={showPathError ? true : undefined}
+          />
+          <FieldError>{showPathError}</FieldError>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="m-id">Идентификатор</Label>
             <Input
-              id="m-path"
-              value={path}
-              onChange={(e) => setPath(e.target.value)}
+              id="m-id"
+              value={id}
+              onChange={(e) => setId(e.target.value)}
+              placeholder="из имени файла"
               spellCheck={false}
-              placeholder="/…/models/qwen.gguf"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1">
-              <Label htmlFor="m-id">Идентификатор</Label>
-              <Input
-                id="m-id"
-                value={id}
-                onChange={(e) => setId(e.target.value)}
-                placeholder="из имени файла"
-                spellCheck={false}
-              />
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="m-name">Название</Label>
-              <Input
-                id="m-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="необязательно"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1">
-              <Label htmlFor="m-mode">Способ</Label>
-              <Select value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
-                <SelectTrigger id="m-mode">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="in_place">на месте</SelectItem>
-                  <SelectItem value="copy">копировать</SelectItem>
-                  <SelectItem value="hardlink">жёсткая ссылка</SelectItem>
-                  <SelectItem value="move">переместить</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="m-tier">Уровень</Label>
-              <Select value={tier} onValueChange={(v) => setTier(v as typeof tier)}>
-                <SelectTrigger id="m-tier">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TIERS.map((t) => (
-                    <SelectItem key={t.value} value={t.value}>
-                      {t.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-          <div className="grid gap-1">
-            <Label htmlFor="m-sha">SHA-256 (проверка)</Label>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="m-name">Название</Label>
             <Input
-              id="m-sha"
-              value={sha}
-              onChange={(e) => setSha(e.target.value)}
+              id="m-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               placeholder="необязательно"
-              spellCheck={false}
-              className="font-mono"
             />
           </div>
-        </form>
-        <DialogFooter>
-          <Button size="md" variant="outline" onClick={() => onOpenChange(false)}>
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="m-mode">Способ</Label>
+            <Select value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
+              <SelectTrigger id="m-mode">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="in_place">на месте</SelectItem>
+                <SelectItem value="copy">копировать</SelectItem>
+                <SelectItem value="hardlink">жёсткая ссылка</SelectItem>
+                <SelectItem value="move">переместить</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="m-tier">Уровень</Label>
+            <Select value={tier} onValueChange={(v) => setTier(v as typeof tier)}>
+              <SelectTrigger id="m-tier">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {TIERS.map((t) => (
+                  <SelectItem key={t.value} value={t.value}>
+                    {t.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="m-sha">SHA-256 (проверка)</Label>
+          <Input
+            id="m-sha"
+            value={sha}
+            onChange={(e) => setSha(e.target.value)}
+            placeholder="необязательно"
+            spellCheck={false}
+            className="font-mono"
+          />
+        </div>
+        {busy && (
+          <p className="text-xs text-muted-foreground">
+            Идёт другая задача этого раздела — импорт станет доступен, когда она завершится.
+          </p>
+        )}
+        <div className="flex items-center justify-between gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>
             Отмена
           </Button>
-          <Button size="md" type="submit" form="add-model" disabled={!valid || disabled}>
+          <Button type="submit" disabled={busy}>
             <Download aria-hidden />
             Импортировать
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
+/**
+ * Removing a model whose weight file Nano owns: the confirmation carries a control (delete
+ * the file too?), which `useConfirm` cannot hold — the kit `AlertDialog`.
+ */
 function RemoveModelDialog({
-  model,
+  id,
   onClose,
-  onRemoved,
+  onConfirm,
 }: {
-  model: ModelStatus | null;
+  id: string;
   onClose: () => void;
-  onRemoved: () => void;
+  onConfirm: (deleteFile: boolean) => Promise<void>;
 }) {
-  const client = useConnection((s) => s.client);
   const [deleteFile, setDeleteFile] = useState(false);
   const [busy, setBusy] = useState(false);
-  const id = model?.record.spec.id ?? '';
-  const owned = model ? ['copied', 'hardlinked', 'moved'].includes(model.record.install) : false;
   return (
-    <AlertDialog open={model !== null} onOpenChange={(o) => !o && onClose()}>
+    <AlertDialog open onOpenChange={(o) => !o && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Удалить модель {id}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Демон выгрузит её (если загружена) и уберёт из реестра.
-            {owned
-              ? ' Файл весов принадлежит Nano и может быть удалён.'
-              : ' Файл весов останется на месте.'}
+            Демон выгрузит её (если загружена) и уберёт из реестра. Файл весов принадлежит Nano и
+            может быть удалён.
           </AlertDialogDescription>
         </AlertDialogHeader>
-        {owned && (
-          <label className="flex items-center gap-2 text-body">
-            <Checkbox checked={deleteFile} onCheckedChange={(v) => setDeleteFile(v === true)} />
-            Удалить и файл весов
-          </label>
-        )}
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id="m-delete-file"
+            checked={deleteFile}
+            onCheckedChange={(v) => setDeleteFile(v === true)}
+          />
+          <Label htmlFor="m-delete-file">Удалить и файл весов</Label>
+        </div>
         <AlertDialogFooter>
           <AlertDialogCancel>Отмена</AlertDialogCancel>
-          <AlertDialogAction
-            disabled={busy}
-            onClick={async (e) => {
-              e.preventDefault();
-              if (!client) return;
+          <Button
+            variant="destructive"
+            loading={busy}
+            onClick={async () => {
               setBusy(true);
               try {
-                const r = await client.removeModel(id, deleteFile);
-                toast.success(
-                  `Модель ${r.removed} удалена${r.was_loaded ? ' (была загружена)' : ''}`,
-                );
-                onRemoved();
-              } catch (err) {
-                toast.error(describeError(err));
+                await onConfirm(deleteFile);
               } finally {
                 setBusy(false);
               }
             }}
           >
             Удалить
-          </AlertDialogAction>
+          </Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

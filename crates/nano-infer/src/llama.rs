@@ -288,9 +288,23 @@ impl Drop for ActiveGuard<'_> {
 struct Shared {
     cfg: LlamaServerConfig,
     runtime: RuntimeInfo,
-    client: reqwest::Client,
+    /// Built on first use: a daemon that never loads a model does not need the HTTP
+    /// client stack (reqwest, hyper, rustls) paged in (idle RSS, docs/phases/PHASE-11.md §5).
+    client: OnceLock<reqwest::Client>,
     counters: Counters,
     key_dir: PathBuf,
+}
+
+impl Shared {
+    fn client(&self) -> NanoResult<&reqwest::Client> {
+        if let Some(c) = self.client.get() {
+            return Ok(c);
+        }
+        let c = crate::http::client(true, Duration::from_secs(2))?;
+        // Err = another thread built one first; both are equivalent.
+        let _ = self.client.set(c);
+        Ok(self.client.get().expect("client was just set"))
+    }
 }
 
 /// Supervisor of child llama-server processes. One per daemon; cheap to share in an `Arc`.
@@ -319,9 +333,8 @@ impl LlamaServerBackend {
             Some(d) => d.clone(),
             None => std::env::temp_dir().join(format!("jafari-nano-{}", std::process::id())),
         };
-        let client = crate::http::client(true, Duration::from_secs(2))?;
         Ok(LlamaServerBackend {
-            shared: Arc::new(Shared { cfg, runtime, client, counters: Counters::default(), key_dir }),
+            shared: Arc::new(Shared { cfg, runtime, client: OnceLock::new(), counters: Counters::default(), key_dir }),
             instances: Mutex::new(HashMap::new()),
             next_id: AtomicU64::new(1),
         })
@@ -397,10 +410,12 @@ impl LlamaServerBackend {
         let port = inst.port.load(Ordering::SeqCst);
         let (wire, path, body) = match &req.prompt {
             Some(_) => (Wire::LlamaCompletion, "/completion", genstream::llama_completion_body(&req)),
-            None => (Wire::Chat, "/v1/chat/completions", genstream::chat_body(&req, None, true)),
+            None => {
+                (Wire::Chat, "/v1/chat/completions", genstream::chat_body(&req, None, genstream::Dialect::LlamaServer))
+            }
         };
         let rb =
-            self.shared.client.post(format!("http://127.0.0.1:{port}{path}")).bearer_auth(&inst.api_key).json(&body);
+            self.shared.client()?.post(format!("http://127.0.0.1:{port}{path}")).bearer_auth(&inst.api_key).json(&body);
         let guard = ActiveGuard::new(&inst.active);
         let streamed = genstream::run(BACKEND_ID, wire, rb, &sink, &cancel, self.shared.cfg.request_timeout).await;
         drop(guard);
@@ -780,7 +795,7 @@ async fn wait_healthy(
                 format!("llama-server exited during load ({status}); stderr: {}", inst.tail()),
             ));
         }
-        let probe = shared.client.get(&url).timeout(Duration::from_secs(1)).send();
+        let probe = shared.client()?.get(&url).timeout(Duration::from_secs(1)).send();
         let ok = tokio::select! {
             _ = cancel.cancelled() => return Err(NanoError::Cancelled),
             r = probe => matches!(r, Ok(resp) if resp.status().is_success()),
@@ -1217,7 +1232,7 @@ impl InferenceBackend for LlamaServerBackend {
         let port = inst.port.load(Ordering::SeqCst);
         let resp = self
             .shared
-            .client
+            .client()?
             .post(format!("http://127.0.0.1:{port}/tokenize"))
             .bearer_auth(&inst.api_key)
             .json(&serde_json::json!({"content": text, "add_special": false}))
@@ -1253,7 +1268,7 @@ impl InferenceBackend for LlamaServerBackend {
         let port = inst.port.load(Ordering::SeqCst);
         let resp = self
             .shared
-            .client
+            .client()?
             .post(format!("http://127.0.0.1:{port}/v1/embeddings"))
             .bearer_auth(&inst.api_key)
             .json(&serde_json::json!({"input": texts}))
@@ -1278,7 +1293,7 @@ impl InferenceBackend for LlamaServerBackend {
         let port = inst.port.load(Ordering::SeqCst);
         let resp = self
             .shared
-            .client
+            .client()?
             .get(format!("http://127.0.0.1:{port}/health"))
             .timeout(Duration::from_secs(2))
             .send()

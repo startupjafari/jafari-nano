@@ -223,6 +223,11 @@ fn client_commands_use_the_daemon() {
     let out = env.run(&["run", "Напиши стихотворение про осень", "--json"]);
     assert_ne!(code(&out), 0);
     assert!(json(&out)["error"]["code"].is_string());
+    // `serve` runs the Phase 6 orchestrator, not the pinned-model fallback.
+    let system = http_get(&format!("{}/api/v1/system", d.address()));
+    assert_eq!(system["engine"], "nano-engine", "{system}");
+    let ready = http_get(&format!("{}/ready", d.address()));
+    assert_eq!(ready["capabilities"]["router"], true, "{ready}");
     let stats = http_get(&format!("{}/api/v1/stats", d.address()));
     assert_eq!(stats["by_route"]["algorithmic"], 1, "{stats}");
     let rs = http_get(&format!("{}/api/v1/router/stats", d.address()));

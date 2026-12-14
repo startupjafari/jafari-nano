@@ -32,8 +32,8 @@ export function SectionPanel({
     <Card className={cn('gap-0 py-0', className)}>
       <div className="flex items-start gap-3 border-b border-border px-4 py-3">
         <div className="min-w-0 flex-1">
-          <p className="text-heading">{title}</p>
-          <p className="text-caption text-muted-foreground">{subtitle}</p>
+          <p className="text-sm font-semibold">{title}</p>
+          <p className="text-xs text-muted-foreground">{subtitle}</p>
         </div>
         {actions}
       </div>

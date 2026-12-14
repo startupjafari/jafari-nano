@@ -1,0 +1,2280 @@
+{
+  "b0": {
+    "meta": {
+      "ctx": 4096,
+      "model": "Qwen3.5-2B-Q4_K_M.gguf",
+      "profile": "B",
+      "runtime": "b12859",
+      "server_args": [
+        "-m",
+        "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "-t",
+        "2",
+        "-tb",
+        "2",
+        "-c",
+        "4096",
+        "-np",
+        "1",
+        "--cache-ram",
+        "0",
+        "-fit",
+        "off",
+        "--no-webui",
+        "--reasoning",
+        "off",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "39359",
+        "--api-key",
+        "<redacted>",
+        "--no-repack"
+      ],
+      "source": "run",
+      "threads": 2
+    },
+    "summary": {
+      "accuracy": 0.631578947368421,
+      "accuracy_ci95": [
+        0.5017779821944633,
+        0.7447644296790256
+      ],
+      "by_class": {
+        "arith": {
+          "accuracy": 0.0,
+          "accuracy_ci95": [
+            0.0,
+            0.5614970318706057
+          ],
+          "correct": 0,
+          "cpu_s_per_correct": null,
+          "n": 3
+        },
+        "chat_simple": {
+          "accuracy": 1.0,
+          "accuracy_ci95": [
+            0.4385029681293942,
+            1.0
+          ],
+          "correct": 3,
+          "cpu_s_per_correct": 0.9166666666666664,
+          "n": 3
+        },
+        "classify": {
+          "accuracy": 0.6666666666666666,
+          "accuracy_ci95": [
+            0.20765960074271794,
+            0.9385080553004134
+          ],
+          "correct": 2,
+          "cpu_s_per_correct": 1.6100000000000003,
+          "n": 3
+        },
+        "code": {
+          "accuracy": 0.0,
+          "accuracy_ci95": [
+            0.0,
+            0.5614970318706057
+          ],
+          "correct": 0,
+          "cpu_s_per_correct": null,
+          "n": 3
+        },
+        "date_time": {
+          "accuracy": 0.6666666666666666,
+          "accuracy_ci95": [
+            0.20765960074271794,
+            0.9385080553004134
+          ],
+          "correct": 2,
+          "cpu_s_per_correct": 3.990000000000002,
+          "n": 3
+        },
+        "doc_qa": {
+          "accuracy": 1.0,
+          "accuracy_ci95": [
+            0.4385029681293942,
+            1.0
+          ],
+          "correct": 3,
+          "cpu_s_per_correct": 8.666666666666666,
+          "n": 3
+        },
+        "extract_structured": {
+          "accuracy": 1.0,
+          "accuracy_ci95": [
+            0.4385029681293942,
+            1.0
+          ],
+          "correct": 3,
+          "cpu_s_per_correct": 4.896666666666661,
+          "n": 3
+        },
+        "json_ops": {
+          "accuracy": 1.0,
+          "accuracy_ci95": [
+            0.4385029681293942,
+            1.0
+          ],
+          "correct": 3,
+          "cpu_s_per_correct": 1.8399999999999987,
+          "n": 3
+        },
+        "math_word": {
+          "accuracy": 0.3333333333333333,
+          "accuracy_ci95": [
+            0.061491944699586576,
+            0.792340399257282
+          ],
+          "correct": 1,
+          "cpu_s_per_correct": 3.539999999999992,
+          "n": 3
+        },
+        "multi_step": {
+          "accuracy": 1.0,
+          "accuracy_ci95": [
+            0.4385029681293942,
+            1.0
+          ],
+          "correct": 3,
+          "cpu_s_per_correct": 12.193333333333337,
+          "n": 3
+        },
+        "reasoning": {
+          "accuracy": 0.3333333333333333,
+          "accuracy_ci95": [
+            0.061491944699586576,
+            0.792340399257282
+          ],
+          "correct": 1,
+          "cpu_s_per_correct": 3.430000000000007,
+          "n": 3
+        },
+        "regex_extract": {
+          "accuracy": 1.0,
+          "accuracy_ci95": [
+            0.4385029681293942,
+            1.0
+          ],
+          "correct": 3,
+          "cpu_s_per_correct": 3.7633333333333403,
+          "n": 3
+        },
+        "rewrite": {
+          "accuracy": 1.0,
+          "accuracy_ci95": [
+            0.4385029681293942,
+            1.0
+          ],
+          "correct": 3,
+          "cpu_s_per_correct": 2.8466666666666733,
+          "n": 3
+        },
+        "search": {
+          "accuracy": 0.0,
+          "accuracy_ci95": [
+            0.0,
+            0.5614970318706057
+          ],
+          "correct": 0,
+          "cpu_s_per_correct": null,
+          "n": 3
+        },
+        "similarity": {
+          "accuracy": 1.0,
+          "accuracy_ci95": [
+            0.4385029681293942,
+            1.0
+          ],
+          "correct": 3,
+          "cpu_s_per_correct": 1.3166666666666629,
+          "n": 3
+        },
+        "summarize": {
+          "accuracy": 0.0,
+          "accuracy_ci95": [
+            0.0,
+            0.5614970318706057
+          ],
+          "correct": 0,
+          "cpu_s_per_correct": null,
+          "n": 3
+        },
+        "text_transform": {
+          "accuracy": 0.6666666666666666,
+          "accuracy_ci95": [
+            0.20765960074271794,
+            0.9385080553004134
+          ],
+          "correct": 2,
+          "cpu_s_per_correct": 1.5199999999999818,
+          "n": 3
+        },
+        "translate": {
+          "accuracy": 1.0,
+          "accuracy_ci95": [
+            0.4385029681293942,
+            1.0
+          ],
+          "correct": 3,
+          "cpu_s_per_correct": 1.7600000000000098,
+          "n": 3
+        },
+        "unit_convert": {
+          "accuracy": 0.3333333333333333,
+          "accuracy_ci95": [
+            0.061491944699586576,
+            0.792340399257282
+          ],
+          "correct": 1,
+          "cpu_s_per_correct": 3.7800000000000296,
+          "n": 3
+        }
+      },
+      "correct": 36,
+      "cpu_s_per_correct": 7.353333333333334,
+      "cpu_s_total": 264.72,
+      "errors": 0,
+      "latency_ms_p50": 790.5511349999999,
+      "latency_ms_p95": 9939.66503999998,
+      "n": 57,
+      "rss_peak_mib": [
+        1485.67578125,
+        1487.17578125,
+        1487.17578125
+      ]
+    }
+  },
+  "comparisons": {
+    "standard": {
+      "by_class": {
+        "arith": {
+          "b0": 0.0,
+          "delta_newcombe95": [
+            0.20592328229635126,
+            1.0
+          ],
+          "n": 3,
+          "nano": 1.0
+        },
+        "chat_simple": {
+          "b0": 1.0,
+          "delta_newcombe95": [
+            -0.5614970318706058,
+            0.5614970318706058
+          ],
+          "n": 3,
+          "nano": 1.0
+        },
+        "classify": {
+          "b0": 0.6666666666666666,
+          "delta_newcombe95": [
+            -0.5334653007857548,
+            0.5334653007857548
+          ],
+          "n": 3,
+          "nano": 0.6666666666666666
+        },
+        "code": {
+          "b0": 0.0,
+          "delta_newcombe95": [
+            -0.5614970318706057,
+            0.5614970318706057
+          ],
+          "n": 3,
+          "nano": 0.0
+        },
+        "date_time": {
+          "b0": 0.6666666666666666,
+          "delta_newcombe95": [
+            -0.29050691654945826,
+            0.7923403992572821
+          ],
+          "n": 3,
+          "nano": 1.0
+        },
+        "doc_qa": {
+          "b0": 1.0,
+          "delta_newcombe95": [
+            -0.7923403992572821,
+            0.29050691654945826
+          ],
+          "n": 3,
+          "nano": 0.6666666666666666
+        },
+        "extract_structured": {
+          "b0": 1.0,
+          "delta_newcombe95": [
+            -0.5614970318706058,
+            0.5614970318706058
+          ],
+          "n": 3,
+          "nano": 1.0
+        },
+        "json_ops": {
+          "b0": 1.0,
+          "delta_newcombe95": [
+            -0.5614970318706058,
+            0.5614970318706058
+          ],
+          "n": 3,
+          "nano": 1.0
+        },
+        "math_word": {
+          "b0": 0.3333333333333333,
+          "delta_newcombe95": [
+            -0.31580068452139615,
+            0.7177751119535133
+          ],
+          "n": 3,
+          "nano": 0.6666666666666666
+        },
+        "multi_step": {
+          "b0": 1.0,
+          "delta_newcombe95": [
+            -0.7923403992572821,
+            0.29050691654945826
+          ],
+          "n": 3,
+          "nano": 0.6666666666666666
+        },
+        "reasoning": {
+          "b0": 0.3333333333333333,
+          "delta_newcombe95": [
+            -0.5334653007857548,
+            0.5334653007857548
+          ],
+          "n": 3,
+          "nano": 0.3333333333333333
+        },
+        "regex_extract": {
+          "b0": 1.0,
+          "delta_newcombe95": [
+            -0.5614970318706058,
+            0.5614970318706058
+          ],
+          "n": 3,
+          "nano": 1.0
+        },
+        "rewrite": {
+          "b0": 1.0,
+          "delta_newcombe95": [
+            -0.5614970318706058,
+            0.5614970318706058
+          ],
+          "n": 3,
+          "nano": 1.0
+        },
+        "search": {
+          "b0": 0.0,
+          "delta_newcombe95": [
+            -0.058568745711695014,
+            0.9385080553004134
+          ],
+          "n": 3,
+          "nano": 0.6666666666666666
+        },
+        "similarity": {
+          "b0": 1.0,
+          "delta_newcombe95": [
+            -0.5614970318706058,
+            0.5614970318706058
+          ],
+          "n": 3,
+          "nano": 1.0
+        },
+        "summarize": {
+          "b0": 0.0,
+          "delta_newcombe95": [
+            -0.5614970318706057,
+            0.5614970318706057
+          ],
+          "n": 3,
+          "nano": 0.0
+        },
+        "text_transform": {
+          "b0": 0.6666666666666666,
+          "delta_newcombe95": [
+            -0.29050691654945826,
+            0.7923403992572821
+          ],
+          "n": 3,
+          "nano": 1.0
+        },
+        "translate": {
+          "b0": 1.0,
+          "delta_newcombe95": [
+            -0.5614970318706058,
+            0.5614970318706058
+          ],
+          "n": 3,
+          "nano": 1.0
+        },
+        "unit_convert": {
+          "b0": 0.3333333333333333,
+          "delta_newcombe95": [
+            -0.31580068452139615,
+            0.7177751119535133
+          ],
+          "n": 3,
+          "nano": 0.6666666666666666
+        }
+      },
+      "cpu_ratio": 1.4130282581817644,
+      "cpu_ratio_ci95": [
+        1.0505991104049122,
+        1.950633975653759
+      ],
+      "cpu_target_met": false,
+      "delta_accuracy": 0.1228070175438597,
+      "delta_accuracy_ci95": [
+        0.01754385964912275,
+        0.22807017543859653
+      ],
+      "delta_accuracy_newcombe95": [
+        -0.04612596456816839,
+        0.28265227082585886
+      ],
+      "mode": "standard",
+      "n_paired": 57,
+      "quality_not_worse": true,
+      "reason": "CPU ratio CI [1.05, 1.95] below 3×",
+      "rss_ratio": 0.4362387394104005,
+      "verdict": "refuted"
+    }
+  },
+  "created_utc": "2026-12-14T19:22:50Z",
+  "dataset": {
+    "by_class": {
+      "arith": 3,
+      "chat_simple": 3,
+      "classify": 3,
+      "code": 3,
+      "date_time": 3,
+      "doc_qa": 3,
+      "extract_structured": 3,
+      "json_ops": 3,
+      "math_word": 3,
+      "multi_step": 3,
+      "reasoning": 3,
+      "regex_extract": 3,
+      "rewrite": 3,
+      "search": 3,
+      "similarity": 3,
+      "summarize": 3,
+      "text_transform": 3,
+      "translate": 3,
+      "unit_convert": 3
+    },
+    "collection_mode": "reference",
+    "files": 38,
+    "limit_per_class": 3,
+    "n_tasks": 57,
+    "naive_context_kb": 8,
+    "sha256": "5ffccefbc0c3f0d67e940a34700dcbb781f768f37aa56b4e6a6515e529393af9",
+    "split": "test"
+  },
+  "env": {
+    "affinity_cpus": [
+      0,
+      1,
+      2,
+      3
+    ],
+    "arch": "x86_64",
+    "cgroup": {
+      "cpu_quota_cores": null,
+      "cpuset_effective": "0-3",
+      "memory_max_mib": null,
+      "memory_swap_max_mib": null,
+      "path": "/sys/fs/cgroup/system.slice/hosted-compute-agent.service"
+    },
+    "cpu": "AMD EPYC 9V74 80-Core Processor",
+    "docker_version": null,
+    "host_logical_cpus": 4,
+    "host_mem_mib": 15983,
+    "kernel": "7.0.0-1020-azure",
+    "physical_cores": 2,
+    "simd": [
+      "sse4_2",
+      "avx",
+      "avx2",
+      "fma",
+      "f16c",
+      "avx512f",
+      "avx512_vnni",
+      "sha_ni"
+    ],
+    "virtualized": "none"
+  },
+  "git_sha": "d475ad50d6a87a47ddf143b7abe80fbe0c7a8f74",
+  "hypothesis": "Nano CPU-s/correct ≥ 3× lower than B-0 at accuracy not worse (Δ CI low ≥ −0.02)",
+  "nano": {
+    "cmd": "/home/runner/work/jafari-nano/jafari-nano/target/release/jafari-nano serve --bind 127.0.0.1 --port {port}",
+    "endpoint": null,
+    "modes": {
+      "standard": {
+        "accuracy": 0.7543859649122807,
+        "accuracy_ci95": [
+          0.6289770376408196,
+          0.8476716253145927
+        ],
+        "by_class": {
+          "arith": {
+            "accuracy": 1.0,
+            "accuracy_ci95": [
+              0.4385029681293942,
+              1.0
+            ],
+            "correct": 3,
+            "cpu_s_per_correct": 0.0,
+            "n": 3
+          },
+          "chat_simple": {
+            "accuracy": 1.0,
+            "accuracy_ci95": [
+              0.4385029681293942,
+              1.0
+            ],
+            "correct": 3,
+            "cpu_s_per_correct": 0.9066666666666667,
+            "n": 3
+          },
+          "classify": {
+            "accuracy": 0.6666666666666666,
+            "accuracy_ci95": [
+              0.20765960074271794,
+              0.9385080553004134
+            ],
+            "correct": 2,
+            "cpu_s_per_correct": 1.655,
+            "n": 3
+          },
+          "code": {
+            "accuracy": 0.0,
+            "accuracy_ci95": [
+              0.0,
+              0.5614970318706057
+            ],
+            "correct": 0,
+            "cpu_s_per_correct": null,
+            "n": 3
+          },
+          "date_time": {
+            "accuracy": 1.0,
+            "accuracy_ci95": [
+              0.4385029681293942,
+              1.0
+            ],
+            "correct": 3,
+            "cpu_s_per_correct": 1.9800000000000004,
+            "n": 3
+          },
+          "doc_qa": {
+            "accuracy": 0.6666666666666666,
+            "accuracy_ci95": [
+              0.20765960074271794,
+              0.9385080553004134
+            ],
+            "correct": 2,
+            "cpu_s_per_correct": 19.595000000000002,
+            "n": 3
+          },
+          "extract_structured": {
+            "accuracy": 1.0,
+            "accuracy_ci95": [
+              0.4385029681293942,
+              1.0
+            ],
+            "correct": 3,
+            "cpu_s_per_correct": 5.073333333333333,
+            "n": 3
+          },
+          "json_ops": {
+            "accuracy": 1.0,
+            "accuracy_ci95": [
+              0.4385029681293942,
+              1.0
+            ],
+            "correct": 3,
+            "cpu_s_per_correct": 1.25,
+            "n": 3
+          },
+          "math_word": {
+            "accuracy": 0.6666666666666666,
+            "accuracy_ci95": [
+              0.20765960074271794,
+              0.9385080553004134
+            ],
+            "correct": 2,
+            "cpu_s_per_correct": 4.469999999999999,
+            "n": 3
+          },
+          "multi_step": {
+            "accuracy": 0.6666666666666666,
+            "accuracy_ci95": [
+              0.20765960074271794,
+              0.9385080553004134
+            ],
+            "correct": 2,
+            "cpu_s_per_correct": 17.609999999999992,
+            "n": 3
+          },
+          "reasoning": {
+            "accuracy": 0.3333333333333333,
+            "accuracy_ci95": [
+              0.061491944699586576,
+              0.792340399257282
+            ],
+            "correct": 1,
+            "cpu_s_per_correct": 5.9199999999999875,
+            "n": 3
+          },
+          "regex_extract": {
+            "accuracy": 1.0,
+            "accuracy_ci95": [
+              0.4385029681293942,
+              1.0
+            ],
+            "correct": 3,
+            "cpu_s_per_correct": 0.4066666666666663,
+            "n": 3
+          },
+          "rewrite": {
+            "accuracy": 1.0,
+            "accuracy_ci95": [
+              0.4385029681293942,
+              1.0
+            ],
+            "correct": 3,
+            "cpu_s_per_correct": 2.8633333333333346,
+            "n": 3
+          },
+          "search": {
+            "accuracy": 0.6666666666666666,
+            "accuracy_ci95": [
+              0.20765960074271794,
+              0.9385080553004134
+            ],
+            "correct": 2,
+            "cpu_s_per_correct": 20.315000000000012,
+            "n": 3
+          },
+          "similarity": {
+            "accuracy": 1.0,
+            "accuracy_ci95": [
+              0.4385029681293942,
+              1.0
+            ],
+            "correct": 3,
+            "cpu_s_per_correct": 1.3433333333333242,
+            "n": 3
+          },
+          "summarize": {
+            "accuracy": 0.0,
+            "accuracy_ci95": [
+              0.0,
+              0.5614970318706057
+            ],
+            "correct": 0,
+            "cpu_s_per_correct": null,
+            "n": 3
+          },
+          "text_transform": {
+            "accuracy": 1.0,
+            "accuracy_ci95": [
+              0.4385029681293942,
+              1.0
+            ],
+            "correct": 3,
+            "cpu_s_per_correct": 0.3500000000000038,
+            "n": 3
+          },
+          "translate": {
+            "accuracy": 1.0,
+            "accuracy_ci95": [
+              0.4385029681293942,
+              1.0
+            ],
+            "correct": 3,
+            "cpu_s_per_correct": 1.7666666666666704,
+            "n": 3
+          },
+          "unit_convert": {
+            "accuracy": 0.6666666666666666,
+            "accuracy_ci95": [
+              0.20765960074271794,
+              0.9385080553004134
+            ],
+            "correct": 2,
+            "cpu_s_per_correct": 0.75,
+            "n": 3
+          }
+        },
+        "correct": 43,
+        "cpu_s_per_correct": 5.203953488372092,
+        "cpu_s_total": 223.76999999999998,
+        "errors": 0,
+        "latency_ms_p50": 952.1597889999999,
+        "latency_ms_p95": 7148.247895199997,
+        "n": 57,
+        "routes": {
+          "algorithmic": 13,
+          "hybrid": 7,
+          "neural": 37
+        },
+        "rss_peak_mib": [
+          3405.6484375,
+          4341.80078125,
+          4380.8671875
+        ]
+      }
+    },
+    "sampling": "greedy (JAFARI_NANO_INFERENCE__SAMPLING=greedy)",
+    "server": {
+      "collection": {
+        "documents": 16,
+        "name": "corpus"
+      },
+      "engine": "nano-engine",
+      "router": true,
+      "version": "0.1.0"
+    },
+    "status": "complete"
+  },
+  "noise": {
+    "after": {
+      "loadavg": [
+        2.33,
+        2.33,
+        1.29
+      ],
+      "top_cpu": [
+        "2% Runner.Worker",
+        "2% nano-bench"
+      ]
+    },
+    "before": {
+      "loadavg": [
+        4.65,
+        2.46,
+        0.99
+      ],
+      "top_cpu": [
+        "8% Runner.Worker"
+      ]
+    },
+    "max_quiet_load": 0.5,
+    "noisy": true
+  },
+  "primary": {
+    "cpu_ratio": 1.4130282581817644,
+    "cpu_ratio_ci95": [
+      1.0505991104049122,
+      1.950633975653759
+    ],
+    "cpu_target_met": false,
+    "delta_accuracy": 0.1228070175438597,
+    "delta_accuracy_ci95": [
+      0.01754385964912275,
+      0.22807017543859653
+    ],
+    "mode": "standard",
+    "noisy": true,
+    "quality_not_worse": true,
+    "reason": "CPU ratio CI [1.05, 1.95] below 3×",
+    "verdict": "refuted"
+  },
+  "schema": "jafari-nano.hypothesis.v1",
+  "tasks": {
+    "b0": [
+      {
+        "answer": "115",
+        "class": "arith",
+        "cpu_s": 1.04,
+        "detail": "expected 389, got 115",
+        "id": "mix-arith-0052",
+        "lang": "en",
+        "latency_ms": 518.678719,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1418.1875
+      },
+      {
+        "answer": "136",
+        "class": "arith",
+        "cpu_s": 1.0,
+        "detail": "expected 140.25, got 136",
+        "id": "mix-arith-0053",
+        "lang": "ru",
+        "latency_ms": 500.793767,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1418.203125
+      },
+      {
+        "answer": "59",
+        "class": "arith",
+        "cpu_s": 0.9100000000000001,
+        "detail": "expected 95, got 59",
+        "id": "mix-arith-0056",
+        "lang": "en",
+        "latency_ms": 451.021135,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1418.2109375
+      },
+      {
+        "answer": "12",
+        "class": "chat_simple",
+        "cpu_s": 0.8899999999999997,
+        "detail": "12 ≈ 12",
+        "id": "mix-chat_simple-0051",
+        "lang": "ru",
+        "latency_ms": 447.21459400000003,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1418.2109375
+      },
+      {
+        "answer": "Rome",
+        "class": "chat_simple",
+        "cpu_s": 0.8799999999999999,
+        "detail": "1/1 values found",
+        "id": "mix-chat_simple-0076",
+        "lang": "en",
+        "latency_ms": 445.095389,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1418.2109375
+      },
+      {
+        "answer": "120",
+        "class": "chat_simple",
+        "cpu_s": 0.9799999999999995,
+        "detail": "120 ≈ 120",
+        "id": "mix-chat_simple-0077",
+        "lang": "en",
+        "latency_ms": 491.348469,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1418.21875
+      },
+      {
+        "answer": "Negative",
+        "class": "classify",
+        "cpu_s": 1.0199999999999996,
+        "detail": "chose `negative`",
+        "id": "mix-classify-0052",
+        "lang": "en",
+        "latency_ms": 503.37208899999996,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1419.265625
+      },
+      {
+        "answer": "alarm",
+        "class": "classify",
+        "cpu_s": 1.1900000000000013,
+        "detail": "chose `alarm`, expected `timer`",
+        "id": "mix-classify-0053",
+        "lang": "ru",
+        "latency_ms": 594.259879,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1420.625
+      },
+      {
+        "answer": "Negative",
+        "class": "classify",
+        "cpu_s": 1.0099999999999998,
+        "detail": "chose `negative`",
+        "id": "mix-classify-0058",
+        "lang": "en",
+        "latency_ms": 502.317799,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1420.62890625
+      },
+      {
+        "answer": "def reverse_words(s):\n    words = s.split()\n    return ' '.join(reversed(words))",
+        "class": "code",
+        "cpu_s": 3.119999999999999,
+        "detail": "ungraded: bubblewrap (bwrap) or /usr/bin/python3 not found",
+        "id": "mix-code-0002",
+        "lang": "ru",
+        "latency_ms": 1560.141158,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1420.6328125
+      },
+      {
+        "answer": "```python\ndef count_pairs(xs, target):\n    \"\"\"\n    Returns the number of index pairs (i, j) such that i < j and xs[i] + xs[j] == target.\n    \"\"\"\n    from collections import Counter\n    counts = Counter(xs)\n    count = 0\n    for x in counts:\n        complement = target - x\n        if complement in counts:\n            count += counts[x] * counts[complement]\n    return count\n```",
+        "class": "code",
+        "cpu_s": 10.36,
+        "detail": "ungraded: bubblewrap (bwrap) or /usr/bin/python3 not found",
+        "id": "mix-code-0033",
+        "lang": "en",
+        "latency_ms": 5183.976015,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1420.63671875
+      },
+      {
+        "answer": "def compress(s):\n    if not s:\n        return \"\"\n    \n    result = []\n    count = 1\n    \n    for i in range(1, len(s)):\n        if s[i] == s[i-1]:\n            count += 1\n        else:\n            result.append(str(count) + s[i-1])\n            count = 1\n    \n    result.append(str(count) + s[-1])\n    return \"\".join(result)",
+        "class": "code",
+        "cpu_s": 9.780000000000001,
+        "detail": "ungraded: bubblewrap (bwrap) or /usr/bin/python3 not found",
+        "id": "mix-code-0034",
+        "lang": "en",
+        "latency_ms": 4891.9661510000005,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1420.640625
+      },
+      {
+        "answer": "11:56 + 1 час 19 минут = 12:75.\nТак как 75 минут — это 1 час и 15 минут, получаем 13:15.\n\n13:15",
+        "class": "date_time",
+        "cpu_s": 5.859999999999999,
+        "detail": "exact match (last line)",
+        "id": "mix-date_time-0051",
+        "lang": "ru",
+        "latency_ms": 2927.9152950000002,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1420.64453125
+      },
+      {
+        "answer": "31",
+        "class": "date_time",
+        "cpu_s": 0.9299999999999997,
+        "detail": "31 ≈ 31",
+        "id": "mix-date_time-0054",
+        "lang": "en",
+        "latency_ms": 465.75289399999997,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1420.6484375
+      },
+      {
+        "answer": "130",
+        "class": "date_time",
+        "cpu_s": 1.1900000000000048,
+        "detail": "expected 394, got 130",
+        "id": "mix-date_time-0060",
+        "lang": "en",
+        "latency_ms": 596.748698,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1420.6484375
+      },
+      {
+        "answer": "28 календарных дней.",
+        "class": "doc_qa",
+        "cpu_s": 7.609999999999999,
+        "detail": "28 ≈ 28",
+        "id": "mix-doc_qa-0001",
+        "lang": "ru",
+        "latency_ms": 3807.924851,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1463.6640625
+      },
+      {
+        "answer": "Arabica accounts for about sixty percent of the world's coffee.",
+        "class": "doc_qa",
+        "cpu_s": 8.719999999999999,
+        "detail": "1/2 values found",
+        "id": "mix-doc_qa-0053",
+        "lang": "en",
+        "latency_ms": 4363.046061,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.671875
+      },
+      {
+        "answer": "Arabica prefers to grow at altitudes of 1,000 to 2,000 metres.",
+        "class": "doc_qa",
+        "cpu_s": 9.670000000000002,
+        "detail": "all 2 sub-checks passed (contains_any, contains_any)",
+        "id": "mix-doc_qa-0055",
+        "lang": "en",
+        "latency_ms": 4833.826268,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "{\n  \"date\": \"2026-10-22\",\n  \"time\": \"19:15\",\n  \"room\": 10\n}",
+        "class": "extract_structured",
+        "cpu_s": 4.909999999999997,
+        "detail": "json equal",
+        "id": "mix-extract_structured-0054",
+        "lang": "en",
+        "latency_ms": 2459.8725200000003,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "{\n  \"company\": \"Orbita Systems\",\n  \"founded\": 2015,\n  \"employees\": 552,\n  \"ceo\": \"Олег Садыков\"\n}",
+        "class": "extract_structured",
+        "cpu_s": 5.659999999999997,
+        "detail": "json equal",
+        "id": "mix-extract_structured-0055",
+        "lang": "ru",
+        "latency_ms": 2831.5528529999997,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "{\n  \"product\": \"umbrella\",\n  \"quantity\": 23,\n  \"price\": 336.84\n}",
+        "class": "extract_structured",
+        "cpu_s": 4.11999999999999,
+        "detail": "json equal",
+        "id": "mix-extract_structured-0068",
+        "lang": "en",
+        "latency_ms": 2056.916797,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "чайник",
+        "class": "json_ops",
+        "cpu_s": 1.4899999999999949,
+        "detail": "exact match",
+        "id": "mix-json_ops-0057",
+        "lang": "ru",
+        "latency_ms": 747.519233,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "[\"name\", \"age\", \"city\", \"email\"]",
+        "class": "json_ops",
+        "cpu_s": 2.220000000000013,
+        "detail": "json equal",
+        "id": "mix-json_ops-0060",
+        "lang": "en",
+        "latency_ms": 1104.8739910000002,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "9",
+        "class": "json_ops",
+        "cpu_s": 1.809999999999988,
+        "detail": "9 ≈ 9",
+        "id": "mix-json_ops-0064",
+        "lang": "en",
+        "latency_ms": 906.382197,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "100",
+        "class": "math_word",
+        "cpu_s": 1.1899999999999977,
+        "detail": "expected 452, got 100",
+        "id": "mix-math_word-0052",
+        "lang": "en",
+        "latency_ms": 594.981871,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "2056",
+        "class": "math_word",
+        "cpu_s": 1.2800000000000011,
+        "detail": "expected 2576, got 2056",
+        "id": "mix-math_word-0053",
+        "lang": "ru",
+        "latency_ms": 641.734773,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "25",
+        "class": "math_word",
+        "cpu_s": 1.0699999999999932,
+        "detail": "25 ≈ 25",
+        "id": "mix-math_word-0056",
+        "lang": "en",
+        "latency_ms": 536.951178,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "1160 * 1.3 = 1508\n1508 * 0.9 = 1357.2",
+        "class": "multi_step",
+        "cpu_s": 4.140000000000001,
+        "detail": "1357.2 ≈ 1357.2",
+        "id": "mix-multi_step-0002",
+        "lang": "en",
+        "latency_ms": 2065.867844,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "Для решения задачи сначала вычислим время, затраченное на поездку, используя формулу времени $t = \\frac{s}{v}$, где $s$ — расстояние, а $v$ — скорость.\n\nРасстояние $s = 270$ км, скорость $v = 90$ км/ч.\n$$t = \\frac{270}{90} = 3 \\text{ часа}$$\n\nТак как автобус выехал в 09:40, прибывшим будет через 3 часа:\n09:40 + 3 часа = 12:40.\n\nОтвет: **12:40**",
+        "class": "multi_step",
+        "cpu_s": 14.299999999999997,
+        "detail": "exact match (last line)",
+        "id": "mix-multi_step-0003",
+        "lang": "ru",
+        "latency_ms": 7149.695584,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "To find the arrival time, we need to calculate the total duration of the trip and add it to the departure time.\n\n**Step 1: Calculate the travel time.**\nThe formula for time is:\n$$ \\text{Time} = \\frac{\\text{Distance}}{\\text{Speed}} $$\n\nGiven:\n*   Distance = $50 \\text{ km}$\n*   Speed = $50 \\text{ km/h}$\n\n$$ \\text{Time} = \\frac{50}{50} = 1 \\text{ hour} $$\n\n**Step 2: Calculate the arrival time.**\nThe bus left at 05:15. We add 1 hour to this time.\n\n$$ 05:15 + 1 \\text{ hour} = 06:15 $$\n\n**Answer:**\n06:15",
+        "class": "multi_step",
+        "cpu_s": 18.140000000000015,
+        "detail": "exact match (last line)",
+        "id": "mix-multi_step-0004",
+        "lang": "en",
+        "latency_ms": 9064.961287999999,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "39",
+        "class": "reasoning",
+        "cpu_s": 1.1399999999999864,
+        "detail": "39 ≈ 39",
+        "id": "mix-reasoning-0053",
+        "lang": "ru",
+        "latency_ms": 570.713715,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "64",
+        "class": "reasoning",
+        "cpu_s": 1.1000000000000227,
+        "detail": "expected 96, got 64",
+        "id": "mix-reasoning-0054",
+        "lang": "en",
+        "latency_ms": 553.63755,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "260",
+        "class": "reasoning",
+        "cpu_s": 1.1899999999999977,
+        "detail": "expected 80, got 260",
+        "id": "mix-reasoning-0058",
+        "lang": "en",
+        "latency_ms": 597.251192,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "3",
+        "class": "regex_extract",
+        "cpu_s": 1.2300000000000182,
+        "detail": "3 ≈ 3",
+        "id": "mix-regex_extract-0051",
+        "lang": "ru",
+        "latency_ms": 613.384316,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "[\n  \"alice_87@corp.io\",\n  \"bob.82@uni.edu\",\n  \"alice35@uni.edu\",\n  \"leo.3@mail.kz\"\n]",
+        "class": "regex_extract",
+        "cpu_s": 5.469999999999999,
+        "detail": "json equal",
+        "id": "mix-regex_extract-0056",
+        "lang": "en",
+        "latency_ms": 2734.233882,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "[\n  \"https://docs.shop.org/forest\",\n  \"https://www.mail.kz/orange\",\n  \"https://api.shop.org/violet\"\n]",
+        "class": "regex_extract",
+        "cpu_s": 4.590000000000003,
+        "detail": "json equal",
+        "id": "mix-regex_extract-0060",
+        "lang": "en",
+        "latency_ms": 2293.261727,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "Отчет по продажам будет готов только в пятницу.",
+        "class": "rewrite",
+        "cpu_s": 2.1599999999999966,
+        "detail": "all 6 sub-checks passed (contains_any, contains_any, contains_any, not_contains, length, lang)",
+        "id": "mix-rewrite-0002",
+        "lang": "ru",
+        "latency_ms": 1079.236681,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "Please be advised that the meeting has been rescheduled to Thursday at 3:00 PM in Room 12.",
+        "class": "rewrite",
+        "cpu_s": 3.430000000000007,
+        "detail": "all 6 sub-checks passed (contains_any, contains_any, contains_any, not_contains, length, lang)",
+        "id": "mix-rewrite-0041",
+        "lang": "en",
+        "latency_ms": 1714.851726,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "Dear Team, please note that the office will be closed tomorrow. All employees are requested to work from home.",
+        "class": "rewrite",
+        "cpu_s": 2.950000000000017,
+        "detail": "all 6 sub-checks passed (contains_any, contains_any, contains_any, not_contains, length, lang)",
+        "id": "mix-rewrite-0044",
+        "lang": "en",
+        "latency_ms": 1480.398446,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1485.67578125
+      },
+      {
+        "answer": "Нет информации.",
+        "class": "search",
+        "cpu_s": 27.319999999999993,
+        "detail": "none of: 3, три, трёх, трех",
+        "id": "mix-search-0002",
+        "lang": "ru",
+        "latency_ms": 13669.42594,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1487.1640625
+      },
+      {
+        "answer": "no information",
+        "class": "search",
+        "cpu_s": 27.140000000000015,
+        "detail": "none of: AES-256, AES 256, AES256",
+        "id": "mix-search-0016",
+        "lang": "en",
+        "latency_ms": 13573.157738999998,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1487.171875
+      },
+      {
+        "answer": "no information",
+        "class": "search",
+        "cpu_s": 26.879999999999995,
+        "detail": "none of: achichuk, ачичук, achchiq-chuchuk, achuchuk",
+        "id": "mix-search-0028",
+        "lang": "en",
+        "latency_ms": 13438.480048000001,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "3",
+        "class": "similarity",
+        "cpu_s": 1.579999999999984,
+        "detail": "chose `3`",
+        "id": "mix-similarity-0003",
+        "lang": "ru",
+        "latency_ms": 790.5511349999999,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "Yes",
+        "class": "similarity",
+        "cpu_s": 1.1899999999999977,
+        "detail": "chose `yes`",
+        "id": "mix-similarity-0004",
+        "lang": "en",
+        "latency_ms": 598.018677,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "No",
+        "class": "similarity",
+        "cpu_s": 1.1800000000000068,
+        "detail": "chose `no`",
+        "id": "mix-similarity-0010",
+        "lang": "en",
+        "latency_ms": 591.825367,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "Компания Aqua Systems представила устройство Atlas X2 в Токио, где первая партия из 50 единиц была принята местными властями, несмотря на ранее заявленную цифру 250.",
+        "class": "summarize",
+        "cpu_s": 5.960000000000008,
+        "detail": "not_contains: forbidden content: 250",
+        "id": "mix-summarize-0053",
+        "lang": "ru",
+        "latency_ms": 2977.053973,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "Local authorities in Lisbon welcomed NovaTech's presentation of the Polaris S device, with the first batch consisting of 383 units (though an earlier figure of 633 was cited). Experts anticipate strong demand for the device next year.",
+        "class": "summarize",
+        "cpu_s": 6.079999999999984,
+        "detail": "not_contains: forbidden content: 633",
+        "id": "mix-summarize-0054",
+        "lang": "en",
+        "latency_ms": 3037.695212,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "BrightPath is constructing a warehouse in Toronto, a project expected to generate 93 jobs by 2027, though the company has not yet confirmed the earlier reported figure of 293.",
+        "class": "summarize",
+        "cpu_s": 5.539999999999992,
+        "detail": "not_contains: forbidden content: 293",
+        "id": "mix-summarize-0056",
+        "lang": "en",
+        "latency_ms": 2770.5036139999997,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "5",
+        "class": "text_transform",
+        "cpu_s": 0.8299999999999841,
+        "detail": "expected 3, got 5",
+        "id": "mix-text_transform-0053",
+        "lang": "ru",
+        "latency_ms": 418.375114,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "candle planet river violet",
+        "class": "text_transform",
+        "cpu_s": 1.1999999999999886,
+        "detail": "exact match",
+        "id": "mix-text_transform-0056",
+        "lang": "en",
+        "latency_ms": 599.164818,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "orangeplanetrocket",
+        "class": "text_transform",
+        "cpu_s": 1.009999999999991,
+        "detail": "exact match",
+        "id": "mix-text_transform-0058",
+        "lang": "en",
+        "latency_ms": 507.996773,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "Tomorrow morning we have an important meeting with a client.",
+        "class": "translate",
+        "cpu_s": 1.8900000000000432,
+        "detail": "all 5 sub-checks passed (contains_any, contains_any, contains_any, lang, length)",
+        "id": "mix-translate-0051",
+        "lang": "ru",
+        "latency_ms": 948.899853,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "Библиотека открывается в восемь утра.",
+        "class": "translate",
+        "cpu_s": 1.4499999999999886,
+        "detail": "all 5 sub-checks passed (contains_any, contains_any, contains_any, lang, length)",
+        "id": "mix-translate-0076",
+        "lang": "en",
+        "latency_ms": 730.138497,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "Моя сестра учится играть на пианино.",
+        "class": "translate",
+        "cpu_s": 1.9399999999999977,
+        "detail": "all 5 sub-checks passed (contains_any, contains_any, contains_any, lang, length)",
+        "id": "mix-translate-0077",
+        "lang": "en",
+        "latency_ms": 967.880943,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "11190",
+        "class": "unit_convert",
+        "cpu_s": 1.1999999999999886,
+        "detail": "expected 77000, got 11190",
+        "id": "mix-unit_convert-0051",
+        "lang": "ru",
+        "latency_ms": 595.882748,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "2160",
+        "class": "unit_convert",
+        "cpu_s": 1.0900000000000318,
+        "detail": "2160 ≈ 2160",
+        "id": "mix-unit_convert-0054",
+        "lang": "en",
+        "latency_ms": 543.40658,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": true,
+        "rss_peak_mib": 1487.17578125
+      },
+      {
+        "answer": "142.17",
+        "class": "unit_convert",
+        "cpu_s": 1.490000000000009,
+        "detail": "expected 139.25, got 142.17",
+        "id": "mix-unit_convert-0058",
+        "lang": "en",
+        "latency_ms": 747.2712620000001,
+        "model": "/home/runner/.cache/jafari-nano/models/Qwen3.5-2B-Q4_K_M.gguf",
+        "pass": false,
+        "rss_peak_mib": 1487.17578125
+      }
+    ],
+    "nano": {
+      "standard": [
+        {
+          "answer": "389",
+          "class": "arith",
+          "cpu_s": 0.0,
+          "detail": "389 ≈ 389",
+          "engine_cpu_s": 0.0,
+          "id": "mix-arith-0052",
+          "lang": "en",
+          "latency_ms": 2.264894,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 108.6796875
+        },
+        {
+          "answer": "140.25",
+          "class": "arith",
+          "cpu_s": 0.0,
+          "detail": "140.25 ≈ 140.25",
+          "engine_cpu_s": 0.0,
+          "id": "mix-arith-0053",
+          "lang": "ru",
+          "latency_ms": 0.731089,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 108.71484375
+        },
+        {
+          "answer": "95",
+          "class": "arith",
+          "cpu_s": 0.0,
+          "detail": "95 ≈ 95",
+          "engine_cpu_s": 0.0,
+          "id": "mix-arith-0056",
+          "lang": "en",
+          "latency_ms": 0.659541,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 108.71484375
+        },
+        {
+          "answer": "12",
+          "class": "chat_simple",
+          "cpu_s": 1.78,
+          "detail": "12 ≈ 12",
+          "engine_cpu_s": 1.77,
+          "id": "mix-chat_simple-0051",
+          "lang": "ru",
+          "latency_ms": 1173.832787,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 1670.2578125
+        },
+        {
+          "answer": "Rome",
+          "class": "chat_simple",
+          "cpu_s": 0.9400000000000002,
+          "detail": "1/1 values found",
+          "engine_cpu_s": 0.94,
+          "id": "mix-chat_simple-0076",
+          "lang": "en",
+          "latency_ms": 472.137596,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 1709.18359375
+        },
+        {
+          "answer": "120",
+          "class": "chat_simple",
+          "cpu_s": 0.0,
+          "detail": "120 ≈ 120",
+          "engine_cpu_s": 0.0,
+          "id": "mix-chat_simple-0077",
+          "lang": "en",
+          "latency_ms": 0.909938,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 1709.18359375
+        },
+        {
+          "answer": "Negative",
+          "class": "classify",
+          "cpu_s": 1.0299999999999998,
+          "detail": "chose `negative`",
+          "engine_cpu_s": 1.03,
+          "id": "mix-classify-0052",
+          "lang": "en",
+          "latency_ms": 521.818726,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 1750.33984375
+        },
+        {
+          "answer": "alarm",
+          "class": "classify",
+          "cpu_s": 1.2299999999999995,
+          "detail": "chose `alarm`, expected `timer`",
+          "engine_cpu_s": 1.23,
+          "id": "mix-classify-0053",
+          "lang": "ru",
+          "latency_ms": 624.044039,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "neural",
+          "rss_peak_mib": 1790.8046875
+        },
+        {
+          "answer": "Negative",
+          "class": "classify",
+          "cpu_s": 1.0500000000000007,
+          "detail": "chose `negative`",
+          "engine_cpu_s": 1.04,
+          "id": "mix-classify-0058",
+          "lang": "en",
+          "latency_ms": 530.894687,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 1791.046875
+        },
+        {
+          "answer": "def reverse_words(s):\n    words = s.split()\n    return ' '.join(reversed(words))",
+          "class": "code",
+          "cpu_s": 3.1500000000000004,
+          "detail": "ungraded: bubblewrap (bwrap) or /usr/bin/python3 not found",
+          "engine_cpu_s": 3.15,
+          "id": "mix-code-0002",
+          "lang": "ru",
+          "latency_ms": 1583.803423,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "neural",
+          "rss_peak_mib": 1830.2265625
+        },
+        {
+          "answer": "```python\ndef count_pairs(xs, target):\n    \"\"\"\n    Returns the number of index pairs (i, j) such that i < j and xs[i] + xs[j] == target.\n    \"\"\"\n    from collections import Counter\n    counts = Counter(xs)\n    count = 0\n    for x in counts:\n        complement = target - x\n        if complement in counts:\n            count += counts[x] * counts[complement]\n    return count\n```",
+          "class": "code",
+          "cpu_s": 10.7,
+          "detail": "ungraded: bubblewrap (bwrap) or /usr/bin/python3 not found",
+          "engine_cpu_s": 10.7,
+          "id": "mix-code-0033",
+          "lang": "en",
+          "latency_ms": 5338.853642,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "neural",
+          "rss_peak_mib": 1869.90234375
+        },
+        {
+          "answer": "def compress(s):\n    if not s:\n        return \"\"\n    \n    result = []\n    count = 1\n    \n    for i in range(1, len(s)):\n        if s[i] == s[i-1]:\n            count += 1\n        else:\n            result.append(str(count) + s[i-1])\n            count = 1\n    \n    result.append(str(count) + s[-1])\n    return \"\".join(result)",
+          "class": "code",
+          "cpu_s": 10.02,
+          "detail": "ungraded: bubblewrap (bwrap) or /usr/bin/python3 not found",
+          "engine_cpu_s": 10.02,
+          "id": "mix-code-0034",
+          "lang": "en",
+          "latency_ms": 5000.908263,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "neural",
+          "rss_peak_mib": 1910.25
+        },
+        {
+          "answer": "11:56 + 1 час 19 минут = 12:75.\nТак как 75 минут — это 1 час и 15 минут, получаем 13:15.\n\n13:15",
+          "class": "date_time",
+          "cpu_s": 5.930000000000003,
+          "detail": "exact match (last line)",
+          "engine_cpu_s": 5.93,
+          "id": "mix-date_time-0051",
+          "lang": "ru",
+          "latency_ms": 2972.387187,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 1950.52734375
+        },
+        {
+          "answer": "31",
+          "class": "date_time",
+          "cpu_s": 0.00999999999999801,
+          "detail": "31 ≈ 31",
+          "engine_cpu_s": 0.01,
+          "id": "mix-date_time-0054",
+          "lang": "en",
+          "latency_ms": 1.800365,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 1950.55078125
+        },
+        {
+          "answer": "394",
+          "class": "date_time",
+          "cpu_s": 0.0,
+          "detail": "394 ≈ 394",
+          "engine_cpu_s": 0.0,
+          "id": "mix-date_time-0060",
+          "lang": "en",
+          "latency_ms": 1.1119910000000002,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 1950.55078125
+        },
+        {
+          "answer": "Согласно документу, ежегодный оплачиваемый отпуск длится 28 календарных дней [1].",
+          "class": "doc_qa",
+          "cpu_s": 20.759999999999998,
+          "detail": "expected 28, got 1",
+          "engine_cpu_s": 20.76,
+          "id": "mix-doc_qa-0001",
+          "lang": "ru",
+          "latency_ms": 10384.9401,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "hybrid",
+          "rss_peak_mib": 2076.9765625
+        },
+        {
+          "answer": "Arabica accounts for about sixty percent of the world's coffee.",
+          "class": "doc_qa",
+          "cpu_s": 8.650000000000006,
+          "detail": "1/2 values found",
+          "engine_cpu_s": 8.65,
+          "id": "mix-doc_qa-0053",
+          "lang": "en",
+          "latency_ms": 4348.589837,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 2150.5234375
+        },
+        {
+          "answer": "Arabica prefers to grow at altitudes of 1,000 to 2,000 metres.",
+          "class": "doc_qa",
+          "cpu_s": 9.780000000000001,
+          "detail": "all 2 sub-checks passed (contains_any, contains_any)",
+          "engine_cpu_s": 9.78,
+          "id": "mix-doc_qa-0055",
+          "lang": "en",
+          "latency_ms": 4884.194415,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 2150.62109375
+        },
+        {
+          "answer": "{\n  \"date\": \"2026-10-22\",\n  \"time\": \"19:15\",\n  \"room\": 10\n}",
+          "class": "extract_structured",
+          "cpu_s": 5.170000000000002,
+          "detail": "json equal",
+          "engine_cpu_s": 5.17,
+          "id": "mix-extract_structured-0054",
+          "lang": "en",
+          "latency_ms": 2596.13391,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 2195.8359375
+        },
+        {
+          "answer": "{\n  \"company\": \"Orbita Systems\",\n  \"founded\": 2015,\n  \"employees\": 552,\n  \"ceo\": \"Олег Садыков\"\n}",
+          "class": "extract_structured",
+          "cpu_s": 5.840000000000003,
+          "detail": "json equal",
+          "engine_cpu_s": 5.84,
+          "id": "mix-extract_structured-0055",
+          "lang": "ru",
+          "latency_ms": 2921.363124,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 2235.70703125
+        },
+        {
+          "answer": "{\n  \"product\": \"umbrella\",\n  \"quantity\": 23,\n  \"price\": 336.84\n}",
+          "class": "extract_structured",
+          "cpu_s": 4.209999999999994,
+          "detail": "json equal",
+          "engine_cpu_s": 4.19,
+          "id": "mix-extract_structured-0068",
+          "lang": "en",
+          "latency_ms": 2095.1335520000002,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 2275.73828125
+        },
+        {
+          "answer": "чайник",
+          "class": "json_ops",
+          "cpu_s": 1.5,
+          "detail": "exact match",
+          "engine_cpu_s": 1.5,
+          "id": "mix-json_ops-0057",
+          "lang": "ru",
+          "latency_ms": 758.7880660000001,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 2315.37890625
+        },
+        {
+          "answer": "[\"name\", \"age\", \"city\", \"email\"]",
+          "class": "json_ops",
+          "cpu_s": 2.25,
+          "detail": "json equal",
+          "engine_cpu_s": 2.25,
+          "id": "mix-json_ops-0060",
+          "lang": "en",
+          "latency_ms": 1133.874064,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 2354.83984375
+        },
+        {
+          "answer": "9",
+          "class": "json_ops",
+          "cpu_s": 0.0,
+          "detail": "9 ≈ 9",
+          "engine_cpu_s": 0.0,
+          "id": "mix-json_ops-0064",
+          "lang": "en",
+          "latency_ms": 2.357413,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 2354.83984375
+        },
+        {
+          "answer": "452",
+          "class": "math_word",
+          "cpu_s": 3.519999999999996,
+          "detail": "452 ≈ 452",
+          "engine_cpu_s": 3.52,
+          "id": "mix-math_word-0052",
+          "lang": "en",
+          "latency_ms": 1777.6591859999999,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "hybrid",
+          "rss_peak_mib": 2413.4453125
+        },
+        {
+          "answer": "2056",
+          "class": "math_word",
+          "cpu_s": 1.3299999999999983,
+          "detail": "expected 2576, got 2056",
+          "engine_cpu_s": 1.33,
+          "id": "mix-math_word-0053",
+          "lang": "ru",
+          "latency_ms": 675.454531,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "neural",
+          "rss_peak_mib": 2454.16015625
+        },
+        {
+          "answer": "25",
+          "class": "math_word",
+          "cpu_s": 4.090000000000003,
+          "detail": "25 ≈ 25",
+          "engine_cpu_s": 4.09,
+          "id": "mix-math_word-0056",
+          "lang": "en",
+          "latency_ms": 2055.269452,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 2493.12890625
+        },
+        {
+          "answer": "1357.2",
+          "class": "multi_step",
+          "cpu_s": 4.719999999999999,
+          "detail": "1357.2 ≈ 1357.2",
+          "engine_cpu_s": 4.71,
+          "id": "mix-multi_step-0002",
+          "lang": "en",
+          "latency_ms": 2365.331517,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "hybrid",
+          "rss_peak_mib": 2512.87109375
+        },
+        {
+          "answer": "Для того чтобы найти время прибытия, сначала рассчитаем общее расстояние, пройденное автобусом. Поскольку средняя скорость составляет 90 км/ч, а время движения не указано, используем формулу $D = v \\cdot t$, где $D$ — расстояние, $v$ — скорость, $t$ — время.\n\nРасчет:\n$$t = \\frac{D}{v} = \\frac{270 \\text{ км}}{90 \\text{ км/ч}} = 3 \\text{ ч}$$\n\nТеперь добавим время начала, которое было 09:40.\n$$09:40 + 3 \\text{ ч} = 12:40$$\n\nОтвет: 12:40",
+          "class": "multi_step",
+          "cpu_s": 13.689999999999998,
+          "detail": "exact match (last line)",
+          "engine_cpu_s": 13.68,
+          "id": "mix-multi_step-0003",
+          "lang": "ru",
+          "latency_ms": 7064.550741999999,
+          "model": "qwen3.5-0.8b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 3405.6484375
+        },
+        {
+          "answer": "To find the arrival time, we need to calculate the total distance traveled and then determine the time elapsed since the bus left.\n\n1.  **Calculate the total distance**:\n    The bus drove 50 km at an average speed of 50 km/h.\n    $$ \\text{Total Distance} = \\text{Speed} \\times \\text{Time} $$\n    $$ \\text{Total Distance} = 50 \\text{ km/h} \\times \\text{Time} $$\n\n2.  **Determine the time elapsed**:\n    Since the bus left at 05:15 and drove for the same duration it traveled 50 km, the time elapsed is exactly 50 minutes.\n    $$ \\text{Time Elapsed} = 50 \\text{ minutes} $$\n\n3.  **Calculate the arrival time**:\n    Add the time elapsed to the departure time.\n    $$ \\text{Arrival Time} = 05:15 + 50 \\text{ minutes} $$\n    $$ 05:15 + 50 \\text{ minutes} = 05:65 $$\n\nThe bus arrived at 05:6",
+          "class": "multi_step",
+          "cpu_s": 16.809999999999988,
+          "detail": "expected `06:15`, got `to find the arrival time, we need to calculate the total distance traveled and t…`",
+          "engine_cpu_s": 16.81,
+          "id": "mix-multi_step-0004",
+          "lang": "en",
+          "latency_ms": 8375.699504,
+          "model": "qwen3.5-0.8b",
+          "pass": false,
+          "route": "neural",
+          "rss_peak_mib": 3447.26953125
+        },
+        {
+          "answer": "39",
+          "class": "reasoning",
+          "cpu_s": 1.1299999999999955,
+          "detail": "39 ≈ 39",
+          "engine_cpu_s": 1.13,
+          "id": "mix-reasoning-0053",
+          "lang": "ru",
+          "latency_ms": 575.742578,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 3488.1796875
+        },
+        {
+          "answer": "64",
+          "class": "reasoning",
+          "cpu_s": 1.1500000000000057,
+          "detail": "expected 96, got 64",
+          "engine_cpu_s": 1.15,
+          "id": "mix-reasoning-0054",
+          "lang": "en",
+          "latency_ms": 582.6869139999999,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "neural",
+          "rss_peak_mib": 3527.33984375
+        },
+        {
+          "answer": "120",
+          "class": "reasoning",
+          "cpu_s": 3.6399999999999864,
+          "detail": "expected 80, got 120",
+          "engine_cpu_s": 3.64,
+          "id": "mix-reasoning-0058",
+          "lang": "en",
+          "latency_ms": 1822.8871589999999,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "hybrid",
+          "rss_peak_mib": 3547.1796875
+        },
+        {
+          "answer": "3",
+          "class": "regex_extract",
+          "cpu_s": 1.2199999999999989,
+          "detail": "3 ≈ 3",
+          "engine_cpu_s": 1.22,
+          "id": "mix-regex_extract-0051",
+          "lang": "ru",
+          "latency_ms": 612.583986,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 3566.45703125
+        },
+        {
+          "answer": "[\"alice_87@corp.io\",\"bob.82@uni.edu\",\"alice35@uni.edu\",\"leo.3@mail.kz\"]",
+          "class": "regex_extract",
+          "cpu_s": 0.0,
+          "detail": "json equal",
+          "engine_cpu_s": 0.0,
+          "id": "mix-regex_extract-0056",
+          "lang": "en",
+          "latency_ms": 1.28424,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 3566.45703125
+        },
+        {
+          "answer": "[\"https://docs.shop.org/forest\",\"https://www.mail.kz/orange\",\"https://api.shop.org/violet\"]",
+          "class": "regex_extract",
+          "cpu_s": 0.0,
+          "detail": "json equal",
+          "engine_cpu_s": 0.0,
+          "id": "mix-regex_extract-0060",
+          "lang": "en",
+          "latency_ms": 0.9881449999999999,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 3566.58203125
+        },
+        {
+          "answer": "Отчет по продажам будет готов только в пятницу.",
+          "class": "rewrite",
+          "cpu_s": 2.1699999999999875,
+          "detail": "all 6 sub-checks passed (contains_any, contains_any, contains_any, not_contains, length, lang)",
+          "engine_cpu_s": 2.17,
+          "id": "mix-rewrite-0002",
+          "lang": "ru",
+          "latency_ms": 1093.259006,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 3605.921875
+        },
+        {
+          "answer": "Please be advised that the meeting has been rescheduled to Thursday at 3:00 PM in Room 12.",
+          "class": "rewrite",
+          "cpu_s": 3.420000000000016,
+          "detail": "all 6 sub-checks passed (contains_any, contains_any, contains_any, not_contains, length, lang)",
+          "engine_cpu_s": 3.42,
+          "id": "mix-rewrite-0041",
+          "lang": "en",
+          "latency_ms": 1707.287723,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 3645.359375
+        },
+        {
+          "answer": "Dear Team, please note that the office will be closed tomorrow. All employees are requested to work from home.",
+          "class": "rewrite",
+          "cpu_s": 3.0,
+          "detail": "all 6 sub-checks passed (contains_any, contains_any, contains_any, not_contains, length, lang)",
+          "engine_cpu_s": 3.0,
+          "id": "mix-rewrite-0044",
+          "lang": "en",
+          "latency_ms": 1508.639632,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 3684.87890625
+        },
+        {
+          "answer": "Отпускные перечисляются на банковскую карту не позднее чем за три дня до начала отпуска.",
+          "class": "search",
+          "cpu_s": 13.539999999999992,
+          "detail": "1/4 values found",
+          "engine_cpu_s": 13.53,
+          "id": "mix-search-0002",
+          "lang": "ru",
+          "latency_ms": 6774.164482,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "hybrid",
+          "rss_peak_mib": 3762.8828125
+        },
+        {
+          "answer": "The cipher used to encrypt off-site database backups is AES-256. This is stated in the document [4]: \"Копии, которые уходят за пределы офиса, шифруются ключом AES-256 до отправки.\"",
+          "class": "search",
+          "cpu_s": 14.950000000000017,
+          "detail": "1/3 values found",
+          "engine_cpu_s": 14.94,
+          "id": "mix-search-0016",
+          "lang": "en",
+          "latency_ms": 7483.036507999999,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "hybrid",
+          "rss_peak_mib": 3850.24609375
+        },
+        {
+          "answer": "no information",
+          "class": "search",
+          "cpu_s": 12.140000000000015,
+          "detail": "none of: achichuk, ачичук, achchiq-chuchuk, achuchuk",
+          "engine_cpu_s": 12.13,
+          "id": "mix-search-0028",
+          "lang": "en",
+          "latency_ms": 6078.293092,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "hybrid",
+          "rss_peak_mib": 3936.69921875
+        },
+        {
+          "answer": "3",
+          "class": "similarity",
+          "cpu_s": 1.6099999999999852,
+          "detail": "chose `3`",
+          "engine_cpu_s": 1.61,
+          "id": "mix-similarity-0003",
+          "lang": "ru",
+          "latency_ms": 815.48602,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 3985.62109375
+        },
+        {
+          "answer": "Yes",
+          "class": "similarity",
+          "cpu_s": 1.2199999999999989,
+          "detail": "chose `yes`",
+          "engine_cpu_s": 1.22,
+          "id": "mix-similarity-0004",
+          "lang": "en",
+          "latency_ms": 616.34965,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 4025.3828125
+        },
+        {
+          "answer": "No",
+          "class": "similarity",
+          "cpu_s": 1.1999999999999886,
+          "detail": "chose `no`",
+          "engine_cpu_s": 1.2,
+          "id": "mix-similarity-0010",
+          "lang": "en",
+          "latency_ms": 601.10622,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 4064.62890625
+        },
+        {
+          "answer": "Компания Aqua Systems представила устройство Atlas X2 в Токио, где первая партия из 50 единиц была принята местными властями, несмотря на ранее заявленную цифру 250.",
+          "class": "summarize",
+          "cpu_s": 5.889999999999986,
+          "detail": "not_contains: forbidden content: 250",
+          "engine_cpu_s": 5.88,
+          "id": "mix-summarize-0053",
+          "lang": "ru",
+          "latency_ms": 2949.774356,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "neural",
+          "rss_peak_mib": 4103.79296875
+        },
+        {
+          "answer": "Local authorities in Lisbon welcomed NovaTech's presentation of the Polaris S device, with the first batch consisting of 383 units (though an earlier figure of 633 was cited). Experts anticipate strong demand for the device next year.",
+          "class": "summarize",
+          "cpu_s": 5.990000000000009,
+          "detail": "not_contains: forbidden content: 633",
+          "engine_cpu_s": 5.99,
+          "id": "mix-summarize-0054",
+          "lang": "en",
+          "latency_ms": 3002.402236,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "neural",
+          "rss_peak_mib": 4144.2421875
+        },
+        {
+          "answer": "BrightPath is constructing a warehouse in Toronto, a project expected to generate 93 jobs by 2027, though the company has not yet confirmed the earlier reported figure of 293.",
+          "class": "summarize",
+          "cpu_s": 5.490000000000009,
+          "detail": "not_contains: forbidden content: 293",
+          "engine_cpu_s": 5.49,
+          "id": "mix-summarize-0056",
+          "lang": "en",
+          "latency_ms": 2748.349565,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "neural",
+          "rss_peak_mib": 4184.48828125
+        },
+        {
+          "answer": "3",
+          "class": "text_transform",
+          "cpu_s": 0.0,
+          "detail": "3 ≈ 3",
+          "engine_cpu_s": 0.0,
+          "id": "mix-text_transform-0053",
+          "lang": "ru",
+          "latency_ms": 1.743681,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 4184.4921875
+        },
+        {
+          "answer": "candle planet river violet",
+          "class": "text_transform",
+          "cpu_s": 0.0,
+          "detail": "exact match",
+          "engine_cpu_s": 0.0,
+          "id": "mix-text_transform-0056",
+          "lang": "en",
+          "latency_ms": 1.114445,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 4184.4921875
+        },
+        {
+          "answer": "orangeplanetrocket",
+          "class": "text_transform",
+          "cpu_s": 1.0500000000000114,
+          "detail": "exact match",
+          "engine_cpu_s": 1.05,
+          "id": "mix-text_transform-0058",
+          "lang": "en",
+          "latency_ms": 534.8929850000001,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 4224.78125
+        },
+        {
+          "answer": "Tomorrow morning we have an important meeting with a client.",
+          "class": "translate",
+          "cpu_s": 1.9000000000000057,
+          "detail": "all 5 sub-checks passed (contains_any, contains_any, contains_any, lang, length)",
+          "engine_cpu_s": 1.89,
+          "id": "mix-translate-0051",
+          "lang": "ru",
+          "latency_ms": 952.1597889999999,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 4263.69140625
+        },
+        {
+          "answer": "Библиотека открывается в восемь утра.",
+          "class": "translate",
+          "cpu_s": 1.4799999999999898,
+          "detail": "all 5 sub-checks passed (contains_any, contains_any, contains_any, lang, length)",
+          "engine_cpu_s": 1.47,
+          "id": "mix-translate-0076",
+          "lang": "en",
+          "latency_ms": 740.240458,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 4302.80078125
+        },
+        {
+          "answer": "Моя сестра учится играть на пианино.",
+          "class": "translate",
+          "cpu_s": 1.920000000000016,
+          "detail": "all 5 sub-checks passed (contains_any, contains_any, contains_any, lang, length)",
+          "engine_cpu_s": 1.92,
+          "id": "mix-translate-0077",
+          "lang": "en",
+          "latency_ms": 967.6012619999999,
+          "model": "qwen3.5-2b",
+          "pass": true,
+          "route": "neural",
+          "rss_peak_mib": 4341.80078125
+        },
+        {
+          "answer": "77000",
+          "class": "unit_convert",
+          "cpu_s": 0.0,
+          "detail": "77000 ≈ 77000",
+          "engine_cpu_s": 0.0,
+          "id": "mix-unit_convert-0051",
+          "lang": "ru",
+          "latency_ms": 1.6332250000000001,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 4341.80078125
+        },
+        {
+          "answer": "2160",
+          "class": "unit_convert",
+          "cpu_s": 0.0,
+          "detail": "2160 ≈ 2160",
+          "engine_cpu_s": 0.0,
+          "id": "mix-unit_convert-0054",
+          "lang": "en",
+          "latency_ms": 0.761093,
+          "model": "jafari-nano:algorithmic",
+          "pass": true,
+          "route": "algorithmic",
+          "rss_peak_mib": 4341.80078125
+        },
+        {
+          "answer": "142.17",
+          "class": "unit_convert",
+          "cpu_s": 1.5,
+          "detail": "expected 139.25, got 142.17",
+          "engine_cpu_s": 1.5,
+          "id": "mix-unit_convert-0058",
+          "lang": "en",
+          "latency_ms": 756.887598,
+          "model": "qwen3.5-2b",
+          "pass": false,
+          "route": "neural",
+          "rss_peak_mib": 4380.8671875
+        }
+      ]
+    }
+  }
+}

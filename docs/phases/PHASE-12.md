@@ -17,8 +17,8 @@
 | `desktop/src/api/` | Типизированный клиент API v1: `client.ts` (единственный модуль с сетью), `types.ts` (wire-типы по исходникам `nano-api` и `docs/api/openapi.json`), `sse.ts` (инкрементальный SSE-парсер), `errors.ts` (`NanoApiError` по конверту `{error:{code,…}}`), `metrics.ts` (парсер Prometheus `/metrics`), `router.ts` (нормализация `router/stats`), `jobs.ts` (ожидание задач с backoff) |
 | `desktop/src/daemon/` | `bridge.ts` — единственный вызов IPC (4 команды); `store.ts` — подключение (Tauri или браузер), опрос `/health` и `/ready`, переподключение; `ConnectionPanel.tsx` — экран «нет связи» |
 | `desktop/src/features/*` | 11 разделов ТЗ §10 |
-| `desktop/src/shared/ui`, `src/styles` | Кит Jafari Terminal (StudentHub), **скопирован** (ADR-0017 Terminal): кнопки, поля, Select, Dialog/AlertDialog на Radix, SectionPanel, PageHeader, SegmentedTabs, токены, Inter |
-| `desktop/src/components/` | Общие состояния: `LoadingBlock`, `ErrorState` (код ошибки + повтор), `Unavailable` (что нет в API и какой эндпоинт нужен), `QueryView`, KPI `Stat`, таблицы, полосы |
+| `desktop/src/shared/ui`, `src/styles` | Кит и токены **StudentHub** (`apps/web/src/shared/ui`, `globals.css`), перенесены почти дословно: кнопки, поля, Select, Modal/Dialog/AlertDialog/useConfirm, Table, MetricTile, SectionPanel, SettingRow, PageHeader, SegmentedTabs, состояния, набор `chart` (палитра, Meter, BarList), Inter. Правила — `desktop/DESIGN_RULES.md`, перевод экранов — `desktop/DESIGN_MIGRATION.md` (§1.4) |
+| `desktop/src/components/` | Доменные сборки над китом: `Page` (каркас страницы StudentHub), `QueryView`/`ErrorState`/`Unavailable` (асинхронная область с ошибками демона), `JobCard`, `useApiErrorToast` |
 | `desktop/src-tauri/` | Оболочка: `daemon.rs` (поиск/запуск/остановка демона), `probe.rs` (`GET /health` по loopback на std::net), `paths.rs` (data dir, config, порт, CORS, поиск бинарника), `lib.rs` (команды, выход), capabilities, CSP |
 | `desktop/e2e/` | Playwright: mock-демон, запуск настоящего `serve`, спеки, скриншоты |
 
@@ -71,6 +71,27 @@ CLI-командой, которая показывает это сейчас. �
 - **CORS.** Webview — кросс-доменный клиент демона. Для sidecar origins задаются через
   env. Если внешний демон отвечает оболочке, но не webview, UI показывает
   `corsBlocked` и готовый фрагмент `config.toml`.
+
+### 1.4 Дизайн-система StudentHub
+
+Desktop переведён на визуальный язык и правила компонентов StudentHub
+(`studenthub/docs/DESIGN_SYSTEM.md`): токены цвета, радиус `0.625rem` и его шкала, шкала
+контролов 32/36/40/44, ореол фокуса, поверхности кольцом, токены движения — из
+`globals.css` StudentHub; кит `shared/ui` перенесён из StudentHub почти дословно
+(`next-intl`/`next/link` заменены шимами), недостающее (`Table`, `MetricTile`, `Modal`,
+`useConfirm`, `Alert`, `Progress`, `ErrorState`, `SettingRow`, `KeyValueList`, `chart`)
+добавлено. Сетка Jafari Terminal (24/28/32/40, `tokens.css`, `desktop.css`) удалена.
+Оболочка окна (`AppShell`) и все 12 экранов переведены (запись — `desktop/DESIGN_MIGRATION.md`);
+временные псевдонимы старой сетки (`styles/legacy.css`, `PageGrid`, `components/data.tsx`)
+удалены.
+
+Отклонения от StudentHub (окно вместо адаптивного веба, курсор-стрелка, выделение текста,
+один язык, нет маршрутов, моноширинный для технических значений и др.) перечислены с
+причинами в `desktop/DESIGN_RULES.md` §10. Проверки: блок «design system» в
+`src/architecture.test.ts` (импорты слоёв, `radix-ui` только в ките, только токены цвета,
+лестница зазоров, шкала z-index, жёсткие запреты старой сетки и своих контролов вне кита), ESLint `no-restricted-imports`, тесты кита StudentHub
+(контраст токенов, таблица, вкладки). Попутно исправлена проверка «только loopback» для
+стилей: Vitest подменял CSS пустой строкой, и стили проверялись вхолостую.
 
 ## 2. Критерии выхода
 
@@ -170,16 +191,18 @@ E2E подробнее:
 
 ## 7. Риски и ограничения
 
-- **Windows не проверялся.** `taskkill /T /F` — жёсткая остановка без drain (так же
-  делает `jafari-nano stop`); проверить на Windows и macOS вручную.
+- **Windows и macOS: сборка и тесты оболочки — в CI, окно — нет** (§10).
+  `taskkill /T /F` — жёсткая остановка без drain (так же делает `jafari-nano stop`):
+  `daemon.json` остаётся и распознаётся как устаревший; проверено тестом
+  `real_serve_as_a_sidecar` на Windows.
 - **Внешний демон без origins Desktop** не виден из webview, пока пользователь не
   добавит `cors_origins` и не перезапустит его (UI это объясняет).
 - **Ключ API** хранится только в памяти: после перезапуска Desktop его надо ввести
   снова. Keyring не подключался (лишняя зависимость при выключенной по умолчанию
   авторизации).
 - **Бандл** 554 kB JS без разделения на чанки — для локального приложения допустимо.
-- **Упаковка** выключена (`bundle.active = false`): sidecar в `externalBin` и
-  инсталляторы — Phase 14.
+- **Упаковка** в `tauri.conf.json` выключена (`bundle.active = false`, dev-сборкам
+  sidecar не нужен); пакеты собираются с наложением `tauri.bundle.conf.json` (§10).
 - **Окно Tauri не открывалось** на стенде (правило «без GUI»): проверены сборка,
   команды (unit) и тот же фронтенд в Chromium. Ручной прогон окна — до релиза.
 - `src-tauri/permissions/autogenerated/` генерирует `tauri-build`; перегенерируется при
@@ -214,3 +237,38 @@ pnpm test && pnpm e2e          # e2e: JAFARI_NANO_BIN, опционально NA
    - `GET /api/v1/optimize/recommendations`;
    - схема `RouterStats` в OpenAPI сейчас без полей — описать.
 3. **SDK:** когда появится `sdk/typescript`, Desktop переходит на него (TD-033).
+
+## 10. Сборка на Linux, Windows и macOS (дополнение, 2026-12-15)
+
+Workflow `Desktop` (`.github/workflows/desktop.yml`) и общий `Packages`
+(`.github/workflows/packages.yml`); запуск — PR и push в main/develop, меняющие
+`desktop/`, `packaging/`, `scripts/release/` или эти workflow, еженедельно и вручную.
+
+- **Фронтенд** (ubuntu): `pnpm typecheck`, `lint`, `format:check`, `test`, `build`.
+- **Daemon** собирается для `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`,
+  `x86_64-pc-windows-msvc`, `aarch64-apple-darwin` (release, `--locked`).
+- **Оболочка на каждой ОС** (ubuntu-22.04, windows-latest, macos-latest):
+  `cargo test -- --include-ignored` с `JAFARI_NANO_TEST_BIN` = только что собранный
+  daemon этой ОС, то есть и `real_serve_as_a_sidecar` (старт настоящего `serve` как
+  sidecar, повторный `start` без второго процесса, остановка своего). Тест раньше
+  предполагал XDG-каталог данных и удаление `daemon.json` после остановки; теперь data dir
+  задаётся явно, а на Windows (`taskkill /F`) проверяется только, что демон остановлен.
+- **Установщики с sidecar** (`scripts/release/build-desktop.sh`, наложение
+  `src-tauri/tauri.bundle.conf.json`): daemon копируется в
+  `src-tauri/binaries/jafari-nano-<triple>[.exe]` (`externalBin`) и ставится рядом с
+  `jafari-nano-desktop` как `jafari-nano[.exe]` — первый кандидат `paths::find_binary`.
+  Linux: deb, rpm, AppImage; Windows: NSIS (для текущего пользователя), MSI; macOS: dmg.
+  В пакетах productName — «Jafari Nano Desktop» (пакет `jafari-nano-desktop`), чтобы не
+  совпасть с пакетом CLI `jafari-nano`; deb/rpm Desktop содержат тот же systemd user unit
+  и замещают `jafari-nano` (`Provides/Conflicts/Replaces`).
+- **Подпись** — только в `Release` и только при наличии секретов
+  ([SIGNING](../release/SIGNING.md)); в CI пакеты не подписаны, macOS — ad hoc.
+
+Результаты (PR #11, `ci/packaging`): пробный прогон `Release` целиком зелёный на трёх ОС —
+[run 49373802893](https://github.com/startupjafari/jafari-nano/actions/runs/49373802893):
+daemon для 4 целей, тесты оболочки с настоящим sidecar на Linux, Windows и macOS, 17 файлов
+релиза (CLI tar.gz/zip, deb/rpm x86_64 и arm64, Desktop deb/rpm/AppImage, NSIS/MSI, dmg,
+три SBOM) и `SHA256SUMS`. Установка CLI deb и `systemd-analyze verify` юнита —
+[job 151925063231](https://github.com/startupjafari/jafari-nano/actions/runs/49365779288/job/151925063231). Окно Desktop на Windows/macOS вручную всё ещё не
+открывалось — пункт [чек-листа релиза](../release/RELEASE_CHECKLIST.md) §2.
+

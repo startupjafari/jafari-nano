@@ -1,24 +1,35 @@
 /*
- * Jafari Nano Desktop — дизайн-система StudentHub в редакции Jafari Nano
- * (apps/desktop/src/styles, ADR-0017/0020 Jafari Nano): один визуальный язык во всех
- * продуктах владельца. Файл скопирован из Jafari Nano; убраны только правила
- * терминала (xterm). Десктопная плотность — в desktop.css, сетка и роли текста — в tokens.css.
+ * Jafari Nano Desktop — дизайн-система StudentHub.
+ *
+ * Этот файл — перенос `apps/web/src/app/globals.css` StudentHub (docs/DESIGN_SYSTEM.md): те же
+ * токены цвета в oklch, тот же корень радиуса `--radius: 0.625rem` и шкала от него, те же
+ * токены движения и глобальные правила (ошибка поля в строке подписи, пустое состояние и
+ * скелетон на всю высоту, доступность движения). Блоки, которые Desktop не использует
+ * (праздничная палитра, заставка, меш-панель входа, печать QR, редактор текста, спойлеры,
+ * материалы мобильных островов), не перенесены — они перечислены в desktop/DESIGN_RULES.md §11.
+ *
+ * Отклонения Desktop от StudentHub живут ОДНИМ блоком в конце файла («Отклонения Desktop»)
+ * и каждое пронумеровано так же, как в DESIGN_RULES.md §10. Всё выше — StudentHub без правок,
+ * кроме шрифта (запасные гарнитуры трёх ОС) и путей к шрифту.
  */
 
 @import 'tailwindcss';
-@import './tokens.css';
 @import 'tw-animate-css';
 @import './shadcn-tailwind.css';
-@import './desktop.css';
 @import '@fontsource-variable/inter/opsz.css';
 
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  /* Inter — бренд на всех ОС; запасные — системные шрифты macOS, Windows и GNOME. */
+  /* Inter — бренд на всех ОС (локальный woff2, @fontsource); запасные — системные шрифты
+     macOS, Windows и GNOME: окно не ходит в сеть за шрифтом. */
   --font-sans:
-    'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI',
-    'Adwaita Sans', Cantarell, ui-sans-serif, system-ui, sans-serif;
+    'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Adwaita Sans', Roboto,
+    'Helvetica Neue', Arial, sans-serif;
+  /* Моноширинный — только для технических значений (адрес, путь, id, код ошибки), D8. */
+  --font-mono:
+    'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'Ubuntu Mono', Menlo, Consolas,
+    'DejaVu Sans Mono', monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -58,7 +69,13 @@
   --color-foreground: var(--foreground);
   --color-background: var(--background);
   --color-overlay: var(--overlay);
-  /* Радиусы — токены `--r-*` (tokens.css). */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 
   /* Движение (DESIGN_SYSTEM §7): утилиты Tailwind и tw-animate-css по умолчанию едут по
      кривой и длительности из токенов ниже. Кривая и длительность в классе (`ease-*`,
@@ -111,9 +128,7 @@
   --chart-3: oklch(0.696 0.149 162.5);
   --chart-4: oklch(0.769 0.165 70.1);
   --chart-5: oklch(0.637 0.208 25.3);
-  /* Базовый радиус кита (тосты sonner и пр.) — токен `--r-sm` (tokens.css, ADR-0020); шкала
-     `rounded-*` целиком задана в tokens.css: контролы 6 px, поверхности 8 px. */
-  --radius: var(--r-sm);
+  --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.546 0.215 262.9);
@@ -173,9 +188,8 @@
        шрифта с осью opsz (импорт opsz.css выше), иначе свойство молча ничего не делает. */
     font-optical-sizing: auto;
   }
-  /* Окно не «пружинит» целиком: прокрутка тачпадом, дошедшая до края панели, не уходит
-     в документ — ни резиновым отскоком всего окна (WKWebView на macOS), ни свайпом
-     «назад/вперёд» по истории (WebView2 на Windows). */
+  /* Окно не «пружинит» целиком: прокрутка тачпадом, дошедшая до края панели, не уходит в
+     документ — ни резиновым отскоком (WKWebView на macOS), ни свайпом «назад» (WebView2). */
   html,
   body {
     overscroll-behavior: none;
@@ -196,9 +210,8 @@
     scrollbar-color: var(--border) transparent;
   }
   ::-webkit-scrollbar {
-    /* 12 px с прозрачной рамкой 2 px: ползунок 8 px — на сетке 4 px. */
-    width: var(--s-3);
-    height: var(--s-3);
+    width: 10px;
+    height: 10px;
   }
   ::-webkit-scrollbar-track {
     background: transparent;
@@ -229,19 +242,21 @@
 .cn-toast {
   position: relative;
   overflow: hidden;
-  /* Текст тоста не выделяется.
+  /* Текст тоста не выделяется, и нажатие по нему ничем не отзывается.
      Своё `user-select: none` sonner ставит только ПОСЛЕ свайпа, поэтому до первого
      смахивания тост вёл себя как абзац текста: клик по нему выделял слово, протяжка —
      весь тост синим. Выделять там нечего — уведомление живёт четыре секунды и исчезает
-     раньше, чем выделенное успеют скопировать. */
+     раньше, чем выделенное успеют скопировать.
+     `-webkit-tap-highlight-color` гасит синюю вспышку под пальцем на мобильных. */
   user-select: none;
   -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 .cn-toast::before {
   content: '';
   position: absolute;
   inset: 0 0 auto 0;
-  height: var(--s-1);
+  height: 3px;
   background: var(--muted-foreground);
 }
 .cn-toast[data-type='success']::before {
@@ -257,13 +272,10 @@
   background: var(--info);
 }
 
-/* Курсор: в StudentHub у всех кликабельных элементов была рука. В Jafari Nano рука только
-   у ссылок, у кнопок и пунктов меню — стрелка, как в системе (desktop.css). */
-
 /* Токены движения — единый источник кривой и длительностей (DESIGN_SYSTEM §7). В классах —
-   `duration-(--motion-modal)`, в стилях — `var(--motion-modal)`. JS-копии нет: если
-   длительность понадобится в коде, читать её отсюда (getComputedStyle), а не дублировать.
-   Жесты сюда не относятся: у них пружина shared/lib/spring.ts, а не длительность (§7.1). */
+   `duration-(--motion-modal)`, в стилях — `var(--motion-modal)`, в JS — `MOTION` из
+   shared/lib/motion.ts (держать значения одинаковыми). Жесты сюда не относятся: у них
+   пружина shared/lib/spring.ts, а не длительность (§7.1). */
 :root {
   /* Быстрый старт, мягкая остановка — для всех обычных взаимодействий. */
   --motion-ease: cubic-bezier(0.16, 1, 0.3, 1);
@@ -312,7 +324,7 @@ summary {
   display: grid;
   grid-template-columns: minmax(0, max-content) minmax(6rem, 1fr);
   align-items: center;
-  column-gap: var(--s-3);
+  column-gap: 0.75rem;
 }
 :where(div, fieldset, section):has(> label:first-child):has(> [data-field-error]):not(
     :has(> label:first-child + [data-field-error])
@@ -470,10 +482,6 @@ summary {
   }
 }
 
-/* Материалы с размытием StudentHub (`.material-chrome`, `.material-island` — плавающие
-   панели и острова мобильного веба) в Jafari Nano не используются и не перенесены: в окне
-   нет полупрозрачных панелей поверх контента. */
-
 /* Пониженная прозрачность: матовые поверхности становятся плотными. Blur снимаем
    целиком — он и есть источник «плавающего» эффекта, от которого отказываются. */
 @media (prefers-reduced-transparency: reduce) {
@@ -498,66 +506,65 @@ summary {
   }
 }
 
-/* ── Jafari Nano Desktop ─────────────────────────────────────────────────────── */
+/* ═══ Отклонения Desktop ══════════════════════════════════════════════════════
+   Всё, чем окно Jafari Nano отличается от веба StudentHub. Номера — как в
+   desktop/DESIGN_RULES.md §10; нового отклонения без строки там не бывает. */
 
-:root {
-  /* Тени парящих слоёв (Fluent 2 Elevation): рамку 1 px слой рисует сам, тень небольшая.
-     `float` — меню, поповеры; `dialog` — модальные окна. */
-  --shadow-float: 0 0 2px oklch(0.2 0.02 264 / 0.08), 0 4px 10px -2px oklch(0.2 0.02 264 / 0.12);
-  --shadow-dialog: 0 0 2px oklch(0.2 0.02 264 / 0.08), 0 12px 28px -6px oklch(0.2 0.02 264 / 0.18);
-}
-.dark {
-  --shadow-float: 0 0 2px oklch(0 0 0 / 0.3), 0 4px 12px -2px oklch(0 0 0 / 0.45);
-  --shadow-dialog: 0 0 2px oklch(0 0 0 / 0.3), 0 12px 32px -6px oklch(0 0 0 / 0.55);
-}
-
-@theme inline {
-  --shadow-float: var(--shadow-float);
-  --font-mono:
-    'JetBrains Mono', 'Cascadia Mono', 'SF Mono', 'Ubuntu Mono', Menlo, Consolas,
-    'DejaVu Sans Mono', monospace;
-}
-
+/* Корень окна: высоту даёт окно, документ не прокручивается — прокручивается `main` в
+   AppShell (так же, как `fixed inset-0 overflow-hidden` у оболочки StudentHub). */
 html,
 body,
 #root {
   height: 100%;
 }
-
 body {
   margin: 0;
-  /* Основной текст платформы: 13/16 на macOS, 14/20 на Windows и Linux (desktop.css). */
-  font-size: var(--text-sm);
-  line-height: var(--text-sm--line-height);
-  -webkit-font-smoothing: antialiased;
-  /* Окно приложения, а не документ: текст выделяется только там, где это нужно. */
-  user-select: none;
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
+/* D2. Курсор. В StudentHub у всех кликабельных элементов рука (`cursor: pointer`). В
+   настольном приложении кнопки, пункты меню, вкладки и переключатели — со стрелкой, как в
+   системе; рука остаётся только у настоящих ссылок (`a[href]`, её даёт браузер). Кит ставит
+   `cursor-pointer` веб-привычкой — правило вне слоёв (@layer) сильнее любой утилиты, даже
+   при нулевой специфичности `:where`. Поле ввода внутри
+   <label> не наследует стрелку: у него свой курсор (I-beam). */
+:where(
+  button,
+  [role='button'],
+  [role='menuitem'],
+  [role='menuitemcheckbox'],
+  [role='menuitemradio'],
+  [role='option'],
+  [role='tab'],
+  [role='switch'],
+  [role='checkbox'],
+  [role='radio'],
+  label,
+  summary
+) {
+  cursor: default;
+}
+:where(input, textarea) {
+  cursor: auto;
+}
+
+/* D3. Выделение текста. Окно приложения, а не документ: подписи, кнопки и навигация не
+   выделяются протяжкой мыши. Выделяется то, что копируют: поля ввода и значения с
+   `data-selectable` (адрес, путь, id, код ошибки, ответ модели). */
+body {
+  user-select: none;
+}
 input,
 textarea,
 select,
-[data-selectable] {
+[data-selectable],
+[data-selectable] * {
   user-select: text;
 }
 
-/* Программные цели фокуса (контейнеры с tabIndex=-1) кольца не показывают. Элементы
-   с «бегущим» tabindex (вкладка, строка, ячейка, вариант) — показывают: на них фокус
-   переводят стрелки, и без кольца не видно, где он. */
-[tabindex='-1']:not(
-    [role='tab'],
-    [role='row'],
-    [role='gridcell'],
-    [role='option'],
-    [role='treeitem'],
-    [role='radio']
-  ):focus-visible {
-  outline: none;
-}
-
-/* Числовые поля без системных стрелок: значения вводятся с клавиатуры (порт, тайм-аут),
-   а где шаг важен — степпер «− +» (настройки). Стрелки WebKit выбивались из стиля полей. */
+/* D10. Числовые поля без системных стрелок WebKit: значения вводятся с клавиатуры (порт,
+   тайм-аут); стрелки выбивались из языка полей кита. */
 input[type='number']::-webkit-inner-spin-button,
 input[type='number']::-webkit-outer-spin-button {
   -webkit-appearance: none;
@@ -566,4 +573,24 @@ input[type='number']::-webkit-outer-spin-button {
 input[type='number'] {
   -moz-appearance: textfield;
   appearance: textfield;
+}
+
+/* D11. Тема системных частей WebView (поля, полосы прокрутки) и холст до первого кадра.
+   main.tsx ставит `data-theme` до рендера; до этого холст следует ОС (`<meta
+   name="color-scheme">` в index.html), и пользователь тёмной системы не видит белую вспышку. */
+html[data-theme='light'] {
+  color-scheme: light;
+}
+html[data-theme='dark'] {
+  color-scheme: dark;
+}
+html:not([data-theme]) body {
+  background: Canvas;
+  color: CanvasText;
+}
+
+/* Программные цели фокуса (контейнеры с tabIndex=-1: `main` после смены раздела) кольца не
+   показывают — фокус туда переводит приложение, а не клавиатура. */
+[tabindex='-1']:not([role]):focus-visible {
+  outline: none;
 }

@@ -1,19 +1,22 @@
-import { useRef, useState, type ReactNode } from 'react';
-import { BookOpen, FileUp, Search } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Binary, BookOpen, FileText, FileUp, HardDrive, Layers, Search } from 'lucide-react';
 import { toast } from 'sonner';
 
-import { describeError } from '../../api/errors';
 import type { Job, SearchMode, SearchResults } from '../../api/types';
 import { JobCard, useJobRunner } from '../../components/JobCard';
-import { Page, SPAN } from '../../components/Page';
-import { Stat, Table } from '../../components/data';
-import { ErrorState, QueryView, Unavailable } from '../../components/states';
+import { Page } from '../../components/Page';
+import { useApiErrorToast } from '../../components/errors';
+import { QueryView, Unavailable } from '../../components/states';
+import { useJobErrorToast } from '../../components/useJobErrorToast';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
 import { bytes, ms, num, sig, unixTime } from '../../lib/format';
 import { Button } from '../../shared/ui/button';
+import { Card, CardContent } from '../../shared/ui/card';
+import { FieldError } from '../../shared/ui/field-error';
 import { Input } from '../../shared/ui/input';
 import { Label } from '../../shared/ui/label';
+import { MetricTile } from '../../shared/ui/metric-tile';
 import { SectionPanel } from '../../shared/ui/section-panel';
 import { SegmentedTabs } from '../../shared/ui/segmented-tabs';
 import {
@@ -23,15 +26,48 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../../shared/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableSkeletonRows,
+  TableText,
+} from '../../shared/ui/table';
 import { Textarea } from '../../shared/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
 
 /** Radix Select forbids `''` as a value: "all collections" is a sentinel. */
 const ALL = '__all__';
 
 type AddForm = 'file' | 'text' | 'path';
 
+/** Documents table frame: the header stays while the rows load (§10.7 p. 7). */
+function DocumentsTable({ children }: { children: ReactNode }) {
+  return (
+    <Table fixed scrollBody cols={['28%', '14%', '12%', '12%', '14%', '20%']}>
+      <TableHeader>
+        <TableRow>
+          <TableHead className="truncate">Источник</TableHead>
+          <TableHead className="truncate">Коллекция</TableHead>
+          <TableHead className="truncate">Тип</TableHead>
+          <TableHead numeric className="truncate">
+            Размер
+          </TableHead>
+          <TableHead numeric className="truncate">
+            Фрагменты
+          </TableHead>
+          <TableHead className="truncate">Обновлён</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>{children}</TableBody>
+    </Table>
+  );
+}
+
 export function KnowledgeView() {
-  const client = useConnection((s) => s.client);
   const [collection, setCollection] = useState(ALL);
   const overview = useApi(
     (c, signal) => c.knowledge(collection === ALL ? undefined : collection, 500, { signal }),
@@ -41,53 +77,69 @@ export function KnowledgeView() {
     if (job.state === 'succeeded') toast.success('Документы проиндексированы');
     overview.refetch();
   });
+  useJobErrorToast('knowledge-job', runner.error);
   const st = overview.data?.stats;
   const collections = st?.collections ?? [];
+  const tilesLoading = !st && !overview.error;
+  // The table reaches the panel's edges; the empty and error states keep the panel padding.
+  const bare = overview.data ? overview.data.documents.length > 0 : !overview.error;
 
   return (
     <Page id="knowledge">
-      {st ? (
-        <>
-          <Stat
-            className={SPAN.quarter}
+      {(st || tilesLoading) && (
+        <div
+          className="grid grid-cols-2 gap-4 xl:grid-cols-4"
+          {...(tilesLoading ? { role: 'status', 'aria-label': 'Загрузка' } : {})}
+        >
+          <MetricTile
+            icon={FileText}
             label="Документы"
-            value={num(st.documents)}
-            caption={`коллекций ${collections.length}`}
+            loading={tilesLoading}
+            value={st ? num(st.documents) : null}
+            hint={`коллекций ${collections.length}`}
+            index={0}
           />
-          <Stat
-            className={SPAN.quarter}
+          <MetricTile
+            icon={Layers}
             label="Фрагменты"
-            value={num(st.chunks)}
-            caption={`текст ${bytes(st.text_bytes)} из ${bytes(st.raw_bytes)}`}
+            loading={tilesLoading}
+            value={st ? num(st.chunks) : null}
+            hint={st ? `текст ${bytes(st.text_bytes)} из ${bytes(st.raw_bytes)}` : undefined}
+            index={1}
           />
-          <Stat
-            className={SPAN.quarter}
+          <MetricTile
+            icon={Binary}
             label="Векторы"
-            value={num(st.vectors)}
-            caption={
-              st.embedder
-                ? `${st.embedder}${st.dense_ready ? '' : ' · не готов'}`
-                : 'эмбеддер не установлен: только BM25'
+            loading={tilesLoading}
+            value={st ? num(st.vectors) : null}
+            hint={
+              st
+                ? st.embedder
+                  ? `${st.embedder}${st.dense_ready ? '' : ' · не готов'}`
+                  : 'без эмбеддера: BM25'
+                : undefined
             }
+            index={2}
           />
-          <Stat
-            className={SPAN.quarter}
+          <MetricTile
+            icon={HardDrive}
             label="Индекс на диске"
-            value={bytes(st.index_bytes)}
-            caption="все таблицы kn_* (все арендаторы)"
+            loading={tilesLoading}
+            value={st ? bytes(st.index_bytes) : null}
+            hint="kn_*, все арендаторы"
+            index={3}
           />
-        </>
-      ) : null}
+        </div>
+      )}
 
       <SectionPanel
-        className={SPAN.full}
         title="Документы"
         subtitle={
           overview.data
             ? `Арендатор ${overview.data.tenant}; документы — недоверенные данные, извлекаются с лимитами`
             : 'Документы базы знаний'
         }
-        bodyClassName="px-2 py-1"
+        bodyClassName={bare ? 'p-0' : 'flex flex-col'}
         actions={
           <Select value={collection} onValueChange={setCollection}>
             <SelectTrigger size="md" className="w-52" aria-label="Коллекция">
@@ -107,8 +159,13 @@ export function KnowledgeView() {
         <QueryView
           state={overview}
           isEmpty={(d) => d.documents.length === 0}
+          skeleton={
+            <DocumentsTable>
+              <TableSkeletonRows columns={6} rows={4} />
+            </DocumentsTable>
+          }
           empty={{
-            icon: <BookOpen className="size-5" />,
+            icon: <BookOpen className="size-6" aria-hidden />,
             title: 'Документов нет',
             description:
               'Добавьте файл, текст или каталог ниже — индексация пойдёт задачей демона.',
@@ -116,26 +173,33 @@ export function KnowledgeView() {
         >
           {(d) => (
             <>
-              <Table
-                head={['Источник', 'Коллекция', 'Тип', 'Размер', 'Фрагменты', 'Обновлён']}
-                rows={d.documents.map((doc) => [
-                  <span
-                    key="s"
-                    className="font-medium"
-                    title={doc.title ?? undefined}
-                    data-selectable
-                  >
-                    {doc.source}
-                  </span>,
-                  doc.collection,
-                  doc.doc_type,
-                  bytes(doc.raw_bytes),
-                  num(doc.chunks),
-                  unixTime(doc.updated_at),
-                ])}
-              />
+              <DocumentsTable>
+                {d.documents.map((doc) => (
+                  <TableRow key={doc.id}>
+                    <TableCell data-selectable>
+                      <TableText value={doc.source} className="font-medium" />
+                      {doc.title && doc.title !== doc.source && (
+                        <TableText value={doc.title} className="text-xs text-muted-foreground" />
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <TableText value={doc.collection} />
+                    </TableCell>
+                    <TableCell>
+                      <TableText value={doc.doc_type} />
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {bytes(doc.raw_bytes)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums">{num(doc.chunks)}</TableCell>
+                    <TableCell className="tabular-nums">
+                      <TableText value={unixTime(doc.updated_at)} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </DocumentsTable>
               {d.total_documents > d.documents.length && (
-                <p className="px-2 py-2 text-caption text-muted-foreground">
+                <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
                   Показано {d.documents.length} из {d.total_documents}.
                 </p>
               )}
@@ -144,20 +208,19 @@ export function KnowledgeView() {
         </QueryView>
       </SectionPanel>
 
-      <AddDocuments
-        className={SPAN.half}
-        disabled={!client || runner.active}
-        collections={collections.map(([n]) => n)}
-        onStart={(start) => void runner.run(start)}
-      >
-        {runner.job && <JobCard job={runner.job} onCancel={() => void runner.cancel()} />}
-        {runner.error ? <ErrorState error={runner.error} compact /> : null}
-      </AddDocuments>
-
-      <SearchPanel className={SPAN.half} collections={collections.map(([n]) => n)} />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <AddDocuments
+          busy={runner.active}
+          starting={runner.starting}
+          collections={collections.map(([n]) => n)}
+          onStart={(start) => void runner.run(start)}
+        >
+          {runner.job && <JobCard job={runner.job} onCancel={() => void runner.cancel()} />}
+        </AddDocuments>
+        <SearchPanel collections={collections.map(([n]) => n)} />
+      </div>
 
       <Unavailable
-        className={SPAN.full}
         title="Удаление документов и коллекций"
         reason="API пока умеет только добавлять и искать; удалить документ или коллекцию из Desktop нельзя."
         endpoints={[
@@ -170,14 +233,15 @@ export function KnowledgeView() {
 }
 
 function AddDocuments({
-  className,
-  disabled,
+  busy,
+  starting,
   collections,
   onStart,
   children,
 }: {
-  className?: string;
-  disabled: boolean;
+  /** A daemon job of this screen is running: its card below says so. */
+  busy: boolean;
+  starting: boolean;
   collections: string[];
   onStart: (start: () => Promise<Job>) => void;
   children?: ReactNode;
@@ -188,11 +252,18 @@ function AddDocuments({
   const [text, setText] = useState('');
   const [source, setSource] = useState('');
   const [path, setPath] = useState('');
-  const fileRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+
+  const errors = {
+    file: form === 'file' && !file ? 'Выберите файл' : null,
+    text: form === 'text' && !text.trim() ? 'Введите текст' : null,
+    path: form === 'path' && !path.trim() ? 'Укажите путь' : null,
+  };
+  const shown = submitted ? errors : { file: null, text: null, path: null };
 
   return (
     <SectionPanel
-      className={className}
       title="Добавить и проиндексировать"
       subtitle="Файл с этого компьютера, текст или путь на машине демона (внутри knowledge.ingest_roots)"
       actions={
@@ -200,7 +271,10 @@ function AddDocuments({
           compact
           aria-label="Способ добавления"
           value={form}
-          onChange={setForm}
+          onChange={(v) => {
+            setForm(v);
+            setSubmitted(false);
+          }}
           items={[
             { value: 'file', label: 'Файл' },
             { value: 'text', label: 'Текст' },
@@ -210,17 +284,18 @@ function AddDocuments({
       }
     >
       <form
-        className="grid gap-3"
+        className="flex flex-col gap-4"
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          if (!client) return;
+          setSubmitted(true);
+          if (!client || busy) return;
           const col = collection.trim() || 'default';
           if (form === 'file') {
-            const f = fileRef.current?.files?.[0];
-            if (!f) return toast.error('Выберите файл');
-            onStart(() => client.uploadDocument(f, f.name, col));
+            if (!file) return;
+            onStart(() => client.uploadDocument(file, file.name, col));
           } else if (form === 'text') {
-            if (!text.trim()) return toast.error('Введите текст');
+            if (errors.text) return;
             onStart(() =>
               client.addDocument({
                 collection: col,
@@ -229,12 +304,13 @@ function AddDocuments({
               }),
             );
           } else {
-            if (!path.trim()) return toast.error('Укажите путь');
+            if (errors.path) return;
             onStart(() => client.addDocument({ collection: col, path: path.trim() }));
           }
+          setSubmitted(false);
         }}
       >
-        <div className="grid gap-1">
+        <div className="flex flex-col gap-2">
           <Label htmlFor="k-col">Коллекция</Label>
           <Input
             id="k-col"
@@ -250,14 +326,20 @@ function AddDocuments({
           </datalist>
         </div>
         {form === 'file' && (
-          <div className="grid gap-1">
+          <div className="flex flex-col gap-2">
             <Label htmlFor="k-file">Файл (txt, md, html, docx, pdf…)</Label>
-            <Input id="k-file" ref={fileRef} type="file" className="h-auto py-1" />
+            <Input
+              id="k-file"
+              type="file"
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              aria-invalid={shown.file ? true : undefined}
+            />
+            <FieldError>{shown.file}</FieldError>
           </div>
         )}
         {form === 'text' && (
           <>
-            <div className="grid gap-1">
+            <div className="flex flex-col gap-2">
               <Label htmlFor="k-src">Имя источника</Label>
               <Input
                 id="k-src"
@@ -266,19 +348,21 @@ function AddDocuments({
                 placeholder="document.txt"
               />
             </div>
-            <div className="grid gap-1">
+            <div className="flex flex-col gap-2">
               <Label htmlFor="k-text">Текст</Label>
               <Textarea
                 id="k-text"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={5}
+                aria-invalid={shown.text ? true : undefined}
               />
+              <FieldError>{shown.text}</FieldError>
             </div>
           </>
         )}
         {form === 'path' && (
-          <div className="grid gap-1">
+          <div className="flex flex-col gap-2">
             <Label htmlFor="k-path">Файл или каталог на машине демона</Label>
             <Input
               id="k-path"
@@ -286,11 +370,13 @@ function AddDocuments({
               onChange={(e) => setPath(e.target.value)}
               spellCheck={false}
               placeholder="/…/docs"
+              aria-invalid={shown.path ? true : undefined}
             />
+            <FieldError>{shown.path}</FieldError>
           </div>
         )}
-        <div>
-          <Button size="md" type="submit" disabled={disabled}>
+        <div className="flex items-center justify-end gap-2">
+          <Button size="md" type="submit" disabled={busy && !starting} loading={starting}>
             <FileUp aria-hidden />
             Индексировать
           </Button>
@@ -301,47 +387,55 @@ function AddDocuments({
   );
 }
 
-function SearchPanel({ className, collections }: { className?: string; collections: string[] }) {
+function SearchPanel({ collections }: { collections: string[] }) {
   const client = useConnection((s) => s.client);
+  const { show } = useApiErrorToast('knowledge-search');
   const [q, setQ] = useState('');
   const [mode, setMode] = useState<SearchMode>('hybrid');
   const [col, setCol] = useState(ALL);
   const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [res, setRes] = useState<SearchResults | null>(null);
-  const [err, setErr] = useState<unknown>(null);
+  const queryError = submitted && !q.trim() ? 'Введите запрос' : null;
 
   return (
     <SectionPanel
-      className={className}
       title="Поиск"
       subtitle="Гибридный поиск (BM25 + векторы) по базе знаний, как его видит маршрут RETRIEVAL"
+      bodyClassName="flex flex-col gap-4"
     >
       <form
         className="flex flex-col gap-3"
+        noValidate
         onSubmit={async (e) => {
           e.preventDefault();
+          setSubmitted(true);
           if (!client || !q.trim()) return;
           setBusy(true);
-          setErr(null);
           try {
             setRes(await client.knowledgeSearch(q.trim(), 8, col === ALL ? undefined : col, mode));
+            setSubmitted(false);
           } catch (x) {
-            setErr(x);
             setRes(null);
-            toast.error(describeError(x));
+            show(x);
           } finally {
             setBusy(false);
           }
         }}
       >
-        <div className="flex gap-2">
-          <Input
-            aria-label="Запрос"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Запрос"
-          />
-          <Button size="md" type="submit" loading={busy} disabled={!client || !q.trim()}>
+        <div className="flex items-start gap-2">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+            <Input
+              size="md"
+              aria-label="Запрос"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Запрос"
+              aria-invalid={queryError ? true : undefined}
+            />
+            <FieldError>{queryError}</FieldError>
+          </div>
+          <Button size="md" type="submit" loading={busy}>
             <Search aria-hidden />
             Найти
           </Button>
@@ -373,27 +467,33 @@ function SearchPanel({ className, collections }: { className?: string; collectio
           </Select>
         </div>
       </form>
-      {err ? <ErrorState error={err} compact className="mt-3" /> : null}
       {res && (
-        <div className="mt-3 flex flex-col gap-2" data-selectable>
-          <p className="text-caption text-muted-foreground">
+        <div className="flex flex-col gap-2" data-selectable>
+          <p className="text-xs text-muted-foreground">
             {res.hits.length} результатов · режим {res.mode}
             {res.mode !== mode ? ' (запасной: векторы не готовы)' : ''} · {ms(res.total_ms)}
           </p>
           {res.hits.map((h) => (
-            <div key={h.chunk_id} className="rounded-lg border border-border p-2">
-              <p className="flex items-center gap-2 text-caption text-muted-foreground">
-                <span className="font-medium text-foreground">{h.source}</span>
-                {h.heading_path && <span className="truncate">› {h.heading_path}</span>}
-                <span
-                  className="ml-auto tabular-nums"
-                  title="Итоговый балл (RRF, BM25 или реранкер)"
-                >
-                  {sig(h.score)}
-                </span>
-              </p>
-              <p className="line-clamp-3 text-body">{h.text}</p>
-            </div>
+            <Card key={h.chunk_id} size="sm">
+              <CardContent className="flex flex-col gap-1">
+                <p className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+                  <span className="shrink-0 font-medium text-foreground">{h.source}</span>
+                  {h.heading_path && <span className="truncate">› {h.heading_path}</span>}
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span
+                        tabIndex={0}
+                        className="ml-auto shrink-0 rounded-md tabular-nums outline-none focus-visible:ring-4 focus-visible:ring-ring/20"
+                      >
+                        {sig(h.score)}
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>Итоговый балл (RRF, BM25 или реранкер)</TooltipContent>
+                  </Tooltip>
+                </p>
+                <p className="line-clamp-3 text-sm">{h.text}</p>
+              </CardContent>
+            </Card>
           ))}
         </div>
       )}

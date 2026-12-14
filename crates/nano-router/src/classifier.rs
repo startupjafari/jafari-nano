@@ -18,10 +18,16 @@
 //!
 //! Rows are quantized symmetrically to int8 with one scale per bucket, which keeps the
 //! file at ~3 MB for 2^17 buckets × 19 classes (limit: 10 MB, ROADMAP Phase 4).
+//!
+//! Inference reads scales and weights straight from the serialized bytes. For the built-in
+//! weights those bytes are the executable's read-only data, so the ~3 MB table is neither
+//! copied to the heap nor paged in until requests touch its rows (daemon idle RSS,
+//! docs/phases/PHASE-11.md §5).
 
 use crate::features::{FeatureConfig, featurize};
 use nano_core::{NanoError, NanoResult, TaskClass};
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::path::Path;
 
 const MAGIC: &[u8; 8] = b"NRCLS001";
@@ -74,11 +80,14 @@ pub struct Classifier {
     classes: Vec<TaskClass>,
     temperature: f32,
     bias: Vec<f32>,
-    scale: Vec<f32>,
-    weights: Vec<i8>,
+    /// The whole weights file; scales and weights are read from it in place.
+    bytes: Cow<'static, [u8]>,
+    /// Offset of the `f32 × dim` scales in `bytes`.
+    scale_at: usize,
+    /// Offset of the `i8 × dim × n_classes` weights in `bytes`.
+    weights_at: usize,
     meta: ClassifierMeta,
     checksum: u64,
-    file_bytes: usize,
 }
 
 impl std::fmt::Debug for Classifier {
@@ -88,7 +97,7 @@ impl std::fmt::Debug for Classifier {
             .field("classes", &self.classes.len())
             .field("temperature", &self.temperature)
             .field("id", &self.id())
-            .field("file_bytes", &self.file_bytes)
+            .field("file_bytes", &self.bytes.len())
             .finish()
     }
 }
@@ -127,9 +136,13 @@ fn bad(msg: impl Into<String>) -> NanoError {
 }
 
 impl Classifier {
-    /// The weights shipped with this build.
+    /// The weights shipped with this build, read in place from the executable.
+    ///
+    /// The full-file checksum is not recomputed here: it would page the whole table in at
+    /// startup only to re-verify the executable's own read-only data. The stored checksum
+    /// still identifies the weights, and `builtin_weights_checksum_matches` verifies it.
     pub fn builtin() -> NanoResult<Classifier> {
-        Self::from_bytes(BUILTIN_WEIGHTS)
+        Self::parse(Cow::Borrowed(BUILTIN_WEIGHTS), false)
     }
 
     pub fn load(path: &Path) -> NanoResult<Classifier> {
@@ -137,17 +150,20 @@ impl Classifier {
         if bytes.len() > 10 * 1024 * 1024 {
             return Err(bad(format!("{} is larger than the 10 MB limit", path.display())));
         }
-        Self::from_bytes(&bytes)
+        Self::parse(Cow::Owned(bytes), true)
     }
 
     pub fn from_bytes(bytes: &[u8]) -> NanoResult<Classifier> {
+        Self::parse(Cow::Owned(bytes.to_vec()), true)
+    }
+
+    fn parse(bytes: Cow<'static, [u8]>, verify: bool) -> NanoResult<Classifier> {
         if bytes.len() < 8 + 8 || &bytes[..8] != MAGIC {
             return Err(bad("not a router classifier file (bad magic)"));
         }
         let (body, tail) = bytes.split_at(bytes.len() - 8);
-        let stored = u64::from_le_bytes(tail.try_into().expect("8 bytes"));
-        let checksum = fnv64(body);
-        if stored != checksum {
+        let checksum = u64::from_le_bytes(tail.try_into().expect("8 bytes"));
+        if verify && fnv64(body) != checksum {
             return Err(bad("checksum mismatch"));
         }
         let mut r = Reader { b: body, at: 8 };
@@ -188,12 +204,14 @@ impl Classifier {
             .collect::<NanoResult<Vec<_>>>()?;
         let bias = (0..n_classes).map(|_| r.f32()).collect::<NanoResult<Vec<_>>>()?;
         let dim = cfg.dim as usize;
-        let scale = r.take(dim * 4)?.as_chunks::<4>().0.iter().map(|c| f32::from_le_bytes(*c)).collect();
-        let weights = r.take(dim * n_classes)?.iter().map(|&b| b as i8).collect();
+        let scale_at = r.at;
+        r.take(dim * 4)?;
+        let weights_at = r.at;
+        r.take(dim * n_classes)?;
         if r.at != body.len() {
             return Err(bad("trailing bytes"));
         }
-        Ok(Classifier { cfg, classes, temperature, bias, scale, weights, meta, checksum, file_bytes: bytes.len() })
+        Ok(Classifier { cfg, classes, temperature, bias, bytes, scale_at, weights_at, meta, checksum })
     }
 
     /// Quantize dense f32 weights (`dim × n_classes`, row = bucket) into a classifier.
@@ -224,43 +242,36 @@ impl Classifier {
                 }
             }
         }
-        let mut c = Classifier { cfg, classes, temperature, bias, scale, weights, meta, checksum: 0, file_bytes: 0 };
-        let bytes = c.to_bytes();
-        c.checksum = u64::from_le_bytes(bytes[bytes.len() - 8..].try_into().expect("8"));
-        c.file_bytes = bytes.len();
-        Ok(c)
-    }
-
-    pub fn to_bytes(&self) -> Vec<u8> {
-        let mut b = Vec::with_capacity(self.weights.len() + self.scale.len() * 4 + 4096);
+        let mut b = Vec::with_capacity(weights.len() + scale.len() * 4 + 4096);
         b.extend_from_slice(MAGIC);
-        let c = &self.cfg;
         for v in [
             VERSION,
-            c.dim,
-            u32::from(c.char_min),
-            u32::from(c.char_max),
-            c.head_chars,
-            c.tail_chars,
-            u32::from(c.word_bigrams),
-            self.classes.len() as u32,
+            cfg.dim,
+            u32::from(cfg.char_min),
+            u32::from(cfg.char_max),
+            cfg.head_chars,
+            cfg.tail_chars,
+            u32::from(cfg.word_bigrams),
+            nc as u32,
         ] {
             b.extend_from_slice(&v.to_le_bytes());
         }
-        b.extend_from_slice(&self.temperature.to_le_bytes());
-        let meta = serde_json::to_vec(&self.meta).expect("metadata serializes");
+        b.extend_from_slice(&temperature.to_le_bytes());
+        let meta = serde_json::to_vec(&meta).expect("metadata serializes");
         b.extend_from_slice(&(meta.len() as u32).to_le_bytes());
         b.extend_from_slice(&meta);
-        for v in &self.bias {
+        for v in bias.iter().chain(&scale) {
             b.extend_from_slice(&v.to_le_bytes());
         }
-        for v in &self.scale {
-            b.extend_from_slice(&v.to_le_bytes());
-        }
-        b.extend(self.weights.iter().map(|&w| w as u8));
+        b.extend(weights.iter().map(|&w| w as u8));
         let sum = fnv64(&b);
         b.extend_from_slice(&sum.to_le_bytes());
-        b
+        Self::parse(Cow::Owned(b), false)
+    }
+
+    /// The serialized weights file.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.bytes.to_vec()
     }
 
     pub fn config(&self) -> &FeatureConfig {
@@ -286,7 +297,7 @@ impl Classifier {
 
     /// Serialized size in bytes.
     pub fn size_bytes(&self) -> usize {
-        self.file_bytes
+        self.bytes.len()
     }
 
     /// Raw logits for a set of active buckets (L2-normalised binary features).
@@ -295,16 +306,19 @@ impl Classifier {
         let mut z = vec![0f32; nc];
         if !feats.is_empty() {
             let norm = 1.0 / (feats.len() as f32).sqrt();
+            let dim = self.cfg.dim as usize;
+            let scales = &self.bytes[self.scale_at..self.scale_at + dim * 4];
+            let weights = &self.bytes[self.weights_at..self.weights_at + dim * nc];
             for &f in feats {
                 let f = f as usize;
-                let s = self.scale[f];
+                let s = f32::from_le_bytes(scales[f * 4..f * 4 + 4].try_into().expect("4 bytes"));
                 if s == 0.0 {
                     continue;
                 }
-                let row = &self.weights[f * nc..(f + 1) * nc];
+                let row = &weights[f * nc..(f + 1) * nc];
                 let k = s * norm;
                 for (zc, &w) in z.iter_mut().zip(row) {
-                    *zc += k * f32::from(w);
+                    *zc += k * f32::from(w as i8);
                 }
             }
         }
@@ -376,5 +390,15 @@ mod tests {
         let c = Classifier::builtin().unwrap();
         assert_eq!(c.classes().len(), TaskClass::ALL.len());
         assert!(c.size_bytes() <= 10 * 1024 * 1024);
+        assert!(matches!(c.bytes, Cow::Borrowed(_)), "built-in weights must not be copied");
+    }
+
+    /// `builtin()` trusts the stored checksum; the shipped file must match it.
+    #[test]
+    fn builtin_weights_checksum_matches() {
+        let verified = Classifier::from_bytes(BUILTIN_WEIGHTS).unwrap();
+        assert_eq!(verified.id(), Classifier::builtin().unwrap().id());
+        let feats = [1u32, 77, 4096, 100_000];
+        assert_eq!(verified.logits_for(&feats), Classifier::builtin().unwrap().logits_for(&feats));
     }
 }

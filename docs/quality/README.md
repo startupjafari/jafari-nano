@@ -232,16 +232,48 @@ loadavg(1m) ≥ `quiet_load` (2.0), гейт получает `skipped` («не 
 | quality-baseline (nightly) | не запускался | База: B-0 0.8B, 185/325 на v0-dev |
 | nano-pipeline (nightly) | **pending** | Нет `target/release/jafari-nano` с подключённым оркестратором и нет B-0 базы test |
 
+**GitHub, 2026-12-14** (hosted `ubuntu-24.04`, Intel Xeon Platinum 8573C, 4 vCPU; PR #10):
+
+- `ci --strict` с эмбеддером ([run 49365331770](https://github.com/startupjafari/jafari-nano/actions/runs/49365331770)):
+  **7/7 pass**. algo p99 0.096 мс; router effective 0.9961, n 1296, ложный ALGORITHMIC
+  0.21 %, p99 202.5 мкс; retrieval R@5 0.933, MRR@10 0.790; semantic cache UB95 0.978 %.
+- `nightly` ([run 49365336267](https://github.com/startupjafari/jafari-nano/actions/runs/49365336267), 11 мин 46 с):
+  **8 pass, 1 pending**. `quality-baseline`: B-0 Qwen3.5-0.8B, Profile B (2 потока,
+  ctx 4096, без cgroup) — 184/325 = 56.6 % [51.2, 61.9] против базы 185/325 = 56.9 %,
+  Δ −0.3 п.п., 95 % CI Ньюкомба [−7.9, +7.3], регрессий по классам 0, CPU-с/правильный
+  3.16 (база 3.17). Флаг `noisy_host` (loadavg раннера во время сборки). `nano-pipeline` —
+  pending: нет `datasets/quality/baselines/b0-test-B-Qwen3.5-2B.json`.
+
 ### 3.4 CI
 
 [`.github/workflows/quality.yml`](../../.github/workflows/quality.yml):
 
 - **push / pull_request**: сборка `nano-bench`, `dataset verify`, `gate --profile ci`.
-  На чистом раннере нет эмбеддера, поэтому `retrieval` и `semantic-cache-calibration`
-  получают `skipped`. bubblewrap ставится для самопроверки `code_tests`.
-- **workflow_dispatch**: профиль `nightly` (или `ci`) на раннере с llama.cpp и моделями
-  в `~/.cache/jafari-nano`. Метка раннера по умолчанию `self-hosted`. Флаг `strict`
-  включает `--strict`.
+  Статический эмбеддер скачивается `scripts/fetch-quality-assets.sh embedder` (ревизия HF
+  закреплена, sha256 проверяется, кэш `actions/cache`). С эмбеддером профиль идёт с
+  `--strict`: любой pending/skipped — провал. Если скачать не удалось, шаг пишет warning,
+  `retrieval` и `semantic-cache-calibration` получают `skipped` (не pass), `--strict` не
+  ставится. bubblewrap ставится для самопроверки `code_tests`.
+- **schedule** (02:17 UTC) и **workflow_dispatch**: профиль `nightly` (или `ci`) на
+  hosted-раннере `ubuntu-24.04`. Скрипт качает llama.cpp b12859, Qwen3.5-0.8B и эмбеддер
+  (входной параметр `assets`), этого хватает для `quality-baseline`. `nano-pipeline`
+  остаётся `pending`, пока нет B-0 базы test; для него нужны `assets: embedder runtime
+  0.8b 2b` и раннер посильнее (`runner`, например self-hosted). Флаг `strict` включает
+  `--strict`. JSON и логи гейтов выгружаются артефактами.
+
+- **workflow_dispatch, `task = hypothesis`**: `nano-bench hypothesis` на одном раннере —
+  B-0 (Qwen3.5-2B) и `jafari-nano serve` (Standard, Qwen3.5 0.8B/2B/4B по уровням,
+  коллекция `corpus`) на одних задачах test. `limit_per_class` задаёт смоук (`all` — весь
+  test). Отчёт и логи серверов — артефакт `hypothesis`. Hosted-раннер шумный: вердикт
+  предварительный.
+
+Внешние ресурсы гейтов локально ставятся тем же скриптом в `~/.cache/jafari-nano`
+(`JN_HOME` меняет корень):
+
+```bash
+scripts/fetch-quality-assets.sh embedder runtime 0.8b   # ci + quality-baseline
+scripts/fetch-quality-assets.sh 2b 4b                   # B-0 на test, nano-pipeline, судья
+```
 
 ```bash
 nano-bench gate --list

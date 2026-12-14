@@ -1,0 +1,121 @@
+name: Release
+
+# A tag vX.Y.Z on a commit of main (matching every version in the repo,
+# scripts/release/version.sh) builds all packages (packages.yml, signed when the
+# certificates are configured, docs/release/SIGNING.md) and creates a DRAFT GitHub
+# Release with them, the SBOMs and SHA256SUMS. Publishing the draft is a manual
+# decision of the owner (docs/release/RELEASE_CHECKLIST.md).
+#
+# A manual run (workflow_dispatch, any branch) is a dry run: the same build, checks and
+# provenance attestation; the release files stay a workflow artifact and nothing is
+# created on the Releases page.
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    name: Version and branch checks
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: v
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            version=$(scripts/release/version.sh --tag "$GITHUB_REF_NAME")
+            git fetch --no-tags origin main
+            git merge-base --is-ancestor "$GITHUB_SHA" origin/main ||
+              { echo "::error::tag $GITHUB_REF_NAME is not on main"; exit 1; }
+          else
+            version=$(scripts/release/version.sh)
+            echo "::notice::dry run of v$version from $GITHUB_REF_NAME: nothing is published"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  packages:
+    name: packages
+    needs: preflight
+    uses: ./.github/workflows/packages.yml
+    with:
+      sign: true
+    secrets: inherit
+
+  release:
+    name: Draft GitHub Release
+    needs: [preflight, packages]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      VERSION: ${{ needs.preflight.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: jafari-nano-release-v${{ needs.preflight.outputs.version }}
+          path: release
+      - name: Verify checksums
+        working-directory: release
+        run: sha256sum -c SHA256SUMS && ls -l
+      - name: Build provenance (SLSA, GitHub attestations)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: release/SHA256SUMS
+      - name: Release notes
+        run: |
+          {
+            if [ -f CHANGELOG.md ] && grep -q "^## \[$VERSION\]" CHANGELOG.md; then
+              awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 { on = 1; next }
+                on && /^## \[/ { exit } on { print }' CHANGELOG.md
+              echo
+            fi
+            cat <<EOF
+          ## Downloads
+
+          | | Linux | Windows | macOS (Apple silicon) |
+          |---|---|---|---|
+          | CLI + daemon | \`jafari-nano_${VERSION}-1_amd64.deb\` / \`arm64.deb\`, \`.rpm\`, \`.tar.gz\` (x86_64, aarch64) | \`jafari-nano-${VERSION}-x86_64-pc-windows-msvc.zip\` | \`jafari-nano-${VERSION}-aarch64-apple-darwin.tar.gz\` |
+          | Desktop (daemon included) | \`.deb\`, \`.rpm\`, \`.AppImage\` | \`-setup.exe\` (NSIS), \`.msi\` | \`.dmg\` |
+
+          The deb/rpm install the systemd user unit: \`systemctl --user enable --now jafari-nano\`
+          (docs/api/SERVICE.md). SBOMs (CycloneDX): \`*.cdx.json\`.
+
+          Verify: \`sha256sum -c SHA256SUMS --ignore-missing\` and
+          \`gh attestation verify <file> --repo ${GITHUB_REPOSITORY}\`.
+          EOF
+          } > notes.md
+          cat notes.md
+      - name: Create the draft release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "Jafari Nano $VERSION" --notes-file notes.md --generate-notes release/*
+      - name: Dry run summary
+        if: github.event_name != 'push'
+        run: |
+          {
+            echo "### Dry run: v$VERSION from \`$GITHUB_REF_NAME\`"
+            echo
+            echo "A tag would create a draft release with these files (artifact \`jafari-nano-release-v$VERSION\`):"
+            echo
+            echo '```'
+            (cd release && ls -l)
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

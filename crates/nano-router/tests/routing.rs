@@ -1,15 +1,17 @@
 //! Router behaviour through the public API: Stage 1/Stage 2 decisions, explainability,
-//! forced routes, availability, history, and the Phase 4 accuracy gate on the held-out
-//! router test split (regression guard for the built-in classifier).
+//! forced routes, availability, history, follow-up turns, and the Phase 4 accuracy gate on
+//! the held-out router test split (regression guard for the built-in classifier).
 
 use nano_algo::AlgoExecutor;
 use nano_algo::common::Module;
 use nano_core::config::RouterConfig;
 use nano_core::normalize::normalize;
 use nano_core::{
-    HardwareProfile, NormalizedRequest, Request, ResourceSnapshot, RouteKind, Router, TaskClass, TenantId,
+    HardwareProfile, Message, NormalizedRequest, Request, ResourceSnapshot, RouteKind, Router, TaskClass, TenantId,
 };
-use nano_router::{Availability, NanoRouter, algorithmic_handler, class_route, is_algorithmic};
+use nano_router::{
+    Availability, CONTEXT, FALLBACK, NanoRouter, UNSURE_REASON, algorithmic_handler, class_route, is_algorithmic,
+};
 use std::collections::BTreeSet;
 
 fn avail() -> Availability {
@@ -162,4 +164,61 @@ fn router_test_split_meets_the_exit_criteria() {
     eprintln!("router test: n={n} strict={strict:.4} effective={effective:.4} false_algorithmic={fa:.4}");
     assert!(fa <= 0.005, "false ALGORITHMIC {fa:.4} > 0.5 %");
     assert!(effective >= 0.95, "effective route accuracy {effective:.4} < 95 %");
+}
+
+fn conversation(turns: &[&str]) -> NormalizedRequest {
+    let mut q = Request::prompt(*turns.last().unwrap());
+    q.messages = turns
+        .iter()
+        .enumerate()
+        .flat_map(|(i, t)| {
+            let user = Message::user(*t);
+            if i + 1 < turns.len() { vec![user, Message::assistant("…")] } else { vec![user] }
+        })
+        .collect();
+    normalize(q, &HardwareProfile::B.limits())
+}
+
+#[test]
+fn unsure_follow_ups_are_classified_with_the_previous_user_message() {
+    let r = router(avail());
+    let q = conversation(&["Сколько дней между 1 марта 2026 и 15 апреля 2026 года?", "а до 1 июня?"]);
+    let (_, alone) = r.classify(&q).top();
+    assert!(alone < RouterConfig::default().min_confidence, "precondition: the last message alone is unsure ({alone})");
+    let d = r.decide(&q);
+    assert_eq!(d.decided_by, CONTEXT, "{:?}", d.reasons);
+    assert_eq!(d.class, TaskClass::DateTime);
+    assert!(d.confidence > alone && d.confidence >= RouterConfig::default().min_confidence);
+    assert!(d.reasons[0].starts_with("follow-up: the last message alone is unsure"), "{:?}", d.reasons);
+    // The Algorithmic Engine would only see "а до 1 июня?": no ALGORITHMIC route from context.
+    assert_eq!(d.route, RouteKind::Neural);
+    assert!(d.reasons.iter().any(|x| x.contains("sees only the last message")), "{:?}", d.reasons);
+    // The same last message on its own is a plain fallback.
+    let single = r.decide(&req("а до 1 июня?"));
+    assert_eq!(single.decided_by, FALLBACK);
+    assert!(single.reasons[0].starts_with(UNSURE_REASON), "{:?}", single.reasons);
+    assert!(r.classify_with_context(&req("а до 1 июня?")).is_none(), "no earlier user message");
+}
+
+#[test]
+fn follow_ups_keep_the_last_message_result_unless_context_is_more_confident() {
+    let r = router(avail());
+    // The live docker follow-up: the conversation does not make the classifier surer, so the
+    // decision stays the last-message fallback (the planner then uses the mode tier and the
+    // full output budget).
+    let q = conversation(&[
+        "Как посмотреть логи в docker контейнере pension-api?",
+        "А как показать только последние 100 строк и с отметками времени?",
+    ]);
+    let (alone_class, alone) = r.classify(&q).top();
+    let (_, with_context) = r.classify_with_context(&q).unwrap().top();
+    assert!(alone < RouterConfig::default().min_confidence && with_context <= alone, "precondition");
+    let d = r.decide(&q);
+    assert_eq!((d.class, d.decided_by.as_str(), d.confidence), (alone_class, FALLBACK, alone));
+    // A confident last message is never re-classified, and detectors read only the last message.
+    let d = r.decide(&conversation(&["Сколько будет 19 * 13?", "Напиши стих про осень"]));
+    assert_eq!(d.decided_by, "classifier", "{:?}", d.reasons);
+    assert_ne!(d.route, RouteKind::Algorithmic);
+    let d = r.decide(&conversation(&["Напиши стих про осень", "Сколько будет 19 * 13? Ответь только числом."]));
+    assert_eq!(d.decided_by, "detector:arith");
 }

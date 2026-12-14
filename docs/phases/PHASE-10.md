@@ -74,10 +74,10 @@
 | Критерий / цель ROADMAP | Статус | Числа и причина |
 |---|---|---|
 | Полные наборы по категориям BENCHMARK_PLAN §8 | **выполнен** с оговорками | 19 классов, 4964 задачи, ≥ 68 на класс, test 2207 заморожен. Пробелы: многоходовые диалоги, публичные подмножества, F1/macro-F1 ([README §1.2](../quality/README.md)) |
-| LLM-судья с калибровкой | **частично** | Судья реализован; размечено 100 примеров summarize/translate (≥ 100 по §8.2). **Прогон калибровки не выполнен**: стенд занят, координатор попросил не запускать длинные прогоны. κ и accuracy нет, ни один класс не допущен |
-| Регрессионные гейты в CI | **выполнен** (локально) | 9 гейтов, профили ci/nightly. Повтор координатора 2026-12-02, профиль `ci`: **7/7 pass**, включая `router` с таймингом (p99 222.7 µs < 1 ms) и `semantic-cache-calibration` (UB 0.978 % ≤ 1 %, запас минимальный); [gate-ci.json](../quality/results/gates/gate-ci.json). Nightly-гейты `nano-pipeline` и `quality-baseline` не запускались. Workflow `quality.yml` на GitHub ещё не запускался |
+| LLM-судья с калибровкой | **частично** | Судья реализован, 100 размеченных примеров summarize/translate. Калибровка выполнена 2026-12-14 (Qwen3.5-4B, §10.5): **ни один класс не допущен**. summarize: accuracy 0.66, κ 0.32; translate: accuracy 0.80, κ 0.53 (пороги: accuracy ≥ 0.8, κ ≥ 0.6). Судья строже разметки: 23 ложных fail против 4 ложных pass |
+| Регрессионные гейты в CI | **выполнен** | 9 гейтов, профили ci/nightly. На GitHub (2026-12-14, §10.2): `ci --strict` с эмбеддером **7/7 pass** на каждом push/PR; `nightly` по расписанию и вручную — **8 pass, 1 pending** (`quality-baseline` 184/325 против 185/325, регрессий 0; `nano-pipeline` ждёт B-0 базу test) |
 | Отчёты | **выполнен** | [docs/quality/README.md](../quality/README.md), этот файл, JSON гейтов |
-| **Продуктовая гипотеза подтверждена или опровергнута с числами** | **не выполнен** | Харнесс готов. Не хватает (1) оркестратора за `jafari-nano serve`: подключён только `PinnedModelEngine`; (2) B-0 на test: смоук остановлен на 525/754 по просьбе координатора, ответы не сохранились |
+| **Продуктовая гипотеза подтверждена или опровергнута с числами** | **не выполнен** (смоук 754 задачи: `refuted` по CPU, §10.4) | Блокер (1) снят: оркестратор стоит за `serve` с Phase 11 (§10.1), путь проверен тестами. Смоук на test (40 задач на класс, hosted-раннер, шумно): accuracy Nano 69.9 % против 59.8 % у B-0 (Δ +10.1 п.п. [+7.7, +12.7]), но отношение CPU-с/правильный 1.30 [1.19, 1.43] — ниже цели 3×. Найдена и исправлена ошибка харнесса: все границы CI были максимумом (§10.3). Официального прогона B-0 и Nano на всём test (2207 задач, тихий стенд) нет: на этом стенде это часы CPU; команды — §9 |
 | Гейты работают | **выполнен** | `nano-bench gate --profile ci` отработал на стенде. Статусы pending/skipped не засчитываются как pass, `--strict` превращает их в провал |
 
 ## 3. Замеры
@@ -176,11 +176,9 @@
 
 ## 7. Запросы к координатору и другим агентам (сам не правил)
 
-1. **Phase 11 (`jafari-nano`, `nano-api`).** Подключить оркестратор `nano-engine` к
-   `jafari-nano serve`: сейчас `local.rs` ставит `PinnedModelEngine`. Нужны
-   `model: "auto"`, `nano.mode`, `nano.collections`, `nano.provenance` и
-   `nano.stats.cpu_ms` в ответе. Без этого ветка Nano и гейт `nano-pipeline` остаются
-   pending.
+1. ~~**Phase 11 (`jafari-nano`, `nano-api`).** Подключить оркестратор `nano-engine` к
+   `jafari-nano serve`.~~ Сделано в Phase 11 (`attach_orchestrator`), проверено 2026-12-14
+   (§10.1).
 2. **Координатор, тихое окно** (команды — в [README](../quality/README.md)):
    - B-0 на всём test (Qwen3.5-2B, Profile B), копия в
      `datasets/quality/baselines/b0-test-B-Qwen3.5-2B.json`;
@@ -202,8 +200,14 @@
 
 ## 8. Риски и открытые вопросы
 
-- **Гипотеза не решена.** Главный критерий фазы зависит от Phase 11 (оркестратор за
-  API) и от тихого окна.
+- **Гипотеза, скорее всего, будет опровергнута в нынешней формулировке.** Смоук на 754
+  задачах test (§10.4, шумный hosted-раннер): качество Nano выше B-0 на 10 п.п., но
+  CPU-с/правильный ниже только в 1.30 раза [1.19, 1.43] при цели 3×. Нужен прогон на
+  всём test в тихое окно.
+- **Пиковый RSS Nano выше B-0.** В смоуке медиана пика на запрос 3.9 ГиБ против 1.5 ГиБ
+  у B-0: daemon держит загруженными несколько моделей разных уровней.
+- **Судья не откалиброван.** κ 0.32 / 0.53 ниже порога 0.6 (§10.5). Нужна правка рубрики
+  (на dev) и/или ручная перепроверка разметки, затем повтор калибровки.
 - **Разметка судьи сделана агентом, а не человеком.** У translate мало
   fail-примеров (9 из 50), κ будет неустойчив.
 - **Утечка по шаблонам.** Test шаблонных классов использует шаблоны v0, которые видел
@@ -216,8 +220,10 @@
   возможны; судья должен это ловить после калибровки.
 - **Дефект v0.** В RU-шаблоне summarize осталось «N компаний» без согласования. Текст
   не меняли, чтобы не сбивать заморозку и пересчёт.
-- **CI.** Workflow не запускался на GitHub. Время сборки `nano-bench` release на
-  раннере и наличие bubblewrap проверены только локально.
+- **CI.** `quality.yml` работает на GitHub (§10.2). Hosted-раннер не тихий стенд:
+  timing-гейты там проходят с запасом, но `noisy_host` в отчётах выставлен. Загрузка
+  эмбеддера и моделей зависит от Hugging Face; при сбое на push/PR гейты эмбеддера
+  получают `skipped`, а не pass.
 
 ## 9. Как воспроизвести
 
@@ -244,8 +250,177 @@ $B quality --profile B --model Qwen3.5-0.8B-Q4_K_M.gguf --split dev \
     --class rewrite --class doc_qa --label judge-candidates --out-dir docs/quality/results/judge-candidates
 $B judge calibrate --profile B --out-dir docs/quality/results/judge
 
-# Гипотеза: B-0 из файла, Nano — когда `serve` подключит оркестратор
+# Ресурсы гейтов, B-0 и судьи (закреплённые ревизии, sha256): ~/.cache/jafari-nano
+scripts/fetch-quality-assets.sh embedder runtime 0.8b 2b 4b
+
+# Nano: отдельный data dir, модели по уровням, коллекция corpus
+export JAFARI_NANO_ENGINE__DATA_DIR=$PWD/target/jn-data
+export JAFARI_NANO_INFERENCE__RUNTIME_DIR=$HOME/.cache/jafari-nano/runtimes
+export JAFARI_NANO_INFERENCE__MODELS_DIR=$HOME/.cache/jafari-nano/models
+cargo build --release -p jafari-nano
+J=target/release/jafari-nano M=$HOME/.cache/jafari-nano/models
+$J models add $M/Qwen3.5-0.8B-Q4_K_M.gguf --mode in-place --id qwen3.5-0.8b --tier small
+$J models add $M/Qwen3.5-2B-Q4_K_M.gguf --mode in-place --id qwen3.5-2b --tier standard
+$J models add $M/Qwen3.5-4B-Q4_K_M.gguf --mode in-place --id qwen3.5-4b --tier deep
+$J knowledge add datasets/knowledge/corpus --collection corpus
+
+# Гипотеза на всём test, B-0 и Nano на одном стенде (тихое окно; на 4 ядрах — часы).
+# Смоук: --limit-per-class 40 (754 задачи). Тот же прогон на hosted-раннере GitHub:
+# Actions → Quality gates → Run workflow, task = hypothesis, limit_per_class (all = весь test;
+# ≈ 4 ч на hosted-раннере; тихий стенд — свой раннер, runner = <метка>).
+$B hypothesis --profile B --model Qwen3.5-2B-Q4_K_M.gguf --split test \
+    --nano-cmd "$PWD/target/release/jafari-nano serve --bind 127.0.0.1 --port {port}" \
+    --modes standard --out-dir docs/quality/results/hypothesis
+
+# Либо B-0 из готового файла (задачи Nano = задачи этого файла):
 $B hypothesis --skip-b0 --b0-result datasets/quality/baselines/b0-test-B-Qwen3.5-2B.json \
-    --nano-cmd "target/release/jafari-nano serve --bind 127.0.0.1 --port {port}" \
-    --out-dir docs/quality/results/hypothesis
+    --nano-cmd "$PWD/target/release/jafari-nano serve --bind 127.0.0.1 --port {port}" \
+    --modes standard --out-dir docs/quality/results/hypothesis
 ```
+
+## 10. Дополнение 2026-12-14: оркестратор за `serve`, CI на GitHub, калибровка судьи
+
+### 10.1 Оркестратор за `jafari-nano serve`
+
+Блокер «за `serve` только `PinnedModelEngine`» устарел. С Phase 11
+`local::services_with` вызывает `nano_api::attach_orchestrator`: `nano_engine::Engine`
+(роутер, адаптивный планировщик, алгоритмические, retrieval- и memory-шаги, кэш) над той
+же Model Manager, ленивым хранилищем знаний и `nano.db`. `PinnedModelEngine` ставится
+**только** если движок не собрался; тогда `/ready` отдаёт `router: false` с причиной, а
+`/api/v1/system` — `engine: "pinned-model"`. Закреплённые модели (`model: <id>`) идут
+через тот же планировщик, поэтому отдельный переключатель конфига не нужен. API не
+менялся, PHASE-11 не правился.
+
+Проверка:
+
+- `crates/jafari-nano/tests/daemon.rs`: реальный бинарь `serve` отдаёт
+  `engine: "nano-engine"` и `router: true`; `run` с `auto` идёт через роутер.
+- `crates/nano-api/tests/hypothesis.rs` (новый): харнесс `nano-bench hypothesis`
+  против `attach_orchestrator` и mock-бэкенда. Три синтетические модели (small, standard,
+  deep), коллекция `corpus`. Арифметика уходит в Algorithmic Engine, факт — в модель
+  уровня режима (fast → small), вопрос по коллекции — в retrieval + модель: пароль есть
+  только в найденном чанке. Ответы проверяются чекерами, ветка Nano спаривается с
+  сохранённой B-0, Δaccuracy = +0.25 на 4 задачах. Второй прогон с несуществующей
+  коллекцией останавливается с понятной ошибкой.
+
+### 10.2 `quality.yml` на GitHub
+
+- Скрипт `scripts/fetch-quality-assets.sh` качает эмбеддер, llama.cpp b12859 и Qwen3.5
+  0.8B/2B/4B: ревизии закреплены, sha256 проверяется.
+- **push/PR:** эмбеддер скачивается и кэшируется, профиль `ci` идёт с `--strict`.
+  Прогон [49365331770](https://github.com/startupjafari/jafari-nano/actions/runs/49365331770):
+  **7/7 pass**. algo p99 0.096 мс; router effective 0.9961, ложный ALGORITHMIC 0.21 %,
+  p99 202.5 мкс; retrieval R@5 0.933, MRR@10 0.790; semantic cache UB95 0.978 %.
+- **nightly** (расписание 02:17 UTC и ручной запуск) на `ubuntu-24.04`. Прогон
+  [49365336267](https://github.com/startupjafari/jafari-nano/actions/runs/49365336267),
+  11 мин 46 с: **8 pass, 1 pending**.
+  - `quality-baseline`: B-0 Qwen3.5-0.8B, Profile B без cgroup, Xeon Platinum 8573C.
+    184/325 = 56.6 % против базы 185/325 = 56.9 %; Δ −0.3 п.п., CI Ньюкомба
+    [−7.9, +7.3] п.п.; регрессий по классам 0; CPU-с/правильный 3.16 против 3.17.
+  - `nano-pipeline`: pending, нет `datasets/quality/baselines/b0-test-B-Qwen3.5-2B.json`.
+
+### 10.3 Ошибка в харнессе гипотезы (исправлена)
+
+`hypothesis::pctl` передавал процентиль в процентах (2.5, 50, 97.5) в
+`stats::percentile_sorted`, а та ждёт долю и обрезает аргумент до [0, 1]. Поэтому
+**все** границы бутстреп-CI, p50 и p95 в отчёте гипотезы были максимумом выборки. CI low
+отношения CPU и Δaccuracy завышались, и вердикт мог выйти `confirmed` без оснований.
+Чисел, посчитанных старым кодом, в репозитории нет. Добавлен регрессионный тест
+`percentiles_and_intervals_are_not_the_maximum`.
+
+Ещё одно изменение: перед веткой Nano харнесс проверяет сервер. Для `model: auto` нужен
+роутер: fallback на закреплённые модели ответил бы `unsupported` на каждую задачу. Для
+задач по коллекции нужна непустая коллекция. Данные сервера пишутся в `nano.server`
+отчёта.
+
+### 10.4 Смоук гипотезы (не решение)
+
+Hosted-раннеры GitHub `ubuntu-24.04` (4 vCPU), Profile B: 2 потока, ctx 4096. Job
+`task = hypothesis` в `quality.yml`. B-0 — Qwen3.5-2B. Nano — `jafari-nano serve` в режиме
+Standard: модели 0.8B/2B/4B по уровням small/standard/deep, коллекция `corpus`
+(16 документов). Обе ветки идут в одном job на одних задачах. Стенд шумный (`noisy`),
+поэтому вердикт предварительный. Отчёты:
+[lpc40](../quality/results/hypothesis/hypothesis-test-lpc40-gh-20261214.json),
+[lpc10](../quality/results/hypothesis/hypothesis-test-lpc10-gh-20261214.json),
+[lpc3](../quality/results/hypothesis/hypothesis-test-lpc3-gh-20261214.json).
+
+**Test, `--limit-per-class 40`: 754 задачи, 19 классов** (search — 34). Xeon Platinum
+8370C. Прогон [49372155646](https://github.com/startupjafari/jafari-nano/actions/runs/49372155646),
+обе ветки заняли 78 мин.
+
+| Ветка | Верно | Accuracy, 95 % CI | CPU-с всего | CPU-с/правильный | p50 / p95 latency | Пик RSS на запрос, медиана |
+|---|---:|---|---:|---:|---|---:|
+| B-0 2B | 451/754 | 59.8 % [56.3, 63.3] | 4946 | 10.97 | 1231 / 19421 мс | 1486 MiB |
+| Nano Standard | 527/754 | 69.9 % [66.5, 73.1] | 4445 | 8.44 | 1359 / 11402 мс | 3927 MiB |
+
+- **Парное сравнение:** Δaccuracy **+10.1 п.п.**, бутстреп-CI [+7.7, +12.7]. Отношение
+  CPU-с/правильный B-0 ÷ Nano — **1.30 [1.19, 1.43]**. Вердикт харнесса: **`refuted`**:
+  качество не хуже (лучше), но цель по CPU 3× не достигнута.
+- **Маршруты Nano:**
+
+  | Маршрут | Задач | Верно | CPU-с |
+  |---|---:|---:|---:|
+  | algorithmic | 125 | 125 | 0.1 |
+  | neural, 2B | 514 | 325 | 2651 |
+  | hybrid (retrieval + 2B) | 106 | 76 | 1567 |
+  | neural, 0.8B | 8 | 1 | 160 |
+  | not_applicable | 1 | 0 | 68 |
+
+- **Где выигрыш по качеству**, Newcombe CI Δ выше 0: unit_convert 0.175 → 0.625,
+  date_time 0.35 → 0.75, arith 0.575 → 0.9, math_word 0.25 → 0.55, search 0.44 → 0.74.
+  Значимых проигрышей по классам нет; doc_qa 0.975 → 0.925, CI [−17.5, +6.5] п.п.
+- **Почему CPU всего 1.3×.** Ниже — CPU обеих веток на одних и тех же задачах,
+  сгруппированных по маршруту Nano:
+
+  | Маршрут Nano | Задач | CPU-с Nano | CPU-с B-0 | Верно Nano / B-0 |
+  |---|---:|---:|---:|---|
+  | algorithmic | 125 | 0.1 | 492 | 125 / 69 |
+  | hybrid | 106 | 1567 | 1692 | 76 / 49 |
+  | neural (0.8B и 2B) | 522 | 2810 | 2733 | 326 / 332 |
+
+  Алгоритмический путь экономит все 492 CPU-с B-0 на своих задачах, но это 17 % задач и
+  10 % CPU B-0. Hybrid стоит почти столько же, сколько B-0 (−7 %), и даёт +27 верных
+  ответов. Neural-задачи (69 %) идут через ту же 2B и стоят на 3 % дороже: загрузки 0.8B
+  и служебные расходы. Чтобы выйти на 3×, мало маршрутизировать — нужна дешёвая
+  neural-ветка: меньшая модель на простых классах, кэш, короче промпты.
+
+Смоук `--limit-per-class 3` (57 задач, AMD EPYC 9V74, прогон
+[49370181888](https://github.com/startupjafari/jafari-nano/actions/runs/49370181888))
+показал то же: 43/57 против 36/57, отношение CPU 1.41 [1.05, 1.95], `refuted`.
+
+Смоук `--limit-per-class 10` (190 задач, Xeon 6975P-C, прогон
+[49388951677](https://github.com/startupjafari/jafari-nano/actions/runs/49388951677),
+[отчёт](../quality/results/hypothesis/hypothesis-test-lpc10-gh-20261214.json)): 128/190
+против 111/190, Δ +8.9 п.п. [+4.2, +14.2], отношение CPU 1.30 [1.11, 1.54], `refuted`.
+Этот прогон задумывался как полный test, но пустой ввод `limit_per_class` GitHub
+подменил значением по умолчанию (10). Теперь весь test задаётся как `all`.
+
+Решение по критерию — только по полному test в тихое окно (§9).
+
+### 10.5 Калибровка судьи
+
+`nano-bench judge calibrate --profile B`: Qwen3.5-4B Q4_K_M, 2 потока, 100 примеров,
+2391 с на этом стенде (loadavg 7.6 → 3.5). Результат:
+[judge-calibration-20261214T185706Z.json](../quality/results/judge/judge-calibration-20261214T185706Z.json).
+
+| Класс | n | Accuracy, 95 % CI | κ Коэна | TP / FN / FP / TN | Допущен |
+|---|---:|---|---:|---|---|
+| summarize | 50 | 0.66 [0.52, 0.78] | 0.32 | 21 / 13 / 4 / 12 | нет |
+| translate | 50 | 0.80 [0.67, 0.89] | 0.53 | 31 / 10 / 0 / 9 | нет (κ < 0.6) |
+| всего | 100 | 0.73 [0.64, 0.81] | 0.43 | 52 / 23 / 4 / 21 | — |
+
+Судья почти не пропускает плохие ответы (4 ложных pass), но режет 23 из 75 ответов,
+которые разметка считает верными. Пример: в summarize он засчитывает fail за оценочную
+фразу, которой нет среди ключевых фактов. Оценки судьи в отчётах не используются, пока
+класс не допущен.
+
+### 10.6 Что осталось (с командами в §9)
+
+- B-0 на всём test (Qwen3.5-2B) и `datasets/quality/baselines/b0-test-B-Qwen3.5-2B.json`.
+  После этого гейт `nano-pipeline` перестанет быть pending.
+- Гипотеза на всём test, B-0 и Nano на одном тихом стенде. На этом 4-ядерном стенде,
+  который делят несколько агентов, это много часов CPU, поэтому прогон здесь не
+  запускался. На hosted-раннере 754 задачи заняли 78 мин, полный test (2207) — около
+  4 ч (`task = hypothesis`, `limit_per_class = all`), но раннер не тихий.
+- Судья: правка рубрики на dev и/или перепроверка разметки человеком, затем повтор
+  `judge calibrate` (≈ 40 мин на этом стенде).

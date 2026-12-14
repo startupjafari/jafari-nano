@@ -101,6 +101,7 @@ NANO_TEST_MODELS_DIR=~/models cargo test --workspace --all-features -- --test-th
 | [docs/BENCHMARK_PLAN.md](docs/BENCHMARK_PLAN.md) | Метрики, профили, протокол, baseline, оценка качества |
 | [docs/quality/](docs/quality/README.md) | Jafari Mix, судья, гейты, гипотеза |
 | [docs/api/](docs/api/README.md) | OpenAPI, запуск как сервиса |
+| [docs/release/](docs/release/RELEASE_CHECKLIST.md) | Пакеты (tar.gz/zip, deb/rpm, AppImage, NSIS/MSI, dmg), SBOM, [подпись](docs/release/SIGNING.md), чек-лист релиза |
 | [docs/RISKS.md](docs/RISKS.md) | Реестр рисков |
 | [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md) | Требования ТЗ-2 против состояния проекта |
 | [docs/RESEARCH.md](docs/RESEARCH.md), [docs/PERFORMANCE_STRATEGY.md](docs/PERFORMANCE_STRATEGY.md) | Исследование Phase 0 и стратегии экономии ресурсов |

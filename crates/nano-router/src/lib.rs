@@ -6,10 +6,12 @@
 //!   temperature-calibrated softmax (TD-016); [`train`] trains it offline.
 //! - [`router::NanoRouter`]: implements `nano_core::Router`; explainable decisions
 //!   (`reasons`, `decided_by`, `alternatives`), the conservative ALGORITHMIC threshold
-//!   (R-04), and a bounded decision [`history`] with aggregate stats.
+//!   (R-04), follow-up turns re-classified with the previous user message when the last
+//!   message alone is unsure, and a bounded decision [`history`] with aggregate stats.
 //! - [`complexity`]: the complexity estimate.
 //! - [`policy`]: the quality/cost table, the model catalog view and the
-//!   `nano_core::Planner` implementation (`AdaptivePlanner`).
+//!   `nano_core::Planner` implementation (`AdaptivePlanner`): output caps by answer style,
+//!   program-aided math, and the calculator-as-a-tool compose step.
 //!
 //! No LLM is ever called on the routing path.
 
@@ -27,4 +29,7 @@ pub use history::{DecisionRecord, RouterStats};
 pub use policy::{
     AdaptivePlanner, CatalogModel, ModelCatalog, PlannerSettings, QualityCostTable, REPLAN_PREFIX, StaticCatalog,
 };
-pub use router::{Availability, NanoRouter, algorithmic_handler, class_route, is_algorithmic, neural_route};
+pub use router::{
+    Availability, CONTEXT, FALLBACK, NanoRouter, UNSURE_REASON, algorithmic_handler, class_route, is_algorithmic,
+    neural_route,
+};

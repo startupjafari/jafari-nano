@@ -14,7 +14,8 @@ pub struct RouteDecision {
     /// Rough difficulty in [0, 1] (length, steps, code/formulas). Drives tier choice.
     pub complexity: f32,
     pub route: RouteKind,
-    /// Which stage decided: `detector:<name>`, `classifier`, `forced`, `fallback`.
+    /// Which stage decided: `detector:<name>`, `classifier`, `classifier:context` (re-classified
+    /// with the previous user message of the conversation), `forced`, `fallback`, `replan:<route>`.
     pub decided_by: String,
     /// Human-readable reasons, in order (shown in Router UI and `--explain`).
     pub reasons: Vec<String>,
@@ -42,6 +43,11 @@ pub enum StepKind {
         /// Ask the model for a formal representation (expression/JSON) that the next
         /// step computes or validates (program-aided, "нейросеть предлагает, алгоритм считает").
         formalize: bool,
+        /// Write the final answer around exact results of earlier algorithmic steps
+        /// (calculator as a tool): the prompt carries the verified values and the model
+        /// writes the explanation, steps or requested format around them.
+        #[serde(default)]
+        compose: bool,
     },
 }
 

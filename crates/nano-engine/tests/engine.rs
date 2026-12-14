@@ -3,11 +3,13 @@
 use async_trait::async_trait;
 use nano_core::config::NanoConfig;
 use nano_core::{
-    ExecCtx, Executor, GenStats, HardwareProfile, Message, Mode, ModelId, NanoError, NanoResult, NeuralTier, Output,
-    ProfileLimits, Request, ResourceSnapshot, Role, RouteKind, SessionId, Step, StepKind, StepOutput, TaskClass,
-    TenantId,
+    BackendCapabilities, CancellationToken, CompatibilityReport, ExecCtx, ExecutionPlan, Executor, FinishReason,
+    Footprint, GenOutput, GenRequest, GenStats, HardwareProfile, InferenceBackend, Message, Mode, ModelHandle, ModelId,
+    ModelSpec, NanoError, NanoResult, NeuralTier, NormalizedRequest, Output, Planner, ProfileLimits, Request,
+    ResourceSnapshot, Role, RouteDecision, RouteKind, RuntimeLimits, SessionId, Step, StepKind, StepOutput, TaskClass,
+    TenantId, TokenSink,
 };
-use nano_engine::{Engine, EngineBuilder};
+use nano_engine::{Engine, EngineBuilder, Sampling};
 use nano_infer::mock::{MockBackend, MockConfig};
 use nano_infer::testing::{host_snapshot, write_synthetic_model};
 use nano_infer::{BackendEntry, FixedSnapshot, ImportMode, ImportOptions, ManagerConfig, ModelManager, ModelRegistry};
@@ -446,4 +448,419 @@ async fn explain_plans_without_running() {
     assert!(matches!(x.plan.unwrap().steps[0].kind, StepKind::Neural { thinking: true, .. }));
     assert!(fake.seen.lock().unwrap().is_empty());
     assert_eq!(e.router().stats().decisions, 0, "explain does not record history");
+}
+
+// ------------------------------------------------------------------ compose, sampling,
+// memory history, deadline (interactive-quality fix 2026-12-03)
+
+/// Mock backend that records every generation request (messages and sampling).
+#[derive(Debug)]
+struct Recording {
+    inner: MockBackend,
+    seen: Mutex<Vec<GenRequest>>,
+}
+
+impl Recording {
+    fn seen(&self) -> Vec<GenRequest> {
+        self.seen.lock().unwrap().clone()
+    }
+}
+
+#[async_trait]
+impl InferenceBackend for Recording {
+    fn id(&self) -> &str {
+        self.inner.id()
+    }
+    fn capabilities(&self) -> BackendCapabilities {
+        self.inner.capabilities()
+    }
+    fn footprint(&self, spec: &ModelSpec, limits: &RuntimeLimits) -> Footprint {
+        self.inner.footprint(spec, limits)
+    }
+    fn compatibility(&self, spec: &ModelSpec, limits: &RuntimeLimits, res: &ResourceSnapshot) -> CompatibilityReport {
+        self.inner.compatibility(spec, limits, res)
+    }
+    async fn load(
+        &self,
+        spec: &ModelSpec,
+        limits: &RuntimeLimits,
+        cancel: CancellationToken,
+    ) -> NanoResult<ModelHandle> {
+        self.inner.load(spec, limits, cancel).await
+    }
+    async fn unload(&self, handle: &ModelHandle) -> NanoResult<()> {
+        self.inner.unload(handle).await
+    }
+    async fn generate(
+        &self,
+        handle: &ModelHandle,
+        req: GenRequest,
+        sink: Option<TokenSink>,
+        cancel: CancellationToken,
+    ) -> NanoResult<GenOutput> {
+        self.seen.lock().unwrap().push(req.clone());
+        self.inner.generate(handle, req, sink, cancel).await
+    }
+    async fn tokenize(&self, handle: &ModelHandle, text: &str) -> NanoResult<Vec<u32>> {
+        self.inner.tokenize(handle, text).await
+    }
+    async fn health(&self, handle: &ModelHandle) -> NanoResult<()> {
+        self.inner.health(handle).await
+    }
+}
+
+/// Plans what the test says: `plan` first, `fallback` after a re-plan, `escalation` after a
+/// validation failure of `plan`.
+#[derive(Debug)]
+struct FixedPlanner {
+    plan: ExecutionPlan,
+    fallback: ExecutionPlan,
+    escalation: Option<ExecutionPlan>,
+}
+
+impl Planner for FixedPlanner {
+    fn plan(&self, d: &RouteDecision, _req: &NormalizedRequest, _res: &ResourceSnapshot) -> NanoResult<ExecutionPlan> {
+        Ok(if d.decided_by.starts_with(nano_router::REPLAN_PREFIX) { self.fallback.clone() } else { self.plan.clone() })
+    }
+    fn escalate(
+        &self,
+        failed: &ExecutionPlan,
+        _reason: &str,
+        _req: &NormalizedRequest,
+        _res: &ResourceSnapshot,
+    ) -> Option<ExecutionPlan> {
+        self.escalation.clone().filter(|_| *failed == self.plan)
+    }
+}
+
+fn neural_step(formalize: bool, compose: bool) -> Step {
+    Step {
+        kind: StepKind::Neural {
+            tier: NeuralTier::Standard,
+            model: Some(ModelId::new("std")),
+            max_tokens: 256,
+            context_tokens: 4096,
+            thinking: false,
+            formalize,
+            compose,
+        },
+        timeout_ms: 60_000,
+    }
+}
+
+fn algo_step() -> Step {
+    Step { kind: StepKind::Algorithmic { handler: "auto".into() }, timeout_ms: 5_000 }
+}
+
+fn fixed_plan(route: RouteKind, steps: Vec<Step>) -> ExecutionPlan {
+    ExecutionPlan {
+        route,
+        steps,
+        validators: Vec::new(),
+        max_escalations: 0,
+        degraded: false,
+        reasons: vec!["fixed test plan".into()],
+    }
+}
+
+/// An engine with the real `NeuralExecutor` over a recording mock backend and a fixed planner.
+fn recording_engine(
+    mock: MockConfig,
+    plan: ExecutionPlan,
+    sampling: Option<Sampling>,
+) -> (Arc<Engine>, Arc<Recording>, TempDir) {
+    recording_engine_with(mock, plan, None, sampling)
+}
+
+fn recording_engine_with(
+    mock: MockConfig,
+    plan: ExecutionPlan,
+    escalation: Option<ExecutionPlan>,
+    sampling: Option<Sampling>,
+) -> (Arc<Engine>, Arc<Recording>, TempDir) {
+    let dir = TempDir::new().unwrap();
+    let backend = Arc::new(Recording { inner: MockBackend::new(mock), seen: Mutex::new(Vec::new()) });
+    let registry = ModelRegistry::open_in_memory(dir.path(), &[]).unwrap();
+    let path = write_synthetic_model(dir.path(), "std.gguf");
+    registry
+        .add_local(
+            &path,
+            &ImportOptions {
+                id: Some(ModelId::new("std")),
+                mode: ImportMode::InPlace,
+                tier: Some(NeuralTier::Standard),
+                ..ImportOptions::default()
+            },
+        )
+        .unwrap();
+    let m = ModelManager::builder(ManagerConfig::new(limits()), Arc::new(registry))
+        .local_backend(BackendEntry::new(backend.clone()))
+        .snapshots(snapshot(8000))
+        .build();
+    let fallback = fixed_plan(RouteKind::Neural, vec![neural_step(false, false)]);
+    let mut b = EngineBuilder::new(NanoConfig::default())
+        .limits(HardwareProfile::C, limits())
+        .snapshots(snapshot(8000))
+        .model_manager(m)
+        .planner(Arc::new(FixedPlanner { plan, fallback, escalation }));
+    if let Some(s) = sampling {
+        b = b.sampling(s);
+    }
+    (Arc::new(b.build().unwrap()), backend, dir)
+}
+
+fn drain(rx: &mut tokio::sync::mpsc::Receiver<String>) -> String {
+    let mut s = String::new();
+    while let Ok(t) = rx.try_recv() {
+        s.push_str(&t);
+    }
+    s
+}
+
+#[tokio::test]
+async fn compose_writes_the_answer_around_the_computed_value() {
+    let q = "Сколько будет 19 * 13?";
+    let answer = "Умножим по шагам: 19 * 10 = 190, 19 * 3 = 57, итого 190 + 57 = 247.";
+    let mock = MockConfig { rules: vec![(q.into(), answer.into())], ..MockConfig::default() };
+    let plan = fixed_plan(RouteKind::Hybrid, vec![algo_step(), neural_step(false, true)]);
+    let (e, rec, _d) = recording_engine(mock, plan, None);
+    let (tx, mut rx) = tokio::sync::mpsc::channel(256);
+    let r = e.run(prompt(q, Mode::Standard), Some(tx)).await.unwrap();
+    assert_eq!(r.text(), answer);
+    assert_eq!(drain(&mut rx), answer, "the compose step streams to the client");
+    assert_eq!(r.provenance.route, RouteKind::Hybrid, "the route stays as planned");
+    assert!(r.provenance.executor.starts_with("mock:std"), "{}", r.provenance.executor);
+    assert_eq!(r.provenance.model.as_ref().unwrap().as_str(), "std");
+    assert_eq!(r.finish_reason, Some(FinishReason::Stop));
+    let seen = rec.seen();
+    assert_eq!(seen.len(), 1);
+    let msgs = &seen[0].messages;
+    assert_eq!(msgs.len(), 2, "{msgs:?}");
+    assert_eq!(msgs[0].role, Role::System);
+    assert!(msgs[0].content.contains("используй именно эти значения): 247."), "{}", msgs[0].content);
+    assert_eq!(msgs[1], Message::user(q));
+    // Default config: chat sampling with the full step budget.
+    let p = &seen[0].params;
+    assert_eq!((p.temperature, p.top_p, p.top_k, p.presence_penalty), (0.7, 0.8, 20, 1.0));
+    assert_eq!((p.max_tokens, p.seed), (256, Some(42)));
+    // Not cached as an algorithmic answer: the model wrote it.
+    let again = e.run(prompt(q, Mode::Standard), None).await.unwrap();
+    assert!(again.provenance.cache_layer.is_none());
+    e.shutdown().await;
+}
+
+#[tokio::test]
+async fn formalize_compute_compose_and_greedy_sampling() {
+    let q = "В корзине было 5 яблок. Положили ещё 3 пакета по 4 яблока. Сколько яблок стало? Объясни по шагам.";
+    let answer = "Было 5 яблок, добавили 3 * 4 = 12, стало 5 + 12 = 17.";
+    let mock = MockConfig {
+        rules: vec![("Задача:".into(), "5+3*4".into()), ("В корзине".into(), answer.into())],
+        ..MockConfig::default()
+    };
+    let plan = fixed_plan(RouteKind::Hybrid, vec![neural_step(true, false), algo_step(), neural_step(false, true)]);
+    let (e, rec, _d) = recording_engine(mock, plan, Some(Sampling::Greedy));
+    let (tx, mut rx) = tokio::sync::mpsc::channel(256);
+    let r = e.run(prompt(q, Mode::Standard), Some(tx)).await.unwrap();
+    assert_eq!(r.text(), answer);
+    assert_eq!(drain(&mut rx), answer, "only the compose step streams");
+    assert_eq!(r.provenance.route, RouteKind::Hybrid);
+    let seen = rec.seen();
+    assert_eq!(seen.len(), 2, "formalize + compose");
+    assert!(seen[0].messages[1].content.starts_with("Задача:"));
+    assert_eq!(seen[0].params.temperature, 0.0, "formalize is greedy");
+    let sys = &seen[1].messages[0];
+    assert_eq!(sys.role, Role::System);
+    assert!(sys.content.contains("): 5+3*4 = 17."), "{}", sys.content);
+    assert_eq!(seen[1].messages[1], Message::user(q));
+    let p = &seen[1].params;
+    assert_eq!((p.temperature, p.presence_penalty, p.seed), (0.0, 0.0, Some(42)), "greedy setting");
+    e.shutdown().await;
+}
+
+#[tokio::test]
+async fn self_consistency_composes_around_the_winning_sample_only() {
+    let q = "В корзине было 5 яблок. Положили ещё 3 пакета по 4 яблока. Сколько яблок стало? Объясни по шагам.";
+    let mock = MockConfig {
+        rules: vec![("Задача:".into(), "5+3*4".into()), ("В корзине".into(), "Стало 17.".into())],
+        ..MockConfig::default()
+    };
+    let plan = fixed_plan(RouteKind::Hybrid, vec![neural_step(true, false), algo_step(), neural_step(false, true)]);
+    let (e, rec, _d) = recording_engine(mock, plan, None);
+    // Deep mode: three program-aided samples at most; two equal values are a majority.
+    let r = e.run(prompt(q, Mode::Deep), None).await.unwrap();
+    assert_eq!(r.text(), "Стало 17.");
+    let seen = rec.seen();
+    assert_eq!(seen.len(), 3, "two formalize samples, then one compose");
+    assert_eq!((seen[0].params.temperature, seen[0].params.seed), (0.0, Some(42)));
+    assert_eq!((seen[1].params.temperature, seen[1].params.seed), (0.7, Some(43)));
+    let sys = &seen[2].messages[0].content;
+    assert_eq!(sys.matches("5+3*4 = 17").count(), 1, "{sys}");
+    assert_eq!((seen[2].params.temperature, seen[2].params.seed), (0.7, Some(42)), "chat answer, not a sample");
+    e.shutdown().await;
+}
+
+#[tokio::test]
+async fn compose_plan_replans_when_the_algorithm_refuses() {
+    let q = "Напиши стихотворение про осень";
+    let mock = MockConfig {
+        default_response: "Листья кружат над землёй.".into(), ..MockConfig::default()
+    };
+    let plan = fixed_plan(RouteKind::Hybrid, vec![algo_step(), neural_step(false, true)]);
+    let (e, rec, _d) = recording_engine(mock, plan, None);
+    let r = e.run(prompt(q, Mode::Standard), None).await.unwrap();
+    assert_eq!(r.text(), "Листья кружат над землёй.");
+    assert_eq!(r.provenance.route, RouteKind::Neural);
+    assert!(r.provenance.decision.unwrap().decided_by.starts_with(nano_router::REPLAN_PREFIX));
+    assert_eq!(e.stats().replans, 1);
+    let seen = rec.seen();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].messages, vec![Message::user(q)], "a direct answer: no verified values");
+    e.shutdown().await;
+}
+
+#[tokio::test]
+async fn cancel_stops_a_streaming_compose_step() {
+    let q = "Сколько будет 19 * 13?";
+    let mock = MockConfig {
+        token_delay: Duration::from_millis(50),
+        rules: vec![(q.into(), "шаг ".repeat(200))],
+        ..MockConfig::default()
+    };
+    let plan = fixed_plan(RouteKind::Hybrid, vec![algo_step(), neural_step(false, true)]);
+    let (e, _rec, _d) = recording_engine(mock, plan, None);
+    let req = prompt(q, Mode::Standard);
+    let id = req.id.clone();
+    let (tx, mut rx) = tokio::sync::mpsc::channel(256);
+    let e2 = e.clone();
+    let h = tokio::spawn(async move { e2.run(req, Some(tx)).await });
+    // Cancel once text is streaming: the partial text is not turned into an answer.
+    assert!(tokio::time::timeout(Duration::from_secs(5), rx.recv()).await.unwrap().is_some());
+    assert!(e.cancel(&id));
+    let res = tokio::time::timeout(Duration::from_secs(5), h).await.unwrap().unwrap();
+    assert!(matches!(res, Err(NanoError::Cancelled)), "{res:?}");
+    assert_eq!(e.stats().errors_by_code.get("cancelled"), Some(&1));
+    e.shutdown().await;
+}
+
+/// The deadline stops the final, streaming step after text reached the client: the client
+/// gets that text with finish reason `length`, not an error after a half-streamed answer.
+#[tokio::test]
+async fn deadline_during_streaming_finishes_with_the_partial_text() {
+    let mock = MockConfig {
+        token_delay: Duration::from_millis(40),
+        default_response: "word ".repeat(200),
+        ..MockConfig::default()
+    };
+    // 256 output tokens at 40 ms each cannot finish within 600 ms.
+    let plan = fixed_plan(RouteKind::Neural, vec![neural_step(false, false)]);
+    let (e, rec, _d) = recording_engine(mock, plan, None);
+    let mut req = prompt("Напиши длинную историю про горы", Mode::Fast);
+    req.overrides.max_latency_ms = Some(600);
+    let (tx, mut rx) = tokio::sync::mpsc::channel(1024);
+    let t0 = std::time::Instant::now();
+    let r = e.run(req, Some(tx)).await.unwrap();
+    assert!(t0.elapsed() < Duration::from_secs(3), "stopped at the deadline");
+    let streamed = drain(&mut rx);
+    assert!(!r.text().is_empty() && r.text().starts_with("word"), "{:?}", r.text());
+    assert_eq!(r.text(), streamed.trim(), "the response is exactly what the client saw");
+    assert!(r.text().len() < "word ".repeat(200).trim().len(), "the answer was cut");
+    assert_eq!(r.finish_reason, Some(FinishReason::Length));
+    assert!(r.stats.completion_tokens > 0);
+    assert_eq!(rec.inner.counters.cancels.load(std::sync::atomic::Ordering::SeqCst), 1, "the backend was stopped");
+    assert_eq!(e.stats().errors, 0);
+    // Without a client stream nothing was delivered: the deadline stays an error.
+    let mut req = prompt("Напиши длинную историю про море", Mode::Fast);
+    req.overrides.max_latency_ms = Some(300);
+    assert!(matches!(e.run(req, None).await, Err(NanoError::Timeout(_))));
+    e.shutdown().await;
+}
+
+#[tokio::test]
+async fn memory_turns_are_not_repeated_when_the_client_sends_the_history() {
+    let fake = Arc::new(FakeNeural::default());
+    let e = fake_engine(fake.clone(), None, 8000, NanoConfig::default());
+    let tenant = TenantId::local();
+    let session = SessionId::new("s-history");
+    e.memory().unwrap().remember_fact(&tenant, "Любимый цвет — зелёный", 0.9, Some(&session)).unwrap();
+    let with = |messages: Vec<Message>| {
+        let mut r = Request::prompt("x");
+        r.messages = messages;
+        r.mode = Mode::Fast;
+        r.session = Some(session.clone());
+        r.use_memory = true;
+        r
+    };
+    e.run(with(vec![Message::user("Меня зовут Анна.")]), None).await.unwrap();
+    // Playground with session memory: the whole history comes with the request.
+    let history = vec![Message::user("Меня зовут Анна."), Message::assistant("ok"), Message::user("Как меня зовут?")];
+    e.run(with(history.clone()), None).await.unwrap();
+    // A client that sends only the last message still gets the earlier turns from memory.
+    e.run(with(vec![Message::user("А какой мой любимый цвет?")]), None).await.unwrap();
+    let seen = fake.seen.lock().unwrap();
+    let count = |msgs: &Vec<Message>, s: &str| msgs.iter().filter(|m| m.content.contains(s)).count();
+    assert_eq!(count(&seen[1], "Меня зовут Анна."), 1, "each turn once: {:?}", seen[1]);
+    assert_eq!(count(&seen[1], "зелёный"), 1, "memory notes are kept: {:?}", seen[1]);
+    assert_eq!(seen[1].iter().filter(|m| m.role != Role::System).cloned().collect::<Vec<_>>(), history);
+    assert!(count(&seen[2], "Меня зовут Анна.") >= 1, "turns from memory: {:?}", seen[2]);
+    assert_eq!(seen[2].last().unwrap(), &Message::user("А какой мой любимый цвет?"));
+}
+
+/// A streaming client sees the answer as it is written even when the plan could escalate;
+/// a validation failure after streaming is recorded, not escalated. Without a stream the
+/// engine validates first and escalates as before.
+#[tokio::test]
+async fn streamed_answers_are_not_escalated_after_a_failed_validation() {
+    let q = "Какая высота Эвереста в метрах? Ответь только числом.";
+    let mock = MockConfig {
+        rules: vec![(q.into(), "примерно восемь тысяч".into())], ..MockConfig::default()
+    };
+    let mut plan = fixed_plan(RouteKind::Neural, vec![neural_step(false, false)]);
+    plan.validators = vec!["format_length".into()];
+    plan.max_escalations = 1;
+    let mut next = plan.clone();
+    next.max_escalations = 0;
+    next.reasons = vec!["escalated test plan".into()];
+    let (e, rec, _d) = recording_engine_with(mock, plan, Some(next), None);
+
+    // Streaming: one generation, streamed live, returned although the validator fails.
+    let (tx, mut rx) = tokio::sync::mpsc::channel(256);
+    let r = e.run(prompt(q, Mode::Standard), Some(tx)).await.unwrap();
+    assert_eq!(r.text(), "примерно восемь тысяч");
+    assert_eq!(drain(&mut rx), "примерно восемь тысяч", "streamed as it was written");
+    assert!(r.provenance.escalations.is_empty());
+    let reasons = r.provenance.decision.as_ref().unwrap().reasons.clone();
+    assert!(
+        reasons
+            .iter()
+            .any(|x| x.starts_with("validation failed after streaming: format_length") && x.ends_with("not escalated")),
+        "{reasons:?}"
+    );
+    assert!(r.stats.ttft_ms.is_some_and(|t| t < r.stats.total_ms));
+    assert_eq!(rec.seen().len(), 1);
+    assert_eq!(e.router().stats().escalations, 0);
+
+    // Not streaming: validate first, escalate as before.
+    let r = e.run(prompt(q, Mode::Standard), None).await.unwrap();
+    assert_eq!(r.provenance.escalations.len(), 1, "{:?}", r.provenance.decision);
+    assert!(r.provenance.escalations[0].reason.starts_with("format_length"));
+    let reasons = r.provenance.decision.as_ref().unwrap().reasons.clone();
+    assert!(reasons.iter().any(|x| x.starts_with("validation failed, no escalation left")), "{reasons:?}");
+    assert_eq!(rec.seen().len(), 3, "the first attempt and the escalation");
+    e.shutdown().await;
+}
+
+/// Under chat sampling an explicit short-answer request is still answered greedily.
+#[tokio::test]
+async fn short_answer_requests_are_greedy_under_chat_sampling() {
+    let mock = MockConfig::default();
+    let plan = fixed_plan(RouteKind::Neural, vec![neural_step(false, false)]);
+    let (e, rec, _d) = recording_engine(mock, plan, None);
+    e.run(prompt("Какая высота Эвереста в метрах? Ответь только числом.", Mode::Fast), None).await.unwrap();
+    e.run(prompt("Расскажи, почему Эверест такой высокий.", Mode::Fast), None).await.unwrap();
+    let seen = rec.seen();
+    let short = &seen[0].params;
+    assert_eq!((short.temperature, short.presence_penalty, short.seed), (0.0, 0.0, Some(42)), "short: greedy");
+    let prose = &seen[1].params;
+    assert_eq!((prose.temperature, prose.top_k, prose.presence_penalty), (0.7, 20, 1.0), "prose: chat sampling");
+    e.shutdown().await;
 }

@@ -224,6 +224,8 @@ async function readBody(req: IncomingMessage): Promise<string> {
   return s;
 }
 
+const CONTINUE = 'Продолжи с того места, где остановился.';
+
 async function chat(req: IncomingMessage, res: ServerResponse) {
   const body = JSON.parse(await readBody(req)) as {
     model?: string;
@@ -231,7 +233,16 @@ async function chat(req: IncomingMessage, res: ServerResponse) {
   };
   const requestId = String(req.headers['x-request-id'] ?? 'mock-req');
   const question = body.messages?.at(-1)?.content ?? '';
-  const answer = /17\s*\*\s*23/.test(question) ? '17 × 23 = 391' : 'Это ответ mock-демона для E2E.';
+  // «подробный план» is cut by the length limit (`finish_reason: length`); the Playground's
+  // «Продолжить» sends CONTINUE and gets the rest.
+  const cut = /подробный план/i.test(question);
+  const answer = /17\s*\*\s*23/.test(question)
+    ? '17 × 23 = 391'
+    : cut
+      ? 'План на месяц: неделя 1 — основы, неделя 2 —'
+      : question === CONTINUE
+        ? 'неделя 3 — практика, неделя 4 — итоги.'
+        : 'Это ответ mock-демона для E2E.';
   res.writeHead(200, {
     'content-type': 'text/event-stream',
     'cache-control': 'no-cache',
@@ -270,14 +281,14 @@ async function chat(req: IncomingMessage, res: ServerResponse) {
       queue_ms: 0,
       cpu_ms: 0.6,
       prompt_tokens: 0,
-      completion_tokens: 0,
+      completion_tokens: cut ? 512 : 0,
       decode_tokens_per_s: null,
     },
     citations: [],
     output_type: 'text',
     ignored_params: [],
   };
-  res.write(chunk({}, 'stop', { nano }));
+  res.write(chunk({}, cut ? 'length' : 'stop', { nano }));
   res.write(
     `data: ${JSON.stringify({ id: `chatcmpl-${requestId}`, object: 'chat.completion.chunk', created: 1_764_669_852, model: body.model ?? 'auto', choices: [], usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } })}\n\n`,
   );

@@ -40,6 +40,26 @@ Hardened unit лежит в `packaging/systemd/jafari-nano.service`, шабло�
 - **Проверка без сервера.** `DEPLOY_DRY_RUN=1 ./deploy.sh server install --host …` печатает
   все команды ssh и скрипты, ничего не выполняя.
 
+### Из пакета deb/rpm
+
+Пакеты релиза (`jafari-nano_<V>-1_amd64.deb` / `arm64.deb`, `.rpm`;
+[RELEASE_CHECKLIST](../release/RELEASE_CHECKLIST.md)) ставят бинарник в `/usr/bin/jafari-nano`
+и тот же unit как **user unit** `/usr/lib/systemd/user/jafari-nano.service`
+(`ExecStart=/usr/bin/jafari-nano serve`, плюс `ExecStartPre` создаёт data dir до старта
+песочницы). Шаблон серверного конфига — `/usr/share/doc/jafari-nano/examples/config.toml`.
+Пакет ничего не включает сам: сервис запускает тот пользователь, которому принадлежат данные.
+
+```bash
+sudo apt install ./jafari-nano_0.1.0-1_amd64.deb      # или: sudo dnf install ./jafari-nano-0.1.0-1.x86_64.rpm
+install -Dm600 /usr/share/doc/jafari-nano/examples/config.toml ~/.config/jafari-nano/config.toml   # для сервера
+systemctl --user daemon-reload && systemctl --user enable --now jafari-nano
+loginctl enable-linger "$USER"                        # работать без активной сессии
+```
+
+Desktop-пакет (`jafari-nano-desktop`) содержит тот же бинарник и unit, поэтому пакеты
+взаимоисключающие: Desktop замещает `jafari-nano` (`Provides/Conflicts/Replaces`).
+Обновление пакета не перезапускает сервис: `systemctl --user restart jafari-nano`.
+
 Что настроено в unit'е:
 
 - **Остановка.** `SIGTERM` запускает graceful shutdown:

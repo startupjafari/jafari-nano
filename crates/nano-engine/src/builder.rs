@@ -3,7 +3,7 @@
 
 use crate::catalog::ManagerCatalog;
 use crate::engine::{Engine, Parts, host_snapshot_source};
-use crate::neural::NeuralExecutor;
+use crate::neural::{NeuralExecutor, Sampling};
 use nano_algo::AlgoExecutor;
 use nano_core::{
     Embedder, Executor, HardwareProfile, NanoConfig, NanoError, NanoResult, Planner, ProfileLimits, Validator,
@@ -40,6 +40,7 @@ pub struct EngineBuilder {
     memory: Option<Arc<MemoryStore>>,
     embedder: Option<Arc<dyn Embedder>>,
     validators: Option<Vec<Arc<dyn Validator>>>,
+    sampling: Option<Sampling>,
 }
 
 impl std::fmt::Debug for EngineBuilder {
@@ -70,6 +71,7 @@ impl EngineBuilder {
             memory: None,
             embedder: None,
             validators: None,
+            sampling: None,
         }
     }
 
@@ -188,6 +190,13 @@ impl EngineBuilder {
         self
     }
 
+    /// Sampling of answer steps (default: `inference.sampling` of the config). Benchmarks,
+    /// evals and quality gates pass [`Sampling::Greedy`] so results stay comparable with B-0.
+    pub fn sampling(mut self, s: Sampling) -> Self {
+        self.sampling = Some(s);
+        self
+    }
+
     pub fn build(self) -> NanoResult<Engine> {
         let cfg = self.cfg;
         let snapshots = self.snapshots.unwrap_or_else(host_snapshot_source);
@@ -195,12 +204,18 @@ impl EngineBuilder {
             Some(l) => l,
             None => cfg.effective_limits(snapshots.snapshot().hardware_profile()),
         };
+        let sampling = match self.sampling {
+            Some(s) => s,
+            None => Sampling::from_config(&cfg.inference)?,
+        };
         let manager = self.manager;
         let manager_catalog = manager.as_ref().map(|m| ManagerCatalog::new(m.clone(), cfg.inference.clone()));
         let neural: Option<Arc<dyn Executor>> = self.neural.or_else(|| {
             manager.as_ref().map(|m| {
                 Arc::new(
-                    NeuralExecutor::new(m.clone(), manager_catalog.clone()).with_prompt_cache(cfg.cache.prompt_cache),
+                    NeuralExecutor::new(m.clone(), manager_catalog.clone())
+                        .with_prompt_cache(cfg.cache.prompt_cache)
+                        .with_sampling(sampling),
                 ) as Arc<dyn Executor>
             })
         });
@@ -278,8 +293,9 @@ impl EngineBuilder {
             });
         }
         let fingerprint = nano_memory::cache::hash_text(&format!(
-            "nano-engine {} | classifier {} | table v{} {} entries",
+            "nano-engine {} | prompts {} | classifier {} | table v{} {} entries",
             env!("CARGO_PKG_VERSION"),
+            crate::prompt::PROMPTS_VERSION,
             classifier.id(),
             table.version,
             table.entries.len()
@@ -301,6 +317,7 @@ impl EngineBuilder {
             embedder: self.embedder,
             snapshots,
             fingerprint,
+            sampling,
         }))
     }
 }

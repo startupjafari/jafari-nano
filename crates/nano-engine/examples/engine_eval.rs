@@ -24,7 +24,7 @@ use nano_core::config::NanoConfig;
 use nano_core::{
     GenParams, GenRequest, HardwareProfile, Message, Mode, ModelId, NanoError, NeuralTier, Request, Response, TaskClass,
 };
-use nano_engine::EngineBuilder;
+use nano_engine::{EngineBuilder, Sampling};
 use nano_infer::{
     BackendEntry, ImportMode, ImportOptions, LlamaServerBackend, LlamaServerConfig, ManagerConfig, ModelManager,
     ModelRegistry,
@@ -310,7 +310,7 @@ async fn main() {
         "profile_limits": "C (2 resident models); models preloaded before every run",
         "threads": threads,
         "baseline_generation": "B-0 settings: one user message, temperature 0, max_tokens 256, seed 42, thinking off, cache_prompt false",
-        "engine_config": "NanoConfig::default() with exact/semantic cache and memory off (every request is computed)",
+        "engine_config": "NanoConfig::default() with exact/semantic cache and memory off (every request is computed); greedy sampling (temperature 0, seed 42) like B-0",
         "cpu_method": "proc_tree: user+system s of this process, reaped children and live llama-server children, per request",
         "selection": format!("Filter{{split dev, limit_per_class {per_class:?}}} (= nano-bench --limit-per-class)"),
         "deep_subset": format!("limit_per_class {deep_per_class} of the selection"),
@@ -394,9 +394,11 @@ async fn main() {
     cfg.cache.exact.enabled = false;
     cfg.cache.semantic.enabled = false;
     cfg.memory.enabled = false;
+    // Official numbers stay comparable with B-0: greedy, whatever `inference.sampling` says.
     let engine = EngineBuilder::new(cfg)
         .limits(HardwareProfile::C, limits)
         .model_manager(manager.clone())
+        .sampling(Sampling::Greedy)
         .build()
         .expect("engine");
     let mut mode_rows: BTreeMap<String, Vec<Row>> = BTreeMap::new();

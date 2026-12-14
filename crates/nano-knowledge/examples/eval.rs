@@ -9,8 +9,12 @@
 //! ```text
 //! cargo run --release -p nano-knowledge --example eval -- \
 //!     --own datasets/knowledge [--miracl ~/.cache/jafari-nano/datasets/miracl-ru-dev] \
-//!     [--miracl-queries 1252] [--miracl-distractors] [--embedder <model_dir>] [--out results.json]
+//!     [--miracl-queries 1252] [--miracl-distractors] [--embedder <model_dir>] [--out results.json] \
+//!     [--db <dir>]
 //! ```
+//! `--db <dir>` keeps the MIRACL index in `<dir>/nano.db` and reuses it on the next run
+//! (ingestion at 100k passages takes minutes); the RSS "before" point is then taken after
+//! opening the existing store.
 //! RSS comes from `/proc/self/status` (Linux).
 
 use nano_core::config::KnowledgeConfig;
@@ -149,7 +153,8 @@ fn main() {
         let limit = arg(&args, "--miracl-queries").and_then(|s| s.parse().ok()).unwrap_or(usize::MAX);
         let distractors = args.iter().any(|a| a == "--miracl-distractors");
         let key = if distractors { "miracl_ru_distractors" } else { "miracl_ru" };
-        report[key] = eval_miracl(Path::new(&m), emb.clone(), limit, distractors);
+        let db = arg(&args, "--db").map(PathBuf::from);
+        report[key] = eval_miracl(Path::new(&m), emb.clone(), limit, distractors, db.as_deref());
     }
     report["rss"]["end"] = rss();
     let text = serde_json::to_string_pretty(&report).unwrap();
@@ -290,7 +295,19 @@ fn ingest_jsonl(store: &KnowledgeStore, tenant: &TenantId, path: &Path) -> (Hash
     (ids, raw)
 }
 
-fn eval_miracl(root: &Path, emb: Arc<dyn Embedder>, limit: usize, distractors: bool) -> Value {
+/// Docids of a passages JSONL file (without ingesting it).
+fn jsonl_docids(path: &Path) -> HashSet<String> {
+    use std::io::BufRead;
+    let file = std::fs::File::open(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    std::io::BufReader::new(file)
+        .lines()
+        .map(|l| l.expect("read jsonl"))
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str::<Value>(&l).expect("jsonl")["docid"].as_str().unwrap().to_string())
+        .collect()
+}
+
+fn eval_miracl(root: &Path, emb: Arc<dyn Embedder>, limit: usize, distractors: bool, db: Option<&Path>) -> Value {
     let mut qrels: HashMap<String, HashSet<String>> = HashMap::new();
     for line in std::fs::read_to_string(root.join("qrels.tsv")).unwrap().lines() {
         let p: Vec<&str> = line.split_whitespace().collect();
@@ -304,13 +321,21 @@ fn eval_miracl(root: &Path, emb: Arc<dyn Embedder>, limit: usize, distractors: b
         .filter_map(|l| l.split_once('\t').map(|(a, b)| (a.to_string(), b.to_string())))
         .collect();
     let tmp = tempfile::tempdir().unwrap();
-    let store = open_store(tmp.path(), emb);
+    let dir = db.unwrap_or(tmp.path());
+    std::fs::create_dir_all(dir).expect("--db dir");
+    let store = open_store(dir, emb);
     let tenant = TenantId::new("miracl");
+    let reuse = store.stats(None).unwrap().documents > 0;
     let rss_before = rss();
     let t = Instant::now();
-    let (available, mut raw) = ingest_jsonl(&store, &tenant, &root.join("passages.jsonl"));
-    let mut distractor_count = 0usize;
-    if distractors {
+    let (available, mut raw, mut distractor_count) = if reuse {
+        let d = if distractors { jsonl_docids(&root.join("distractors.jsonl")).len() } else { 0 };
+        (jsonl_docids(&root.join("passages.jsonl")), 0, d)
+    } else {
+        let (a, r) = ingest_jsonl(&store, &tenant, &root.join("passages.jsonl"));
+        (a, r, 0)
+    };
+    if distractors && !reuse {
         let (d, r) = ingest_jsonl(&store, &tenant, &root.join("distractors.jsonl"));
         distractor_count = d.len();
         raw += r;
@@ -365,6 +390,7 @@ fn eval_miracl(root: &Path, emb: Arc<dyn Embedder>, limit: usize, distractors: b
         "raw_mib": raw as f64 / 1048576.0,
         "index_bytes": stats.index_bytes,
         "queries": used,
+        "reused_index": reuse,
         "ingest": {"seconds": ingest_s, "docs_per_s": stats.documents as f64 / ingest_s, "chunks_per_s": stats.chunks as f64 / ingest_s, "mb_per_s": raw as f64 / 1048576.0 / ingest_s},
         "metrics": acc.iter_mut().map(|(k, a)| (k.clone(), a.json())).collect::<serde_json::Map<_, _>>(),
         "note": "recall@5 = share of queries with a relevant passage in the top 5 (success@5); passage_recall@5 = relevant passages found in top 5 / min(5, #relevant)",

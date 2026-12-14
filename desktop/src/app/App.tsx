@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { Page, SPAN } from '../components/Page';
+import { Page } from '../components/Page';
 import { ConnectionPanel } from '../daemon/ConnectionPanel';
 import { useConnection } from '../daemon/store';
 import { ApiView } from '../features/api/ApiView';
@@ -15,7 +15,8 @@ import { RouterView } from '../features/router/RouterView';
 import { RuntimesView } from '../features/runtimes/RuntimesView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { AppShell } from '../layout/AppShell';
-import { Card } from '../shared/ui/card';
+import { Card, CardContent } from '../shared/ui/card';
+import { ConfirmProvider } from '../shared/ui/confirm-dialog';
 import { Toaster } from '../shared/ui/sonner';
 import type { SectionId } from './sections';
 import { useUi } from './ui-store';
@@ -48,17 +49,21 @@ export function App() {
   const View = VIEWS[section];
   const connected = phase === 'connected';
   return (
-    <AppShell>
-      {connected || OFFLINE_OK.includes(section) ? (
-        <View key={section} />
-      ) : (
-        <Page id={section}>
-          <Card className={`${SPAN.full} px-4`}>
-            <ConnectionPanel />
-          </Card>
-        </Page>
-      )}
-      <Toaster position="bottom-right" />
-    </AppShell>
+    <ConfirmProvider>
+      <AppShell>
+        {connected || OFFLINE_OK.includes(section) ? (
+          <View key={section} />
+        ) : (
+          <Page id={section}>
+            <Card className="w-full max-w-2xl">
+              <CardContent>
+                <ConnectionPanel />
+              </CardContent>
+            </Card>
+          </Page>
+        )}
+        <Toaster position="bottom-right" />
+      </AppShell>
+    </ConfirmProvider>
   );
 }
