@@ -232,9 +232,9 @@ jobs:
           deb=$(ls dist/jafari-nano-desktop_*_amd64.deb)
           dpkg-deb -I "$deb"
           dpkg-deb -c "$deb" | tee contents.txt
-          grep -q '/usr/bin/jafari-nano$' contents.txt
-          grep -q '/usr/bin/jafari-nano-desktop$' contents.txt
-          grep -q '/usr/lib/systemd/user/jafari-nano.service$' contents.txt
+          grep -Eq '[ /]usr/bin/jafari-nano$' contents.txt
+          grep -Eq '[ /]usr/bin/jafari-nano-desktop$' contents.txt
+          grep -Eq '[ /]usr/lib/systemd/user/jafari-nano.service$' contents.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pkg-desktop-${{ matrix.target }}
