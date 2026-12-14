@@ -2,6 +2,7 @@
 //! implementation lives in `commands/<group>.rs`.
 
 use clap::{ArgAction, Args, Parser, Subcommand};
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
@@ -17,6 +18,40 @@ pub struct Cli {
     pub global: GlobalArgs,
     #[command(subcommand)]
     pub command: Command,
+}
+
+/// `jafari-nano [global flags] serve [serve flags]` parsed without the rest of the tree.
+///
+/// clap builds the whole command tree before parsing: every subcommand, including the
+/// embedded `benchmark` and `optimize` trees. That runs code spread over the whole binary,
+/// and a resident daemon would keep those pages mapped for its lifetime (idle RSS,
+/// docs/phases/PHASE-11.md §5).
+#[derive(Debug, Parser)]
+#[command(name = "jafari-nano", disable_help_subcommand = true, disable_help_flag = true, disable_version_flag = true)]
+struct ServeCli {
+    #[command(flatten)]
+    global: GlobalArgs,
+    #[command(subcommand)]
+    command: ServeOnly,
+}
+
+#[derive(Debug, Subcommand)]
+enum ServeOnly {
+    Serve(ServeArgs),
+}
+
+/// Parse the command line. A plain `serve` invocation takes the [`ServeCli`] shortcut;
+/// everything else, and anything the shortcut rejects (help, version, typos, other
+/// commands), goes through the full tree, so its output and errors are unchanged.
+pub fn parse(args: &[OsString]) -> Result<Cli, clap::Error> {
+    let help = |a: &OsString| matches!(a.to_str(), Some("-h" | "--help" | "-V" | "--version"));
+    if args.iter().skip(1).any(|a| a.to_str() == Some("serve"))
+        && !args.iter().any(help)
+        && let Ok(ServeCli { global, command: ServeOnly::Serve(serve) }) = ServeCli::try_parse_from(args)
+    {
+        return Ok(Cli { global, command: Command::Serve(serve) });
+    }
+    Cli::try_parse_from(args)
 }
 
 /// Flags accepted by every command.
@@ -381,5 +416,35 @@ mod tests {
             Cli::try_parse_from(["jafari-nano", "--config", "x.toml", "optimize", "recommend", "--json"]).unwrap();
         assert!(cli.global.json && cli.global.config.is_some());
         assert!(matches!(cli.command, Command::Optimize(_)));
+    }
+
+    #[test]
+    fn serve_shortcut_matches_the_full_tree() {
+        ServeCli::command().debug_assert();
+        let os = |a: &[&str]| a.iter().map(OsString::from).collect::<Vec<_>>();
+        for argv in [
+            &["jafari-nano", "serve"][..],
+            &["jafari-nano", "serve", "--port", "0", "--json"],
+            &["jafari-nano", "--config", "c.toml", "-v", "serve", "--bind", "127.0.0.1"],
+            &["jafari-nano", "--log-level", "debug", "serve", "--port", "9"],
+        ] {
+            let fast = parse(&os(argv)).unwrap();
+            let full = Cli::try_parse_from(argv).unwrap();
+            assert_eq!(format!("{fast:?}"), format!("{full:?}"), "{argv:?}");
+        }
+        // Not a plain `serve`: the full tree answers, with its own errors and help.
+        for argv in [
+            &["jafari-nano", "serve", "--help"][..],
+            &["jafari-nano", "serve", "--port", "x"],
+            &["jafari-nano", "serve", "--nope"],
+            &["jafari-nano", "models", "serve"],
+            &["jafari-nano", "-v", "--log-level", "info", "serve"],
+        ] {
+            let fast = parse(&os(argv)).map(|c| format!("{c:?}")).map_err(|e| e.to_string());
+            let full = Cli::try_parse_from(argv).map(|c| format!("{c:?}")).map_err(|e| e.to_string());
+            assert_eq!(fast, full, "{argv:?}");
+        }
+        let cli = parse(&os(&["jafari-nano", "--config", "serve", "info"])).unwrap();
+        assert!(matches!(cli.command, Command::Info), "`serve` as a flag value is not the command");
     }
 }
