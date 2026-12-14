@@ -102,6 +102,19 @@ describe('Knowledge screen', () => {
     const unavailable = container.querySelector('[data-unavailable]');
     expect(unavailable).toHaveTextContent('DELETE /api/v1/knowledge/documents/{id}');
   });
+
+  it('validates the add and search forms on the fields', async () => {
+    connectMock({ '/api/v1/knowledge': fx.knowledgeEmpty }, fx.readyFull);
+    renderB(<KnowledgeView />);
+    await screen.findByText('Документов нет');
+    fireEvent.click(screen.getByRole('button', { name: 'Текст' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Индексировать' }));
+    expect(screen.getByLabelText('Текст')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Введите текст')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Найти' }));
+    expect(screen.getByRole('textbox', { name: 'Запрос' })).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Введите запрос')).toBeInTheDocument();
+  });
 });
 
 describe('Router screen', () => {

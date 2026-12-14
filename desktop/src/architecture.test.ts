@@ -121,7 +121,6 @@ const LEGACY_FILES = [
   './features/benchmark/BenchmarkView.tsx',
   './features/dashboard/DashboardView.tsx',
   './features/hardware/HardwareView.tsx',
-  './features/knowledge/KnowledgeView.tsx',
   './features/memory/MemoryView.tsx',
   './features/playground/MessageMeta.tsx',
   './features/playground/PlaygroundView.tsx',
