@@ -126,7 +126,6 @@ const LEGACY_FILES = [
   './features/models/ModelsView.tsx',
   './features/router/RouterView.tsx',
   './features/runtimes/RuntimesView.tsx',
-  './features/settings/SettingsView.tsx',
 ];
 /** Where the legacy names are defined; they go away together with legacy.css. */
 const LEGACY_HOMES = ['./components/Page.tsx', './shared/lib/utils.ts'];
