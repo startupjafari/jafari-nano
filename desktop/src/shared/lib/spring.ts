@@ -1,8 +1,8 @@
-// Пружинная анимация и физика жестов (apple-design §4–§6).
+// Пружинная анимация и физика жестов (apple-design §4–§6, §9).
 //
 // Почему не CSS-переход. Переход задаёт длительность и кривую заранее, поэтому он не умеет
 // двух вещей, без которых жест не ощущается живым: стартовать от текущего положения
-// (а не от логического) и продолжать движение с той скоростью, с какой его отпустили.
+// (а не от логического) и продолжать движение с той скоростью, с какой палец его отпустил.
 // Пружина умеет обе: у неё нет длительности, есть состояние (позиция + скорость), и смена
 // цели на лету не создаёт разрыва.
 //
@@ -23,7 +23,7 @@ export interface SpringOptions {
   from: number;
   /**
    * Коэффициент затухания. `1` — критическое (без перелёта, спокойно), `<1` — с перелётом.
-   * Перелёт уместен только там, где жест сам нёс инерцию.
+   * Перелёт уместен только там, где жест сам нёс инерцию: брошенная карточка, флик шторки.
    */
   damping?: number;
   /**
@@ -41,12 +41,19 @@ export interface SpringHandle {
   /** Текущая скорость, px/с. */
   readonly velocity: number;
   readonly animating: boolean;
-  /** Мгновенно поставить значение и погасить движение (перехват жестом). */
+  /** Мгновенно поставить значение и погасить движение (перехват пальцем). */
   set(value: number): void;
+  /**
+   * Сменить характер пружины на лету. Один и тот же узел иногда едет по-разному: кадр
+   * просмотрщика листается решительно и быстро, а тот же кадр возится пальцем мягко и с
+   * инерцией. Значение и скорость при этом не трогаем — смена характера посреди движения
+   * не должна его рвать.
+   */
+  configure(tuning: { damping?: number; response?: number }): void;
   /**
    * Перенацелить пружину. Скорость по умолчанию сохраняется — это и есть отсутствие
    * «кирпичной стены» при развороте жеста; передайте `velocity`, чтобы подхватить скорость
-   * указателя в момент отпускания (§5).
+   * пальца в момент отпускания (§5).
    */
   to(target: number, velocity?: number): void;
   stop(): void;
@@ -57,11 +64,18 @@ export interface SpringHandle {
  * на расстояние рассинхронизируется, когда по X и Y разные скорости (§3).
  */
 export function createSpring(options: SpringOptions): SpringHandle {
+  let stiffness = 0;
+  let friction = 0;
   // Перевод «затухание + отзывчивость» в коэффициенты уравнения (масса принята за 1):
   // собственная частота ω = 2π / T, жёсткость = ω², сопротивление = 2ζω.
-  const omega = (2 * Math.PI) / (options.response ?? 0.4);
-  const stiffness = omega * omega;
-  const friction = 2 * (options.damping ?? 1) * omega;
+  const tune = (damping: number, response: number): void => {
+    const omega = (2 * Math.PI) / response;
+    stiffness = omega * omega;
+    friction = 2 * damping * omega;
+  };
+  let damping = options.damping ?? 1;
+  let response = options.response ?? 0.4;
+  tune(damping, response);
 
   let value = options.from;
   let velocity = 0;
@@ -116,6 +130,11 @@ export function createSpring(options: SpringOptions): SpringHandle {
     get animating() {
       return frame !== null;
     },
+    configure(tuning: { damping?: number; response?: number }) {
+      damping = tuning.damping ?? damping;
+      response = tuning.response ?? response;
+      tune(damping, response);
+    },
     set(next: number) {
       if (frame !== null) cancelAnimationFrame(frame);
       frame = null;
@@ -144,7 +163,7 @@ export function createSpring(options: SpringOptions): SpringHandle {
 /**
  * Куда доедет брошенный объект (§6). Это не школьная формула `v²/(2a)`, а экспоненциальное
  * затухание — то же, по которому тормозит нативная прокрутка, и именно оно даёт ощущение
- * броска: маленькое движение мышью превращается в большое перемещение.
+ * броска: маленькое движение пальцем превращается в большое перемещение.
  *
  * @param velocity скорость в момент отпускания, px/с
  * @param deceleration 0.998 — обычная инерция прокрутки, 0.99 — резче
@@ -154,10 +173,23 @@ export function projectMomentum(velocity: number, deceleration = 0.998): number 
 }
 
 /**
+ * Резиновое сопротивление за границей хода (§9). За краем объект следует за пальцем всё
+ * хуже и асимптотически замирает: жёсткий стоп читается как «заело», а нарастающее
+ * сопротивление — как «реагирую, но дальше ничего нет».
+ *
+ * @param overshoot насколько палец ушёл за границу
+ * @param dimension характерный размер (обычно высота/ширина элемента)
+ */
+export function rubberband(overshoot: number, dimension: number, constant = 0.55): number {
+  if (dimension <= 0) return 0;
+  return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot));
+}
+
+/**
  * Скорость по недавней истории точек, px/с.
  *
  * Считается по окну последних событий, а не по двум последним точкам: одиночная дельта
- * шумит (рука дрожит, кадры приходят неравномерно), и на ней флик то срабатывает, то нет.
+ * шумит (палец дрожит, кадры приходят неравномерно), и на ней флик то срабатывает, то нет.
  */
 export function velocityFrom(history: { position: number; time: number }[]): number {
   if (history.length < 2) return 0;
