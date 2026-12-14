@@ -16,6 +16,7 @@ import { RuntimesView } from '../features/runtimes/RuntimesView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { AppShell } from '../layout/AppShell';
 import { Card } from '../shared/ui/card';
+import { ConfirmProvider } from '../shared/ui/confirm-dialog';
 import { Toaster } from '../shared/ui/sonner';
 import type { SectionId } from './sections';
 import { useUi } from './ui-store';
@@ -48,17 +49,19 @@ export function App() {
   const View = VIEWS[section];
   const connected = phase === 'connected';
   return (
-    <AppShell>
-      {connected || OFFLINE_OK.includes(section) ? (
-        <View key={section} />
-      ) : (
-        <Page id={section}>
-          <Card className="px-4">
-            <ConnectionPanel />
-          </Card>
-        </Page>
-      )}
-      <Toaster position="bottom-right" />
-    </AppShell>
+    <ConfirmProvider>
+      <AppShell>
+        {connected || OFFLINE_OK.includes(section) ? (
+          <View key={section} />
+        ) : (
+          <Page id={section}>
+            <Card className="px-4">
+              <ConnectionPanel />
+            </Card>
+          </Page>
+        )}
+        <Toaster position="bottom-right" />
+      </AppShell>
+    </ConfirmProvider>
   );
 }
