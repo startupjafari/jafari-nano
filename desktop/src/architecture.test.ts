@@ -9,8 +9,8 @@ import { describe, expect, it } from 'vitest';
  * production code.
  *
  * The second block guards the design system (desktop/DESIGN_RULES.md): layer imports, the
- * kit as the only source of UI primitives, semantic colour tokens only, and a ratchet that
- * lets the old Jafari Terminal grid live only in screens not migrated yet.
+ * kit as the only source of UI primitives, semantic colour tokens only, and hard bans on the
+ * old Jafari Terminal grid and on hand-rolled controls (the StudentHub migration is complete).
  */
 const sources = import.meta.glob<string>(
   ['./**/*.{ts,tsx}', '!./**/*.test.{ts,tsx}', '!./test/**'],
@@ -109,26 +109,17 @@ function relativeImports(path: string, src: string): string[] {
 const ui = files.filter(([p]) => /\.(tsx|ts)$/.test(p));
 
 /**
- * RATCHET — screens still on the old Jafari Terminal grid (styles/legacy.css: `text-caption`,
- * `--h-md`, `PageGrid`/`SPAN`, components/data). A file leaves this list when its screen is
- * migrated (DESIGN_MIGRATION.md); the list only shrinks — a listed file that no longer uses
- * the legacy names fails the test until it is removed from here. When the list is empty,
- * delete styles/legacy.css, `PageGrid`/`SPAN` and components/data.tsx.
+ * The old Jafari Terminal grid (type roles `text-caption`…, `--h-md`-style variables,
+ * `PageGrid`/`SPAN`, components/data). Deleted together with styles/legacy.css when the last
+ * screen moved to StudentHub; the names must not come back anywhere.
  */
-const LEGACY_FILES: string[] = [];
-/** Where the legacy names are defined; they go away together with legacy.css. */
-const LEGACY_HOMES = ['./components/Page.tsx', './shared/lib/utils.ts'];
 const LEGACY =
   /\btext-(title|heading|body|label|caption|mono|display)\b|--(h|s|r|control)-[a-z0-9]+\b|--(header-height|bar-height|row-height|table-row-height|radius-surface|shadow-float|shadow-dialog|page-max|sidebar-w|content-pad|pad-x|gap|icon|indent)\b|\bPageGrid\b|\bSPAN\b|components\/data'/;
 
 /**
- * RATCHET — hand-rolled controls outside the kit (`<button>`, `<input>`, `<textarea>`,
- * `<select>`, `<table>`, `<h1>`, `<dialog>`). The kit has Button, Input, Textarea, Select,
- * Table, PageHeader, Modal. Only shrinks, like LEGACY_FILES.
- */
-const RAW_CONTROL_FILES: string[] = [];
-/**
- * Permanent exceptions, each with its reason (DESIGN_RULES.md §6):
+ * Hand-rolled controls (`<button>`, `<input>`, `<textarea>`, `<select>`, `<table>`, `<h1>`,
+ * `<dialog>`): the kit has Button, Input, Textarea, Select, Table, PageHeader, Modal.
+ * Permanent exceptions, each with its reason (DESIGN_RULES.md §12 п. 2):
  * - AppShell: navigation rows and the status strip are hand-rolled in StudentHub too
  *   (AppSidebar: NavLink rows, profile strip) — a nav row is not a Button variant.
  */
@@ -221,25 +212,22 @@ describe('design system', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('old Jafari Terminal grid only in screens not migrated yet (ratchet)', () => {
-    const using = ui
-      .filter(([p]) => !LEGACY_HOMES.includes(p))
-      .filter(([, src]) => LEGACY.test(code(src)))
-      .map(([p]) => p)
-      .sort();
-    // New offenders: use StudentHub classes (legacy.css lists the replacements).
-    expect(using.filter((p) => !LEGACY_FILES.includes(p))).toEqual([]);
-    // Migrated files: remove them from LEGACY_FILES.
-    expect(LEGACY_FILES.filter((p) => !using.includes(p))).toEqual([]);
+  it('the old Jafari Terminal grid is gone: no legacy names anywhere (code and styles)', () => {
+    const offenders = [
+      ...ui.filter(([, src]) => LEGACY.test(code(src))).map(([p]) => p),
+      ...Object.entries(styles)
+        .filter(([, src]) => LEGACY.test(src.replace(/\/\*[\s\S]*?\*\//g, '')))
+        .map(([p]) => p),
+    ];
+    expect(offenders).toEqual([]);
+    expect(styles['./styles/legacy.css']).toBeUndefined();
   });
 
-  it('hand-rolled controls only where the kit has no fit yet (ratchet)', () => {
-    const using = ui
+  it('no hand-rolled controls outside the kit (shared/ui) and the AppShell nav rows', () => {
+    const offenders = ui
       .filter(([p]) => !p.startsWith('./shared/ui/') && !RAW_CONTROL_HOMES.includes(p))
       .filter(([, src]) => RAW_CONTROL.test(code(src)))
-      .map(([p]) => p)
-      .sort();
-    expect(using.filter((p) => !RAW_CONTROL_FILES.includes(p))).toEqual([]);
-    expect(RAW_CONTROL_FILES.filter((p) => !using.includes(p))).toEqual([]);
+      .map(([p]) => p);
+    expect(offenders).toEqual([]);
   });
 });

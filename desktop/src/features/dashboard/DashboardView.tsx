@@ -121,8 +121,9 @@ export function DashboardView() {
   return (
     <Page id="dashboard">
       {/* Three per row until the window is wide (2xl), not four from xl like a numeric KPI row
-          (§9.8): half of these values are strings — a model id, a runtime build, an address —
-          and at a quarter of a 1280 px window they wrapped onto a second line. */}
+          (§9.8): half of these values are strings — a model id, a runtime build, an address.
+          MetricTile no longer wraps them (ellipsis + `title`, D14), but at a quarter of a
+          1280 px window the model id and the address are cut to "qwen3.5-…", "127.0.0.1:…". */}
       <div
         className="grid grid-cols-2 gap-4 xl:grid-cols-3 2xl:grid-cols-4"
         role={tilesLoading ? 'status' : undefined}

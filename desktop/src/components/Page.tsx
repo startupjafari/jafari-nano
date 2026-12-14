@@ -57,26 +57,3 @@ export function Page({
     </div>
   );
 }
-
-/**
- * @deprecated Сетка 12 колонок старого Desktop. Экраны, ещё не переведённые на StudentHub
- * (DESIGN_MIGRATION.md), оборачивают в неё содержимое страницы и раскладывают карточки
- * классами `SPAN`. Новый код раскладывает секции паттернами §10: колонка `flex flex-col
- * gap-4`, ряд плиток `grid gap-4 md:grid-cols-2 xl:grid-cols-4`. Удаляется с последним экраном.
- */
-export function PageGrid({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={cn('@container grid grid-cols-12 content-start gap-4', className)}>
-      {children}
-    </div>
-  );
-}
-
-/** @deprecated Ширины колонок `PageGrid` (container queries). Уходит вместе с `PageGrid`. */
-export const SPAN = {
-  full: 'col-span-12',
-  half: 'col-span-12 @min-[760px]:col-span-6',
-  third: 'col-span-12 @min-[760px]:col-span-6 @min-[1040px]:col-span-4',
-  quarter: 'col-span-6 @min-[760px]:col-span-3',
-  twoThirds: 'col-span-12 @min-[1040px]:col-span-8',
-} as const;

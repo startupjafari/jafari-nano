@@ -11,15 +11,11 @@
  * Отклонения Desktop от StudentHub живут ОДНИМ блоком в конце файла («Отклонения Desktop»)
  * и каждое пронумеровано так же, как в DESIGN_RULES.md §10. Всё выше — StudentHub без правок,
  * кроме шрифта (запасные гарнитуры трёх ОС) и путей к шрифту.
- *
- * Временный слой `legacy.css` — псевдонимы старой сетки Jafari Terminal для экранов, которые
- * ещё не переведены (DESIGN_MIGRATION.md). Удаляется вместе с последним экраном.
  */
 
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import './shadcn-tailwind.css';
-@import './legacy.css';
 @import '@fontsource-variable/inter/opsz.css';
 
 @custom-variant dark (&:is(.dark *));

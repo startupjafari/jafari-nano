@@ -18,7 +18,7 @@
 | `desktop/src/daemon/` | `bridge.ts` — единственный вызов IPC (4 команды); `store.ts` — подключение (Tauri или браузер), опрос `/health` и `/ready`, переподключение; `ConnectionPanel.tsx` — экран «нет связи» |
 | `desktop/src/features/*` | 11 разделов ТЗ §10 |
 | `desktop/src/shared/ui`, `src/styles` | Кит и токены **StudentHub** (`apps/web/src/shared/ui`, `globals.css`), перенесены почти дословно: кнопки, поля, Select, Modal/Dialog/AlertDialog/useConfirm, Table, MetricTile, SectionPanel, SettingRow, PageHeader, SegmentedTabs, состояния, набор `chart` (палитра, Meter, BarList), Inter. Правила — `desktop/DESIGN_RULES.md`, перевод экранов — `desktop/DESIGN_MIGRATION.md` (§1.4) |
-| `desktop/src/components/` | Доменные сборки над китом: `Page` (каркас страницы StudentHub), `QueryView`/`ErrorState`/`Unavailable`/`OfflineHint` (асинхронная область с ошибками демона), `JobCard`, `useApiErrorToast`; `data.tsx` (`Stat`, `Table`, …) — переходные обёртки, удаляются после перевода экранов |
+| `desktop/src/components/` | Доменные сборки над китом: `Page` (каркас страницы StudentHub), `QueryView`/`ErrorState`/`Unavailable` (асинхронная область с ошибками демона), `JobCard`, `useApiErrorToast` |
 | `desktop/src-tauri/` | Оболочка: `daemon.rs` (поиск/запуск/остановка демона), `probe.rs` (`GET /health` по loopback на std::net), `paths.rs` (data dir, config, порт, CORS, поиск бинарника), `lib.rs` (команды, выход), capabilities, CSP |
 | `desktop/e2e/` | Playwright: mock-демон, запуск настоящего `serve`, спеки, скриншоты |
 
@@ -81,16 +81,15 @@ Desktop переведён на визуальный язык и правила 
 (`next-intl`/`next/link` заменены шимами), недостающее (`Table`, `MetricTile`, `Modal`,
 `useConfirm`, `Alert`, `Progress`, `ErrorState`, `SettingRow`, `KeyValueList`, `chart`)
 добавлено. Сетка Jafari Terminal (24/28/32/40, `tokens.css`, `desktop.css`) удалена.
-Оболочка окна (`AppShell`) переведена; экраны переводятся по `desktop/DESIGN_MIGRATION.md`,
-до перевода работают через временные псевдонимы (`styles/legacy.css`, `PageGrid`,
-`components/data.tsx`).
+Оболочка окна (`AppShell`) и все 12 экранов переведены (запись — `desktop/DESIGN_MIGRATION.md`);
+временные псевдонимы старой сетки (`styles/legacy.css`, `PageGrid`, `components/data.tsx`)
+удалены.
 
 Отклонения от StudentHub (окно вместо адаптивного веба, курсор-стрелка, выделение текста,
 один язык, нет маршрутов, моноширинный для технических значений и др.) перечислены с
 причинами в `desktop/DESIGN_RULES.md` §10. Проверки: блок «design system» в
 `src/architecture.test.ts` (импорты слоёв, `radix-ui` только в ките, только токены цвета,
-лестница зазоров, шкала z-index, храповые списки `LEGACY_FILES`/`RAW_CONTROL_FILES`,
-которые только сокращаются), ESLint `no-restricted-imports`, тесты кита StudentHub
+лестница зазоров, шкала z-index, жёсткие запреты старой сетки и своих контролов вне кита), ESLint `no-restricted-imports`, тесты кита StudentHub
 (контраст токенов, таблица, вкладки). Попутно исправлена проверка «только loopback» для
 стилей: Vitest подменял CSS пустой строкой, и стили проверялись вхолостую.
 

@@ -179,6 +179,22 @@ describe('composition pieces', () => {
     expect(screen.getByText('5')).toBeInTheDocument();
   });
 
+  it('metric tile: a long string value stays on one line, full text in title and for AT', () => {
+    const id = 'qwen3.5-2b-instruct-q4_k_m-imatrix-long';
+    render(<MetricTile icon={Activity} label="Модель" value={id} />);
+    const value = screen.getByText(id);
+    // Truncated with an ellipsis (no wrap) and shrinkable inside the flex row…
+    expect(value).toHaveClass('truncate', 'min-w-0');
+    // …the full value on hover, and the DOM text is untouched for screen readers.
+    expect(value).toHaveAttribute('title', id);
+    expect(screen.getByRole('group', { name: 'Модель' })).toHaveTextContent(id);
+  });
+
+  it('metric tile: a missing value (dash) gets no title tooltip', () => {
+    render(<MetricTile icon={Activity} label="Запросы" value={null} />);
+    expect(screen.getByText('—')).not.toHaveAttribute('title');
+  });
+
   it('metric tile with onSelect is a button with a chevron', () => {
     const go = vi.fn();
     render(<MetricTile icon={Activity} label="Очередь" value="0" onSelect={go} />);

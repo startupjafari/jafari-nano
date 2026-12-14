@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { CircleOff, Plug, RefreshCw, TriangleAlert } from 'lucide-react';
+import { CircleOff, RefreshCw, TriangleAlert } from 'lucide-react';
 
 import { NanoApiError, describeError } from '../api/errors';
 import { cn } from '../shared/lib/utils';
@@ -191,17 +191,5 @@ export function QueryView<T>({
       ) : null}
       {children(state.data)}
     </>
-  );
-}
-
-/** Весь раздел, когда демон не подключён. */
-export function OfflineHint({ children }: { children?: ReactNode }) {
-  return (
-    <EmptyState
-      icon={<Plug className="size-6" aria-hidden />}
-      title="Нет связи с демоном"
-      description="Desktop — клиент HTTP API. Запустите демон, чтобы увидеть данные этого раздела."
-      action={children}
-    />
   );
 }
