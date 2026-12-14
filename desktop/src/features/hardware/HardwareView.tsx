@@ -1,13 +1,18 @@
-import { RefreshCw } from 'lucide-react';
+import { Cpu, HardDrive, MemoryStick, MonitorCog, RefreshCw, Server } from 'lucide-react';
 
-import { Page, PageGrid, SPAN } from '../../components/Page';
-import { KeyValues, Meter, Stat } from '../../components/data';
-import { ErrorState, LoadingBlock, Unavailable } from '../../components/states';
+import { useUi } from '../../app/ui-store';
+import { Page } from '../../components/Page';
+import { ErrorState, QueryView, Unavailable } from '../../components/states';
 import { useApi } from '../../hooks/useApi';
 import { bytes, mib, num, resourceProfileLabel } from '../../lib/format';
 import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
+import { Meter } from '../../shared/ui/chart/meter';
+import { EmptyState } from '../../shared/ui/empty-state';
+import { KeyValueList } from '../../shared/ui/key-value-list';
+import { MetricTile } from '../../shared/ui/metric-tile';
 import { SectionPanel } from '../../shared/ui/section-panel';
+import { Skeleton } from '../../shared/ui/skeleton';
 
 const PROFILE_HINT: Record<string, string> = {
   A1: '1 vCPU / 2 ГБ',
@@ -17,13 +22,19 @@ const PROFILE_HINT: Record<string, string> = {
   D: '16 ГБ+, GPU опционально',
 };
 
+const TILES = [
+  ['Класс устройства', MonitorCog],
+  ['Доступно ядер', Cpu],
+  ['Память процесса', MemoryStick],
+  ['GPU', HardDrive],
+] as const;
+
 export function HardwareView() {
+  const go = useUi((s) => s.go);
   const hw = useApi((c, signal) => c.hardware({ signal }), [], { intervalMs: 15_000 });
   const system = useApi((c, signal) => c.system({ signal }), []);
   const runtimes = useApi((c, signal) => c.runtimes({ signal }), []);
   const h = hw.data;
-  const sys = system.data;
-  const active = runtimes.data?.runtimes.find((r) => r.id === runtimes.data?.active) ?? null;
 
   return (
     <Page
@@ -35,51 +46,67 @@ export function HardwareView() {
         </Button>
       }
     >
-      <PageGrid>
-        {hw.error && !h ? (
-          <ErrorState className={SPAN.full} error={hw.error} onRetry={hw.refetch} />
-        ) : !h ? (
-          <div className={SPAN.full}>
-            <LoadingBlock lines={8} />
+      {hw.error && !h ? (
+        <ErrorState error={hw.error} onRetry={hw.refetch} />
+      ) : !h ? (
+        // Skeleton of the screen's shape: the tile row, then the panel pairs.
+        <div role="status" aria-label="Загрузка" className="flex flex-col gap-4">
+          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+            {TILES.map(([label, icon], i) => (
+              <MetricTile key={label} index={i} icon={icon} label={label} value={null} loading />
+            ))}
           </div>
-        ) : (
-          <>
-            <Stat
-              className={SPAN.quarter}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="min-h-48 rounded-xl" />
+            ))}
+          </div>
+        </div>
+      ) : (
+        <>
+          {hw.error ? <ErrorState error={hw.error} onRetry={hw.refetch} compact /> : null}
+          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+            <MetricTile
+              index={0}
+              icon={MonitorCog}
               label="Класс устройства"
               value={h.hardware_profile}
-              caption={`${PROFILE_HINT[h.hardware_profile] ?? ''} · по эффективным лимитам`}
+              hint={PROFILE_HINT[h.hardware_profile] ?? 'по эффективным лимитам'}
             />
-            <Stat
-              className={SPAN.quarter}
+            <MetricTile
+              index={1}
+              icon={Cpu}
               label="Доступно ядер"
               value={num(h.usable_cores, 1)}
-              caption={`${h.snapshot.physical_cores} физ. · ${h.snapshot.logical_cores} лог. · потоков по умолчанию ${h.default_threads}`}
+              hint={`${h.snapshot.physical_cores} физ. · ${h.snapshot.logical_cores} лог. · потоков ${h.default_threads}`}
             />
-            <Stat
-              className={SPAN.quarter}
+            <MetricTile
+              index={2}
+              icon={MemoryStick}
               label="Память процесса"
               value={bytes(h.effective_ram_bytes)}
-              caption={`свободно ${bytes(h.snapshot.ram_available_bytes)}${h.snapshot.ram_limit_bytes ? ` · лимит cgroup ${bytes(h.snapshot.ram_limit_bytes)}` : ''}`}
+              hint={`свободно ${bytes(h.snapshot.ram_available_bytes)}${h.snapshot.ram_limit_bytes ? ` · cgroup ${bytes(h.snapshot.ram_limit_bytes)}` : ''}`}
             />
-            <Stat
-              className={SPAN.quarter}
+            <MetricTile
+              index={3}
+              icon={HardDrive}
               label="GPU"
               value={h.snapshot.gpus.length === 0 ? 'нет' : String(h.snapshot.gpus.length)}
-              caption={
+              hint={
                 h.snapshot.gpus.length === 0
-                  ? 'инференс на CPU (CPU-first)'
+                  ? 'инференс на CPU'
                   : h.snapshot.gpus.map((g) => g.name).join(', ')
               }
             />
+          </div>
 
+          <div className="grid gap-4 lg:grid-cols-2">
             <SectionPanel
-              className={SPAN.half}
               title="Процессор"
               subtitle="Что видит процесс демона (с учётом cgroup и affinity)"
             >
               <div className="flex flex-col gap-3">
-                <KeyValues
+                <KeyValueList
                   items={[
                     ['Модель', h.snapshot.cpu.model_name ?? 'не определена'],
                     ['Архитектура', h.snapshot.cpu.arch],
@@ -99,54 +126,51 @@ export function HardwareView() {
                     ],
                     [
                       'Загрузка (1 мин)',
-                      h.snapshot.load_avg_1m === null ? '—' : num(h.snapshot.load_avg_1m, 2),
+                      h.snapshot.load_avg_1m === null ? null : num(h.snapshot.load_avg_1m, 2),
                     ],
                     ['Метод подсчёта ядер', h.topology.method],
                   ]}
                 />
-                <div className="flex flex-wrap gap-1">
-                  {h.snapshot.cpu.features.length === 0 ? (
-                    <span className="text-caption text-muted-foreground">
-                      SIMD-расширения не обнаружены
-                    </span>
-                  ) : (
-                    h.snapshot.cpu.features.map((f) => (
+                {h.snapshot.cpu.features.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">SIMD-расширения не обнаружены</p>
+                ) : (
+                  <div className="flex flex-wrap gap-1">
+                    {h.snapshot.cpu.features.map((f) => (
                       <Badge key={f} variant="outline">
                         {f}
                       </Badge>
-                    ))
-                  )}
-                </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </SectionPanel>
 
             <SectionPanel
-              className={SPAN.half}
               title="Память"
               subtitle="Хост и cgroup: размер «коробки», в которой живёт движок"
             >
               <div className="flex flex-col gap-3">
-                <div className="grid gap-1">
-                  <div className="flex justify-between text-caption text-muted-foreground">
-                    <span>
-                      Занято {bytes((h.effective_ram_bytes ?? 0) - h.snapshot.ram_available_bytes)}
-                    </span>
-                    <span>из {bytes(h.effective_ram_bytes)}</span>
-                  </div>
+                {h.effective_ram_bytes ? (
                   <Meter
                     label="Занятая память"
-                    value={
-                      h.effective_ram_bytes
-                        ? 1 - h.snapshot.ram_available_bytes / h.effective_ram_bytes
-                        : null
-                    }
+                    ratio={1 - h.snapshot.ram_available_bytes / h.effective_ram_bytes}
+                    valueText={`${bytes(h.effective_ram_bytes - h.snapshot.ram_available_bytes)} из ${bytes(h.effective_ram_bytes)}`}
                   />
-                </div>
-                <KeyValues
+                ) : null}
+                <KeyValueList
                   items={[
                     ['RAM хоста', bytes(h.snapshot.host_ram_total_bytes)],
                     ['Доступно сейчас', bytes(h.snapshot.ram_available_bytes)],
-                    ['cgroup', h.cgroup ? `v${h.cgroup.version} ${h.cgroup.path}` : 'нет'],
+                    [
+                      'cgroup',
+                      h.cgroup ? (
+                        <span className="font-mono text-xs">
+                          v{h.cgroup.version} {h.cgroup.path}
+                        </span>
+                      ) : (
+                        'нет'
+                      ),
+                    ],
                     [
                       'memory.max',
                       h.cgroup?.memory_max_bytes ? bytes(h.cgroup.memory_max_bytes) : 'без лимита',
@@ -159,29 +183,34 @@ export function HardwareView() {
             </SectionPanel>
 
             <SectionPanel
-              className={SPAN.half}
               title="GPU и VRAM"
               subtitle="Обнаружение не означает поддержку: её подтверждает сборка рантайма и тест (TD-022)"
+              bodyClassName="flex flex-1 flex-col"
             >
               {h.snapshot.gpus.length === 0 ? (
-                <p className="text-body text-muted-foreground">GPU не обнаружен.</p>
+                <EmptyState
+                  className="p-6"
+                  icon={<MonitorCog className="size-6" aria-hidden />}
+                  title="GPU не обнаружен"
+                  description="Инференс идёт на CPU. Какие ускорители умеет сборка llama.cpp — в разделе «Рантаймы»."
+                />
               ) : (
-                <div className="flex flex-col gap-3">
+                <div className="flex flex-col gap-4">
                   {h.snapshot.gpus.map((g) => (
-                    <div key={g.index} className="flex flex-col gap-1">
-                      <p className="text-label">
+                    <div key={g.index} className="flex flex-col gap-2">
+                      <p className="text-sm font-medium">
                         #{g.index} {g.name}{' '}
-                        <span className="text-caption text-muted-foreground">({g.vendor})</span>
+                        <span className="text-xs font-normal text-muted-foreground">
+                          ({g.vendor})
+                        </span>
                       </p>
-                      <Meter
-                        label={`Занятая VRAM GPU ${g.index}`}
-                        value={
-                          g.vram_total_bytes && g.vram_free_bytes !== null
-                            ? 1 - g.vram_free_bytes / g.vram_total_bytes
-                            : null
-                        }
-                      />
-                      <p className="text-caption text-muted-foreground">
+                      {g.vram_total_bytes && g.vram_free_bytes !== null ? (
+                        <Meter
+                          label={`Занятая VRAM GPU ${g.index}`}
+                          ratio={1 - g.vram_free_bytes / g.vram_total_bytes}
+                        />
+                      ) : null}
+                      <p className="text-xs text-muted-foreground">
                         VRAM: свободно {bytes(g.vram_free_bytes)} из {bytes(g.vram_total_bytes)} ·
                         API: {g.apis.join(', ') || 'не найдены'}
                       </p>
@@ -192,67 +221,78 @@ export function HardwareView() {
             </SectionPanel>
 
             <SectionPanel
-              className={SPAN.half}
               title="Backends"
               subtitle="Что умеет активная сборка llama.cpp на этой машине"
+              bodyClassName="flex flex-1 flex-col"
             >
-              {runtimes.error ? (
-                <ErrorState error={runtimes.error} onRetry={runtimes.refetch} compact />
-              ) : !runtimes.data ? (
-                <LoadingBlock />
-              ) : !active ? (
-                <p className="text-body text-muted-foreground">
-                  Активной сборки нет: локальный нейросетевой инференс недоступен (раздел
-                  «Рантаймы»).
-                </p>
-              ) : (
-                <KeyValues
-                  items={[
-                    ['Сборка', active.version ?? active.id],
-                    ['CPU', active.cpu_variants.join(', ') || 'базовый вариант'],
-                    [
-                      'GPU-библиотеки в сборке',
-                      active.gpu_apis_built.join(', ') || 'нет (CPU-сборка)',
-                    ],
-                    ['Найдено устройств', String(active.devices.length)],
-                  ]}
-                />
-              )}
+              <QueryView
+                state={runtimes}
+                lines={4}
+                isEmpty={(d) => !d.runtimes.some((r) => r.id === d.active)}
+                empty={{
+                  icon: <Server className="size-6" aria-hidden />,
+                  title: 'Активной сборки нет',
+                  description:
+                    'Локальный нейросетевой инференс недоступен, пока не выбрана сборка llama.cpp.',
+                  action: (
+                    <Button variant="outline" size="md" onClick={() => go('runtimes')}>
+                      Открыть «Рантаймы»
+                    </Button>
+                  ),
+                }}
+              >
+                {(d) => {
+                  const active = d.runtimes.find((r) => r.id === d.active);
+                  if (!active) return null;
+                  return (
+                    <KeyValueList
+                      items={[
+                        ['Сборка', active.version ?? active.id],
+                        ['CPU', active.cpu_variants.join(', ') || 'базовый вариант'],
+                        [
+                          'GPU-библиотеки в сборке',
+                          active.gpu_apis_built.join(', ') || 'нет (CPU-сборка)',
+                        ],
+                        ['Найдено устройств', String(active.devices.length)],
+                      ]}
+                    />
+                  );
+                }}
+              </QueryView>
             </SectionPanel>
 
             <SectionPanel
-              className={SPAN.half}
               title="Профиль и лимиты"
               subtitle="Действующие ограничения движка: класс устройства × ресурсный профиль"
             >
-              {!sys ? (
-                <LoadingBlock />
-              ) : (
-                <KeyValues
-                  items={[
-                    [
-                      'Профиль',
-                      `${sys.hardware_profile} · ${resourceProfileLabel(sys.resource_profile)}`,
-                    ],
-                    ['Бюджет RAM', mib(sys.limits.ram_budget_mb)],
-                    ['Моделей в памяти', String(sys.limits.max_loaded_models)],
-                    ['Параллельный инференс', String(sys.limits.max_parallel_inference)],
-                    ['Контекст', `${num(sys.limits.max_context_tokens)} токенов`],
-                    ['Очередь', String(sys.limits.queue_capacity)],
-                    ['Макс. уровень модели', sys.limits.max_neural_tier],
-                    ['Кэш промпта рантайма', mib(sys.limits.runtime_cache_ram_mb)],
-                  ]}
-                />
-              )}
+              <QueryView state={system} lines={8}>
+                {(sys) => (
+                  <KeyValueList
+                    items={[
+                      [
+                        'Профиль',
+                        `${sys.hardware_profile} · ${resourceProfileLabel(sys.resource_profile)}`,
+                      ],
+                      ['Бюджет RAM', mib(sys.limits.ram_budget_mb)],
+                      ['Моделей в памяти', String(sys.limits.max_loaded_models)],
+                      ['Параллельный инференс', String(sys.limits.max_parallel_inference)],
+                      ['Контекст', `${num(sys.limits.max_context_tokens)} токенов`],
+                      ['Очередь', String(sys.limits.queue_capacity)],
+                      ['Макс. уровень модели', sys.limits.max_neural_tier],
+                      ['Кэш промпта рантайма', mib(sys.limits.runtime_cache_ram_mb)],
+                    ]}
+                  />
+                )}
+              </QueryView>
             </SectionPanel>
 
-            <div className={`${SPAN.half} flex flex-col gap-(--gap)`}>
+            <div className="flex flex-col gap-4">
               {(h.notes.length > 0 || h.unknown.length > 0) && (
                 <SectionPanel
                   title="Заметки обнаружения"
                   subtitle="Где обнаружение пошло запасным путём или не смогло определить значение"
                 >
-                  <ul className="flex list-disc flex-col gap-1 pl-5 text-caption text-muted-foreground">
+                  <ul className="flex list-disc flex-col gap-1 pl-5 text-xs text-muted-foreground">
                     {h.unknown.map((u) => (
                       <li key={u} className="text-warning">
                         не определено: {u} (значение не используется)
@@ -271,9 +311,9 @@ export function HardwareView() {
                 cli="jafari-nano optimize recommend"
               />
             </div>
-          </>
-        )}
-      </PageGrid>
+          </div>
+        </>
+      )}
     </Page>
   );
 }
