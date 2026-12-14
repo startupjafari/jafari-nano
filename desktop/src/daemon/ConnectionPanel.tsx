@@ -146,7 +146,7 @@ export function ConnectionPanel({ className }: { className?: string }) {
       )}
 
       {s.daemon && s.daemon.log.length > 0 && (
-        <details className="flex flex-col gap-2 text-xs">
+        <details className="text-xs">
           <summary className="cursor-default rounded-lg text-muted-foreground outline-none focus-visible:ring-4 focus-visible:ring-ring/20">
             Вывод демона ({s.daemon.log.length}{' '}
             {plural(s.daemon.log.length, 'строка', 'строки', 'строк')})
