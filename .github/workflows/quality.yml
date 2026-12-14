@@ -1,16 +1,21 @@
 name: Quality gates
 
 # Phase 10 regression gates (datasets/gates.toml, docs/quality/README.md).
-# - push / pull_request: the deterministic `ci` profile (no LLM). Gates that need the
-#   static embedder report `skipped` on a fresh runner; pending gates (a phase not yet
-#   delivered) never count as a pass.
-# - workflow_dispatch: the model-backed `nightly` profile on a runner that has llama.cpp
-#   and the models in ~/.cache/jafari-nano (default label: self-hosted).
+# - push / pull_request: the deterministic `ci` profile (no LLM). The static embedder for
+#   `retrieval` and `semantic-cache-calibration` is fetched (pinned, sha256-verified,
+#   cached); with it the profile runs `--strict` (pending/skipped fail). If the download
+#   fails, those two gates report `skipped` — never a pass — and the run is not strict.
+# - schedule (nightly) / workflow_dispatch: the model-backed `nightly` profile on a hosted
+#   runner: llama.cpp b12859 + Qwen3.5-0.8B for `quality-baseline`. `nano-pipeline` stays
+#   pending until the B-0 test baseline (Qwen3.5-2B, hours of CPU) is stored; dispatch with
+#   `assets: embedder runtime 0.8b 2b` and a self-hosted `runner` for that.
 
 on:
   push:
     branches: [main, develop]
   pull_request:
+  schedule:
+    - cron: '17 2 * * *'
   workflow_dispatch:
     inputs:
       profile:
@@ -19,9 +24,13 @@ on:
         options: [nightly, ci]
         default: nightly
       runner:
-        description: 'Runner label (model-backed gates need ~/.cache/jafari-nano/{runtimes,models,embedders})'
+        description: 'Runner label (hosted ubuntu-24.04 fits the 0.8B baseline; the 2B pipeline needs a bigger/self-hosted one)'
         type: string
-        default: self-hosted
+        default: ubuntu-24.04
+      assets:
+        description: 'scripts/fetch-quality-assets.sh arguments'
+        type: string
+        default: embedder runtime 0.8b
       strict:
         description: 'Treat pending/skipped gates as failures'
         type: boolean
@@ -42,7 +51,7 @@ env:
 jobs:
   deterministic:
     name: gates (ci profile, no models)
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -52,30 +61,73 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: bubblewrap for the code_tests self-check (absent → reported as ungraded warnings)
         run: sudo apt-get update && sudo apt-get install -y bubblewrap || true
+      - name: Cache the static embedder
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/jafari-nano/embedders
+          key: jn-embedder-${{ hashFiles('scripts/fetch-quality-assets.sh') }}
+      - name: Static embedder (blink-multilingual-64M-int8)
+        id: embedder
+        continue-on-error: true
+        run: scripts/fetch-quality-assets.sh embedder
+      - name: Embedder unavailable
+        if: steps.embedder.outcome != 'success'
+        run: echo "::warning::static embedder download failed; retrieval and semantic-cache gates will be skipped (not passed)"
       - run: cargo build --release --locked -p nano-bench --bin nano-bench
       - name: Frozen test split (R-06)
         run: target/release/nano-bench dataset verify datasets/quality/jafari-mix/test
       - name: Regression gates
-        run: target/release/nano-bench gate --profile ci --out-dir target/gates
+        run: >
+          target/release/nano-bench gate --profile ci --out-dir target/gates
+          ${{ steps.embedder.outcome == 'success' && '--strict' || '' }}
       - name: Gate report
         if: always()
         run: cat target/gates/gate-ci.json || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gates-ci
+          path: target/gates/*.json
+          if-no-files-found: ignore
+          retention-days: 14
 
   model-backed:
-    name: gates (${{ inputs.profile }} profile)
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ${{ inputs.runner }}
-    timeout-minutes: 480
+    name: gates (model-backed, nightly profile unless dispatched otherwise)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Rust toolchain (rust-toolchain.toml)
         run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: bubblewrap for the code_tests self-check
+        run: sudo apt-get update && sudo apt-get install -y bubblewrap || true
+      - name: Cache models, runtime and embedder
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/jafari-nano/embedders
+            ~/.cache/jafari-nano/runtimes
+            ~/.cache/jafari-nano/models
+          key: jn-assets-${{ inputs.assets || 'embedder runtime 0.8b' }}-${{ hashFiles('scripts/fetch-quality-assets.sh') }}
+      - name: Fetch pinned assets
+        run: scripts/fetch-quality-assets.sh ${{ inputs.assets || 'embedder runtime 0.8b' }}
       - run: cargo build --release --locked -p nano-bench --bin nano-bench
       - run: cargo build --release --locked -p jafari-nano
       - name: Regression gates
         run: >
-          target/release/nano-bench gate --profile ${{ inputs.profile }} --out-dir target/gates
+          target/release/nano-bench gate --profile ${{ inputs.profile || 'nightly' }} --out-dir target/gates
           ${{ inputs.strict && '--strict' || '' }}
       - name: Gate report
         if: always()
-        run: cat target/gates/gate-${{ inputs.profile }}.json || true
+        run: cat target/gates/gate-${{ inputs.profile || 'nightly' }}.json || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: gates-${{ inputs.profile || 'nightly' }}
+          path: |
+            target/gates/*.json
+            target/gates/*.log
+          if-no-files-found: ignore
+          retention-days: 30
