@@ -116,16 +116,11 @@ const ui = files.filter(([p]) => /\.(tsx|ts)$/.test(p));
  * delete styles/legacy.css, `PageGrid`/`SPAN` and components/data.tsx.
  */
 const LEGACY_FILES = [
-  './daemon/ConnectionPanel.tsx',
   './features/benchmark/BenchmarkView.tsx',
-  './features/dashboard/DashboardView.tsx',
-  './features/hardware/HardwareView.tsx',
   './features/knowledge/KnowledgeView.tsx',
-  './features/memory/MemoryView.tsx',
   './features/models/ModelDetailDialog.tsx',
   './features/models/ModelsView.tsx',
   './features/router/RouterView.tsx',
-  './features/runtimes/RuntimesView.tsx',
 ];
 /** Where the legacy names are defined; they go away together with legacy.css. */
 const LEGACY_HOMES = ['./components/Page.tsx', './shared/lib/utils.ts'];
