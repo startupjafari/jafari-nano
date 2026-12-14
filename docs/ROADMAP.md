@@ -44,7 +44,7 @@ PR #9–#20.
 | 7 Knowledge | ✅ | — (118k фрагментов: +12.0 MiB при бюджете 30 MiB, R@5/MRR@10 без изменений; PHASE-7) |
 | 8 Memory/Cache | ✅ | запас semantic cache минимальный |
 | 9 Optimization | ✅ ⚠️ | на стенде 2C/4T записи формально `noisy`; нет VPS/ARM |
-| 10 Quality | ⚠️ | гипотеза: все смоуки на test — `refuted` (+10.1 п.п., CPU 1.30× при цели 3×); полный прогон 2207 задач — на hosted runner, шумный. Калибровка судьи выполнена: ни один класс не допущен (κ 0.32 / 0.53) |
+| 10 Quality | ⚠️ | гипотеза **опровергнута** на полном test (2207 задач, hosted runner, шумный): качество +6.4 п.п., CPU 1.24× [1.15, 1.34] при цели 3×; в прогоне 220 отказов 429, харнесс исправлен. Калибровка судьи выполнена: ни один класс не допущен (κ 0.32 / 0.53) |
 | 11 CLI/API | ✅ | — (RSS в простое 9.3 MiB при цели < 15 МБ; регрессионный тест 11 MiB; PHASE-11 §5) |
 | 12 Desktop | ✅ ⚠️ | окно Tauri на Windows/macOS вручную не открывалось (сборка и тесты sidecar на трёх ОС — в CI). UI на дизайн-системе StudentHub (`desktop/DESIGN_RULES.md`) |
 | 14 Production | ⚠️ частично | сделано: пакеты CLI (tar.gz/zip, deb/rpm x86_64 и arm64, systemd user unit), Desktop (deb/rpm/AppImage, NSIS/MSI, dmg), SBOM, `SHA256SUMS`, workflow `Release` (черновик по тегу). Не сделано: подпись (нужны сертификаты владельца, `docs/release/SIGNING.md`), soak 24 ч, гейты на реальном железе A–C |
