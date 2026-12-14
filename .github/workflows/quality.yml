@@ -92,7 +92,7 @@ jobs:
           retention-days: 14
 
   model-backed:
-    name: gates (${{ inputs.profile || 'nightly' }} profile)
+    name: gates (model-backed, nightly profile unless dispatched otherwise)
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 340
