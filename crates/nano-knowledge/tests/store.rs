@@ -140,6 +140,34 @@ fn reindex_rechunks_and_reembeds() {
     assert!(!r.hits.is_empty());
 }
 
+/// The dense index keeps 1-bit sketches in RAM (dim/8 + 12 bytes per chunk, not the int8
+/// vectors), and re-scores sketch candidates exactly: with more chunks than the re-scoring
+/// pool, the chunk with the query's text still comes first.
+#[test]
+fn dense_index_holds_sketches_and_rescores_exactly() {
+    let store = store();
+    let t = TenantId::local();
+    let mut state = 0x2545_f491_4f6c_dd1du64;
+    let mut word = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        format!("w{:04}", state % 400)
+    };
+    let mut texts = Vec::new();
+    for i in 0..600 {
+        let text = (0..6).map(|_| word()).collect::<Vec<_>>().join(" ");
+        add(&store, &t, "default", &format!("d{i}.txt"), text.as_bytes());
+        texts.push(text);
+    }
+    let r = store.search(&t, &texts[123], &SearchOptions { k: 3, ..opts(SearchMode::Dense) }).unwrap();
+    assert_eq!(r.hits[0].source, "d123.txt");
+    assert!(r.hits.windows(2).all(|w| w[0].dense_score >= w[1].dense_score));
+    let chunks = store.stats(Some(&t)).unwrap().chunks as usize;
+    assert_eq!(chunks, 600);
+    assert_eq!(store.cached_vector_bytes(), chunks * (64 / 8 + 8 + 4));
+}
+
 #[test]
 fn file_store_persists_and_detects_embedder_change() {
     let dir = tempfile::tempdir().unwrap();
