@@ -156,12 +156,14 @@ describe('Dashboard', () => {
       fx.readyFull,
     );
     render(<DashboardView />);
-    const model = await screen.findByRole('group', { name: 'Загруженная модель' });
-    expect(model).toHaveTextContent('qwen3.5-2b-q4');
+    // Tiles render with their labels at once (a skeleton in place of the number) and fill
+    // in as each source answers, so wait for the value rather than for the tile.
+    const model = screen.getByRole('group', { name: 'Загруженная модель' });
+    expect(await within(model).findByText('qwen3.5-2b-q4')).toBeInTheDocument();
     // Router stats without EngineStats: no token rate is invented.
     const tps = screen.getByRole('group', { name: 'Токенов в секунду' });
+    expect(await within(tps).findByText('GET /api/v1/stats')).toBeInTheDocument();
     expect(tps).toHaveTextContent('—');
-    expect(tps).toHaveTextContent('GET /api/v1/stats');
     // CPU needs two samples: one poll is not enough to compute it.
     expect(screen.getByRole('group', { name: 'CPU демона' })).toHaveTextContent('—');
   });

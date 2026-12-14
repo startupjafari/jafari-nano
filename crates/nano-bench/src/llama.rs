@@ -417,6 +417,19 @@ impl Http {
         Ok(r.status().as_u16())
     }
 
+    /// GET `path`: `(status, body as JSON or as a string)` (10 s timeout).
+    pub async fn get_raw(&self, path: &str) -> BenchResultT<(u16, Value)> {
+        let rb = self.client.get(format!("{}{path}", self.base)).timeout(Duration::from_secs(10));
+        let rb = match &self.api_key {
+            Some(k) => rb.bearer_auth(k),
+            None => rb,
+        };
+        let r = rb.send().await.map_err(|e| BenchError::Http(e.to_string()))?;
+        let status = r.status().as_u16();
+        let text = r.text().await.map_err(|e| BenchError::Http(e.to_string()))?;
+        Ok((status, serde_json::from_str(&text).unwrap_or(Value::String(text))))
+    }
+
     /// Non-streaming OpenAI-compatible chat completion.
     pub async fn chat(&self, body: &Value) -> BenchResultT<GenResult> {
         let t0 = Instant::now();

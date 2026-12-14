@@ -386,12 +386,14 @@ pub struct ClassSummary {
     pub cpu_s_per_correct: Option<f64>,
 }
 
-fn pctl(mut v: Vec<f64>, q: f64) -> f64 {
+/// Percentile `p` in **percent** (0–100) of unsorted values; NaN when empty.
+fn pctl(mut v: Vec<f64>, p: f64) -> f64 {
     if v.is_empty() {
         return f64::NAN;
     }
     v.sort_by(f64::total_cmp);
-    percentile_sorted(&v, q)
+    // `percentile_sorted` takes a fraction (and clamps): passing percent returned the max.
+    percentile_sorted(&v, p / 100.0)
 }
 
 fn cpu_per_correct(tasks: &[&ArmTask]) -> (Option<f64>, Option<f64>) {
@@ -680,6 +682,65 @@ async fn wait_ready(http: &Http, timeout: Duration) -> BenchResultT<()> {
     }
 }
 
+/// Decide from the server's `/ready`, `/api/v1/system` and (for collection tasks)
+/// `/api/v1/knowledge/collections` whether a Nano arm can measure anything: `model: auto`
+/// needs the orchestrator (a daemon that fell back to pinned models answers `unsupported`),
+/// and `reference` collection tasks need the collection ingested (else every such task
+/// would fail for a setup reason, not a quality one). Returns what is recorded under
+/// `nano.server`.
+pub fn check_nano_server(
+    ready: &Value,
+    system: &Value,
+    collections: Option<&Value>,
+    nano_model: &str,
+    collection: &str,
+) -> Result<Value, String> {
+    let engine = system["engine"].as_str().unwrap_or("unknown").to_string();
+    let router = ready["capabilities"]["router"].as_bool().unwrap_or(false);
+    if nano_model == "auto" && !router {
+        let notes =
+            ready["notes"].as_array().map(|n| n.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; "));
+        return Err(format!(
+            "the Nano server has no router (engine `{engine}`): `model: auto` would be unsupported{}",
+            notes.filter(|n| !n.is_empty()).map(|n| format!(" ({n})")).unwrap_or_default()
+        ));
+    }
+    let mut out = json!({"engine": engine, "router": router, "version": system["version"]});
+    if let Some(c) = collections {
+        let docs = c["collections"]
+            .as_array()
+            .and_then(|a| a.iter().find(|x| x["name"] == collection))
+            .and_then(|x| x["documents"].as_u64())
+            .unwrap_or(0);
+        if docs == 0 {
+            return Err(format!(
+                "collection `{collection}` is empty or missing on the Nano server (ingest first: \
+                 jafari-nano knowledge add datasets/knowledge/corpus --collection {collection})"
+            ));
+        }
+        out["collection"] = json!({"name": collection, "documents": docs});
+    }
+    Ok(out)
+}
+
+async fn probe_nano_server(http: &Http, tasks: &[Task], o: &HypothesisOpts) -> Result<Value, String> {
+    let get = |path: &'static str| async move {
+        match http.get_raw(path).await {
+            Ok((200, v)) => Ok(v),
+            Ok((s, v)) => Err(format!("GET {path}: HTTP {s}: {}", v["error"]["message"].as_str().unwrap_or(""))),
+            Err(e) => Err(format!("GET {path}: {e}")),
+        }
+    };
+    let ready = get("/ready").await?;
+    let system = get("/api/v1/system").await?;
+    let collections = if o.collection_mode == "reference" && tasks.iter().any(Task::needs_collection) {
+        Some(get("/api/v1/knowledge/collections").await?)
+    } else {
+        None
+    };
+    check_nano_server(&ready, &system, collections.as_ref(), &o.nano_model, &o.nano_collection)
+}
+
 // ------------------------------------------------------------------ main flow
 
 pub async fn run(o: &HypothesisOpts) -> BenchResultT<Value> {
@@ -733,6 +794,7 @@ pub async fn run(o: &HypothesisOpts) -> BenchResultT<Value> {
     let modes: Vec<String> = o.modes.split(',').map(|m| m.trim().to_string()).filter(|m| !m.is_empty()).collect();
     let mut nano_runs: BTreeMap<String, Vec<ArmTask>> = BTreeMap::new();
     let mut nano_status = "pending: no --nano-endpoint or --nano-cmd".to_string();
+    let mut nano_server = Value::Null;
     if o.skip_nano {
         nano_status = "skipped (--skip-nano)".into();
     } else if o.nano_endpoint.is_some() || o.nano_cmd.is_some() {
@@ -750,10 +812,14 @@ pub async fn run(o: &HypothesisOpts) -> BenchResultT<Value> {
             _ => unreachable!(),
         };
         let http = Http::new(&base, o.nano_api_key.clone())?;
-        let ready = wait_ready(&http, Duration::from_secs(o.nano_ready_timeout_s)).await;
+        let ready = match wait_ready(&http, Duration::from_secs(o.nano_ready_timeout_s)).await {
+            Ok(()) => probe_nano_server(&http, &tasks, o).await,
+            Err(e) => Err(e.to_string()),
+        };
         match ready {
             Err(e) => nano_status = format!("error: {e}"),
-            Ok(()) => {
+            Ok(server) => {
+                nano_server = server;
                 for m in &modes {
                     let arm =
                         run_arm(&http, &tasks, &Target::Nano { mode: m, o }, &naive, pid, &format!("nano/{m}")).await;
@@ -795,7 +861,7 @@ pub async fn run(o: &HypothesisOpts) -> BenchResultT<Value> {
         "env": env,
         "noise": {"before": noise0, "after": noise1, "max_quiet_load": o.common.max_quiet_load, "noisy": noisy},
         "b0": b0.as_ref().map(|a| json!({"meta": b0_meta, "summary": summarize(a)})),
-        "nano": {"status": nano_status, "endpoint": o.nano_endpoint, "cmd": o.nano_cmd,
+        "nano": {"status": nano_status, "endpoint": o.nano_endpoint, "cmd": o.nano_cmd, "server": nano_server,
             "sampling": if o.nano_cmd.is_some() && o.nano_endpoint.is_none() {
                 format!("greedy ({}={})", GREEDY_ENV.0, GREEDY_ENV.1)
             } else {
@@ -909,6 +975,28 @@ mod tests {
     }
 
     #[test]
+    fn percentiles_and_intervals_are_not_the_maximum() {
+        let v: Vec<f64> = (1..=100).map(f64::from).collect();
+        assert!((pctl(v.clone(), 50.0) - 50.5).abs() < 1e-9);
+        assert!((pctl(v.clone(), 2.5) - 3.475).abs() < 1e-9);
+        assert!((pctl(v, 97.5) - 97.525).abs() < 1e-9);
+        // Nano better on 1 task of 4: the bootstrap CI of Δ must straddle the point estimate
+        // and include 0 (resamples without that task), not collapse onto the maximum.
+        let b0 = vec![t(0, true, 2.0), t(1, true, 2.0), t(2, false, 2.0), t(3, false, 2.0)];
+        let nano = vec![t(0, true, 0.5), t(1, true, 0.5), t(2, true, 0.5), t(3, false, 0.5)];
+        let c = compare_arms("standard", &b0, &nano, 3.0, 0.02, 2000);
+        assert!((c.delta_accuracy - 0.25).abs() < 1e-9);
+        let [lo, hi] = c.delta_accuracy_ci95;
+        assert!(lo <= 0.0 && (0.25..=1.0).contains(&hi), "{lo} {hi}");
+        // Latency p50 of an arm is its median, not its slowest request.
+        let mut arm: Vec<ArmTask> = (0..5).map(|i| t(i, true, 1.0)).collect();
+        for (i, a) in arm.iter_mut().enumerate() {
+            a.latency_ms = 10.0 * (i + 1) as f64;
+        }
+        assert!((summarize(&arm).latency_ms_p50 - 30.0).abs() < 1e-9);
+    }
+
+    #[test]
     fn nano_body_reference_mode_sends_collection_only() {
         let task: Task = serde_json::from_value(json!({"id": "s1", "suite": "s", "split": "test", "class": "search",
             "lang": "ru", "input": "Вопрос?", "expected": "x", "check": {"type": "contains_any", "values": ["x"]},
@@ -958,5 +1046,30 @@ mod tests {
         };
         let b0 = request_body(&task, &Target::B0 { settings: &settings }, &naive);
         assert!(b0.to_string().contains("DOCS\\n\\nВопрос?"), "{b0}");
+    }
+
+    #[test]
+    fn nano_server_preflight() {
+        let ready = json!({"ready": true, "capabilities": {"chat": true, "router": true}, "notes": []});
+        let system = json!({"engine": "nano-engine", "version": "0.1.0"});
+        let cols = json!({"tenant": "local", "collections": [{"name": "corpus", "documents": 12}]});
+        let ok = check_nano_server(&ready, &system, Some(&cols), "auto", "corpus").unwrap();
+        assert_eq!(ok["engine"], "nano-engine");
+        assert_eq!(ok["collection"]["documents"], 12);
+        // No collection tasks: the collection list is not consulted.
+        assert!(check_nano_server(&ready, &system, None, "auto", "corpus").unwrap()["collection"].is_null());
+        // A missing or empty collection would fail every collection task for a setup reason.
+        let e = check_nano_server(&ready, &system, Some(&cols), "auto", "kb").unwrap_err();
+        assert!(e.contains("`kb`") && e.contains("knowledge add"), "{e}");
+        let empty = json!({"collections": [{"name": "corpus", "documents": 0}]});
+        assert!(check_nano_server(&ready, &system, Some(&empty), "auto", "corpus").is_err());
+        // The pinned-model fallback cannot serve `auto`.
+        let pinned = json!({"capabilities": {"chat": true, "router": false},
+            "notes": ["the Nano engine could not be built: classifier file unreadable"]});
+        let sys = json!({"engine": "pinned-model"});
+        let e = check_nano_server(&pinned, &sys, None, "auto", "corpus").unwrap_err();
+        assert!(e.contains("pinned-model") && e.contains("classifier file unreadable"), "{e}");
+        // ...but a pinned model id is fine.
+        assert!(check_nano_server(&pinned, &sys, None, "smol", "corpus").is_ok());
     }
 }
