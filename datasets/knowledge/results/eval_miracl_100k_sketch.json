@@ -1,0 +1,190 @@
+{
+  "config": {
+    "candidates": 50,
+    "chunk_overlap_tokens": 40,
+    "chunk_tokens": 300,
+    "rrf_k": 60,
+    "variants": [
+      {
+        "bm25_weight": 1.0,
+        "min_dense_score": 0.0,
+        "mode": "bm25",
+        "name": "bm25"
+      },
+      {
+        "bm25_weight": 1.0,
+        "min_dense_score": 0.0,
+        "mode": "dense",
+        "name": "dense"
+      },
+      {
+        "bm25_weight": 1.0,
+        "min_dense_score": 0.0,
+        "mode": "hybrid",
+        "name": "hybrid"
+      },
+      {
+        "bm25_weight": 0.5,
+        "min_dense_score": 0.0,
+        "mode": "hybrid",
+        "name": "hybrid_w0.5"
+      },
+      {
+        "bm25_weight": 0.25,
+        "min_dense_score": 0.0,
+        "mode": "hybrid",
+        "name": "hybrid_w0.25"
+      },
+      {
+        "bm25_weight": 1.0,
+        "min_dense_score": 0.30000001192092896,
+        "mode": "hybrid",
+        "name": "hybrid_floor0.30"
+      },
+      {
+        "bm25_weight": 0.25,
+        "min_dense_score": 0.30000001192092896,
+        "mode": "hybrid",
+        "name": "hybrid_w0.25_floor0.30"
+      },
+      {
+        "bm25_weight": 1.0,
+        "min_dense_score": 0.30000001192092896,
+        "mode": "dense",
+        "name": "dense_floor0.30"
+      }
+    ]
+  },
+  "embedder": "static:blink-multilingual-64M-int8",
+  "embedder_load_s": 0.114316071,
+  "host": {
+    "loadavg": "2.02 3.12 3.64 1/883 3473254"
+  },
+  "miracl_ru_distractors": {
+    "cached_vector_bytes": 5204056,
+    "chunks": 118274,
+    "distractors": 90000,
+    "index_bytes": 311050240,
+    "ingest": {
+      "chunks_per_s": 821.1837500798175,
+      "docs_per_s": 704.9360580461805,
+      "mb_per_s": 0.5593514825979699,
+      "seconds": 144.028665921
+    },
+    "metrics": {
+      "bm25": {
+        "doc_recall@5": 0.8059105431309904,
+        "latency_ms_p50": 8.951745,
+        "latency_ms_p95": 15.322904,
+        "mrr@10": 0.6078515644809585,
+        "n": 1252,
+        "ndcg@10": 0.5852918325200287,
+        "passage_recall@5": 0.5977103301384448,
+        "recall@5": 0.8059105431309904
+      },
+      "dense": {
+        "doc_recall@5": 0.762779552715655,
+        "latency_ms_p50": 9.291243,
+        "latency_ms_p95": 13.777813,
+        "mrr@10": 0.54869985800497,
+        "n": 1252,
+        "ndcg@10": 0.5212233607744523,
+        "passage_recall@5": 0.5477103301384448,
+        "recall@5": 0.762779552715655
+      },
+      "dense_floor0.30": {
+        "doc_recall@5": 0.762779552715655,
+        "latency_ms_p50": 9.305142,
+        "latency_ms_p95": 14.28731,
+        "mrr@10": 0.54869985800497,
+        "n": 1252,
+        "ndcg@10": 0.5211150125528609,
+        "passage_recall@5": 0.5477103301384448,
+        "recall@5": 0.762779552715655
+      },
+      "hybrid": {
+        "doc_recall@5": 0.8154952076677316,
+        "latency_ms_p50": 12.427921,
+        "latency_ms_p95": 19.336479999999998,
+        "mrr@10": 0.6075704269993415,
+        "n": 1252,
+        "ndcg@10": 0.5906701827687793,
+        "passage_recall@5": 0.6023828541001066,
+        "recall@5": 0.8154952076677316
+      },
+      "hybrid_floor0.30": {
+        "doc_recall@5": 0.8162939297124601,
+        "latency_ms_p50": 12.306322,
+        "latency_ms_p95": 19.484378,
+        "mrr@10": 0.6080518788985249,
+        "n": 1252,
+        "ndcg@10": 0.591015860442502,
+        "passage_recall@5": 0.6030750798722047,
+        "recall@5": 0.8162939297124601
+      },
+      "hybrid_w0.25": {
+        "doc_recall@5": 0.7963258785942492,
+        "latency_ms_p50": 12.314622,
+        "latency_ms_p95": 18.278282,
+        "mrr@10": 0.5884581495004824,
+        "n": 1252,
+        "ndcg@10": 0.5661367725473311,
+        "passage_recall@5": 0.5870340788072421,
+        "recall@5": 0.7963258785942492
+      },
+      "hybrid_w0.25_floor0.30": {
+        "doc_recall@5": 0.7963258785942492,
+        "latency_ms_p50": 12.358524,
+        "latency_ms_p95": 18.809578000000002,
+        "mrr@10": 0.5886356432881998,
+        "n": 1252,
+        "ndcg@10": 0.566580997924506,
+        "passage_recall@5": 0.5867678381256659,
+        "recall@5": 0.7963258785942492
+      },
+      "hybrid_w0.5": {
+        "doc_recall@5": 0.8091054313099042,
+        "latency_ms_p50": 12.376722999999998,
+        "latency_ms_p95": 18.063686999999998,
+        "mrr@10": 0.5909557406562208,
+        "n": 1252,
+        "ndcg@10": 0.5755386845159542,
+        "passage_recall@5": 0.6008652822151223,
+        "recall@5": 0.8091054313099042
+      }
+    },
+    "note": "recall@5 = share of queries with a relevant passage in the top 5 (success@5); passage_recall@5 = relevant passages found in top 5 / min(5, #relevant)",
+    "passages": 101531,
+    "queries": 1252,
+    "raw_mib": 80.56264781951904,
+    "reused_index": false,
+    "rss": {
+      "after_ingest": {
+        "hwm_mib": 98.3984375,
+        "rss_mib": 98.3984375
+      },
+      "after_search": {
+        "hwm_mib": 101.89453125,
+        "rss_mib": 101.89453125
+      },
+      "before_ingest": {
+        "hwm_mib": 89.9296875,
+        "rss_mib": 89.9296875
+      }
+    }
+  },
+  "rss": {
+    "after_embedder_load": {
+      "hwm_mib": 87.703125,
+      "rss_mib": 87.703125
+    },
+    "end": {
+      "hwm_mib": 101.86328125,
+      "rss_mib": 101.86328125
+    },
+    "start": {
+      "hwm_mib": 3.5390625,
+      "rss_mib": 3.32421875
+    }
+  }
+}

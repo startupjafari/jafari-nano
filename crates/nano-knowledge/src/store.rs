@@ -2,7 +2,8 @@
 //!
 //! - `kn_documents` — one row per document: tenant, collection, source name, type,
 //!   content hash (dedup), extracted text and headings (for re-indexing).
-//! - `kn_chunks` — chunk text, byte offsets, heading path, int8 vector + scale.
+//! - `kn_chunks` — chunk text, byte offsets, heading path, int8 vector + scale (RAM keeps
+//!   only 1-bit sketches of the vectors, see [`VectorSet`]).
 //! - `kn_fts` — contentless FTS5 (bm25) over the stemmed column; rowid = chunk id.
 //! - `kn_meta` — schema version and the embedder the stored vectors belong to.
 //!
@@ -15,7 +16,7 @@ use crate::extract::pdf::PdfExtractor;
 use crate::extract::{DocType, ExtractLimits, ExtractedDoc, Heading, detect, extract_non_pdf};
 use crate::paths::{PathPolicy, read_limited, resolve, walk};
 use crate::search::{Reranker, SearchHit, SearchMode, SearchOptions, SearchResults, rrf_weighted};
-use crate::vector::{QVec, VectorSet, from_blob, quantize, to_blob};
+use crate::vector::{QVec, VectorSet, from_blob, quantize, rank_exact, to_blob};
 use nano_core::config::KnowledgeConfig;
 use nano_core::{EmbedKind, Embedder, NanoError, NanoResult, TenantId};
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
@@ -37,6 +38,10 @@ const BM25_PREFETCH: usize = 4;
 const BM25_MAX_DF_SHARE: f64 = 0.05;
 /// Below this many chunks every query term is kept (nothing to gain).
 const BM25_PRUNE_MIN_ROWS: i64 = 2000;
+/// Dense search re-scores this many times `limit` sketch candidates (at least
+/// [`DENSE_POOL_MIN`]) with the exact int8 vectors (see [`VectorSet`]).
+const DENSE_POOL_FACTOR: usize = 8;
+const DENSE_POOL_MIN: usize = 256;
 
 const SCHEMA: &str = r#"
 CREATE TABLE IF NOT EXISTS kn_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -983,37 +988,74 @@ impl KnowledgeStore {
         let Some(qv) = qv.into_iter().next() else { return Ok(Vec::new()) };
         let q = quantize(&qv);
         let set = self.tenant_vectors(tenant, emb.dim())?;
-        Ok(set.search(&q, limit, collections))
+        let pool = set.preselect(&q, limit.saturating_mul(DENSE_POOL_FACTOR).max(DENSE_POOL_MIN), collections);
+        let rows = self.exact_vectors(tenant, &pool)?;
+        Ok(rank_exact(&q, &rows, limit))
     }
 
-    /// In-memory int8 matrix of a tenant (loaded once, dropped on writes).
+    /// Sketches of a tenant's vectors (built once, dropped on writes).
     fn tenant_vectors(&self, tenant: &TenantId, dim: usize) -> NanoResult<Arc<VectorSet>> {
         if let Some(v) = self.vectors.lock().unwrap_or_else(|e| e.into_inner()).get(tenant.as_str()) {
             return Ok(v.clone());
         }
-        let mut set = VectorSet::new(dim);
-        {
+        let set = {
             let conn = self.conn();
+            let rows: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM kn_chunks WHERE tenant = ?1 AND vec IS NOT NULL",
+                    [tenant.as_str()],
+                    |r| r.get(0),
+                )
+                .map_err(db)?;
+            let mut set = VectorSet::with_capacity(dim, rows.max(0) as usize);
             let mut st = conn
                 .prepare_cached(
-                    "SELECT id, collection, vec, vec_scale FROM kn_chunks WHERE tenant = ?1 AND vec IS NOT NULL ORDER BY id",
+                    "SELECT id, collection, vec FROM kn_chunks WHERE tenant = ?1 AND vec IS NOT NULL ORDER BY id",
                 )
                 .map_err(db)?;
             let mut rows = st.query([tenant.as_str()]).map_err(db)?;
+            let mut buf: Vec<i8> = Vec::with_capacity(dim);
             while let Some(r) = rows.next().map_err(db)? {
                 let id: i64 = r.get(0).map_err(db)?;
-                let coll: String = r.get(1).map_err(db)?;
-                let blob: Vec<u8> = r.get(2).map_err(db)?;
-                let scale: f64 = r.get(3).map_err(db)?;
-                set.push(id, &coll, &from_blob(&blob), scale as f32);
+                let coll = r.get_ref(1).map_err(db)?.as_str().map_err(|e| db(e.into()))?;
+                let blob = r.get_ref(2).map_err(db)?.as_blob().map_err(|e| db(e.into()))?;
+                buf.clear();
+                buf.extend(blob.iter().map(|&x| x as i8));
+                set.push(id, coll, &buf);
             }
-        }
+            set
+        };
         let set = Arc::new(set);
         self.vectors.lock().unwrap_or_else(|e| e.into_inner()).insert(tenant.to_string(), set.clone());
         Ok(set)
     }
 
-    /// Bytes held by cached vector matrices (for RAM accounting).
+    /// int8 vectors and scales of `ids` (re-scoring of sketch candidates), in no order.
+    fn exact_vectors(&self, tenant: &TenantId, ids: &[i64]) -> NanoResult<Vec<(i64, Vec<i8>, f32)>> {
+        let mut out = Vec::with_capacity(ids.len());
+        if ids.is_empty() {
+            return Ok(out);
+        }
+        let conn = self.conn();
+        let mut st = conn
+            .prepare_cached("SELECT vec, vec_scale FROM kn_chunks WHERE id = ?1 AND tenant = ?2 AND vec IS NOT NULL")
+            .map_err(db)?;
+        for &id in ids {
+            let row = st
+                .query_row(params![id, tenant.as_str()], |r| {
+                    let blob = r.get_ref(0)?.as_blob().map_err(rusqlite::Error::from)?;
+                    Ok((from_blob(blob), r.get::<_, f64>(1)? as f32))
+                })
+                .optional()
+                .map_err(db)?;
+            if let Some((v, scale)) = row {
+                out.push((id, v, scale));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Bytes held by cached vector sketches (for RAM accounting).
     pub fn cached_vector_bytes(&self) -> usize {
         self.vectors.lock().unwrap_or_else(|e| e.into_inner()).values().map(|v| v.bytes()).sum()
     }
