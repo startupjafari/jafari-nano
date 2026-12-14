@@ -117,7 +117,6 @@ const ui = files.filter(([p]) => /\.(tsx|ts)$/.test(p));
  */
 const LEGACY_FILES = [
   './daemon/ConnectionPanel.tsx',
-  './features/api/ApiView.tsx',
   './features/benchmark/BenchmarkView.tsx',
   './features/dashboard/DashboardView.tsx',
   './features/hardware/HardwareView.tsx',
