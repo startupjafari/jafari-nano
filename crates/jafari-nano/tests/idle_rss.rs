@@ -34,6 +34,32 @@ fn status_kib(pid: u32, key: &str) -> u64 {
         .unwrap_or_else(|| panic!("{key} missing"))
 }
 
+/// Resident KiB per mapping with at least 64 KiB, largest first (for the failure message).
+fn smaps_summary(pid: u32) -> String {
+    let smaps = std::fs::read_to_string(format!("/proc/{pid}/smaps")).unwrap_or_default();
+    let mut rows = Vec::new();
+    let mut header = String::new();
+    for line in smaps.lines() {
+        let mut f = line.split_whitespace();
+        match f.next() {
+            Some("Rss:") => {
+                let kib: u64 = f.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+                if kib >= 64 {
+                    rows.push((kib, header.clone()));
+                }
+            }
+            Some(first) if first.contains('-') && first.chars().all(|c| c.is_ascii_hexdigit() || c == '-') => {
+                let perms = f.next().unwrap_or("");
+                let path = line.split_whitespace().nth(5).unwrap_or("[anon]");
+                header = format!("{perms} {path}");
+            }
+            _ => {}
+        }
+    }
+    rows.sort_by(|a, b| b.0.cmp(&a.0));
+    rows.iter().map(|(k, h)| format!("  {k:>6} KiB  {h}\n")).collect()
+}
+
 fn wait_for(path: &Path, timeout: Duration) {
     let start = Instant::now();
     while start.elapsed() < timeout {
@@ -86,10 +112,11 @@ fn serve_idle_rss() {
     let rss = status_kib(pid, "VmRSS:");
     let anon = status_kib(pid, "RssAnon:");
     let file = status_kib(pid, "RssFile:");
+    let summary = smaps_summary(pid);
     let _ = child.kill();
     let _ = child.wait();
 
-    println!("{}: idle RSS {rss} KiB (anon {anon} KiB, file {file} KiB)", bin.display());
+    println!("{}: idle RSS {rss} KiB (anon {anon} KiB, file {file} KiB)\n{summary}", bin.display());
     assert!(anon <= MAX_ANON_KIB, "idle anonymous memory {anon} KiB > {MAX_ANON_KIB} KiB");
     if optimized {
         assert!(rss < MAX_RSS_KIB, "idle RSS {rss} KiB >= {MAX_RSS_KIB} KiB");
