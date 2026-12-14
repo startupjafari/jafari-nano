@@ -231,6 +231,7 @@ mod tests {
         let e = Environment::capture();
         assert!(e.host_logical_cpus >= 1);
         assert!(e.default_threads() >= 1);
-        assert!(!e.kernel.is_empty());
+        // The kernel release comes from /proc (Linux only).
+        assert_eq!(!e.kernel.is_empty(), cfg!(target_os = "linux"));
     }
 }

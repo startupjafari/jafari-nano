@@ -836,9 +836,11 @@ command = ["true"]
         assert_eq!(r.gates[0].status, GateStatus::Skipped, "{:?}", r.gates[0]);
         assert!(r.gates[0].checks[1].noisy);
         // Huge quiet_load: the host counts as quiet → the timing failure is a failure.
+        // Without /proc/loadavg (non-Linux) the load is unknown and the host stays noisy.
         std::fs::write(&f, body("1e9")).unwrap();
         let r = run(&f, &load(&f).unwrap(), "ci", &o).unwrap();
-        assert_eq!(r.gates[0].status, GateStatus::Fail);
+        let quiet = if cfg!(target_os = "linux") { GateStatus::Fail } else { GateStatus::Skipped };
+        assert_eq!(r.gates[0].status, quiet);
     }
 
     #[test]
