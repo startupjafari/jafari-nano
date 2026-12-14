@@ -17,8 +17,8 @@
 | `desktop/src/api/` | Типизированный клиент API v1: `client.ts` (единственный модуль с сетью), `types.ts` (wire-типы по исходникам `nano-api` и `docs/api/openapi.json`), `sse.ts` (инкрементальный SSE-парсер), `errors.ts` (`NanoApiError` по конверту `{error:{code,…}}`), `metrics.ts` (парсер Prometheus `/metrics`), `router.ts` (нормализация `router/stats`), `jobs.ts` (ожидание задач с backoff) |
 | `desktop/src/daemon/` | `bridge.ts` — единственный вызов IPC (4 команды); `store.ts` — подключение (Tauri или браузер), опрос `/health` и `/ready`, переподключение; `ConnectionPanel.tsx` — экран «нет связи» |
 | `desktop/src/features/*` | 11 разделов ТЗ §10 |
-| `desktop/src/shared/ui`, `src/styles` | Кит Jafari Terminal (StudentHub), **скопирован** (ADR-0017 Terminal): кнопки, поля, Select, Dialog/AlertDialog на Radix, SectionPanel, PageHeader, SegmentedTabs, токены, Inter |
-| `desktop/src/components/` | Общие состояния: `LoadingBlock`, `ErrorState` (код ошибки + повтор), `Unavailable` (что нет в API и какой эндпоинт нужен), `QueryView`, KPI `Stat`, таблицы, полосы |
+| `desktop/src/shared/ui`, `src/styles` | Кит и токены **StudentHub** (`apps/web/src/shared/ui`, `globals.css`), перенесены почти дословно: кнопки, поля, Select, Modal/Dialog/AlertDialog/useConfirm, Table, MetricTile, SectionPanel, SettingRow, PageHeader, SegmentedTabs, состояния, набор `chart` (палитра, Meter, BarList), Inter. Правила — `desktop/DESIGN_RULES.md`, перевод экранов — `desktop/DESIGN_MIGRATION.md` (§1.4) |
+| `desktop/src/components/` | Доменные сборки над китом: `Page` (каркас страницы StudentHub), `QueryView`/`ErrorState`/`Unavailable`/`OfflineHint` (асинхронная область с ошибками демона), `JobCard`, `useApiErrorToast`; `data.tsx` (`Stat`, `Table`, …) — переходные обёртки, удаляются после перевода экранов |
 | `desktop/src-tauri/` | Оболочка: `daemon.rs` (поиск/запуск/остановка демона), `probe.rs` (`GET /health` по loopback на std::net), `paths.rs` (data dir, config, порт, CORS, поиск бинарника), `lib.rs` (команды, выход), capabilities, CSP |
 | `desktop/e2e/` | Playwright: mock-демон, запуск настоящего `serve`, спеки, скриншоты |
 
@@ -71,6 +71,28 @@ CLI-командой, которая показывает это сейчас. �
 - **CORS.** Webview — кросс-доменный клиент демона. Для sidecar origins задаются через
   env. Если внешний демон отвечает оболочке, но не webview, UI показывает
   `corsBlocked` и готовый фрагмент `config.toml`.
+
+### 1.4 Дизайн-система StudentHub
+
+Desktop переведён на визуальный язык и правила компонентов StudentHub
+(`studenthub/docs/DESIGN_SYSTEM.md`): токены цвета, радиус `0.625rem` и его шкала, шкала
+контролов 32/36/40/44, ореол фокуса, поверхности кольцом, токены движения — из
+`globals.css` StudentHub; кит `shared/ui` перенесён из StudentHub почти дословно
+(`next-intl`/`next/link` заменены шимами), недостающее (`Table`, `MetricTile`, `Modal`,
+`useConfirm`, `Alert`, `Progress`, `ErrorState`, `SettingRow`, `KeyValueList`, `chart`)
+добавлено. Сетка Jafari Terminal (24/28/32/40, `tokens.css`, `desktop.css`) удалена.
+Оболочка окна (`AppShell`) переведена; экраны переводятся по `desktop/DESIGN_MIGRATION.md`,
+до перевода работают через временные псевдонимы (`styles/legacy.css`, `PageGrid`,
+`components/data.tsx`).
+
+Отклонения от StudentHub (окно вместо адаптивного веба, курсор-стрелка, выделение текста,
+один язык, нет маршрутов, моноширинный для технических значений и др.) перечислены с
+причинами в `desktop/DESIGN_RULES.md` §10. Проверки: блок «design system» в
+`src/architecture.test.ts` (импорты слоёв, `radix-ui` только в ките, только токены цвета,
+лестница зазоров, шкала z-index, храповые списки `LEGACY_FILES`/`RAW_CONTROL_FILES`,
+которые только сокращаются), ESLint `no-restricted-imports`, тесты кита StudentHub
+(контраст токенов, таблица, вкладки). Попутно исправлена проверка «только loopback» для
+стилей: Vitest подменял CSS пустой строкой, и стили проверялись вхолостую.
 
 ## 2. Критерии выхода
 

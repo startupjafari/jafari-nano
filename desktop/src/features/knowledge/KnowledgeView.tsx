@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { describeError } from '../../api/errors';
 import type { Job, SearchMode, SearchResults } from '../../api/types';
 import { JobCard, useJobRunner } from '../../components/JobCard';
-import { Page, SPAN } from '../../components/Page';
+import { Page, PageGrid, SPAN } from '../../components/Page';
 import { Stat, Table } from '../../components/data';
 import { ErrorState, QueryView, Unavailable } from '../../components/states';
 import { useConnection } from '../../daemon/store';
@@ -46,125 +46,127 @@ export function KnowledgeView() {
 
   return (
     <Page id="knowledge">
-      {st ? (
-        <>
-          <Stat
-            className={SPAN.quarter}
-            label="Документы"
-            value={num(st.documents)}
-            caption={`коллекций ${collections.length}`}
-          />
-          <Stat
-            className={SPAN.quarter}
-            label="Фрагменты"
-            value={num(st.chunks)}
-            caption={`текст ${bytes(st.text_bytes)} из ${bytes(st.raw_bytes)}`}
-          />
-          <Stat
-            className={SPAN.quarter}
-            label="Векторы"
-            value={num(st.vectors)}
-            caption={
-              st.embedder
-                ? `${st.embedder}${st.dense_ready ? '' : ' · не готов'}`
-                : 'эмбеддер не установлен: только BM25'
-            }
-          />
-          <Stat
-            className={SPAN.quarter}
-            label="Индекс на диске"
-            value={bytes(st.index_bytes)}
-            caption="все таблицы kn_* (все арендаторы)"
-          />
-        </>
-      ) : null}
+      <PageGrid>
+        {st ? (
+          <>
+            <Stat
+              className={SPAN.quarter}
+              label="Документы"
+              value={num(st.documents)}
+              caption={`коллекций ${collections.length}`}
+            />
+            <Stat
+              className={SPAN.quarter}
+              label="Фрагменты"
+              value={num(st.chunks)}
+              caption={`текст ${bytes(st.text_bytes)} из ${bytes(st.raw_bytes)}`}
+            />
+            <Stat
+              className={SPAN.quarter}
+              label="Векторы"
+              value={num(st.vectors)}
+              caption={
+                st.embedder
+                  ? `${st.embedder}${st.dense_ready ? '' : ' · не готов'}`
+                  : 'эмбеддер не установлен: только BM25'
+              }
+            />
+            <Stat
+              className={SPAN.quarter}
+              label="Индекс на диске"
+              value={bytes(st.index_bytes)}
+              caption="все таблицы kn_* (все арендаторы)"
+            />
+          </>
+        ) : null}
 
-      <SectionPanel
-        className={SPAN.full}
-        title="Документы"
-        subtitle={
-          overview.data
-            ? `Арендатор ${overview.data.tenant}; документы — недоверенные данные, извлекаются с лимитами`
-            : 'Документы базы знаний'
-        }
-        bodyClassName="px-2 py-1"
-        actions={
-          <Select value={collection} onValueChange={setCollection}>
-            <SelectTrigger size="md" className="w-52" aria-label="Коллекция">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Все коллекции</SelectItem>
-              {collections.map(([name, n]) => (
-                <SelectItem key={name} value={name}>
-                  {name} ({n})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        }
-      >
-        <QueryView
-          state={overview}
-          isEmpty={(d) => d.documents.length === 0}
-          empty={{
-            icon: <BookOpen className="size-5" />,
-            title: 'Документов нет',
-            description:
-              'Добавьте файл, текст или каталог ниже — индексация пойдёт задачей демона.',
-          }}
+        <SectionPanel
+          className={SPAN.full}
+          title="Документы"
+          subtitle={
+            overview.data
+              ? `Арендатор ${overview.data.tenant}; документы — недоверенные данные, извлекаются с лимитами`
+              : 'Документы базы знаний'
+          }
+          bodyClassName="px-2 py-1"
+          actions={
+            <Select value={collection} onValueChange={setCollection}>
+              <SelectTrigger size="md" className="w-52" aria-label="Коллекция">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Все коллекции</SelectItem>
+                {collections.map(([name, n]) => (
+                  <SelectItem key={name} value={name}>
+                    {name} ({n})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          }
         >
-          {(d) => (
-            <>
-              <Table
-                head={['Источник', 'Коллекция', 'Тип', 'Размер', 'Фрагменты', 'Обновлён']}
-                rows={d.documents.map((doc) => [
-                  <span
-                    key="s"
-                    className="font-medium"
-                    title={doc.title ?? undefined}
-                    data-selectable
-                  >
-                    {doc.source}
-                  </span>,
-                  doc.collection,
-                  doc.doc_type,
-                  bytes(doc.raw_bytes),
-                  num(doc.chunks),
-                  unixTime(doc.updated_at),
-                ])}
-              />
-              {d.total_documents > d.documents.length && (
-                <p className="px-2 py-2 text-caption text-muted-foreground">
-                  Показано {d.documents.length} из {d.total_documents}.
-                </p>
-              )}
-            </>
-          )}
-        </QueryView>
-      </SectionPanel>
+          <QueryView
+            state={overview}
+            isEmpty={(d) => d.documents.length === 0}
+            empty={{
+              icon: <BookOpen className="size-5" />,
+              title: 'Документов нет',
+              description:
+                'Добавьте файл, текст или каталог ниже — индексация пойдёт задачей демона.',
+            }}
+          >
+            {(d) => (
+              <>
+                <Table
+                  head={['Источник', 'Коллекция', 'Тип', 'Размер', 'Фрагменты', 'Обновлён']}
+                  rows={d.documents.map((doc) => [
+                    <span
+                      key="s"
+                      className="font-medium"
+                      title={doc.title ?? undefined}
+                      data-selectable
+                    >
+                      {doc.source}
+                    </span>,
+                    doc.collection,
+                    doc.doc_type,
+                    bytes(doc.raw_bytes),
+                    num(doc.chunks),
+                    unixTime(doc.updated_at),
+                  ])}
+                />
+                {d.total_documents > d.documents.length && (
+                  <p className="px-2 py-2 text-caption text-muted-foreground">
+                    Показано {d.documents.length} из {d.total_documents}.
+                  </p>
+                )}
+              </>
+            )}
+          </QueryView>
+        </SectionPanel>
 
-      <AddDocuments
-        className={SPAN.half}
-        disabled={!client || runner.active}
-        collections={collections.map(([n]) => n)}
-        onStart={(start) => void runner.run(start)}
-      >
-        {runner.job && <JobCard job={runner.job} onCancel={() => void runner.cancel()} />}
-        {runner.error ? <ErrorState error={runner.error} compact /> : null}
-      </AddDocuments>
+        <AddDocuments
+          className={SPAN.half}
+          disabled={!client || runner.active}
+          collections={collections.map(([n]) => n)}
+          onStart={(start) => void runner.run(start)}
+        >
+          {runner.job && <JobCard job={runner.job} onCancel={() => void runner.cancel()} />}
+          {runner.error ? <ErrorState error={runner.error} compact /> : null}
+        </AddDocuments>
 
-      <SearchPanel className={SPAN.half} collections={collections.map(([n]) => n)} />
+        <SearchPanel className={SPAN.half} collections={collections.map(([n]) => n)} />
 
-      <Unavailable
-        className={SPAN.full}
-        title="Удаление документов и коллекций"
-        reason="API пока умеет только добавлять и искать; удалить документ или коллекцию из Desktop нельзя."
-        endpoints={[
-          'DELETE /api/v1/knowledge/documents/{id}',
-          'DELETE /api/v1/knowledge/collections/{name}',
-        ]}
-      />
+        <Unavailable
+          className={SPAN.full}
+          title="Удаление документов и коллекций"
+          reason="API пока умеет только добавлять и искать; удалить документ или коллекцию из Desktop нельзя."
+          endpoints={[
+            'DELETE /api/v1/knowledge/documents/{id}',
+            'DELETE /api/v1/knowledge/collections/{name}',
+          ]}
+        />
+      </PageGrid>
     </Page>
   );
 }

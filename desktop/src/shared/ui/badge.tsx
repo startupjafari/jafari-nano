@@ -3,10 +3,8 @@ import { cva, type VariantProps } from 'class-variance-authority';
 
 import { cn } from '../lib/utils';
 
-// Бейдж — та же форма, что KPI-чипы строки статуса и счётчики вкладок: высота `--h-xs`,
-// скругление `--r-sm` (4 px, tokens.css), подпись — роль `text-caption`.
 const badgeVariants = cva(
-  'inline-flex h-(--h-xs) items-center gap-1 rounded-sm border px-2 text-caption font-medium whitespace-nowrap',
+  'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
   {
     variants: {
       variant: {

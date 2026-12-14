@@ -36,8 +36,8 @@ export function EmptyState({ icon, title, description, action, className }: Empt
         </div>
       )}
       <div className="flex flex-col gap-1">
-        <h3 className="text-heading">{title}</h3>
-        {description && <p className="max-w-sm text-body text-muted-foreground">{description}</p>}
+        <h3 className="font-semibold">{title}</h3>
+        {description && <p className="max-w-sm text-sm text-muted-foreground">{description}</p>}
       </div>
       {action}
     </div>

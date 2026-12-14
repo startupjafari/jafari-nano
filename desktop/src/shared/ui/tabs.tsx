@@ -8,21 +8,18 @@ import { cn } from '../lib/utils';
 // видимая дорожка `bg-muted/50` и «приподнятая» активная вкладка `bg-background`.
 // Вариант без дорожки (одна подсветка `bg-primary/10`) пробовали и откатили: на
 // поверхности шапки `bg-sidebar` такие табы почти не читались.
-// Длинный список вкладок прокручивается. Jafari Terminal: размеры десктопные, без мобильных
-// брейкпоинтов (окно не уже 900 px, а `lg:` начинается с 1024 px) — те же, что у
-// SegmentedTabs: вкладка высотой токена `--control-md`, дорожка с отступом 4 px и рамкой
-// внутренним кольцом — ряд ровно 40 px.
+// На мобильном список вкладок скроллится.
 const Tabs = TabsPrimitive.Root;
 
 function TabsList({ className, style, ...props }: React.ComponentProps<typeof TabsPrimitive.List>) {
   // Длинный список вкладок тянется мышью, у краёв затухает и знает, что прокручивается
-  // (shared/lib/use-scroll-row).
+  // (shared/lib/use-scroll-row). На тач-экране прокрутка нативная.
   const row = useScrollRow<HTMLDivElement>();
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
       className={cn(
-        'inline-flex items-center gap-1 overflow-x-auto rounded-xl bg-muted/50 p-1 text-muted-foreground ring-1 ring-border ring-inset [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+        'inline-flex w-full items-center gap-1 overflow-x-auto rounded-2xl border border-border bg-muted/50 p-1 text-muted-foreground [scrollbar-width:none] sm:w-auto lg:rounded-xl [&::-webkit-scrollbar]:hidden',
         row.overflowing && 'cursor-grab',
         row.dragging && 'cursor-grabbing select-none',
         className,
@@ -39,7 +36,7 @@ function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPr
     <TabsPrimitive.Trigger
       data-slot="tabs-trigger"
       className={cn(
-        'inline-flex min-h-(--control-md) cursor-pointer items-center justify-center gap-2 rounded-sm px-3 text-label whitespace-nowrap transition-[color,background-color] outline-none select-none hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/20 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm',
+        'inline-flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm lg:min-h-8 lg:rounded-lg lg:px-3 font-medium whitespace-nowrap transition-[color,background-color] outline-none select-none hover:text-foreground focus-visible:ring-4 focus-visible:ring-ring/20 disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm sm:flex-none',
         className,
       )}
       {...props}

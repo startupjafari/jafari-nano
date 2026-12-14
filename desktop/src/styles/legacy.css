@@ -1,0 +1,87 @@
+/*
+ * ВРЕМЕННЫЙ слой: псевдонимы старой сетки Jafari Terminal (ADR-0020) поверх шкалы StudentHub.
+ *
+ * До перехода на дизайн-систему StudentHub экраны Desktop стояли на своей сетке: высоты
+ * 24/28/32/40 (`--h-*`, `--control-*`), отступы `--s-*`, радиусы `--r-*` и типографские роли
+ * `text-title` / `text-heading` / `text-body` / `text-label` / `text-caption` / `text-mono` /
+ * `text-display`. Сетка удалена; чтобы ещё не переведённые экраны собирались и выглядели
+ * прилично, старые имена здесь указывают на ближайшие значения StudentHub.
+ *
+ * Новый код эти имена НЕ использует — `src/architecture.test.ts` пускает их только в файлы из
+ * списка `LEGACY_FILES`, и список обязан только сокращаться. Экран переведён
+ * (DESIGN_MIGRATION.md) — его файл уходит из списка; ушёл последний — этот файл удаляется
+ * вместе с импортом в index.css и расширением twMerge в shared/lib/utils.ts.
+ *
+ * Соответствие ролей → классы StudentHub (DESIGN_SYSTEM §3), которыми их заменяют:
+ *   text-title   → `text-lg font-semibold` (диалог) / проп `title` у PageHeader (страница)
+ *   text-heading → `text-sm font-semibold` (шапка панели) / CardTitle
+ *   text-body    → `text-sm`
+ *   text-label   → `text-sm font-medium`
+ *   text-caption → `text-xs` (+ `text-muted-foreground` для мета)
+ *   text-mono    → `font-mono text-xs` (только технические значения, D8)
+ *   text-display → `text-2xl font-semibold` (или MetricTile)
+ */
+
+:root {
+  --s-1: 0.25rem;
+  --s-2: 0.5rem;
+  --s-3: 0.75rem;
+  --s-4: 1rem;
+  --s-6: 1.5rem;
+  --s-8: 2rem;
+  --s-10: 2.5rem;
+
+  /* Высоты → шкала контролов StudentHub (control-size.ts): sm 32 · md 36 · lg 40 · xl 44. */
+  --h-xs: 1.5rem;
+  --h-sm: 2rem;
+  --h-md: 2.25rem;
+  --h-lg: 2.5rem;
+  --control-sm: 2rem;
+  --control-md: 2.25rem;
+  --control-lg: 2.5rem;
+  --control-xl: 2.75rem;
+  --bar-height: 2.5rem;
+  --header-height: 3.5rem;
+  --row-height: 2.5rem;
+  --table-row-height: 2.25rem;
+
+  --sidebar-w: 18rem;
+  --pad-x: 0.75rem;
+  --indent: 1rem;
+  --content-pad: 1.5rem;
+  --gap: 1rem;
+  --icon: 1rem;
+  --page-max: none;
+
+  /* Радиусы → шкала от `--radius` (index.css): контрол `rounded-xl`, вложенное `rounded-lg`. */
+  --r-sm: calc(var(--radius) * 0.6);
+  --r-md: var(--radius);
+  --r-lg: calc(var(--radius) * 1.4);
+  --radius-surface: calc(var(--radius) * 1.4);
+
+  /* Тени парящих слоёв → значения `shadow-md` / `shadow-lg` Tailwind, как у меню и модалок
+     StudentHub (§5.2). */
+  --shadow-float: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-dialog: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+}
+
+@theme {
+  --text-title: 1.125rem;
+  --text-title--line-height: 1.75rem;
+  --text-title--font-weight: 600;
+  --text-heading: 0.875rem;
+  --text-heading--line-height: 1.25rem;
+  --text-heading--font-weight: 600;
+  --text-body: 0.875rem;
+  --text-body--line-height: 1.25rem;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.25rem;
+  --text-label--font-weight: 500;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1rem;
+  --text-mono: 0.75rem;
+  --text-mono--line-height: 1rem;
+  --text-display: 1.5rem;
+  --text-display--line-height: 2rem;
+  --text-display--font-weight: 600;
+}

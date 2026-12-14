@@ -69,10 +69,3 @@ export function watchSystemTheme(): () => void {
   mq.addEventListener?.('change', onChange);
   return () => mq.removeEventListener?.('change', onChange);
 }
-
-/** `data-os` drives platform type sizes in desktop.css. */
-export function applyPlatform() {
-  const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
-  const os = /Mac OS X|Macintosh/.test(ua) ? 'macos' : /Windows/.test(ua) ? 'windows' : 'linux';
-  document.documentElement.dataset.os = os;
-}

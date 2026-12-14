@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { describeError } from '../../api/errors';
 import type { BenchMetric, BenchSummary } from '../../api/types';
 import { JobCard, useJobRunner } from '../../components/JobCard';
-import { Page, SPAN } from '../../components/Page';
+import { Page, PageGrid, SPAN } from '../../components/Page';
 import { Table } from '../../components/data';
 import { QueryView } from '../../components/states';
 import { useConnection } from '../../daemon/store';
@@ -58,247 +58,249 @@ export function BenchmarkView() {
 
   return (
     <Page id="benchmark">
-      <SectionPanel
-        className={SPAN.half}
-        title="Запуск"
-        subtitle="Внутри демона выполняется только набор micro: остальные запускают свой llama-server и остаются в CLI"
-      >
-        <form
-          className="grid gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!client) return;
-            void runner.run(() =>
-              client.benchRun({
-                suite: 'micro',
-                filter: filter.trim() || undefined,
-                rounds: intOrUndef(rounds),
-                iters: intOrUndef(iters),
-                label: label.trim() || undefined,
-              }),
-            );
-          }}
+      <PageGrid>
+        <SectionPanel
+          className={SPAN.half}
+          title="Запуск"
+          subtitle="Внутри демона выполняется только набор micro: остальные запускают свой llama-server и остаются в CLI"
         >
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1">
-              <Label htmlFor="b-filter">Фильтр сценариев</Label>
-              <Input
-                id="b-filter"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-                placeholder="все"
-                spellCheck={false}
-              />
+          <form
+            className="grid gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!client) return;
+              void runner.run(() =>
+                client.benchRun({
+                  suite: 'micro',
+                  filter: filter.trim() || undefined,
+                  rounds: intOrUndef(rounds),
+                  iters: intOrUndef(iters),
+                  label: label.trim() || undefined,
+                }),
+              );
+            }}
+          >
+            <div className="grid grid-cols-2 gap-3">
+              <div className="grid gap-1">
+                <Label htmlFor="b-filter">Фильтр сценариев</Label>
+                <Input
+                  id="b-filter"
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  placeholder="все"
+                  spellCheck={false}
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="b-label">Метка</Label>
+                <Input
+                  id="b-label"
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  placeholder="необязательно"
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="b-rounds">Раунды (1–100)</Label>
+                <Input
+                  id="b-rounds"
+                  inputMode="numeric"
+                  value={rounds}
+                  onChange={(e) => setRounds(e.target.value)}
+                />
+              </div>
+              <div className="grid gap-1">
+                <Label htmlFor="b-iters">Итерации (1–100 000)</Label>
+                <Input
+                  id="b-iters"
+                  inputMode="numeric"
+                  value={iters}
+                  onChange={(e) => setIters(e.target.value)}
+                />
+              </div>
             </div>
-            <div className="grid gap-1">
-              <Label htmlFor="b-label">Метка</Label>
-              <Input
-                id="b-label"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="необязательно"
-              />
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="b-rounds">Раунды (1–100)</Label>
-              <Input
-                id="b-rounds"
-                inputMode="numeric"
-                value={rounds}
-                onChange={(e) => setRounds(e.target.value)}
-              />
-            </div>
-            <div className="grid gap-1">
-              <Label htmlFor="b-iters">Итерации (1–100 000)</Label>
-              <Input
-                id="b-iters"
-                inputMode="numeric"
-                value={iters}
-                onChange={(e) => setIters(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              size="md"
-              type="submit"
-              disabled={!client || runner.active}
-              loading={runner.starting}
-            >
-              <Play aria-hidden />
-              Запустить micro
-            </Button>
-            <span className="text-caption text-muted-foreground">
-              runtime / service / quality:{' '}
-              <code className="font-mono">jafari-nano benchmark &lt;suite&gt;</code>
-            </span>
-          </div>
-        </form>
-      </SectionPanel>
-
-      <SectionPanel
-        className={SPAN.half}
-        title="Текущий запуск"
-        subtitle="Задача демона: прогресс, отмена, итог"
-      >
-        {runner.error ? (
-          <p className="text-body text-destructive">{describeError(runner.error)}</p>
-        ) : runner.job ? (
-          <div className="flex flex-col gap-3">
-            <JobCard job={runner.job} onCancel={() => void runner.cancel()} />
-            {runner.job.state === 'succeeded' && <RunSummary result={runner.job.result} />}
-          </div>
-        ) : (
-          <p className="text-body text-muted-foreground">Запусков в этой сессии не было.</p>
-        )}
-      </SectionPanel>
-
-      <SectionPanel
-        className={SPAN.full}
-        title="История"
-        subtitle={
-          list.data
-            ? `Файлы результатов (JSON schema v1) в ${list.data.results_dir}; отметьте два для сравнения`
-            : 'Файлы результатов (JSON schema v1) в каталоге бенчмарков демона'
-        }
-        bodyClassName="px-2 py-1"
-      >
-        <QueryView
-          state={list}
-          isEmpty={(d) => d.results.length === 0}
-          empty={{
-            icon: <Activity className="size-5" />,
-            title: 'Результатов нет',
-            description:
-              'Запустите micro здесь или любой набор из CLI — результаты появятся в этом списке.',
-          }}
-        >
-          {(d) => (
-            <>
-              <Table
-                head={['', 'Сценарий', 'Набор', 'Создан', 'Модель', 'Статус', 'Метрик', '']}
-                rows={d.results.map((r) => [
-                  <Checkbox
-                    key="c"
-                    aria-label={`Сравнить ${r.name}`}
-                    checked={picked.includes(r.file)}
-                    onCheckedChange={() => toggle(r.file)}
-                  />,
-                  <span key="n" className="font-medium" title={r.file}>
-                    {r.name}
-                  </span>,
-                  r.suite,
-                  isoTime(r.created_utc),
-                  r.model ?? '—',
-                  <span key="s" className="flex gap-1">
-                    <Badge
-                      variant={
-                        r.status === 'ok'
-                          ? 'success'
-                          : r.status === 'failed'
-                            ? 'destructive'
-                            : 'warning'
-                      }
-                    >
-                      {r.status}
-                    </Badge>
-                    {r.noisy && <Badge variant="warning">шумно</Badge>}
-                  </span>,
-                  r.metrics.length,
-                  <div key="x" className="flex justify-end gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon
-                      aria-label={`Скачать JSON ${r.file}`}
-                      disabled={!r.result}
-                      onClick={() =>
-                        r.result &&
-                        downloadJson(
-                          exportFileName(r.result, r.file.replace(/\.json$/, '')),
-                          r.result,
-                        )
-                      }
-                    >
-                      <Download aria-hidden />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon
-                      aria-label={`Копировать JSON ${r.file}`}
-                      disabled={!r.result}
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(JSON.stringify(r.result, null, 2));
-                          toast.success('JSON скопирован');
-                        } catch {
-                          toast.error('Буфер обмена недоступен');
-                        }
-                      }}
-                    >
-                      <Copy aria-hidden />
-                    </Button>
-                  </div>,
-                ])}
-              />
-              {d.skipped.length > 0 && (
-                <p className="px-2 py-2 text-caption text-muted-foreground">
-                  Пропущены файлы не по схеме v1: {d.skipped.join(', ')}
-                </p>
-              )}
-            </>
-          )}
-        </QueryView>
-      </SectionPanel>
-
-      <SectionPanel
-        className={SPAN.full}
-        title="Сравнение"
-        subtitle="Медианы двух результатов; зелёный — лучше по направлению метрики, красный — хуже"
-        bodyClassName="px-2 py-1"
-      >
-        {selected.length < 2 ? (
-          <p className="px-2 py-2 text-body text-muted-foreground">
-            Отметьте в истории два результата.
-          </p>
-        ) : !selected[0]?.result || !selected[1]?.result ? (
-          <p className="px-2 py-2 text-body text-muted-foreground">
-            Полные документы результатов не получены.
-          </p>
-        ) : (
-          <Table
-            head={['Метрика', 'Ед.', selected[0].name + ' (A)', selected[1].name + ' (B)', 'Δ']}
-            rows={compareResults(selected[0].result, selected[1].result).map((r) => [
-              <span key="m" className="font-mono text-mono">
-                {r.metric}
-                {r.noisy && (
-                  <Badge variant="warning" className="ml-2">
-                    шумно
-                  </Badge>
-                )}
-              </span>,
-              r.unit,
-              <span key="a" className="tabular-nums">
-                {num(r.a, 2)}
-              </span>,
-              <span key="b" className="tabular-nums">
-                {num(r.b, 2)}
-              </span>,
-              <span
-                key="d"
-                className={cn(
-                  'tabular-nums',
-                  r.improved === true && 'text-success',
-                  r.improved === false && 'text-destructive',
-                )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="md"
+                type="submit"
+                disabled={!client || runner.active}
+                loading={runner.starting}
               >
-                {r.delta === null ? '—' : `${r.delta > 0 ? '+' : ''}${percent(r.delta, 1)}`}
-              </span>,
-            ])}
-          />
-        )}
-      </SectionPanel>
+                <Play aria-hidden />
+                Запустить micro
+              </Button>
+              <span className="text-caption text-muted-foreground">
+                runtime / service / quality:{' '}
+                <code className="font-mono">jafari-nano benchmark &lt;suite&gt;</code>
+              </span>
+            </div>
+          </form>
+        </SectionPanel>
+
+        <SectionPanel
+          className={SPAN.half}
+          title="Текущий запуск"
+          subtitle="Задача демона: прогресс, отмена, итог"
+        >
+          {runner.error ? (
+            <p className="text-body text-destructive">{describeError(runner.error)}</p>
+          ) : runner.job ? (
+            <div className="flex flex-col gap-3">
+              <JobCard job={runner.job} onCancel={() => void runner.cancel()} />
+              {runner.job.state === 'succeeded' && <RunSummary result={runner.job.result} />}
+            </div>
+          ) : (
+            <p className="text-body text-muted-foreground">Запусков в этой сессии не было.</p>
+          )}
+        </SectionPanel>
+
+        <SectionPanel
+          className={SPAN.full}
+          title="История"
+          subtitle={
+            list.data
+              ? `Файлы результатов (JSON schema v1) в ${list.data.results_dir}; отметьте два для сравнения`
+              : 'Файлы результатов (JSON schema v1) в каталоге бенчмарков демона'
+          }
+          bodyClassName="px-2 py-1"
+        >
+          <QueryView
+            state={list}
+            isEmpty={(d) => d.results.length === 0}
+            empty={{
+              icon: <Activity className="size-5" />,
+              title: 'Результатов нет',
+              description:
+                'Запустите micro здесь или любой набор из CLI — результаты появятся в этом списке.',
+            }}
+          >
+            {(d) => (
+              <>
+                <Table
+                  head={['', 'Сценарий', 'Набор', 'Создан', 'Модель', 'Статус', 'Метрик', '']}
+                  rows={d.results.map((r) => [
+                    <Checkbox
+                      key="c"
+                      aria-label={`Сравнить ${r.name}`}
+                      checked={picked.includes(r.file)}
+                      onCheckedChange={() => toggle(r.file)}
+                    />,
+                    <span key="n" className="font-medium" title={r.file}>
+                      {r.name}
+                    </span>,
+                    r.suite,
+                    isoTime(r.created_utc),
+                    r.model ?? '—',
+                    <span key="s" className="flex gap-1">
+                      <Badge
+                        variant={
+                          r.status === 'ok'
+                            ? 'success'
+                            : r.status === 'failed'
+                              ? 'destructive'
+                              : 'warning'
+                        }
+                      >
+                        {r.status}
+                      </Badge>
+                      {r.noisy && <Badge variant="warning">шумно</Badge>}
+                    </span>,
+                    r.metrics.length,
+                    <div key="x" className="flex justify-end gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon
+                        aria-label={`Скачать JSON ${r.file}`}
+                        disabled={!r.result}
+                        onClick={() =>
+                          r.result &&
+                          downloadJson(
+                            exportFileName(r.result, r.file.replace(/\.json$/, '')),
+                            r.result,
+                          )
+                        }
+                      >
+                        <Download aria-hidden />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon
+                        aria-label={`Копировать JSON ${r.file}`}
+                        disabled={!r.result}
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(JSON.stringify(r.result, null, 2));
+                            toast.success('JSON скопирован');
+                          } catch {
+                            toast.error('Буфер обмена недоступен');
+                          }
+                        }}
+                      >
+                        <Copy aria-hidden />
+                      </Button>
+                    </div>,
+                  ])}
+                />
+                {d.skipped.length > 0 && (
+                  <p className="px-2 py-2 text-caption text-muted-foreground">
+                    Пропущены файлы не по схеме v1: {d.skipped.join(', ')}
+                  </p>
+                )}
+              </>
+            )}
+          </QueryView>
+        </SectionPanel>
+
+        <SectionPanel
+          className={SPAN.full}
+          title="Сравнение"
+          subtitle="Медианы двух результатов; зелёный — лучше по направлению метрики, красный — хуже"
+          bodyClassName="px-2 py-1"
+        >
+          {selected.length < 2 ? (
+            <p className="px-2 py-2 text-body text-muted-foreground">
+              Отметьте в истории два результата.
+            </p>
+          ) : !selected[0]?.result || !selected[1]?.result ? (
+            <p className="px-2 py-2 text-body text-muted-foreground">
+              Полные документы результатов не получены.
+            </p>
+          ) : (
+            <Table
+              head={['Метрика', 'Ед.', selected[0].name + ' (A)', selected[1].name + ' (B)', 'Δ']}
+              rows={compareResults(selected[0].result, selected[1].result).map((r) => [
+                <span key="m" className="font-mono text-mono">
+                  {r.metric}
+                  {r.noisy && (
+                    <Badge variant="warning" className="ml-2">
+                      шумно
+                    </Badge>
+                  )}
+                </span>,
+                r.unit,
+                <span key="a" className="tabular-nums">
+                  {num(r.a, 2)}
+                </span>,
+                <span key="b" className="tabular-nums">
+                  {num(r.b, 2)}
+                </span>,
+                <span
+                  key="d"
+                  className={cn(
+                    'tabular-nums',
+                    r.improved === true && 'text-success',
+                    r.improved === false && 'text-destructive',
+                  )}
+                >
+                  {r.delta === null ? '—' : `${r.delta > 0 ? '+' : ''}${percent(r.delta, 1)}`}
+                </span>,
+              ])}
+            />
+          )}
+        </SectionPanel>
+      </PageGrid>
     </Page>
   );
 }

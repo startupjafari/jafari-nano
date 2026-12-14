@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { describeError } from '../../api/errors';
 import type { AddModelRequest, ModelStatus, NeuralTier } from '../../api/types';
 import { JobCard, useJobRunner } from '../../components/JobCard';
-import { Page, SPAN } from '../../components/Page';
+import { Page, PageGrid, SPAN } from '../../components/Page';
 import { Table } from '../../components/data';
 import { ErrorState, QueryView } from '../../components/states';
 import { useConnection } from '../../daemon/store';
@@ -99,138 +99,140 @@ export function ModelsView() {
         </Button>
       }
     >
-      {(runner.job !== null || runner.error !== null) && (
-        <div className={SPAN.full}>
-          {runner.job && <JobCard job={runner.job} onCancel={() => void runner.cancel()} />}
-          {runner.error ? <ErrorState error={runner.error} compact className="mt-2" /> : null}
-        </div>
-      )}
-      <SectionPanel
-        className={SPAN.full}
-        title="Реестр моделей"
-        subtitle="Модели, известные демону. Загружает в память только демон; Desktop лишь просит его об этом."
-        bodyClassName="px-2 py-1"
-      >
-        <QueryView
-          state={models}
-          isEmpty={(d) => d.length === 0}
-          empty={{
-            icon: <Layers className="size-5" />,
-            title: 'Моделей нет',
-            description:
-              'Импортируйте GGUF из каталога моделей демона или выполните в терминале: jafari-nano models add <путь>.',
-            action: (
-              <Button size="md" variant="outline" onClick={() => setAdding(true)}>
-                <FolderInput aria-hidden />
-                Импорт GGUF
-              </Button>
-            ),
-          }}
+      <PageGrid>
+        {(runner.job !== null || runner.error !== null) && (
+          <div className={SPAN.full}>
+            {runner.job && <JobCard job={runner.job} onCancel={() => void runner.cancel()} />}
+            {runner.error ? <ErrorState error={runner.error} compact className="mt-2" /> : null}
+          </div>
+        )}
+        <SectionPanel
+          className={SPAN.full}
+          title="Реестр моделей"
+          subtitle="Модели, известные демону. Загружает в память только демон; Desktop лишь просит его об этом."
+          bodyClassName="px-2 py-1"
         >
-          {(list) => (
-            <Table
-              head={['Модель', 'Архитектура', 'Квант.', 'Размер', 'Уровень', 'Состояние', '']}
-              rows={list.map((m) => {
-                const sp = m.record.spec;
-                const st = m.state.state;
-                const loaded = st === 'loaded' || st === 'busy';
-                return [
-                  <div key="id" className="min-w-0">
-                    <p className="truncate font-medium" data-selectable>
-                      {sp.id}
-                    </p>
-                    {sp.display_name && sp.display_name !== sp.id && (
-                      <p className="truncate text-caption text-muted-foreground">
-                        {sp.display_name}
+          <QueryView
+            state={models}
+            isEmpty={(d) => d.length === 0}
+            empty={{
+              icon: <Layers className="size-5" />,
+              title: 'Моделей нет',
+              description:
+                'Импортируйте GGUF из каталога моделей демона или выполните в терминале: jafari-nano models add <путь>.',
+              action: (
+                <Button size="md" variant="outline" onClick={() => setAdding(true)}>
+                  <FolderInput aria-hidden />
+                  Импорт GGUF
+                </Button>
+              ),
+            }}
+          >
+            {(list) => (
+              <Table
+                head={['Модель', 'Архитектура', 'Квант.', 'Размер', 'Уровень', 'Состояние', '']}
+                rows={list.map((m) => {
+                  const sp = m.record.spec;
+                  const st = m.state.state;
+                  const loaded = st === 'loaded' || st === 'busy';
+                  return [
+                    <div key="id" className="min-w-0">
+                      <p className="truncate font-medium" data-selectable>
+                        {sp.id}
                       </p>
-                    )}
-                  </div>,
-                  sp.architecture ?? '—',
-                  sp.quantization ?? '—',
-                  <span key="size" className="tabular-nums">
-                    {bytes(sp.size_bytes)}
-                    {sp.parameters ? (
-                      <span className="text-caption text-muted-foreground">
-                        {' '}
-                        · {num(sp.parameters / 1e9, 1)}B
-                      </span>
-                    ) : null}
-                  </span>,
-                  sp.tier ?? '—',
-                  <Badge
-                    key="st"
-                    variant={stateVariant(st)}
-                    title={typeof m.state.detail === 'string' ? m.state.detail : undefined}
-                  >
-                    {modelStateLabel(st)}
-                  </Badge>,
-                  <div key="act" className="flex justify-end gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon
-                      aria-label={`Подробнее о ${sp.id}`}
-                      onClick={() => setDetail(sp.id)}
+                      {sp.display_name && sp.display_name !== sp.id && (
+                        <p className="truncate text-caption text-muted-foreground">
+                          {sp.display_name}
+                        </p>
+                      )}
+                    </div>,
+                    sp.architecture ?? '—',
+                    sp.quantization ?? '—',
+                    <span key="size" className="tabular-nums">
+                      {bytes(sp.size_bytes)}
+                      {sp.parameters ? (
+                        <span className="text-caption text-muted-foreground">
+                          {' '}
+                          · {num(sp.parameters / 1e9, 1)}B
+                        </span>
+                      ) : null}
+                    </span>,
+                    sp.tier ?? '—',
+                    <Badge
+                      key="st"
+                      variant={stateVariant(st)}
+                      title={typeof m.state.detail === 'string' ? m.state.detail : undefined}
                     >
-                      <Info aria-hidden />
-                    </Button>
-                    {loaded ? (
+                      {modelStateLabel(st)}
+                    </Badge>,
+                    <div key="act" className="flex justify-end gap-1">
                       <Button
                         size="sm"
                         variant="ghost"
-                        loading={busyId === sp.id}
-                        onClick={() => void unload(sp.id)}
+                        icon
+                        aria-label={`Подробнее о ${sp.id}`}
+                        onClick={() => setDetail(sp.id)}
                       >
-                        <PowerOff aria-hidden />
-                        Выгрузить
+                        <Info aria-hidden />
                       </Button>
-                    ) : (
+                      {loaded ? (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          loading={busyId === sp.id}
+                          onClick={() => void unload(sp.id)}
+                        >
+                          <PowerOff aria-hidden />
+                          Выгрузить
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={runner.active}
+                          onClick={() => client && void runner.run(() => client.loadModel(sp.id))}
+                        >
+                          <Power aria-hidden />
+                          Загрузить
+                        </Button>
+                      )}
                       <Button
                         size="sm"
                         variant="ghost"
-                        disabled={runner.active}
-                        onClick={() => client && void runner.run(() => client.loadModel(sp.id))}
+                        icon
+                        aria-label={`Удалить ${sp.id}`}
+                        onClick={() => setRemoving(m)}
                       >
-                        <Power aria-hidden />
-                        Загрузить
+                        <Trash2 aria-hidden />
                       </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon
-                      aria-label={`Удалить ${sp.id}`}
-                      onClick={() => setRemoving(m)}
-                    >
-                      <Trash2 aria-hidden />
-                    </Button>
-                  </div>,
-                ];
-              })}
-            />
-          )}
-        </QueryView>
-      </SectionPanel>
+                    </div>,
+                  ];
+                })}
+              />
+            )}
+          </QueryView>
+        </SectionPanel>
 
-      <AddModelDialog
-        open={adding}
-        onOpenChange={setAdding}
-        dataDir={system.data?.data_dir ?? null}
-        disabled={runner.active}
-        onSubmit={(req) => {
-          setAdding(false);
-          if (client) void runner.run(() => client.addModel(req));
-        }}
-      />
-      <ModelDetailDialog id={detail} onClose={() => setDetail(null)} />
-      <RemoveModelDialog
-        model={removing}
-        onClose={() => setRemoving(null)}
-        onRemoved={() => {
-          setRemoving(null);
-          models.refetch();
-        }}
-      />
+        <AddModelDialog
+          open={adding}
+          onOpenChange={setAdding}
+          dataDir={system.data?.data_dir ?? null}
+          disabled={runner.active}
+          onSubmit={(req) => {
+            setAdding(false);
+            if (client) void runner.run(() => client.addModel(req));
+          }}
+        />
+        <ModelDetailDialog id={detail} onClose={() => setDetail(null)} />
+        <RemoveModelDialog
+          model={removing}
+          onClose={() => setRemoving(null)}
+          onRemoved={() => {
+            setRemoving(null);
+            models.refetch();
+          }}
+        />
+      </PageGrid>
     </Page>
   );
 }

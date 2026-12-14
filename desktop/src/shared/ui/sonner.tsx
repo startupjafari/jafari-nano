@@ -1,3 +1,4 @@
+import { useDocumentTheme } from '../lib/use-document-theme';
 import { Toaster as Sonner, type ToasterProps } from 'sonner';
 import {
   CircleCheckIcon,
@@ -7,13 +8,13 @@ import {
   Loader2Icon,
 } from 'lucide-react';
 
-// Theme follows the `.dark` class on <html> (set by app/theme.ts).
 const Toaster = ({ ...props }: ToasterProps) => {
-  const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+  // Тема — класс `.dark` на <html> (app/ui-store.ts), а не next-themes.
+  const theme = useDocumentTheme();
 
   return (
     <Sonner
-      theme={theme}
+      theme={theme as ToasterProps['theme']}
       className="toaster group"
       // Нажатие на тост не должно его шевелить. Смахивание sonner начинает прямо на
       // pointerdown и дальше сажает плашку на transform от указателя — мышью тост
