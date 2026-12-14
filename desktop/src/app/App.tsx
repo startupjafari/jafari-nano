@@ -15,7 +15,7 @@ import { RouterView } from '../features/router/RouterView';
 import { RuntimesView } from '../features/runtimes/RuntimesView';
 import { SettingsView } from '../features/settings/SettingsView';
 import { AppShell } from '../layout/AppShell';
-import { Card } from '../shared/ui/card';
+import { Card, CardContent } from '../shared/ui/card';
 import { ConfirmProvider } from '../shared/ui/confirm-dialog';
 import { Toaster } from '../shared/ui/sonner';
 import type { SectionId } from './sections';
@@ -55,8 +55,10 @@ export function App() {
           <View key={section} />
         ) : (
           <Page id={section}>
-            <Card className="px-4">
-              <ConnectionPanel />
+            <Card className="w-full max-w-2xl">
+              <CardContent>
+                <ConnectionPanel />
+              </CardContent>
             </Card>
           </Page>
         )}

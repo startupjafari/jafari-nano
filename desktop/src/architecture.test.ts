@@ -116,7 +116,6 @@ const ui = files.filter(([p]) => /\.(tsx|ts)$/.test(p));
  * delete styles/legacy.css, `PageGrid`/`SPAN` and components/data.tsx.
  */
 const LEGACY_FILES = [
-  './daemon/ConnectionPanel.tsx',
   './features/api/ApiView.tsx',
   './features/benchmark/BenchmarkView.tsx',
   './features/knowledge/KnowledgeView.tsx',
