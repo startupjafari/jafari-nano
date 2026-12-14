@@ -107,7 +107,10 @@ fn signal(pid: u32, sig: &str) -> NanoResult<()> {
     #[cfg(windows)]
     let status = {
         let _ = sig;
-        std::process::Command::new("taskkill").args(["/PID", &pid.to_string(), "/T", "/F"]).status()
+        std::process::Command::new("taskkill")
+            .args(["/PID", &pid.to_string(), "/T", "/F"])
+            .output()
+            .map(|out| out.status)
     };
     match status {
         Ok(s) if s.success() => Ok(()),
@@ -166,6 +169,8 @@ pub fn stop(ctx: &Context, args: &StopArgs) -> NanoResult<Report> {
         if !wait_released(&data_dir, Duration::from_secs(5)) {
             return Err(NanoError::Internal(format!("pid {pid} still holds the daemon lock after SIGKILL")));
         }
+    }
+    if sig == "sigkill" {
         // A killed daemon could not remove its file.
         let _ = std::fs::remove_file(DaemonInfo::path(&data_dir));
     }

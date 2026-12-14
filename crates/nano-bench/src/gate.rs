@@ -744,7 +744,7 @@ gates = ["ok", "bad", "later", "nomodel", "exit0"]
 id = "ok"
 title = "passes"
 kind = "command"
-command = ["sh", "-c", "echo '{\"a\": {\"b/c\": 0.97}, \"errs\": []}' > {out}"]
+command = ["sh", "-c", "echo '{\"a\": {\"b/c\": 0.97}, \"errs\": []}' > '{out}'"]
 [[gate.check]]
 metric = "/a/b~1c"
 op = ">="
@@ -757,7 +757,7 @@ value = 0
 id = "bad"
 title = "fails"
 kind = "command"
-command = ["sh", "-c", "echo '{\"x\": 0.5}' > {out}; exit 1"]
+command = ["sh", "-c", "echo '{\"x\": 0.5}' > '{out}'; exit 1"]
 allow_nonzero_exit = true
 [[gate.check]]
 metric = "/x"
@@ -818,7 +818,7 @@ command = ["true"]
             format!(
                 "schema = \"jafari-nano.gates.v1\"\nversion = 1\nquiet_load = {quiet}\n[profile.ci]\ngates = [\"lat\"]\n\
                  [[gate]]\nid = \"lat\"\ntitle = \"t\"\nkind = \"command\"\n\
-                 command = [\"sh\", \"-c\", \"echo '{{\\\"acc\\\": 1.0, \\\"p99\\\": 5.0}}' > {{out}}\"]\n\
+                 command = [\"sh\", \"-c\", \"echo '{{\\\"acc\\\": 1.0, \\\"p99\\\": 5.0}}' > '{{out}}'\"]\n\
                  [[gate.check]]\nmetric = \"/acc\"\nop = \">=\"\nvalue = 0.9\n\
                  [[gate.check]]\nmetric = \"/p99\"\nop = \"<\"\nvalue = 1.0\nnoise_sensitive = true\n"
             )
@@ -836,9 +836,11 @@ command = ["true"]
         assert_eq!(r.gates[0].status, GateStatus::Skipped, "{:?}", r.gates[0]);
         assert!(r.gates[0].checks[1].noisy);
         // Huge quiet_load: the host counts as quiet → the timing failure is a failure.
+        // Without /proc/loadavg (non-Linux) the load is unknown and the host stays noisy.
         std::fs::write(&f, body("1e9")).unwrap();
         let r = run(&f, &load(&f).unwrap(), "ci", &o).unwrap();
-        assert_eq!(r.gates[0].status, GateStatus::Fail);
+        let quiet = if cfg!(target_os = "linux") { GateStatus::Fail } else { GateStatus::Skipped };
+        assert_eq!(r.gates[0].status, quiet);
     }
 
     #[test]

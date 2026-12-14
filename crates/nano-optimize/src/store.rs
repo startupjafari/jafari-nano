@@ -556,7 +556,14 @@ mod tests {
         std::fs::create_dir_all(s.root()).unwrap();
         std::fs::write(s.root().join(".lock"), "999999999").unwrap();
         let cfg = NanoConfig::default();
-        s.apply(&[rec("threads", Param::Threads, "resources.threads", json!(2), json!(3))], &cfg, "fp", None).unwrap();
+        let applied =
+            s.apply(&[rec("threads", Param::Threads, "resources.threads", json!(2), json!(3))], &cfg, "fp", None);
+        if cfg!(target_os = "linux") {
+            applied.unwrap();
+        } else {
+            // Without /proc the owner's liveness is unknown: a lock is never assumed stale.
+            assert!(matches!(applied, Err(NanoError::NotReady(_))), "{applied:?}");
+        }
         std::fs::write(s.root().join(".lock"), std::process::id().to_string()).unwrap();
         assert!(matches!(s.rollback("fp", false), Err(NanoError::NotReady(_))));
         std::fs::remove_file(s.root().join(".lock")).unwrap();

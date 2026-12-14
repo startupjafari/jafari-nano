@@ -180,7 +180,7 @@ fn path_traversal_and_symlink_escape_are_denied() {
         format!("../{outside_name}/secret.txt"),
         outside.path().join("secret.txt").display().to_string(),
         root.path().join("..").join(&outside_name).join("secret.txt").display().to_string(),
-        "/etc/passwd".to_string(),
+        if cfg!(windows) { r"C:\Windows\System32\drivers\etc\hosts" } else { "/etc/passwd" }.to_string(),
     ] {
         let e = store.add_file(&t, "default", Path::new(&p), &policy).unwrap_err();
         assert!(matches!(e, NanoError::PermissionDenied(_)), "{p}: {e}");

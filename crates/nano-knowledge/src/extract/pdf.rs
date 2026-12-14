@@ -8,8 +8,10 @@
 //!
 //! Limits: the worker caps its own address space (`RLIMIT_AS`) and CPU time
 //! (`RLIMIT_CPU`) on Unix before touching the input; the parent enforces a wall-clock
-//! timeout (kill) and a cap on the bytes it reads back. On Windows only the wall-clock
-//! and output limits apply (job objects are not implemented).
+//! timeout (kill) and a cap on the bytes it reads back. macOS does not support
+//! `RLIMIT_AS` (setrlimit fails with EINVAL), so there only the CPU, wall-clock and output
+//! limits apply. On Windows only the wall-clock and output limits apply (job objects are
+//! not implemented).
 //!
 //! Protocol (stdin): one JSON line [`WorkerRequest`], then the raw PDF bytes until EOF.
 //! Protocol (stdout): one JSON object [`WorkerResponse`].
@@ -255,7 +257,8 @@ fn worker_inner() -> NanoResult<Vec<String>> {
 #[cfg(unix)]
 fn apply_limits(req: &WorkerRequest) -> NanoResult<()> {
     use rlimit::Resource;
-    if req.max_address_space_mb > 0 {
+    // macOS rejects RLIMIT_AS with EINVAL (see the module docs).
+    if req.max_address_space_mb > 0 && cfg!(not(target_os = "macos")) {
         let bytes = req.max_address_space_mb.saturating_mul(1024 * 1024);
         rlimit::setrlimit(Resource::AS, bytes, bytes)
             .map_err(|e| NanoError::Internal(format!("worker: setrlimit(AS): {e}")))?;

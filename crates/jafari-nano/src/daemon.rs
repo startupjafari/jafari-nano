@@ -155,10 +155,13 @@ pub async fn connect(cfg: &NanoConfig) -> NanoResult<Option<(NanoClient, Option<
     Ok(Some((c, Some(info))))
 }
 
+/// A daemon that does not answer `/health` within 2 s is not ready (exit 7), whether the
+/// connection was refused or never completed: Windows retries SYNs to a closed loopback
+/// port for about 2 s instead of refusing at once.
 async fn health(c: &NanoClient) -> NanoResult<()> {
     match tokio::time::timeout(Duration::from_secs(2), c.health()).await {
         Ok(r) => r.map(|_| ()).map_err(from_client),
-        Err(_) => Err(NanoError::Timeout(2000)),
+        Err(_) => Err(NanoError::NotReady(format!("{} did not answer /health within 2 s", c.base_url()))),
     }
 }
 
