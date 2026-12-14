@@ -22,7 +22,6 @@ mod logging;
 mod output;
 mod rt;
 
-use clap::Parser;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -38,7 +37,7 @@ fn run() -> i32 {
     // reqwest is built with `rustls-no-provider` (nano-infer's default `tls` feature) and
     // panics on the first client unless a crypto provider is installed: install ring once.
     nano_client::ensure_tls_provider();
-    let cli = match cli::Cli::try_parse_from(&args) {
+    let cli = match cli::parse(&args) {
         Ok(cli) => cli,
         Err(e) => return output::clap_error(&e, args.iter().any(|a| a.to_str() == Some("--json"))),
     };
