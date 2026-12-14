@@ -47,9 +47,9 @@ StudentHub уже есть (BullMQ/Redis), а задачи разбирают в
 воркеров на M инстансов Nano, backoff по `Retry-After`, отмена по таймауту.
 
 ```bash
-# два инстанса (у каждого свой data dir и порт); модель smol зарегистрирована в обоих
-XDG_DATA_HOME=/srv/nano-a jafari-nano serve --port 8691 &
-XDG_DATA_HOME=/srv/nano-b jafari-nano serve --port 8692 &
+# два инстанса (у каждого свой каталог состояния, data dir и порт); модель smol зарегистрирована в обоих
+DEPLOY_STATE_DIR=.deploy/a DEPLOY_PORT_API=8691 ./deploy.sh up
+DEPLOY_STATE_DIR=.deploy/b DEPLOY_PORT_API=8692 ./deploy.sh up
 
 python3 examples/studenthub/worker_pool.py enqueue --model smol "Кратко: что такое SSE?" "Переведи: hello" ...
 NANO_URLS=http://127.0.0.1:8691,http://127.0.0.1:8692 \

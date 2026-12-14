@@ -1,4 +1,5 @@
-# Jafari Nano on a headless server (copy to ~/.config/jafari-nano/config.toml).
+# Jafari Nano on a headless server. `./deploy.sh server install` copies this to
+# ~/.config/jafari-nano/config.toml on the host when that file does not exist yet.
 #
 # Recommended: keep the API on loopback and put a TLS reverse proxy (nginx, Caddy) in
 # front of it. Direct exposure needs BOTH allow_external and require_auth, otherwise

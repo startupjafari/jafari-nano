@@ -131,8 +131,8 @@
   - `storage/` — эмбеддинги;
   - `terminal/` — start/stop/status;
   - `charts/` — `/metrics` и бенчмарки в формате Jafari Charts;
-  - `headless/` — конфиг (проверен `config validate`) и `setup.sh`;
-  - `cli/tour.sh`;
+  - `headless/` — конфиг (проверен `config validate`) и `setup.sh`; позже конфиг переехал в `packaging/systemd/config.toml`, а `setup.sh` заменён `./deploy.sh server install`;
+  - `cli/tour.sh` (позже заменён разделом «Тур по CLI» в `examples/README.md`);
   - `studenthub/` — очередь + пул воркеров на несколько инстансов, backoff по `Retry-After`.
 
   В StudentHub-примере прямо сказано: **не** один слабый инстанс на тысячи пользователей, а масштабирование числом инстансов.
@@ -188,7 +188,7 @@
 | `node --test test/` (`sdk/typescript`, Node 20.20.2) | 10/10 |
 | `python3 -I -m unittest discover -s sdk/python/tests` | 8/8 |
 | `systemd-analyze --user verify packaging/systemd/jafari-nano.service` | чисто |
-| `jafari-nano config validate examples/headless/config.toml` | valid |
+| `jafari-nano config validate examples/headless/config.toml` (теперь `packaging/systemd/config.toml`) | valid |
 
 **Что проверяют тесты.**
 

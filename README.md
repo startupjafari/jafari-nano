@@ -23,30 +23,37 @@
 
 ## Быстрый старт (Linux x86_64)
 
-Нужен Rust 1.100 (`rust-toolchain.toml` поставит его сам).
+Всё запускается через `./deploy.sh` в корне (`./deploy.sh help` — полный список). Нужен
+Rust 1.100: `rust-toolchain.toml` поставит его сам.
 
 ```bash
-cargo build --release -p jafari-nano
-target/release/jafari-nano doctor        # железо, лимиты cgroup, профиль, рантайм
+./deploy.sh doctor        # инструменты, порты, рантайм llama.cpp, есть ли модель
+./deploy.sh up            # сборка + HTTP API на http://127.0.0.1:8690 в фоне
+./deploy.sh status        # что запущено и где; exit 1, если API не работает
+./deploy.sh cli run "Сколько будет 17% от 2450?"   # ответит Algorithmic Engine, без модели
+./deploy.sh seed          # демо-база знаний из seed.json (unseed убирает только её)
+./deploy.sh down          # остановить; данные остаются в .deploy/data
 ```
 
-Рантайм — официальная CPU-сборка llama.cpp **b12859** (TD-002). Nano запускает её как
-дочерний процесс `llama-server`:
+Рантайм — официальная CPU-сборка llama.cpp **b12859** (TD-002), Nano запускает её как
+дочерний процесс `llama-server`. Модель — любой GGUF, например Qwen3.5-0.8B Q4_K_M для
+профилей A/B:
 
 ```bash
-mkdir -p ~/.local/share/jafari-nano/runtimes && cd ~/.local/share/jafari-nano/runtimes
-curl -LO https://github.com/ggml-org/llama.cpp/releases/download/b12859/llama-b12859-bin-ubuntu-x64.tar.gz
-mkdir llama-b12859 && tar -xzf llama-b12859-bin-ubuntu-x64.tar.gz -C llama-b12859
+./deploy.sh runtime                                            # скачать b12859, проверить SHA-256
+./deploy.sh model add ~/Downloads/Qwen3.5-0.8B-Q4_K_M.gguf     # или https://…/model.gguf; --tier small
+./deploy.sh cli chat                                           # стриминг, Ctrl-C отменяет ответ
+./deploy.sh up desktop                                         # Desktop (Tauri, dev-режим) поверх API
 ```
 
-Модель — любой GGUF, например Qwen3.5-0.8B Q4_K_M для профилей A/B:
+Данные API по умолчанию лежат в `.deploy/data` (свой data dir у каждого checkout'а), конфиг —
+обычный `~/.config/jafari-nano/config.toml`. Порты, каталоги и прочее меняются в `deploy.env`
+(образец — `deploy.env.example`); `./deploy.sh config` показывает действующие значения.
+`./deploy.sh cli <команда>` — тот же `jafari-nano`, направленный на этот data dir.
 
-```bash
-jafari-nano models add ~/Downloads/Qwen3.5-0.8B-Q4_K_M.gguf --tier small
-jafari-nano run "Сколько будет 17% от 2450?"   # ответит Algorithmic Engine, без модели
-jafari-nano chat                              # стриминг, Ctrl-C отменяет ответ
-jafari-nano serve                             # HTTP API на 127.0.0.1 (один daemon на data dir)
-```
+Сервер (systemd user service по ssh, без sudo): `./deploy.sh server install --host user@host`,
+дальше `server update [ref]`, `status`, `logs`, `backup`, `down` — подробности в
+[docs/api/SERVICE.md](docs/api/SERVICE.md).
 
 Каждый ответ объясняет свой путь: маршрут, исполнитель, модель, эскалации и измеренные
 CPU-мс (`--json` или поле `nano` в ответе API).
@@ -75,16 +82,12 @@ CPU-мс (`--json` или поле `nano` в ответе API).
 ## Проверки
 
 ```bash
-cargo fmt --all --check
-cargo clippy --workspace --all-targets --all-features -- -D warnings
-cargo test --workspace --all-features
-cargo deny check
+./deploy.sh test          # как в CI: fmt, clippy -D warnings, тесты, doctor в Docker, cargo deny
+DEPLOY_TEST_GATES=1 DEPLOY_TEST_DESKTOP=1 ./deploy.sh test   # + quality gates и проверки Desktop
 # тесты на реальном llama-server (иначе они пропускаются):
-NANO_TEST_LLAMA_DIR=~/.local/share/jafari-nano/runtimes/llama-b12859/llama-b12859 \
+NANO_TEST_LLAMA_DIR=.deploy/data/runtimes/llama-b12859/llama-b12859 \
 NANO_TEST_MODELS_DIR=~/models cargo test --workspace --all-features -- --test-threads=1
 ```
-
-Desktop: `cd desktop && pnpm install && pnpm typecheck && pnpm lint && pnpm test && pnpm e2e`.
 
 ## Документация
 
@@ -101,7 +104,7 @@ Desktop: `cd desktop && pnpm install && pnpm typecheck && pnpm lint && pnpm test
 | [docs/RISKS.md](docs/RISKS.md) | Реестр рисков |
 | [docs/GAP_ANALYSIS.md](docs/GAP_ANALYSIS.md) | Требования ТЗ-2 против состояния проекта |
 | [docs/RESEARCH.md](docs/RESEARCH.md), [docs/PERFORMANCE_STRATEGY.md](docs/PERFORMANCE_STRATEGY.md) | Исследование Phase 0 и стратегии экономии ресурсов |
-| [research/phase0-spike/](research/phase0-spike/README.md) | Измерительный стенд Phase 0 и [результаты](research/phase0-spike/RESULTS.md) |
+| [research/phase0-spike/](research/phase0-spike/README.md) | Архив Phase 0: [результаты замеров](research/phase0-spike/RESULTS.md) (код стенда удалён, он в истории git) |
 
 ## Лицензия
 

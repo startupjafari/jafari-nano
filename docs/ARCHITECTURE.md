@@ -381,7 +381,10 @@ jafari-nano/
 ├── research/                 # Python: эксперименты, спайки, обучение (Phase 0, 13)
 ├── datasets/                 # собственные eval-наборы (без тяжёлых данных в git)
 ├── docs/
-└── scripts/
+├── packaging/systemd/        # user unit + шаблон конфига сервера (ставит deploy.sh server)
+├── scripts/                  # то, что вызывает CI (doctor в Docker) и бенчмарки
+├── deploy.sh                 # единая точка входа: up/down/status/seed/server…
+└── seed.json                 # демо-данные для deploy.sh seed (вымышленные)
 ```
 
 Пустые модули «для структуры» не создаются: crate появляется вместе с реализацией.

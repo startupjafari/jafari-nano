@@ -1,8 +1,7 @@
 # Jafari Nano as a systemd *user* service (headless server, Linux).
 #
-#   install -Dm644 jafari-nano.service ~/.config/systemd/user/jafari-nano.service
-#   systemctl --user daemon-reload && systemctl --user enable --now jafari-nano
-#   loginctl enable-linger "$USER"      # keep running without a login session
+#   ./deploy.sh server install --host user@host   # uploads the binary, this unit and
+#                                                 # config.toml, enables it, enables lingering
 #
 # See docs/api/SERVICE.md (API keys, external bind, GPU, logs, Windows/macOS).
 [Unit]
@@ -12,7 +11,7 @@ After=network.target
 
 [Service]
 Type=simple
-# Adjust to where the binary is installed (setup scripts rewrite this line).
+# `./deploy.sh server` installs the binary here.
 ExecStart=%h/.local/bin/jafari-nano serve
 # SIGTERM = graceful shutdown: stop accepting, drain in-flight requests (10 s), cancel the
 # rest, stop the engine, unload models (llama-server children exit with the daemon).
