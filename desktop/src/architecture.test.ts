@@ -120,7 +120,6 @@ const LEGACY_FILES = [
   './features/api/ApiView.tsx',
   './features/benchmark/BenchmarkView.tsx',
   './features/knowledge/KnowledgeView.tsx',
-  './features/memory/MemoryView.tsx',
   './features/models/ModelDetailDialog.tsx',
   './features/models/ModelsView.tsx',
   './features/playground/MessageMeta.tsx',
