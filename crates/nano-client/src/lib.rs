@@ -96,12 +96,10 @@ impl ClientError {
     }
 
     fn from_reqwest(e: reqwest::Error, url: &str) -> Self {
-        // A connect timeout is both `is_connect` and `is_timeout`: the daemon was never
-        // reached (Windows answers a closed loopback port by retrying SYNs, not refusing).
-        if e.is_connect() {
-            ClientError::Connect { url: url.to_string(), message: root_cause(&e) }
-        } else if e.is_timeout() {
+        if e.is_timeout() {
             ClientError::Timeout
+        } else if e.is_connect() {
+            ClientError::Connect { url: url.to_string(), message: root_cause(&e) }
         } else if e.is_decode() {
             ClientError::Decode(e.to_string())
         } else {
