@@ -115,13 +115,7 @@ const ui = files.filter(([p]) => /\.(tsx|ts)$/.test(p));
  * the legacy names fails the test until it is removed from here. When the list is empty,
  * delete styles/legacy.css, `PageGrid`/`SPAN` and components/data.tsx.
  */
-const LEGACY_FILES = [
-  './features/benchmark/BenchmarkView.tsx',
-  './features/knowledge/KnowledgeView.tsx',
-  './features/models/ModelDetailDialog.tsx',
-  './features/models/ModelsView.tsx',
-  './features/router/RouterView.tsx',
-];
+const LEGACY_FILES: string[] = [];
 /** Where the legacy names are defined; they go away together with legacy.css. */
 const LEGACY_HOMES = ['./components/Page.tsx', './shared/lib/utils.ts'];
 const LEGACY =
