@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { expectConnected, go, openApp, SECTIONS, settled, shot } from './helpers';
+import { expectConnected, go, openApp, PLATFORM_SECTIONS, SECTIONS, settled, shot } from './helpers';
 
 /**
  * Against the real `jafari-nano serve` (isolated data dir, engine `nano-engine` — the
@@ -17,7 +17,7 @@ test.describe('real jafari-nano serve', () => {
   test('every section renders real data or an honest unavailable state', async ({ page }) => {
     await openApp(page, REAL!);
     await expectConnected(page);
-    for (const [id] of SECTIONS) {
+    for (const [id] of [...SECTIONS, ...PLATFORM_SECTIONS]) {
       await go(page, id);
       await settled(page);
       await expect(page.getByRole('alert')).toHaveCount(0);
@@ -59,7 +59,7 @@ test.describe('real jafari-nano serve', () => {
     await page.getByRole('button', { name: 'BM25', exact: true }).click();
     await page.getByRole('textbox', { name: 'Запрос' }).fill('квазарный-маяк');
     await page.getByRole('button', { name: 'Найти' }).click();
-    await expect(page.getByText(/результатов · режим bm25/)).toBeVisible();
+    await expect(page.getByText(/\d+ результат\S* · режим bm25/)).toBeVisible();
     await expect(page.getByText('квазарный-маяк', { exact: false }).last()).toBeVisible();
     await settled(page);
     await shot(page, 'real-knowledge-indexed');
@@ -75,10 +75,10 @@ test.describe('real jafari-nano serve', () => {
     await expectConnected(page);
     await settled(page);
     // Register the GGUF in place through the UI (a daemon job: hashing, metadata).
-    await page.locator('header').getByRole('button', { name: 'Импорт GGUF' }).click();
+    await page.locator('header').getByRole('button', { name: 'Импорт модели' }).click();
     const dialog = page.getByRole('dialog');
     await dialog
-      .getByLabel('Путь к .gguf')
+      .getByLabel('Путь к модели на сервере')
       .fill(`${process.env.NANO_E2E_MODELS_DIR}/${MODEL_FILE}`);
     await dialog.getByLabel('Идентификатор').fill('e2e-model');
     await dialog.getByRole('button', { name: 'Импортировать' }).click();

@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 export const SECTIONS = [
   ['dashboard', 'Обзор'],
   ['playground', 'Playground'],
-  ['models', 'Модели'],
+  ['models', 'Мои модели'],
   ['runtimes', 'Рантаймы'],
   ['hardware', 'Оборудование'],
   ['benchmark', 'Бенчмарк'],
@@ -14,7 +14,19 @@ export const SECTIONS = [
   ['settings', 'Настройки'],
 ] as const;
 
-export type Section = (typeof SECTIONS)[number][0];
+/**
+ * Platform sections of ТЗ-3 §21. Only the real daemon serves their endpoints (the mock
+ * daemon keeps the ТЗ-2 fixture set), so only real.spec.ts walks them.
+ */
+export const PLATFORM_SECTIONS = [
+  ['hub', 'Каталог моделей'],
+  ['downloads', 'Загрузки'],
+  ['optimization', 'Оптимизация'],
+  ['fusion', 'Слияние моделей'],
+  ['agents', 'Агенты'],
+] as const;
+
+export type Section = (typeof SECTIONS)[number][0] | (typeof PLATFORM_SECTIONS)[number][0];
 
 /** Open the built UI pointed at a daemon (browser mode reads the URL from localStorage). */
 export async function openApp(page: Page, daemonUrl: string, section: Section = 'dashboard') {
@@ -30,7 +42,7 @@ export async function expectConnected(page: Page) {
 }
 
 export async function go(page: Page, section: Section) {
-  const label = SECTIONS.find(([id]) => id === section)![1];
+  const label = [...SECTIONS, ...PLATFORM_SECTIONS].find(([id]) => id === section)![1];
   await page.getByRole('navigation').getByRole('button', { name: label, exact: true }).click();
   await expect(page.locator(`[data-page="${section}"]`)).toBeVisible();
 }
