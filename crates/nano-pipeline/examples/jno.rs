@@ -141,7 +141,7 @@ enum Cmd {
         /// Menu: research (all families) | main (no VQ / dense-sparse / hadamard-rtn).
         #[arg(long, default_value = "research")]
         menu: String,
-        /// Only configurations whose name contains one of these.
+        /// Only configurations whose name starts with one of these.
         #[arg(long, value_delimiter = ',')]
         only: Vec<String>,
         /// Benchmark each model in a fresh process.
@@ -153,6 +153,10 @@ enum Cmd {
         /// Stop after preparation (calibration, menus, sensitivity).
         #[arg(long)]
         prepare_only: bool,
+        /// Per-family sensitivity probes (spec ids, e.g. gptq-b3-g128-asym); adds the
+        /// `jng-auto-fs` configurations that use them.
+        #[arg(long, value_delimiter = ',')]
+        family_probes: Vec<String>,
     },
 }
 
@@ -238,8 +242,14 @@ fn run(cli: Cli) -> NanoResult<()> {
             println!("{}", serde_json::json!({ "speed": s, "runtime": runtime }));
             Ok(())
         }
-        Cmd::Experiments { common, out_dir, targets, menu, only, bench, keep, prepare_only } => {
-            experiments(&common, &out_dir, &targets, &menu, &only, bench, keep, prepare_only)
+        Cmd::Experiments { common, out_dir, targets, menu, only, bench, keep, prepare_only, family_probes } => {
+            let probes = family_probes
+                .iter()
+                .map(|id| {
+                    nano_pipeline::spec::find(id).ok_or_else(|| NanoError::InvalidInput(format!("unknown spec {id}")))
+                })
+                .collect::<NanoResult<Vec<_>>>()?;
+            experiments(&common, &out_dir, &targets, &menu, &only, bench, keep, prepare_only, &probes)
         }
     }
 }
@@ -256,6 +266,9 @@ struct Row {
     /// All file bytes × 8 / all parameters.
     file_bits: f64,
     predicted_kl: Option<f64>,
+    /// Prediction with the per-family probes (when measured).
+    #[serde(default)]
+    predicted_kl_family: Option<f64>,
     quality: Quality,
     runtime: Option<RuntimeSummary>,
     speed: Option<Speed>,
@@ -280,8 +293,9 @@ fn menu_named(name: &str) -> NanoResult<Vec<Spec>> {
 fn uniform_for(target: f64, menu: &[Spec]) -> Vec<(String, String)> {
     let mut v = Vec::new();
     let has = |id: &str| menu.iter().any(|s| s.id() == id);
+    // The largest nominal width not above the target (+0.25 for group overheads).
     let pick = |items: &[(f64, &str)]| {
-        items.iter().min_by(|a, b| (a.0 - target).abs().total_cmp(&(b.0 - target).abs())).map(|x| x.1.to_string())
+        items.iter().filter(|x| x.0 <= target + 0.25).max_by(|a, b| a.0.total_cmp(&b.0)).map(|x| x.1.to_string())
     };
     let tables: [(&str, &[(f64, &str)]); 7] = [
         ("rtn-g128", &[(4.0, "rtn-b4-g128-asym"), (3.0, "rtn-b3-g128-asym"), (2.0, "rtn-b2-g128-asym")]),
@@ -313,6 +327,7 @@ fn experiments(
     do_bench: bool,
     keep: bool,
     prepare_only: bool,
+    family_probes: &[Spec],
 ) -> NanoResult<()> {
     std::fs::create_dir_all(out_dir)?;
     let mut c = common.config(&out_dir.join("unused.jng"), ProfileKind::Custom);
@@ -331,6 +346,7 @@ fn experiments(
         m.push(c.probe.clone());
     }
     c.menu = Some(m.clone());
+    c.family_probes = family_probes.to_vec();
     let sink = progress();
     let rep = Reporter::new(&sink, CancelToken::new());
     let t0 = Instant::now();
@@ -343,7 +359,7 @@ fn experiments(
     write_json(
         &out_dir.join("prepare.json"),
         &serde_json::json!({
-            "timings": p.timings, "calib": p.calib, "sensitivity": p.sensitivity, "hardware": p.hardware,
+            "timings": p.timings, "calib": p.calib, "sensitivity": p.sensitivity, "family_sensitivity": p.family_sensitivity, "hardware": p.hardware,
             "heldout": p.heldout_id, "calibration": p.calibration_id, "sensitivity_text": p.sensitivity_id,
             "reference_ppl": p.reference.ppl(), "reference_top1": p.reference.top1_accuracy(), "scored": p.reference.scored(),
             "stats": p.stats_summary, "model": { "total_params": p.info.total_params, "body_params": p.info.body_params, "embedding_params": p.info.embedding_params },
@@ -354,7 +370,9 @@ fn experiments(
         return Ok(());
     }
 
-    let sens = p.sensitivities();
+    // The comparison rows use the primary (rtn) probe; `jng-auto-fs` adds the family probes.
+    let sens = p.sensitivities_with(false);
+    let sens_fs = p.sensitivities_with(true);
     let mut configs: Vec<(String, Option<f64>, Plan, EmbeddingPolicy)> = Vec::new();
     let lossless_plan = allocation::uniform(&p.menus, "lossless", Some(&sens))?;
     configs.push(("lossless".into(), None, lossless_plan.clone(), EmbeddingPolicy::Lossless));
@@ -376,22 +394,44 @@ fn experiments(
             ("alloc:hadamard-gptq", fam(&[Family::HadamardGptq]), false),
             ("jng-auto", menu_fams.clone(), false),
         ];
-        if t >= 4.0 {
-            allocs.push(("jng-auto-native", fam(&[Family::Rtn, Family::Gptq]), true));
-        }
         for (name, f, native) in allocs {
             match allocation::allocate_plan(&p.menus, &sens, &f, native, t) {
                 Ok(plan) => configs.push((format!("{t}:{name}"), Some(t), plan, EmbeddingPolicy::Int8)),
                 Err(e) => eprintln!("{t}:{name}: {e}"),
             }
         }
+        if !family_probes.is_empty() {
+            match allocation::allocate_plan(&p.menus, &sens_fs, &menu_fams, false, t) {
+                Ok(plan) => configs.push((format!("{t}:jng-auto-fs"), Some(t), plan, EmbeddingPolicy::Int8)),
+                Err(e) => eprintln!("{t}:jng-auto-fs: {e}"),
+            }
+        }
+        if t >= 4.0 {
+            // Natively executable encodings start at 4.25 bits (q4 g64 sym): the
+            // maximum-performance budget.
+            let nt = 4.5;
+            match allocation::allocate_plan(&p.menus, &sens, &fam(&[Family::Rtn, Family::Gptq]), true, nt) {
+                Ok(plan) => configs.push((format!("{nt}:jng-auto-native"), Some(nt), plan, EmbeddingPolicy::Int8)),
+                Err(e) => eprintln!("{nt}:jng-auto-native: {e}"),
+            }
+        }
     }
 
     let results_p = out_dir.join("results.json");
     let mut rows: Vec<Row> = read_json(&results_p).unwrap_or_default();
+    if !family_probes.is_empty() {
+        // Earlier rows: add the family-probe prediction of the same (deterministic) plan.
+        for (name, _, plan, _) in &configs {
+            if let Some(r) = rows.iter_mut().find(|r| &r.name == name && r.predicted_kl_family.is_none()) {
+                r.predicted_kl_family = Some(allocation::predict(&p.menus, &plan.choice, &sens_fs)?);
+            }
+        }
+        write_json(&results_p, &rows)?;
+    }
     let heldout_text = c.heldout.path.clone();
     for (name, target, plan, emb) in configs {
-        if (!only.is_empty() && !only.iter().any(|o| name.contains(o.as_str()))) || rows.iter().any(|r| r.name == name)
+        if (!only.is_empty() && !only.iter().any(|o| name.starts_with(o.as_str())))
+            || rows.iter().any(|r| r.name == name)
         {
             continue;
         }
@@ -416,6 +456,11 @@ fn experiments(
             file_bytes: built.file_bytes,
             file_bits: built.file_bytes as f64 * 8.0 / p.info.total_params as f64,
             predicted_kl: plan.predicted_kl,
+            predicted_kl_family: if family_probes.is_empty() {
+                None
+            } else {
+                Some(allocation::predict(&p.menus, &plan.choice, &sens_fs)?)
+            },
             quality,
             runtime,
             speed,
@@ -504,13 +549,13 @@ fn table(p: &Prepared, rows: &[Row], source: Option<&Speed>) -> String {
     );
     let _ = writeln!(
         s,
-        "| config | body bits | file bits | MiB | ppl | ppl ratio | mean KL | pred. KL | top-1 agr. | native/decoded | RAM weights MiB | decode tok/s | decode tok/CPU·s | prefill tok/s | TTFT s | peak RSS MiB |"
+        "| config | body bits | file bits | MiB | ppl | ppl ratio | mean KL | pred. KL | pred. KL (family probes) | top-1 agr. | native/decoded | RAM weights MiB | decode tok/s | decode tok/CPU·s | prefill tok/s | TTFT s | peak RSS MiB |"
     );
-    let _ = writeln!(s, "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    let _ = writeln!(s, "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     if let Some(v) = source {
         let _ = writeln!(
             s,
-            "| source bf16 | 16 | 16 | {:.1} | {:.3} | 1 | 0 | — | 1 | — | {:.1} | {:.2} | {} | {:.1} | {:.3} | {} |",
+            "| source bf16 | 16 | 16 | {:.1} | {:.3} | 1 | 0 | — | — | 1 | — | {:.1} | {:.2} | {} | {:.1} | {:.3} | {} |",
             p.info.bf16_bytes as f64 / 1048576.0,
             p.reference.ppl(),
             v.weight_bytes as f64 / 1048576.0,
@@ -526,7 +571,7 @@ fn table(p: &Prepared, rows: &[Row], source: Option<&Speed>) -> String {
         let sp = r.speed.as_ref();
         let _ = writeln!(
             s,
-            "| {} | {:.3} | {:.3} | {:.1} | {:.3} | {:.4} | {:.4} | {} | {:.4} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {} | {:.3} | {:.3} | {:.1} | {:.3} | {:.4} | {:.4} | {} | {} | {:.4} | {} | {} | {} | {} | {} | {} | {} |",
             r.name,
             if r.body_bits.is_finite() { r.body_bits } else { f64::NAN },
             r.file_bits,
@@ -535,6 +580,7 @@ fn table(p: &Prepared, rows: &[Row], source: Option<&Speed>) -> String {
             q.ppl_ratio,
             q.mean_kl,
             r.predicted_kl.map_or("—".into(), |x| format!("{x:.4}")),
+            r.predicted_kl_family.map_or("—".into(), |x| format!("{x:.4}")),
             q.top1_agreement,
             r.runtime.as_ref().map_or("—".into(), |x| format!("{}/{}", x.native_tensors, x.decoded_tensors)),
             r.runtime.as_ref().map_or("—".into(), |x| format!("{:.1}", x.runtime_weight_bytes as f64 / 1048576.0)),

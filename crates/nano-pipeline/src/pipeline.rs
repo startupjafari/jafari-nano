@@ -20,7 +20,7 @@ use crate::license::{self, LicenseOutcome};
 use crate::profile::{self, CustomProfile, EmbeddingPolicy, ProfileKind, Targets};
 use crate::progress::{Reporter, Stage};
 use crate::report::{self, Report, StageTiming};
-use crate::sensitivity::{self, SensitivityTable};
+use crate::sensitivity::{self, Sensitivities, SensitivityTable};
 use crate::spec::{Family, Spec, research_menu};
 use crate::work::{StageRecord, WorkDir, fingerprint, read_json, sha256_file, write_json};
 use nano_core::{NanoError, NanoResult};
@@ -66,6 +66,13 @@ pub struct PipelineConfig {
     /// Candidate menu; `None` = derived from the profile.
     pub menu: Option<Vec<Spec>>,
     pub probe: Spec,
+    /// Extra probes, one per codec family, whose sensitivities replace the primary probe's
+    /// for candidates of that family. Probes of families the profile does not allow are
+    /// skipped. Default: GPTQ, Hadamard+GPTQ and VQ at ≈3 bits — measured on SmolLM2-135M,
+    /// they cut the KL of the allocated mix by 13–16 % at equal size
+    /// (docs/research/JNG_RESEARCH.md).
+    #[serde(default)]
+    pub family_probes: Vec<Spec>,
     pub bench: Option<BenchSpec>,
 }
 
@@ -87,6 +94,11 @@ impl PipelineConfig {
             seed: 0x4a4e47,
             menu: None,
             probe: Spec::Rtn { bits: 3, group: 128, sym: false },
+            family_probes: vec![
+                Spec::Gptq { bits: 3, group: 128, sym: false, rotate: false },
+                Spec::Gptq { bits: 3, group: 128, sym: false, rotate: true },
+                Spec::Vq { dim: 3, bits: 9 },
+            ],
             bench: Some(BenchSpec { prompt_tokens: 128, decode_tokens: 32 }),
         }
     }
@@ -140,6 +152,8 @@ pub struct Prepared {
     pub calib: Option<CalibSummary>,
     pub menus: Vec<TensorMenu>,
     pub sensitivity: Option<SensitivityTable>,
+    /// Tables of `cfg.family_probes`, in that order.
+    pub family_sensitivity: Vec<SensitivityTable>,
     pub stats_summary: StatsSummary,
     pub timings: Vec<StageTiming>,
 }
@@ -288,6 +302,7 @@ pub fn prepare(cfg: &PipelineConfig, rep: &Reporter<'_>) -> NanoResult<Prepared>
         calib: None,
         menus: Vec::new(),
         sensitivity: None,
+        family_sensitivity: Vec::new(),
         stats_summary,
         timings,
     };
@@ -310,7 +325,12 @@ pub fn prepare(cfg: &PipelineConfig, rep: &Reporter<'_>) -> NanoResult<Prepared>
                 std::fs::remove_dir_all(&p)?;
                 std::fs::create_dir_all(&p)?;
             }
-            let _ = std::fs::remove_file(work.path("sensitivity.json"));
+            for e in std::fs::read_dir(&work.root)? {
+                let e = e?;
+                if e.file_name().to_string_lossy().starts_with("sensitivity") {
+                    std::fs::remove_file(e.path())?;
+                }
+            }
         }
     }
     let summary = calib::run(&prepared.reference_model, &prepared.info, &ctoks, cfg.ctx, work, rep)?;
@@ -330,10 +350,20 @@ pub fn prepare(cfg: &PipelineConfig, rep: &Reporter<'_>) -> NanoResult<Prepared>
 
     // 6. Candidate menus.
     let t = Timer::start(Stage::Candidates);
-    let specs = cfg.menu.clone().unwrap_or_else(|| menu_for(&prepared.targets, &cfg.probe));
+    let probes: Vec<Spec> =
+        cfg.family_probes.iter().filter(|p| prepared.targets.families.contains(&p.family())).cloned().collect();
+    let mut specs = cfg.menu.clone().unwrap_or_else(|| menu_for(&prepared.targets, &cfg.probe));
+    if cfg.menu.is_none() {
+        for p in &probes {
+            if !specs.contains(p) {
+                specs.push(p.clone());
+            }
+        }
+    }
     let exec = Exec::new(cfg.threads)?;
+    let resumed = (0..prepared.info.layers).all(|l| work.path(&format!("menu/layer_{l:03}.json")).exists());
     let menus = candidates::run(prepared.src.as_ref(), &prepared.info, &specs, work, &exec, cfg.seed, rep)?;
-    prepared.timings.push(t.stop(false));
+    prepared.timings.push(t.stop(resumed));
     prepared.menus = menus;
 
     // 7. Sensitivity (calibration file, tokens after the calibration slice).
@@ -344,18 +374,40 @@ pub fn prepare(cfg: &PipelineConfig, rep: &Reporter<'_>) -> NanoResult<Prepared>
         tokens: cfg.sensitivity_tokens,
     };
     let (stoks, sid) = data::load(&sspec, &prepared.tokenizer)?;
+    let complete = |probe: &Spec, primary: bool| {
+        read_json::<SensitivityTable>(&sensitivity::table_path(work, probe, primary))
+            .is_ok_and(|t| t.tensors.len() == prepared.info.linears.len() && t.sample_tokens == stoks.len())
+    };
+    let resumed = complete(&cfg.probe, true) && probes.iter().all(|p| complete(p, false));
     let table = sensitivity::run(
         &prepared.reference_model,
-        prepared.src.as_ref(),
         &prepared.info,
         &prepared.menus,
         &cfg.probe,
+        true,
         &stoks,
         work,
         rep,
     )?;
-    prepared.timings.push(t.stop(false));
+    let mut by_family = Vec::new();
+    for probe in &probes {
+        if !specs.contains(probe) {
+            return Err(NanoError::InvalidInput(format!("family probe {} is not in the candidate menu", probe.id())));
+        }
+        by_family.push(sensitivity::run(
+            &prepared.reference_model,
+            &prepared.info,
+            &prepared.menus,
+            probe,
+            false,
+            &stoks,
+            work,
+            rep,
+        )?);
+    }
+    prepared.timings.push(t.stop(resumed));
     prepared.sensitivity = Some(table);
+    prepared.family_sensitivity = by_family;
     prepared.sensitivity_id = Some(sid);
     Ok(prepared)
 }
@@ -371,8 +423,22 @@ pub struct Built {
 }
 
 impl Prepared {
-    pub fn sensitivities(&self) -> BTreeMap<String, f64> {
-        self.sensitivity.as_ref().map(SensitivityTable::map).unwrap_or_default()
+    /// Sensitivities for the allocator: primary probe, refined by the family probes.
+    pub fn sensitivities(&self) -> Sensitivities {
+        self.sensitivities_with(true)
+    }
+
+    /// `family = false` ignores the family probes (primary probe only).
+    pub fn sensitivities_with(&self, family: bool) -> Sensitivities {
+        let mut s = self.sensitivity.as_ref().map(Sensitivities::new).unwrap_or_default();
+        if family {
+            for t in &self.family_sensitivity {
+                if let Some(spec) = self.cfg.family_probes.iter().find(|p| p.id() == t.probe) {
+                    s.by_family.insert(spec.family(), t.map());
+                }
+            }
+        }
+        s
     }
 
     /// The plan for the profile's targets.

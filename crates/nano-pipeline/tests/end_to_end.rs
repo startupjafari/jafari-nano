@@ -114,6 +114,7 @@ fn config(fx: &Fixture, name: &str, profile: ProfileKind) -> PipelineConfig {
     c.ctx = 64;
     c.threads = 2;
     c.bench = Some(pipeline::BenchSpec { prompt_tokens: 16, decode_tokens: 4 });
+    c.family_probes = Vec::new();
     // A compact menu keeps the test fast while covering every family.
     c.menu = Some(vec![
         Spec::Lossless,
@@ -143,7 +144,9 @@ fn run(c: &PipelineConfig) -> (Result<pipeline::Outcome, NanoError>, Vec<Progres
 #[test]
 fn balanced_profile_writes_a_checked_jng_and_a_report() {
     let fx = fixture();
-    let c = config(&fx, "balanced", ProfileKind::Balanced);
+    let mut c = config(&fx, "balanced", ProfileKind::Balanced);
+    // A GPTQ probe refines the sensitivities of GPTQ candidates.
+    c.family_probes = vec![Spec::Gptq { bits: 3, group: 32, sym: false, rotate: false }];
     let (out, events) = run(&c);
     let out = out.unwrap();
     let r = &out.report;
@@ -197,6 +200,10 @@ fn balanced_profile_writes_a_checked_jng_and_a_report() {
     assert!(out.report_md.exists() && out.report_json.exists());
     let md = std::fs::read_to_string(&out.report_md).unwrap();
     assert!(md.contains("## Quality (held-out)") && md.contains("sha256"));
+    let fam: nano_pipeline::sensitivity::SensitivityTable =
+        nano_pipeline::work::read_json(&c.work_dir.join("sensitivity-gptq-b3-g32-asym.json")).unwrap();
+    assert_eq!(fam.tensors.len(), 14);
+    assert!(fam.tensors.iter().all(|t| t.s > 0.0 && t.probe_out_err > 0.0));
 
     // Resume: a second run reuses calibration, menus and the baseline.
     let (again, _) = run(&c);

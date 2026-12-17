@@ -16,15 +16,14 @@
 //! probe of a layer-`l` tensor runs only layers `l..L` and the head.
 
 use crate::analyze::ModelInfo;
-use crate::candidates::TensorMenu;
+use crate::candidates::{MenuStore, TensorMenu};
 use crate::progress::{Reporter, Stage};
-use crate::spec::Spec;
+use crate::spec::{Family, Spec};
 use crate::work::{WorkDir, read_json, write_json};
 use nano_core::{NanoError, NanoResult};
-use nano_genome::{EncodeCtx, SharedStore, TensorView, decode};
+use nano_genome::{SharedStore, decode};
 use nano_kernels::{Format, Matrix};
 use nano_runtime::{LayerPatch, Model};
-use nano_tensor::TensorSource;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -107,22 +106,33 @@ fn head_logprobs(model: &Model, x: &mut [f32], n: usize) -> NanoResult<Vec<f32>>
     Ok(out)
 }
 
-/// Measure `s_t` for every decoder linear weight (resumes from `sensitivity.json`).
+/// Where the table of a probe is kept: `sensitivity.json` for the primary probe,
+/// `sensitivity-<probe id>.json` for per-family probes.
+pub fn table_path(work: &WorkDir, probe: &Spec, primary: bool) -> std::path::PathBuf {
+    if primary { work.path("sensitivity.json") } else { work.path(&format!("sensitivity-{}.json", probe.id())) }
+}
+
+/// Measure `s_t` for every decoder linear weight with `probe` (resumes from its table).
+/// The probe encoding of each tensor is taken from the candidate menus, so any family
+/// (GPTQ included) can be a probe.
 #[allow(clippy::too_many_arguments)]
 pub fn run(
     model: &Model,
-    src: &dyn TensorSource,
     info: &ModelInfo,
     menus: &[TensorMenu],
     probe: &Spec,
+    primary: bool,
     tokens: &[u32],
     work: &WorkDir,
     rep: &Reporter<'_>,
 ) -> NanoResult<SensitivityTable> {
-    let path = work.path("sensitivity.json");
+    let path = table_path(work, probe, primary);
     let mut table: SensitivityTable = read_json(&path).unwrap_or_default();
     if table.probe != probe.id() || table.sample_tokens != tokens.len() {
         table = SensitivityTable { probe: probe.id(), sample_tokens: tokens.len(), ..Default::default() };
+    }
+    if table.tensors.len() == info.linears.len() {
+        return Ok(table);
     }
     let started = std::time::Instant::now();
     let n = tokens.len();
@@ -136,14 +146,18 @@ pub fn run(
     }
     let reference = head_logprobs(model, &mut x, n)?;
     let vocab = model.config().vocab;
-    let codec = probe.codec().ok_or_else(|| NanoError::InvalidInput("the probe must not need a Hessian".into()))?;
     let store = SharedStore::default();
+    let mut encodings = MenuStore::default();
     let total = info.linears.len();
     for (i, lin) in info.linears.iter().enumerate() {
         if table.tensors.iter().any(|t| t.name == lin.name) {
             continue;
         }
-        rep.step(Stage::Sensitivity, i as f64 / total as f64, format!("{} ({}/{total})", lin.name, i + 1))?;
+        rep.step(
+            Stage::Sensitivity,
+            i as f64 / total as f64,
+            format!("{} {} ({}/{total})", probe.id(), lin.name, i + 1),
+        )?;
         let menu = menus
             .iter()
             .find(|m| m.tensor.name == lin.name)
@@ -152,9 +166,9 @@ pub fn run(
             .get(&probe.id())
             .ok_or_else(|| NanoError::InvalidInput(format!("probe {} is not in the candidate menu", probe.id())))?
             .out_err;
-        let w = src.read_f32(&lin.name)?;
-        let shape = [lin.rows as u64, lin.cols as u64];
-        let enc = codec.encode(&TensorView::new(&lin.name, &shape, &w)?, &EncodeCtx::default())?;
+        let enc = encodings
+            .encoded(work, lin.layer, &lin.name, &probe.id())?
+            .ok_or_else(|| NanoError::Internal(format!("{}: probe encoding missing from the menu", lin.name)))?;
         let wq = decode(&enc, &store)?;
         let m = Matrix::from_f32(lin.rows, lin.cols, &wq, Format::F32)?;
         let mut xs = before[lin.layer].clone();
@@ -175,6 +189,36 @@ pub fn run(
     table.seconds += started.elapsed().as_secs_f64();
     write_json(&path, &table)?;
     Ok(table)
+}
+
+/// Sensitivities used by the allocator: the primary probe's, optionally refined per codec
+/// family by probes of that family (an error shaped by GPTQ does not reach the logits the
+/// way a round-to-nearest error of the same output MSE does — measured, see
+/// docs/research/JNG_RESEARCH.md).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Sensitivities {
+    pub primary: BTreeMap<String, f64>,
+    pub by_family: BTreeMap<Family, BTreeMap<String, f64>>,
+}
+
+impl Sensitivities {
+    pub fn new(primary: &SensitivityTable) -> Self {
+        Self { primary: primary.map(), by_family: BTreeMap::new() }
+    }
+
+    /// `s` of `tensor` for an error of codec family `family`.
+    pub fn get(&self, tensor: &str, family: Family) -> f64 {
+        self.by_family
+            .get(&family)
+            .and_then(|m| m.get(tensor))
+            .or_else(|| self.primary.get(tensor))
+            .copied()
+            .unwrap_or(1.0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.primary.is_empty()
+    }
 }
 
 #[cfg(test)]

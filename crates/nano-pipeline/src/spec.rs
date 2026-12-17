@@ -187,6 +187,11 @@ impl TensorCodec for LosslessOrRaw {
     }
 }
 
+/// The research-menu spec with this id.
+pub fn find(id: &str) -> Option<Spec> {
+    research_menu().into_iter().find(|s| s.id() == id)
+}
+
 /// The research menu: every candidate the experiments compare (ТЗ-3 §12, §27). Profiles
 /// filter it by family; the bit allocator picks from what is left.
 pub fn research_menu() -> Vec<Spec> {

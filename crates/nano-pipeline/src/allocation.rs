@@ -6,6 +6,7 @@
 //! bits of the body fitting `body_bits × body_params`.
 
 use crate::candidates::{Candidate, TensorMenu};
+use crate::sensitivity::Sensitivities;
 use crate::spec::Family;
 use nano_core::{NanoError, NanoResult};
 use nano_genome::allocate::{BitOption, TensorOptions, allocate};
@@ -42,7 +43,7 @@ fn summarize(
     method: String,
     menus: &[TensorMenu],
     choice: BTreeMap<String, String>,
-    sens: Option<&BTreeMap<String, f64>>,
+    sens: Option<&Sensitivities>,
 ) -> NanoResult<Plan> {
     let (mut bytes, mut numel, mut kl) = (0u64, 0u64, 0f64);
     for m in menus {
@@ -52,7 +53,7 @@ fn summarize(
         bytes += c.stored_bytes;
         numel += m.tensor.numel();
         if let Some(s) = sens {
-            kl += s.get(&m.tensor.name).copied().unwrap_or(0.0) * c.out_err;
+            kl += s.get(&m.tensor.name, c.family) * c.out_err;
         }
     }
     Ok(Plan {
@@ -64,8 +65,13 @@ fn summarize(
     })
 }
 
+/// Predicted mean KL `Σ s_t·D_t` of a choice under `sens`.
+pub fn predict(menus: &[TensorMenu], choice: &BTreeMap<String, String>, sens: &Sensitivities) -> NanoResult<f64> {
+    Ok(summarize(String::new(), menus, choice.clone(), Some(sens))?.predicted_kl.unwrap_or(0.0))
+}
+
 /// The same spec for every tensor (the uniform baselines of the experiments).
-pub fn uniform(menus: &[TensorMenu], spec_id: &str, sens: Option<&BTreeMap<String, f64>>) -> NanoResult<Plan> {
+pub fn uniform(menus: &[TensorMenu], spec_id: &str, sens: Option<&Sensitivities>) -> NanoResult<Plan> {
     let mut choice = BTreeMap::new();
     for m in menus {
         if m.get(spec_id).is_none() {
@@ -79,7 +85,7 @@ pub fn uniform(menus: &[TensorMenu], spec_id: &str, sens: Option<&BTreeMap<Strin
 /// Allocate `body_bits` bits per weight (true size) across tensors.
 pub fn allocate_plan(
     menus: &[TensorMenu],
-    sens: &BTreeMap<String, f64>,
+    sens: &Sensitivities,
     families: &BTreeSet<Family>,
     native_only: bool,
     body_bits: f64,
@@ -93,10 +99,17 @@ pub fn allocate_plan(
             return Err(NanoError::InvalidInput(format!("{}: no allowed candidate", m.tensor.name)));
         }
         numel += m.tensor.numel();
+        // Sensitivity folded into the distortion: it may differ per codec family.
         opts.push(TensorOptions {
             name: m.tensor.name.clone(),
-            sensitivity: sens.get(&m.tensor.name).copied().unwrap_or(1.0),
-            options: allowed.iter().map(|c| BitOption { bits: c.stored_bytes * 8, distortion: c.out_err }).collect(),
+            sensitivity: 1.0,
+            options: allowed
+                .iter()
+                .map(|c| BitOption {
+                    bits: c.stored_bytes * 8,
+                    distortion: sens.get(&m.tensor.name, c.family) * c.out_err,
+                })
+                .collect(),
         });
         ids.push(allowed.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
     }
@@ -113,7 +126,7 @@ pub fn allocate_plan(
 pub fn repair(
     plan: &Plan,
     menus: &[TensorMenu],
-    sens: &BTreeMap<String, f64>,
+    sens: &Sensitivities,
     families: &BTreeSet<Family>,
     native_only: bool,
     k: usize,
@@ -122,13 +135,14 @@ pub fn repair(
     let mut ranked: Vec<(f64, &TensorMenu, &Candidate)> = Vec::new();
     for m in menus {
         let Some(cur) = plan.choice.get(&m.tensor.name).and_then(|id| m.get(id)) else { continue };
+        let cost = |c: &Candidate| sens.get(&m.tensor.name, c.family) * c.out_err;
+        let now = cost(cur);
         let up = allowed(m, families, native_only)
             .into_iter()
-            .filter(|c| c.out_err < cur.out_err)
-            .min_by(|a, b| a.stored_bytes.cmp(&b.stored_bytes).then(a.out_err.total_cmp(&b.out_err)));
+            .filter(|c| cost(c) < now && c.stored_bytes >= cur.stored_bytes)
+            .min_by(|a, b| a.stored_bytes.cmp(&b.stored_bytes).then(cost(a).total_cmp(&cost(b))));
         if let Some(up) = up {
-            let s = sens.get(&m.tensor.name).copied().unwrap_or(1.0);
-            ranked.push((s * cur.out_err, m, up));
+            ranked.push((now, m, up));
         }
     }
     if ranked.is_empty() {
@@ -199,10 +213,13 @@ pub(crate) mod tests {
     #[test]
     fn allocation_meets_the_budget_and_prefers_sensitive_tensors() {
         let menus = fake_menus(4);
-        let sens: BTreeMap<String, f64> = [("t0", 100.0), ("t1", 1.0), ("t2", 1.0), ("t3", 1.0)]
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v))
-            .collect();
+        let sens = Sensitivities {
+            primary: [("t0", 100.0), ("t1", 1.0), ("t2", 1.0), ("t3", 1.0)]
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect(),
+            by_family: BTreeMap::new(),
+        };
         let fams: BTreeSet<Family> = [Family::Rtn].into();
         let p = allocate_plan(&menus, &sens, &fams, false, 4.0).unwrap();
         assert!(p.body_bits <= 4.0 + 1e-9, "{}", p.body_bits);
@@ -214,9 +231,34 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn family_sensitivities_change_cross_family_choices() {
+        // Two candidates of equal size and output error, different families: a family probe
+        // saying GPTQ errors hurt 10× more must steer the choice to RTN.
+        let mut menus = fake_menus(1);
+        let mut g = menus[0].get("rtn-b4-g64-asym").unwrap().clone();
+        g.spec = Spec::Gptq { bits: 4, group: 64, sym: false, rotate: false };
+        g.id = g.spec.id();
+        g.family = Family::Gptq;
+        g.out_err *= 0.5;
+        menus[0].candidates.push(g);
+        let fams: BTreeSet<Family> = [Family::Rtn, Family::Gptq].into();
+        let mut sens = Sensitivities { primary: [("t0".to_string(), 1.0)].into(), by_family: BTreeMap::new() };
+        let p = allocate_plan(&menus, &sens, &fams, false, 4.0).unwrap();
+        assert_eq!(p.choice["t0"], "gptq-b4-g64-asym");
+        sens.by_family.insert(Family::Gptq, [("t0".to_string(), 10.0)].into());
+        assert_eq!(sens.get("t0", Family::Gptq), 10.0);
+        assert_eq!(sens.get("t0", Family::Rtn), 1.0);
+        let p = allocate_plan(&menus, &sens, &fams, false, 4.0).unwrap();
+        assert_eq!(p.choice["t0"], "rtn-b4-g64-asym");
+    }
+
+    #[test]
     fn repair_raises_the_largest_contributors_until_lossless() {
         let menus = fake_menus(3);
-        let sens: BTreeMap<String, f64> = (0..3).map(|i| (format!("t{i}"), 1.0 + i as f64)).collect();
+        let sens = Sensitivities {
+            primary: (0..3).map(|i| (format!("t{i}"), 1.0 + i as f64)).collect(),
+            by_family: BTreeMap::new(),
+        };
         let fams: BTreeSet<Family> = [Family::Rtn, Family::Lossless].into();
         let mut p = uniform(&menus, "rtn-b2-g64-asym", Some(&sens)).unwrap();
         let (next, changed) = repair(&p, &menus, &sens, &fams, false, 1, 1).unwrap().unwrap();
