@@ -336,6 +336,7 @@ pub async fn enqueue(
 
     // License before anything touches the disk.
     let identified = nano_infer::license::identify(d.license.as_deref(), None, None, None);
+    let accepted_license = identified.license();
     let key = identified.license_hash().unwrap_or_else(|| {
         format!("hub:{}:{}@{}", kind.as_str(), d.id, d.sha.clone().unwrap_or_else(|| d.revision.clone()))
     });
@@ -402,6 +403,7 @@ pub async fn enqueue(
         license_accepted: accept,
         accepted_by: Some(who),
         commercial: b.commercial,
+        accepted_license,
     };
     let req = DownloadRequest {
         name: b.display_name.clone().unwrap_or_else(|| name.clone()),

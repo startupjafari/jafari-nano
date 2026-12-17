@@ -616,3 +616,34 @@ async fn url_source_is_admin_only() {
     assert!(hits.load(std::sync::atomic::Ordering::SeqCst) > 0);
     h.shutdown().await;
 }
+
+/// Accepting an unidentified hub license must not silently accept the license the
+/// downloaded LICENSE file turns out to name: acceptances are keyed by license and cover
+/// every model under it (here: every Llama 3.1 model).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn accepting_an_unknown_hub_license_does_not_accept_the_downloaded_one() {
+    const LLAMA31: &str = "LLAMA 3.1 COMMUNITY LICENSE AGREEMENT\nLlama 3.1 Version Release Date: July 23, 2024\n";
+    let src = tempfile::tempdir().unwrap();
+    write_model(src.path(), 3, Some(LLAMA31), 0);
+    let mut repos = HashMap::new();
+    repos.insert("test/untagged".to_string(), repo(src.path(), None));
+    let hub = start_fixture(repos, Duration::ZERO).await;
+    let h = Harness::start(hub_setup(hub, None)).await;
+
+    let body = json!({ "source": "huggingface", "id": "test/untagged", "name": "untagged", "accept_license": true });
+    let (s, d) = post(&h, "/api/v1/downloads", body).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{d}");
+    let d = wait_registered(&h, d["id"].as_str().unwrap()).await;
+    assert_eq!(d["registration"]["status"], "registered", "{d}");
+
+    let (_, m) = get(&h, "/api/v1/models/untagged").await;
+    assert_eq!(m["record"]["license_accepted"], false, "the Llama 3.1 terms were never shown: {m}");
+    let (_, p) = get(&h, "/api/v1/models/untagged/provenance").await;
+    let key = p["license_key"].as_str().unwrap().to_string();
+    let (_, acc) = get(&h, "/api/v1/license/acceptances").await;
+    assert!(
+        acc["acceptances"].as_array().unwrap().iter().all(|a| a["license_hash"] != key.as_str()),
+        "no acceptance recorded for the downloaded license: {acc}"
+    );
+    h.shutdown().await;
+}
