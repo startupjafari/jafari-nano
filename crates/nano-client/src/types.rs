@@ -408,3 +408,13 @@ pub struct TextChoice {
     pub text: String,
     pub finish_reason: Option<String>,
 }
+
+/// Answer of the daemon's MCP endpoint (`POST /mcp`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpReply {
+    pub status: u16,
+    /// `Mcp-Session-Id` (sent on `initialize`).
+    pub session_id: Option<String>,
+    /// The JSON-RPC response (`None` for `202 Accepted`).
+    pub body: Option<serde_json::Value>,
+}

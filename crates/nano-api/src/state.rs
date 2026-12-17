@@ -165,6 +165,8 @@ pub struct StateInner {
     pub options: ServerOptions,
     /// Web interface build served at `/` (`api.web_ui = true` and a build was found).
     pub web_dir: Option<std::path::PathBuf>,
+    /// Agents, their runs, tool formats and MCP sessions (ТЗ-3 §23).
+    pub agents: Arc<crate::agents::AgentsHub>,
 }
 
 /// Cheap-to-clone handle passed to every handler.
@@ -201,6 +203,7 @@ impl AppState {
             process: ProcessMonitor::new(),
             options,
             web_dir: if api.web_ui { crate::routes::web::web_dir(&cfg) } else { None },
+            agents: Arc::default(),
             services,
         }))
     }

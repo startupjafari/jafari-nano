@@ -11,6 +11,7 @@ pub mod doctor;
 pub mod help;
 pub mod info;
 pub mod knowledge;
+pub mod mcp;
 pub mod models;
 pub mod platform;
 pub mod reasons;
@@ -27,6 +28,7 @@ pub fn all() -> Vec<Msg> {
         bench::ALL,
         chat::ALL,
         knowledge::ALL,
+        mcp::ALL,
         conditions::ALL,
         ui::ALL,
         info::ALL,

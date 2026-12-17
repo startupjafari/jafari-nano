@@ -1,6 +1,7 @@
 import {
   Activity,
   BookOpen,
+  Bot,
   Brain,
   Combine,
   Cpu,
@@ -22,10 +23,8 @@ import { appMessages } from './messages';
 
 /**
  * Sections of the sidebar, in order: the eleven of ТЗ-2 §10 plus the platform sections of
- * ТЗ-3 §21 (Model Hub, Downloads, Optimization, Fusion). Titles and subtitles live in
+ * ТЗ-3 §21 (Model Hub, Downloads, Optimization, Fusion, Agents). Titles and subtitles live in
  * `app/messages.ts` under `section.<id>.title|subtitle` (three languages).
- *
- * ТЗ-3 also lists "Agents": the daemon has no agents backend, so there is no section for it.
  */
 export const SECTIONS = [
   { id: 'dashboard', icon: Gauge },
@@ -35,6 +34,7 @@ export const SECTIONS = [
   { id: 'downloads', icon: Download },
   { id: 'optimization', icon: Sparkles },
   { id: 'fusion', icon: Combine },
+  { id: 'agents', icon: Bot },
   { id: 'runtimes', icon: Server },
   { id: 'hardware', icon: Cpu },
   { id: 'benchmark', icon: Activity },

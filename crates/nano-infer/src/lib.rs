@@ -34,6 +34,7 @@ pub mod proc_stats;
 pub mod reasons;
 pub mod registry;
 pub mod runtime;
+pub mod toolcall;
 
 mod genstream;
 mod http;

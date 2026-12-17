@@ -181,7 +181,8 @@ export class NanoClient {
     }
   }
 
-  private async errorFrom(res: Response): Promise<NanoApiError> {
+  /** The `NanoApiError` of a non-2xx response (envelope, license verdict, request id). */
+  async errorFrom(res: Response): Promise<NanoApiError> {
     const requestId = res.headers.get('x-request-id');
     let body: unknown = null;
     try {

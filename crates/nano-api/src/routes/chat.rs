@@ -5,8 +5,10 @@
 //! - supported: `model` (`auto` = the router decides, or a registered model id to pin),
 //!   `messages` (system/developer/user/assistant, text content or text parts), `stream`,
 //!   `stream_options.include_usage`, `max_tokens` / `max_completion_tokens`, `user`;
-//! - refused with `unsupported`: `n > 1`, `tools`/`functions`, `logprobs`, non-text content,
-//!   `response_format` other than `text`;
+//! - `tools` / `tool_choice` / tool messages: served by [`super::chat_tools`] on a pinned
+//!   model (OpenAI function calling);
+//! - refused with `unsupported`: `n > 1`, legacy `functions`/`function_call`, `logprobs`,
+//!   non-text content, `response_format` other than `text`;
 //! - accepted but not applied (the engine picks sampling per route): `temperature`,
 //!   `top_p`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logit_bias`.
 //!   They are listed in the `X-Nano-Ignored-Params` header and in `nano.ignored_params`.
@@ -58,6 +60,14 @@ pub enum Content {
 pub struct ChatMessage {
     pub role: String,
     pub content: Option<Content>,
+    /// Assistant messages: calls the model made (OpenAI wire format).
+    #[serde(default)]
+    pub tool_calls: Option<Vec<serde_json::Value>>,
+    /// Tool messages: the call this result answers.
+    #[serde(default)]
+    pub tool_call_id: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -137,7 +147,7 @@ fn ignored_list(pairs: &[(&'static str, bool)]) -> Vec<&'static str> {
     pairs.iter().filter(|(_, present)| *present).map(|(n, _)| *n).collect()
 }
 
-fn text_of(content: Option<Content>) -> ApiResult<String> {
+pub(crate) fn text_of(content: Option<Content>) -> ApiResult<String> {
     match content {
         None => Ok(String::new()),
         Some(Content::Text(t)) => Ok(t),
@@ -170,7 +180,7 @@ fn convert_messages(msgs: Vec<ChatMessage>) -> ApiResult<Vec<Message>> {
             "system" | "developer" => Role::System,
             "user" => Role::User,
             "assistant" => Role::Assistant,
-            other => return Err(unsupported(&format!("message role `{other}` (tools are not supported)"))),
+            other => return Err(unsupported(&format!("message role `{other}`"))),
         };
         out.push(Message { role, content: text_of(m.content)? });
     }
@@ -285,8 +295,8 @@ pub async fn chat_completions(
     if req.n.is_some_and(|n| n != 1) {
         return Err(unsupported("`n` > 1"));
     }
-    if req.tools.is_some() || req.functions.is_some() || req.tool_choice.is_some() || req.function_call.is_some() {
-        return Err(unsupported("tools / function calling"));
+    if req.functions.is_some() || req.function_call.is_some() {
+        return Err(unsupported("legacy `functions` / `function_call` (send `tools` / `tool_choice`)"));
     }
     if req.logprobs == Some(true) || req.top_logprobs.is_some() {
         return Err(unsupported("`logprobs`"));
@@ -305,6 +315,9 @@ pub async fn chat_completions(
         ("frequency_penalty", req.frequency_penalty.is_some()),
         ("logit_bias", req.logit_bias.is_some()),
     ]);
+    if super::chat_tools::wants_tools(&req) {
+        return super::chat_tools::tool_chat(s, caller_of(caller), rid.map(|r| r.0.0), permit.map(|p| p.0), req).await;
+    }
     let caller = caller_of(caller);
     let request_id = rid.map(|r| r.0.0).unwrap_or_else(|| RequestId::random().0);
     let pinned = pinned_model(&s, req.model)?;

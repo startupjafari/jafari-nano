@@ -55,7 +55,7 @@ pub fn is_api_path(path: &str) -> bool {
         || path.starts_with("/api/")
         || path == "/v1"
         || path.starts_with("/v1/")
-        || matches!(path, "/health" | "/ready" | "/metrics" | "/openapi.json")
+        || matches!(path, "/health" | "/ready" | "/metrics" | "/openapi.json" | "/mcp")
 }
 
 fn mime(path: &Path) -> &'static str {

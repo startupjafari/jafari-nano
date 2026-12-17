@@ -79,7 +79,8 @@
 `POST /v1/chat/completions`, `POST /v1/completions`, `GET /v1/models`, `POST /v1/embeddings`.
 
 - **Поддерживается:** `model`, `messages` (system/developer/user/assistant, текст или текстовые parts), `stream`, `stream_options.include_usage`, `max_tokens` / `max_completion_tokens`, `user`.
-- **Отказ `unsupported`:** `n > 1`, `tools`/`functions`, `logprobs`, нетекстовый контент, `response_format` кроме `text`.
+- **Tool calling (ТЗ-3 §23):** `tools` (тип `function`, до 64), `tool_choice` (`auto` | `none` | `required` | `{"type":"function","function":{"name"}}`), `parallel_tool_calls`, сообщения `assistant` с `tool_calls` и `tool` с `tool_call_id`. Нужна **закреплённая** локальная модель (llama-server или Jafari runtime); `model: auto` → `unsupported`. Инструменты рендерятся в коде под семейство модели (Hermes `<tool_call>` для ChatML/Qwen, JSON Llama 3, generic), вызовы разбираются из ответа: `message.tool_calls`, `finish_reason: "tool_calls"`, в стриме — `delta.tool_calls` (каждый вызов целиком одним чанком; разметка вызова в `delta.content` не попадает). С `tools` применяются `temperature`, `top_p`, `seed`, `stop`. `strict` при генерации не навязывается (аргументы должны быть JSON-объектом). Формат — в `nano.tool_format`. Подробно: [agents-mcp.md](../platform/agents-mcp.md).
+- **Отказ `unsupported`:** `n > 1`, устаревшие `functions`/`function_call`, `logprobs`, нетекстовый контент, `response_format` кроме `text`.
 - **Принимается, но не применяется** (сэмплинг выбирает движок по маршруту): `temperature`, `top_p`, `stop`, `seed`, `*_penalty`, `logit_bias`. Список таких параметров приходит в заголовке `X-Nano-Ignored-Params` и в `nano.ignored_params`.
 - **Расширение `nano`** в запросе: `mode` (`fast` | `standard` | `deep`), `collections` (RAG по базе знаний), `session_id` (память сессии), `use_memory`, `force_route`, `allow_neural`, `max_latency_ms`.
 
@@ -192,6 +193,17 @@
 |---|---|---|
 | `GET /api/v1/jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel` | задачи | |
 | `POST /api/v1/requests/{id}/cancel` | отмена генерации | |
+
+**Агенты, инструменты, MCP (ТЗ-3 §23)** — см. [agents-mcp.md](../platform/agents-mcp.md)
+
+| Метод и путь | Что | Примечание |
+|---|---|---|
+| `GET /api/v1/tools` | встроенные инструменты: схема, `admin_only`, `available` для вызывающего | только существующие возможности daemon'а |
+| `GET/POST /api/v1/agents`, `GET/PUT/DELETE /api/v1/agents/{id}` | агенты (модель, системный промпт, инструменты, `max_steps ≤ 16`, температура) | изменения — admin; пресеты при первом старте |
+| `POST /api/v1/agents/{id}/runs` | запуск: SSE событий `run/step/delta/tool_call/tool_result/final/error/cancelled` или JSON (`stream:false`) | заголовок `X-Nano-Run-Id`; закрытие стрима отменяет |
+| `GET /api/v1/agents/{id}/runs`, `GET …/runs/{run}`, `POST …/runs/{run}/cancel` | история и транскрипты | не-admin видит только свой tenant |
+| `GET /api/v1/mcp` | сведения для подключения MCP-клиентов | |
+| `POST/GET/DELETE /mcp` | MCP 2025-06-18, Streamable HTTP (`Mcp-Session-Id`) | те же ключи, проверка Origin; GET → 405 |
 
 **Админ (admin)**
 
