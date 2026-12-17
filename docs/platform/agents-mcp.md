@@ -85,6 +85,42 @@ SSE-события: `run`, `step`, `delta`, `tool_call`, `tool_result` (ok, resu
 агента; не-admin видит только запуски своего tenant'а. Незавершённые при рестарте запуски
 помечаются `failed` («interrupted»).
 
+### CLI: `jafari-nano agents`
+
+Только через daemon (агенты и запуски живут в его `nano.db`, как загрузки); без daemon'а —
+«агенты выполняются в демоне: запустите `jafari-nano serve`…», код 7. `JAFARI_NANO_URL` и
+`JAFARI_NANO_API_KEY` — как у всех клиентских команд. Человеческий вывод на kk/ru/en
+(`--lang`), `--json` — английский JSON ответа API.
+
+```bash
+jafari-nano agents list                       # ID, название, модель (auto), пресет, инструменты
+jafari-nano agents show calculator            # всё определение, включая системный промпт
+jafari-nano agents run calculator "Сколько будет 17% от 2350?"
+jafari-nano agents run calculator "…" --no-stream   # дождаться конца и вывести разом
+jafari-nano agents run calculator "…" --json        # готовый объект запуска (stream: false)
+jafari-nano agents runs calculator [--limit N]      # недавние запуски: id, статус, шаги, начало, задача
+jafari-nano agents runs calculator run-…            # транскрипт сохранённого запуска
+jafari-nano agents create "Имя" [--id] [--model M|auto] [--system-prompt T | --system-prompt-file F] \
+    [--tools a,b] [--max-steps N] [--temperature T] [--description D]
+jafari-nano agents update ID [--name …] [те же параметры; --tools "" — без инструментов]
+jafari-nano agents delete ID
+```
+
+`agents run` идёт потоком (SSE `stream: true`): заголовок, вызовы инструментов
+(`→ calculate {"expression":"17% of 2350"}`) и результаты (`← calculate: ok · 3 ms · …`,
+аргументы и результаты обрезаются до 160 символов в одну строку) и итог
+(`-- steps: 2 · model finished the answer · run run-…`) — в **stderr**; текст ответа — в
+**stdout** по мере генерации, так что `ANSWER=$(jafari-nano agents run …)` получает только
+ответ. Ctrl-C: `POST …/runs/{run}/cancel`, затем поток закрывается (daemon и сам отменяет
+запуск, когда клиент ушёл), код выхода 130. Ошибка запуска (событие `error`) отображается как
+обычная ошибка daemon'а с тем же кодом выхода (например, нет модели → 7). С `--json` код
+выхода тоже по статусу запуска (`failed` → код ошибки, `cancelled` → 130).
+
+Модель на один запуск API не принимает (`RunRequest` — только `input`, `conversation`,
+`stream`), поэтому у `agents run` нет `--model`: модель агента меняется через
+`agents update ID --model M` (admin). `create`/`update`/`delete` требуют admin-ключ; отказ
+daemon'а передаётся как есть (код 9).
+
 ## 4. MCP
 
 Протокол 2025-06-18 (договаривается и 2025-03-26, 2024-11-05), JSON-RPC 2.0 без батчей,

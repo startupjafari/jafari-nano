@@ -13,7 +13,8 @@
 **Где выполняется.** Если daemon запущен (`daemon.json` в data dir или `JAFARI_NANO_URL`),
 команда идёт к нему через `nano-client`; иначе выполняется в этом процессе теми же функциями
 (`nano_api::platform::ops`), так что результат и ошибки совпадают. Исключения:
-`pull` и `downloads` требуют daemon (загрузка переживает команду); `import`/`models add`
+`pull`, `downloads` и `agents` требуют daemon (загрузка переживает команду, агенты и их
+запуски хранятся в daemon'е); `import`/`models add`
 всегда в процессе (файл принадлежит вызывающему пользователю, реестр общий).
 
 | ТЗ-3 | Команда | API | Daemon |
@@ -43,6 +44,10 @@
 | оптимизация весов (Jafari Nano Optimization) | `genome optimize MODEL [--profile lossless\|maximum-quality\|balanced\|maximum-performance\|maximum-compression\|auto\|custom] [--target-bits B --max-kl K --max-ppl-ratio R [--min-top1 T] [--native-only] [--embeddings lossless\|int8\|int4]] [--calib FILE] [--eval FILE] [--calib-tokens N] [--eval-tokens N] [--name ID] [--display-name] [--out DIR] [--accept-license] [--commercial]` (код 10 — Quality Guard не пройден, ничего не зарегистрировано) | `POST /api/v1/genome/optimize` (задача `genome_optimize`) | любой |
 | автотюн рантайма | `optimize recommend\|autotune\|apply` (TD-039, без изменений) | `GET /api/v1/optimize/recommendations` | — |
 | MCP-сервер для AI-клиентов (§23) | `mcp` — MCP по stdin/stdout (мост к `/mcp` daemon'а; `JAFARI_NANO_URL`, `JAFARI_NANO_API_KEY`); без daemon'а — сообщение в stderr (kk/ru/en по `JAFARI_NANO_LANG`/`LANG`), код 7 | `POST/DELETE /mcp` | **нужен** |
+| агенты (§23, §30 шаг 14) | `agents list`, `agents show ID` | `GET /api/v1/agents`, `GET /api/v1/agents/{id}` | **нужен** |
+| запуск агента | `agents run ID "ЗАДАЧА" [--no-stream]` — вызовы инструментов/результаты/итог в stderr, ответ в stdout потоком; Ctrl-C отменяет (код 130); `--json` — готовый объект запуска. `--model` нет: API не принимает модель на запуск | `POST /api/v1/agents/{id}/runs` (SSE; `stream: false` для `--json`/`--no-stream`), `POST …/runs/{run}/cancel` | **нужен** |
+| история запусков | `agents runs ID [RUN] [--limit N]` | `GET /api/v1/agents/{id}/runs`, `GET …/runs/{run}` | **нужен** |
+| изменение агентов (admin) | `agents create NAME [--id] [--model M\|auto] [--system-prompt T\|--system-prompt-file F] [--tools a,b] [--max-steps N] [--temperature T] [--description D]`, `agents update ID [--name] […]`, `agents delete ID` | `POST /api/v1/agents`, `PUT/DELETE /api/v1/agents/{id}` | **нужен** |
 
 **Слежение за задачами.** Команды, которые создают задачу в daemon'е (`genome
 verify/convert/optimize/merge`, `models load/clone/move/export`, `benchmark run`), следят за

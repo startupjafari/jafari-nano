@@ -172,8 +172,8 @@ fn strip<'a>(msg: &'a str, prefix: &str) -> &'a str {
 }
 
 fn not_found_kind(msg: &str) -> &'static str {
-    const KINDS: [&str; 9] =
-        ["model", "job", "request", "route", "document", "collection", "embedder", "runtime", "file"];
+    const KINDS: [&str; 11] =
+        ["model", "job", "request", "route", "document", "collection", "embedder", "runtime", "file", "agent", "run"];
     let first = msg.split_whitespace().next().unwrap_or("");
     KINDS.iter().find(|k| **k == first).copied().unwrap_or("resource")
 }

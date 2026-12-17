@@ -2,6 +2,7 @@
 //! (the `messages!` macro does not compile otherwise); the tests below check the rest.
 
 pub mod admin;
+pub mod agents;
 pub mod bench;
 pub mod chat;
 pub mod conditions;
@@ -25,6 +26,7 @@ use super::Msg;
 pub fn all() -> Vec<Msg> {
     [
         admin::ALL,
+        agents::ALL,
         bench::ALL,
         chat::ALL,
         knowledge::ALL,

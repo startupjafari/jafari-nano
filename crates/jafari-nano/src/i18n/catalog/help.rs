@@ -188,6 +188,146 @@ help! {
         ru: "MCP-сервер на stdin/stdout для ИИ-клиентов (Claude Desktop, Claude Code, Cursor): мост к инструментам, карточкам моделей и агентам запущенного демона",
         kk: "ЖИ клиенттеріне арналған stdin/stdout арқылы MCP сервері (Claude Desktop, Claude Code, Cursor): іске қосылған демонның құралдарына, модель карточкаларына және агенттеріне көпір",
     }
+    "agents" {
+        en: "Agents of the running daemon: list, show, run (streamed tool calls and answer), runs; create, update, delete with an admin key",
+        ru: "Агенты запущенного демона: список, просмотр, запуск (вызовы инструментов и ответ потоком), запуски; создание, изменение, удаление — с ключом администратора",
+        kk: "Іске қосылған демонның агенттері: тізім, қарау, іске қосу (құрал шақырулары мен жауап ағынмен), іске қосулар; жасау, өзгерту, жою — әкімші кілтімен",
+    }
+    "agents list" {
+        en: "Agents with their model (or auto), tools and preset flag",
+        ru: "Агенты: модель (или auto), инструменты, пресет ли",
+        kk: "Агенттер: модель (немесе auto), құралдар, дайын үлгі ме",
+    }
+    "agents show" {
+        en: "Full definition of an agent, including its system prompt",
+        ru: "Полное определение агента, включая системный промпт",
+        kk: "Агенттің толық анықтамасы, жүйелік промптты қоса",
+    }
+    "agents run" {
+        en: "Run an agent: tool calls and results on stderr, the answer on stdout as it is generated, then steps, finish reason and run id. Ctrl-C cancels the run",
+        ru: "Запустить агента: вызовы инструментов и результаты — в stderr, ответ — в stdout по мере генерации, затем шаги, причина завершения и id запуска. Ctrl-C останавливает запуск",
+        kk: "Агентті іске қосу: құрал шақырулары мен нәтижелер — stderr-ге, жауап — генерацияланған сайын stdout-қа, содан кейін қадамдар, аяқталу себебі және іске қосу id-і. Ctrl-C іске қосуды тоқтатады",
+    }
+    "agents run::id" {
+        en: "Agent id (`agents list`)",
+        ru: "ID агента (`agents list`)",
+        kk: "Агент ID-і (`agents list`)",
+    }
+    "agents run::input" {
+        en: "The task for the agent",
+        ru: "Задача для агента",
+        kk: "Агентке тапсырма",
+    }
+    "agents run::no_stream" {
+        en: "Wait for the finished run and print it at once (`--json` always does)",
+        ru: "Дождаться завершения запуска и вывести его целиком (`--json` всегда так делает)",
+        kk: "Іске қосудың аяқталуын күтіп, оны бірден толық шығару (`--json` әрқашан солай істейді)",
+    }
+    "agents runs" {
+        en: "Recent runs of an agent (newest first); with a run id, that run's transcript",
+        ru: "Недавние запуски агента (сначала новые); с id запуска — его транскрипт",
+        kk: "Агенттің соңғы іске қосулары (алдымен жаңалары); іске қосу id-імен — оның транскрипті",
+    }
+    "agents runs::run" {
+        en: "Show this run: task, tool calls and results, answer or error",
+        ru: "Показать этот запуск: задачу, вызовы инструментов и результаты, ответ или ошибку",
+        kk: "Осы іске қосуды көрсету: тапсырма, құрал шақырулары мен нәтижелер, жауап немесе қате",
+    }
+    "agents runs::limit" {
+        en: "Show at most N runs",
+        ru: "Показать не больше N запусков",
+        kk: "Ең көбі N іске қосуды көрсету",
+    }
+    "agents create" {
+        en: "Create an agent (admin key)",
+        ru: "Создать агента (ключ администратора)",
+        kk: "Агент жасау (әкімші кілті)",
+    }
+    "agents create::name" {
+        en: "Display name",
+        ru: "Отображаемое название",
+        kk: "Көрсетілетін атауы",
+    }
+    "agents create::id" {
+        en: "Agent id (`[a-z0-9][a-z0-9_-]*`); default: made from the name",
+        ru: "ID агента (`[a-z0-9][a-z0-9_-]*`); по умолчанию — из названия",
+        kk: "Агент ID-і (`[a-z0-9][a-z0-9_-]*`); әдепкісі — атауынан жасалады",
+    }
+    "agents create::model" {
+        en: "A registered chat model, or `auto` (the daemon picks one at run time)",
+        ru: "Зарегистрированная чат-модель или `auto` (демон выберет при запуске)",
+        kk: "Тіркелген чат моделі немесе `auto` (демон іске қосқанда өзі таңдайды)",
+    }
+    "agents create::system_prompt" {
+        en: "System prompt text",
+        ru: "Текст системного промпта",
+        kk: "Жүйелік промпт мәтіні",
+    }
+    "agents create::system_prompt_file" {
+        en: "Read the system prompt from a UTF-8 file",
+        ru: "Прочитать системный промпт из файла в UTF-8",
+        kk: "Жүйелік промптты UTF-8 файлынан оқу",
+    }
+    "agents create::tools" {
+        en: "Tools the agent may call, comma-separated (`\"\"` = none). See `GET /api/v1/tools`",
+        ru: "Инструменты, которые агент может вызывать, через запятую (`\"\"` — без инструментов). См. `GET /api/v1/tools`",
+        kk: "Агент шақыра алатын құралдар, үтір арқылы (`\"\"` — құралдарсыз). `GET /api/v1/tools` қараңыз",
+    }
+    "agents create::max_steps" {
+        en: "Model turns per run, 1-16",
+        ru: "Ответов модели за запуск, 1-16",
+        kk: "Бір іске қосудағы модель жауаптары, 1-16",
+    }
+    "agents create::temperature" {
+        en: "Sampling temperature, 0-2",
+        ru: "Температура сэмплирования, 0-2",
+        kk: "Сэмплинг температурасы, 0-2",
+    }
+    "agents update" {
+        en: "Change an agent; options not given stay as they are (admin key)",
+        ru: "Изменить агента; не указанные параметры остаются прежними (ключ администратора)",
+        kk: "Агентті өзгерту; көрсетілмеген параметрлер өзгеріссіз қалады (әкімші кілті)",
+    }
+    "agents update::name" {
+        en: "New display name",
+        ru: "Новое отображаемое название",
+        kk: "Жаңа көрсетілетін атауы",
+    }
+    "agents update::model" {
+        en: "A registered chat model, or `auto` (the daemon picks one at run time)",
+        ru: "Зарегистрированная чат-модель или `auto` (демон выберет при запуске)",
+        kk: "Тіркелген чат моделі немесе `auto` (демон іске қосқанда өзі таңдайды)",
+    }
+    "agents update::system_prompt" {
+        en: "System prompt text",
+        ru: "Текст системного промпта",
+        kk: "Жүйелік промпт мәтіні",
+    }
+    "agents update::system_prompt_file" {
+        en: "Read the system prompt from a UTF-8 file",
+        ru: "Прочитать системный промпт из файла в UTF-8",
+        kk: "Жүйелік промптты UTF-8 файлынан оқу",
+    }
+    "agents update::tools" {
+        en: "Tools the agent may call, comma-separated (`\"\"` = none). See `GET /api/v1/tools`",
+        ru: "Инструменты, которые агент может вызывать, через запятую (`\"\"` — без инструментов). См. `GET /api/v1/tools`",
+        kk: "Агент шақыра алатын құралдар, үтір арқылы (`\"\"` — құралдарсыз). `GET /api/v1/tools` қараңыз",
+    }
+    "agents update::max_steps" {
+        en: "Model turns per run, 1-16",
+        ru: "Ответов модели за запуск, 1-16",
+        kk: "Бір іске қосудағы модель жауаптары, 1-16",
+    }
+    "agents update::temperature" {
+        en: "Sampling temperature, 0-2",
+        ru: "Температура сэмплирования, 0-2",
+        kk: "Сэмплинг температурасы, 0-2",
+    }
+    "agents delete" {
+        en: "Delete an agent and its runs (admin key)",
+        ru: "Удалить агента и его запуски (ключ администратора)",
+        kk: "Агентті және оның іске қосуларын жою (әкімші кілті)",
+    }
     "models" {
         en: "Model library: list, add, remove, inspect, load, unload, move, rename, clone, export",
         ru: "Библиотека моделей: список, добавление, удаление, просмотр, загрузка, выгрузка, перенос, переименование, копирование, экспорт",

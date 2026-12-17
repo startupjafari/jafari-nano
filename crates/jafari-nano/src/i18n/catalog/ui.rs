@@ -51,6 +51,8 @@ crate::messages! {
     KIND_DOWNLOAD { en: "download", ru: "загрузка", kk: "жүктеп алу" }
     KIND_SESSION { en: "session", ru: "сессия", kk: "сессия" }
     KIND_KEY { en: "API key", ru: "API-ключ", kk: "API кілті" }
+    KIND_AGENT { en: "agent", ru: "агент", kk: "агент" }
+    KIND_RUN { en: "run", ru: "запуск", kk: "іске қосу" }
 
     // ---- common values ----
     UNKNOWN { en: "unknown", ru: "неизвестно", kk: "белгісіз" }
