@@ -116,3 +116,24 @@ New strings follow this table; a term that is missing here is added here first.
 | size (files, memory) | өлшем | размер | size |
 | button (in instructions: press «X») | түйме | кнопка | button |
 | ambiguous | бірмәнді емес | неоднозначно | ambiguous |
+
+## Coverage
+
+The same AI review applies to every Kazakh string of wave D: the Desktop dictionaries
+(`desktop/src/**/messages.ts`, including `api/reasons/messages.ts`), the CLI catalog
+(`crates/jafari-nano/src/i18n/catalog/`, including `--help` in `help.rs`) and the CLI reason
+catalog (`reasons.rs`, built from the Desktop reason dictionary).
+
+## Open questions for a native reviewer
+
+- «болдырылмады» (cancelled) can also read as "did not happen"; «бас тартылды» or «тоқтатылды»
+  is an alternative. Used consistently in Desktop and the CLI until decided.
+- Terms introduced during the review and worth confirming: «жиынтық» (benchmark suite),
+  «бөлек қалдырылған мәтін» (held-out text), «дене биттері» (body bits), «бағаланған»
+  (estimated), «бірмәнді емес» (ambiguous), «қабаттама» (config overlay, CLI), «саусақ ізі»
+  (machine fingerprint, CLI).
+- Kept terms that may sound unnatural: «Сәйкестіктер / Сәйкессіздіктер», «қатаң сілтеме»,
+  «нұсқаулар», «Демон CPU/RAM», «құлаулар», «Тіркеу нүктесі».
+- «жинақ» is used both for a llama.cpp build and for a knowledge collection; «топтама» is a
+  candidate for collection. Both meanings already meet in the CLI help (`runtimes list`,
+  `chat --collections`), so this choice should be settled first.
