@@ -58,6 +58,9 @@ futures-util = "0.3"
 regex = "1"
 # IEEE half / bfloat16 conversions for model weights (MIT OR Apache-2.0, TD-047).
 half = { version = "2", default-features = false, features = ["std"] }
+# Safe `statvfs` / `posix_fadvise` / `F_NOCACHE` for the hardware analyzer (already in the
+# lockfile through tempfile; Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT).
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

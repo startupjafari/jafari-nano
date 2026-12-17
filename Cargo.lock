@@ -1397,6 +1397,7 @@ name = "nano-resources"
 version = "0.1.0"
 dependencies = [
  "nano-core",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

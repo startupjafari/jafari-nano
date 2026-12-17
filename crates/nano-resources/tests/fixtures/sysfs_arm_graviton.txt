@@ -1,0 +1,90 @@
+# Synthetic (hand-made) 2-vCPU AWS Graviton3-like VM (Neoverse V1). /proc/cpuinfo has
+# no model name on arm64; the analyzer falls back to implementer/part. Values illustrative.
+@@ /proc/cpuinfo
+processor	: 0
+BogoMIPS	: 2100.00
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm jscvt fcma lrcpc dcpop sha3 sm3 sm4 asimddp sha512 sve asimdfhm dit uscat ilrcpc flagm ssbs paca pacg dcpodp svei8mm svebf16 i8mm bf16 dgh rng
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x1
+CPU part	: 0xd40
+CPU revision	: 1
+
+processor	: 1
+BogoMIPS	: 2100.00
+Features	: fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics fphp asimdhp cpuid asimdrdm jscvt fcma lrcpc dcpop sha3 sm3 sm4 asimddp sha512 sve asimdfhm dit uscat ilrcpc flagm ssbs paca pacg dcpodp svei8mm svebf16 i8mm bf16 dgh rng
+CPU implementer	: 0x41
+CPU architecture: 8
+CPU variant	: 0x1
+CPU part	: 0xd40
+CPU revision	: 1
+@@ /sys/devices/system/cpu/online
+0-1
+@@ /sys/devices/system/cpu/cpu0/cache/index0/level
+1
+@@ /sys/devices/system/cpu/cpu0/cache/index0/type
+Data
+@@ /sys/devices/system/cpu/cpu0/cache/index0/size
+64K
+@@ /sys/devices/system/cpu/cpu0/cache/index0/shared_cpu_list
+0
+@@ /sys/devices/system/cpu/cpu0/cache/index1/level
+1
+@@ /sys/devices/system/cpu/cpu0/cache/index1/type
+Instruction
+@@ /sys/devices/system/cpu/cpu0/cache/index1/size
+64K
+@@ /sys/devices/system/cpu/cpu0/cache/index1/shared_cpu_list
+0
+@@ /sys/devices/system/cpu/cpu0/cache/index2/level
+2
+@@ /sys/devices/system/cpu/cpu0/cache/index2/type
+Unified
+@@ /sys/devices/system/cpu/cpu0/cache/index2/size
+1024K
+@@ /sys/devices/system/cpu/cpu0/cache/index2/shared_cpu_list
+0
+@@ /sys/devices/system/cpu/cpu0/cache/index3/level
+3
+@@ /sys/devices/system/cpu/cpu0/cache/index3/type
+Unified
+@@ /sys/devices/system/cpu/cpu0/cache/index3/size
+32768K
+@@ /sys/devices/system/cpu/cpu0/cache/index3/shared_cpu_list
+0-1
+@@ /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq
+2600000
+@@ /sys/devices/system/cpu/cpu1/cache/index0/level
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index0/type
+Data
+@@ /sys/devices/system/cpu/cpu1/cache/index0/size
+64K
+@@ /sys/devices/system/cpu/cpu1/cache/index0/shared_cpu_list
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index1/level
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index1/type
+Instruction
+@@ /sys/devices/system/cpu/cpu1/cache/index1/size
+64K
+@@ /sys/devices/system/cpu/cpu1/cache/index1/shared_cpu_list
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index2/level
+2
+@@ /sys/devices/system/cpu/cpu1/cache/index2/type
+Unified
+@@ /sys/devices/system/cpu/cpu1/cache/index2/size
+1024K
+@@ /sys/devices/system/cpu/cpu1/cache/index2/shared_cpu_list
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index3/level
+3
+@@ /sys/devices/system/cpu/cpu1/cache/index3/type
+Unified
+@@ /sys/devices/system/cpu/cpu1/cache/index3/size
+32768K
+@@ /sys/devices/system/cpu/cpu1/cache/index3/shared_cpu_list
+0-1
+@@ /sys/devices/system/cpu/cpu1/cpufreq/cpuinfo_max_freq
+2600000

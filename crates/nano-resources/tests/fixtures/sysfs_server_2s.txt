@@ -1,0 +1,318 @@
+# Synthetic (hand-made) 2-socket Sapphire Rapids-like server with an NVMe root, an HDD,
+# LVM over an HDD, an NFS share and two NPUs. Shapes follow the kernel ABI docs
+# (Documentation/ABI/testing/sysfs-devices-system-cpu, sysfs-block, accel/);
+# the values are illustrative, not captured from a real machine.
+@@ /proc/cpuinfo
+processor	: 0
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 143
+model name	: Intel(R) Xeon(R) Gold 6430
+cpu MHz		: 2100.000
+physical id	: 0
+core id		: 0
+flags		: fpu vme de pse tsc msr pae sse sse2 ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand bmi1 avx2 bmi2 erms avx512f avx512dq avx512cd avx512bw avx512vl avx512_vnni avx512_bf16 avx_vnni avx512_fp16 amx_bf16 amx_tile amx_int8
+
+processor	: 1
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 143
+model name	: Intel(R) Xeon(R) Gold 6430
+cpu MHz		: 2100.000
+physical id	: 0
+core id		: 1
+flags		: fpu vme de pse tsc msr pae sse sse2 ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand bmi1 avx2 bmi2 erms avx512f avx512dq avx512cd avx512bw avx512vl avx512_vnni avx512_bf16 avx_vnni avx512_fp16 amx_bf16 amx_tile amx_int8
+
+processor	: 2
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 143
+model name	: Intel(R) Xeon(R) Gold 6430
+cpu MHz		: 2100.000
+physical id	: 1
+core id		: 0
+flags		: fpu vme de pse tsc msr pae sse sse2 ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand bmi1 avx2 bmi2 erms avx512f avx512dq avx512cd avx512bw avx512vl avx512_vnni avx512_bf16 avx_vnni avx512_fp16 amx_bf16 amx_tile amx_int8
+
+processor	: 3
+vendor_id	: GenuineIntel
+cpu family	: 6
+model		: 143
+model name	: Intel(R) Xeon(R) Gold 6430
+cpu MHz		: 2100.000
+physical id	: 1
+core id		: 1
+flags		: fpu vme de pse tsc msr pae sse sse2 ssse3 fma cx16 sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand bmi1 avx2 bmi2 erms avx512f avx512dq avx512cd avx512bw avx512vl avx512_vnni avx512_bf16 avx_vnni avx512_fp16 amx_bf16 amx_tile amx_int8
+@@ /sys/devices/system/cpu/online
+0-3
+@@ /sys/devices/system/cpu/cpu0/topology/thread_siblings_list
+0
+@@ /sys/devices/system/cpu/cpu0/cache/index0/level
+1
+@@ /sys/devices/system/cpu/cpu0/cache/index0/type
+Data
+@@ /sys/devices/system/cpu/cpu0/cache/index0/size
+48K
+@@ /sys/devices/system/cpu/cpu0/cache/index0/shared_cpu_list
+0
+@@ /sys/devices/system/cpu/cpu0/cache/index0/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu0/cache/index1/level
+1
+@@ /sys/devices/system/cpu/cpu0/cache/index1/type
+Instruction
+@@ /sys/devices/system/cpu/cpu0/cache/index1/size
+32K
+@@ /sys/devices/system/cpu/cpu0/cache/index1/shared_cpu_list
+0
+@@ /sys/devices/system/cpu/cpu0/cache/index1/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu0/cache/index2/level
+2
+@@ /sys/devices/system/cpu/cpu0/cache/index2/type
+Unified
+@@ /sys/devices/system/cpu/cpu0/cache/index2/size
+2048K
+@@ /sys/devices/system/cpu/cpu0/cache/index2/shared_cpu_list
+0
+@@ /sys/devices/system/cpu/cpu0/cache/index2/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu0/cache/index3/level
+3
+@@ /sys/devices/system/cpu/cpu0/cache/index3/type
+Unified
+@@ /sys/devices/system/cpu/cpu0/cache/index3/size
+61440K
+@@ /sys/devices/system/cpu/cpu0/cache/index3/shared_cpu_list
+0-1
+@@ /sys/devices/system/cpu/cpu0/cache/index3/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq
+3900000
+@@ /sys/devices/system/cpu/cpu0/cpufreq/base_frequency
+2100000
+@@ /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq
+3000000
+@@ /sys/devices/system/cpu/cpu1/topology/thread_siblings_list
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index0/level
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index0/type
+Data
+@@ /sys/devices/system/cpu/cpu1/cache/index0/size
+48K
+@@ /sys/devices/system/cpu/cpu1/cache/index0/shared_cpu_list
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index0/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu1/cache/index1/level
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index1/type
+Instruction
+@@ /sys/devices/system/cpu/cpu1/cache/index1/size
+32K
+@@ /sys/devices/system/cpu/cpu1/cache/index1/shared_cpu_list
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index1/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu1/cache/index2/level
+2
+@@ /sys/devices/system/cpu/cpu1/cache/index2/type
+Unified
+@@ /sys/devices/system/cpu/cpu1/cache/index2/size
+2048K
+@@ /sys/devices/system/cpu/cpu1/cache/index2/shared_cpu_list
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index2/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu1/cache/index3/level
+3
+@@ /sys/devices/system/cpu/cpu1/cache/index3/type
+Unified
+@@ /sys/devices/system/cpu/cpu1/cache/index3/size
+61440K
+@@ /sys/devices/system/cpu/cpu1/cache/index3/shared_cpu_list
+0-1
+@@ /sys/devices/system/cpu/cpu1/cache/index3/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu1/cpufreq/cpuinfo_max_freq
+3900000
+@@ /sys/devices/system/cpu/cpu1/cpufreq/base_frequency
+2100000
+@@ /sys/devices/system/cpu/cpu1/cpufreq/scaling_cur_freq
+2800000
+@@ /sys/devices/system/cpu/cpu2/topology/thread_siblings_list
+2
+@@ /sys/devices/system/cpu/cpu2/cache/index0/level
+1
+@@ /sys/devices/system/cpu/cpu2/cache/index0/type
+Data
+@@ /sys/devices/system/cpu/cpu2/cache/index0/size
+48K
+@@ /sys/devices/system/cpu/cpu2/cache/index0/shared_cpu_list
+2
+@@ /sys/devices/system/cpu/cpu2/cache/index0/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu2/cache/index1/level
+1
+@@ /sys/devices/system/cpu/cpu2/cache/index1/type
+Instruction
+@@ /sys/devices/system/cpu/cpu2/cache/index1/size
+32K
+@@ /sys/devices/system/cpu/cpu2/cache/index1/shared_cpu_list
+2
+@@ /sys/devices/system/cpu/cpu2/cache/index1/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu2/cache/index2/level
+2
+@@ /sys/devices/system/cpu/cpu2/cache/index2/type
+Unified
+@@ /sys/devices/system/cpu/cpu2/cache/index2/size
+2048K
+@@ /sys/devices/system/cpu/cpu2/cache/index2/shared_cpu_list
+2
+@@ /sys/devices/system/cpu/cpu2/cache/index2/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu2/cache/index3/level
+3
+@@ /sys/devices/system/cpu/cpu2/cache/index3/type
+Unified
+@@ /sys/devices/system/cpu/cpu2/cache/index3/size
+61440K
+@@ /sys/devices/system/cpu/cpu2/cache/index3/shared_cpu_list
+2-3
+@@ /sys/devices/system/cpu/cpu2/cache/index3/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu2/cpufreq/cpuinfo_max_freq
+3900000
+@@ /sys/devices/system/cpu/cpu2/cpufreq/base_frequency
+2100000
+@@ /sys/devices/system/cpu/cpu2/cpufreq/scaling_cur_freq
+2800000
+@@ /sys/devices/system/cpu/cpu3/topology/thread_siblings_list
+3
+@@ /sys/devices/system/cpu/cpu3/cache/index0/level
+1
+@@ /sys/devices/system/cpu/cpu3/cache/index0/type
+Data
+@@ /sys/devices/system/cpu/cpu3/cache/index0/size
+48K
+@@ /sys/devices/system/cpu/cpu3/cache/index0/shared_cpu_list
+3
+@@ /sys/devices/system/cpu/cpu3/cache/index0/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu3/cache/index1/level
+1
+@@ /sys/devices/system/cpu/cpu3/cache/index1/type
+Instruction
+@@ /sys/devices/system/cpu/cpu3/cache/index1/size
+32K
+@@ /sys/devices/system/cpu/cpu3/cache/index1/shared_cpu_list
+3
+@@ /sys/devices/system/cpu/cpu3/cache/index1/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu3/cache/index2/level
+2
+@@ /sys/devices/system/cpu/cpu3/cache/index2/type
+Unified
+@@ /sys/devices/system/cpu/cpu3/cache/index2/size
+2048K
+@@ /sys/devices/system/cpu/cpu3/cache/index2/shared_cpu_list
+3
+@@ /sys/devices/system/cpu/cpu3/cache/index2/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu3/cache/index3/level
+3
+@@ /sys/devices/system/cpu/cpu3/cache/index3/type
+Unified
+@@ /sys/devices/system/cpu/cpu3/cache/index3/size
+61440K
+@@ /sys/devices/system/cpu/cpu3/cache/index3/shared_cpu_list
+2-3
+@@ /sys/devices/system/cpu/cpu3/cache/index3/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu3/cpufreq/cpuinfo_max_freq
+3900000
+@@ /sys/devices/system/cpu/cpu3/cpufreq/base_frequency
+2100000
+@@ /sys/devices/system/cpu/cpu3/cpufreq/scaling_cur_freq
+2800000
+@@ /sys/devices/system/node/node0/cpulist
+0-1
+@@ /sys/devices/system/node/node0/distance
+10 21
+@@ /sys/devices/system/node/node0/meminfo
+Node 0 MemTotal:       67108864 kB
+Node 0 MemFree:        60000000 kB
+Node 0 MemUsed:        7108864 kB
+@@ /sys/devices/system/node/node1/cpulist
+2-3
+@@ /sys/devices/system/node/node1/distance
+21 10
+@@ /sys/devices/system/node/node1/meminfo
+Node 1 MemTotal:       67108864 kB
+Node 1 MemFree:        50000000 kB
+Node 1 MemUsed:        17108864 kB
+@@ /proc/self/mountinfo
+22 1 259:2 / / rw,relatime - ext4 /dev/nvme0n1p2 rw
+23 22 8:1 / /data rw,relatime - xfs /dev/sda1 rw,attr2
+24 22 0:50 / /models rw,relatime - nfs4 nas:/export/models rw,vers=4.2,rsize=1048576
+25 22 253:0 / /srv rw,relatime - ext4 /dev/mapper/vg-srv rw
+26 22 0:30 / /dev/shm rw,nosuid - tmpfs tmpfs rw
+27 22 7:0 / /snap/core/17200 ro,nodev - squashfs /dev/loop0 ro
+28 22 0:5 / /proc rw - proc proc rw
+29 22 259:2 /var/lib/containers /var/lib/containers rw,relatime - ext4 /dev/nvme0n1p2 rw
+@@> /sys/dev/block/259:2 -> /sys/devices/pci0000:00/0000:00:1d.0/nvme/nvme0/nvme0n1/nvme0n1p2
+@@ /sys/devices/pci0000:00/0000:00:1d.0/nvme/nvme0/nvme0n1/nvme0n1p2/partition
+2
+@@ /sys/devices/pci0000:00/0000:00:1d.0/nvme/nvme0/nvme0n1/queue/rotational
+0
+@@ /sys/devices/pci0000:00/0000:00:1d.0/nvme/nvme0/nvme0n1/removable
+0
+@@ /sys/devices/pci0000:00/0000:00:1d.0/nvme/nvme0/nvme0n1/device/model
+Samsung SSD 980 PRO 1TB
+@@> /sys/dev/block/8:1 -> /sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda1
+@@ /sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/sda1/partition
+1
+@@ /sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/queue/rotational
+1
+@@ /sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/removable
+0
+@@ /sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/device/vendor
+ATA     
+@@ /sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda/device/model
+WDC WD40EFRX-68N
+@@> /sys/dev/block/253:0 -> /sys/devices/virtual/block/dm-0
+@@ /sys/devices/virtual/block/dm-0/dm/name
+vg-srv
+@@ /sys/devices/virtual/block/dm-0/queue/rotational
+0
+@@ /sys/devices/virtual/block/dm-0/slaves/sdb/dev
+8:16
+@@> /sys/class/block/sdb -> /sys/devices/pci0000:00/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0/block/sdb
+@@ /sys/devices/pci0000:00/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0/block/sdb/queue/rotational
+1
+@@ /sys/devices/pci0000:00/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0/block/sdb/removable
+0
+@@ /sys/devices/pci0000:00/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0/block/sdb/device/model
+ST8000VN004-2M21
+@@ /sys/devices/pci0000:00/0000:00:0b.0/vendor
+0x8086
+@@ /sys/devices/pci0000:00/0000:00:0b.0/device
+0x7d1d
+@@ /sys/devices/pci0000:00/0000:00:0b.0/uevent
+DRIVER=intel_vpu
+PCI_CLASS=120000
+PCI_ID=8086:7D1D
+@@ /sys/class/accel/accel0/dev
+261:0
+@@> /sys/class/accel/accel0/device -> /sys/devices/pci0000:00/0000:00:0b.0
+@@ /sys/devices/pci0000:00/0000:c4:00.1/vendor
+0x1022
+@@ /sys/devices/pci0000:00/0000:c4:00.1/device
+0x1502
+@@ /sys/devices/pci0000:00/0000:c4:00.1/uevent
+DRIVER=amdxdna
+PCI_ID=1022:1502
+@@ /sys/class/accel/accel1/dev
+261:1
+@@> /sys/class/accel/accel1/device -> /sys/devices/pci0000:00/0000:c4:00.1
