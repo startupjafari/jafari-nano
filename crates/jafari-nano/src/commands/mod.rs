@@ -12,6 +12,7 @@ pub mod knowledge;
 pub mod mcp;
 pub mod models;
 pub mod platform;
+pub mod reasons;
 pub mod serve;
 pub mod version;
 

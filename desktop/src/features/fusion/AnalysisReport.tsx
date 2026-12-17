@@ -7,6 +7,7 @@ import type {
   FusionSuggestion,
   MethodKind,
 } from '../../api/platform';
+import { useDescribeReason } from '../../api/reasons/describe';
 import { num, sig } from '../../lib/format';
 import { INTL_LOCALE, useLocale, useT, type Translate } from '../../shared/lib/i18n';
 import { Alert, AlertDescription, AlertTitle } from '../../shared/ui/alert';
@@ -203,12 +204,13 @@ export function AnalysisReport({
 
 function Issue({ issue, blocker = false }: { issue: FusionIssue; blocker?: boolean }) {
   const t = useT(fusionMessages);
+  const describe = useDescribeReason();
   return (
     <Alert variant={blocker ? 'destructive' : 'warning'} data-issue={issue.code}>
       {blocker ? <Ban aria-hidden /> : <TriangleAlert aria-hidden />}
       <AlertTitle className="font-mono text-xs">{issue.code}</AlertTitle>
       <AlertDescription>
-        <span>{issue.message}</span>
+        <span>{describe(issue)}</span>
         {issue.blocks && issue.blocks.length > 0 && (
           <span className="text-xs">
             {t('rep.blocks', { list: issue.blocks.map((m) => methodLabel(t, m)).join(', ') })}
@@ -435,6 +437,7 @@ function Lineage({
 
 function Suggestions({ items, name }: { items: FusionSuggestion[]; name: (i: number) => string }) {
   const t = useT(fusionMessages);
+  const describe = useDescribeReason();
   if (items.length === 0) return null;
   return (
     <SectionPanel title={t('rep.suggTitle')} subtitle={t('rep.suggSubtitle')}>
@@ -451,7 +454,9 @@ function Suggestions({ items, name }: { items: FusionSuggestion[]; name: (i: num
                 })}
               </span>
             )}
-            <span className="text-xs text-muted-foreground">{s.reason}</span>
+            <span className="text-xs text-muted-foreground">
+              {describe({ code: s.reason_code, message: s.reason, params: s.reason_params })}
+            </span>
           </li>
         ))}
       </ul>

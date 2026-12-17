@@ -3,7 +3,9 @@
 use crate::cli::HardwareArgs;
 use crate::commands::info::platform_line;
 use crate::context::{Context, profile_label};
+use crate::i18n::catalog::{info as m, ui};
 use crate::output::{Report, Text, bytes, emit_line, opt, opt_bytes};
+use crate::tr;
 use nano_core::{NanoResult, ResourceSnapshot};
 use nano_resources::{ProcessMonitor, ResourceReport};
 use serde::Serialize;
@@ -40,15 +42,17 @@ pub fn run(ctx: &Context, args: &HardwareArgs) -> NanoResult<Report> {
 }
 
 fn render(res: &ResourceReport, s: &ResourceSnapshot) -> String {
+    let na = tr!(ui::NOT_AVAILABLE);
+    let cores = |q: f32| tr!(ui::CORES, n = q);
     let mut t = Text::new();
-    t.section("Platform").kv("system", platform_line(&res.os));
+    t.section(&tr!(m::SECTION_PLATFORM)).kv(&tr!(m::SYSTEM), platform_line(&res.os));
     t.section("CPU")
-        .kv("model", opt(s.cpu.model_name.as_deref(), "unknown"))
-        .kv("arch", &s.cpu.arch)
-        .kv("SIMD", if s.cpu.features.is_empty() { "none detected".to_string() } else { s.cpu.features.join(" ") })
-        .kv("logical CPUs (host)", s.logical_cores)
+        .kv(&tr!(m::MODEL), opt(s.cpu.model_name.as_deref(), &tr!(ui::UNKNOWN)))
+        .kv(&tr!(m::ARCH), &s.cpu.arch)
+        .kv("SIMD", if s.cpu.features.is_empty() { tr!(m::NONE_DETECTED) } else { s.cpu.features.join(" ") })
+        .kv(&tr!(m::LOGICAL_HOST), s.logical_cores)
         .kv(
-            "allowed CPUs",
+            &tr!(m::ALLOWED_CPUS),
             if res.topology.affinity.is_empty() {
                 s.affinity_cores.to_string()
             } else {
@@ -56,61 +60,63 @@ fn render(res: &ResourceReport, s: &ResourceSnapshot) -> String {
             },
         )
         .kv(
-            "physical cores",
-            format!(
-                "{} (via {}{})",
-                s.physical_cores,
-                res.topology.method,
-                if res.topology.smt_in_affinity { ", SMT siblings in the set" } else { "" }
-            ),
+            &tr!(m::PHYSICAL_CORES),
+            if res.topology.smt_in_affinity {
+                tr!(m::PHYSICAL_VIA_SMT, n = s.physical_cores, method = res.topology.method)
+            } else {
+                tr!(m::PHYSICAL_VIA, n = s.physical_cores, method = res.topology.method)
+            },
         )
-        .kv("CPU quota", opt(s.cpu_quota_cores.map(|q| format!("{q} cores")), "none"))
-        .kv("usable cores", s.usable_cores())
-        .kv("default threads", format!("{} (TD-014)", s.default_threads()))
-        .kv("load (1 min)", opt(s.load_avg_1m, "unknown"));
-    t.section("Memory")
-        .kv("host total", if s.host_ram_total_bytes > 0 { bytes(s.host_ram_total_bytes) } else { "unknown".into() })
-        .kv("limit (cgroup)", opt_bytes(s.ram_limit_bytes, "none"))
-        .kv("available now", bytes(s.ram_available_bytes))
-        .kv("hardware profile", profile_label(res.hardware_profile()));
+        .kv(&tr!(m::CPU_QUOTA), opt(s.cpu_quota_cores.map(cores), &tr!(ui::NONE)))
+        .kv(&tr!(m::USABLE_CORES), s.usable_cores())
+        .kv(&tr!(m::DEFAULT_THREADS), format!("{} (TD-014)", s.default_threads()))
+        .kv(&tr!(m::LOAD_1M), opt(s.load_avg_1m, &tr!(ui::UNKNOWN)));
+    t.section(&tr!(m::SECTION_MEMORY))
+        .kv(
+            &tr!(m::HOST_TOTAL),
+            if s.host_ram_total_bytes > 0 { bytes(s.host_ram_total_bytes) } else { tr!(ui::UNKNOWN) },
+        )
+        .kv(&tr!(m::LIMIT_CGROUP), opt_bytes(s.ram_limit_bytes, &tr!(ui::NONE)))
+        .kv(&tr!(m::AVAILABLE_NOW), bytes(s.ram_available_bytes))
+        .kv(&tr!(m::HARDWARE_PROFILE), profile_label(res.hardware_profile()));
     match &res.cgroup {
         Some(cg) => {
             t.section(&format!("cgroup v{}", cg.version))
-                .kv("path", &cg.path)
+                .kv(&tr!(m::PATH), &cg.path)
                 .kv("memory.max", opt_bytes(cg.memory_max_bytes, "max"))
-                .kv("memory.current", opt_bytes(cg.memory_current_bytes, "n/a"))
-                .kv("memory.peak", opt_bytes(cg.memory_peak_bytes, "n/a"))
-                .kv("cpu.max", opt(cg.cpu_quota_cores.map(|q| format!("{q} cores")), "max"))
-                .kv("cpuset (effective)", opt(cg.cpuset_cpus_effective.as_deref(), "n/a"));
+                .kv("memory.current", opt_bytes(cg.memory_current_bytes, &na))
+                .kv("memory.peak", opt_bytes(cg.memory_peak_bytes, &na))
+                .kv("cpu.max", opt(cg.cpu_quota_cores.map(cores), "max"))
+                .kv(&tr!(m::CPUSET_EFFECTIVE), opt(cg.cpuset_cpus_effective.as_deref(), &na));
         }
         None => {
-            t.section("cgroup").line("  not detected");
+            t.section("cgroup").line(tr!(m::NOT_DETECTED));
         }
     }
     t.section("GPU");
     if s.gpus.is_empty() {
-        t.line("  none detected (CPU only)");
+        t.line(tr!(m::GPU_NONE_DETECTED));
     }
     for g in &s.gpus {
         let apis: Vec<String> = g.apis.iter().map(|a| format!("{a:?}").to_lowercase()).collect();
         t.kv(
             &format!("#{}", g.index),
-            format!(
-                "{} [{:?}] VRAM {} free {} apis: {}",
-                g.name,
-                g.vendor,
-                opt_bytes(g.vram_total_bytes, "n/a"),
-                opt_bytes(g.vram_free_bytes, "n/a"),
-                if apis.is_empty() { "none found".to_string() } else { apis.join(",") }
+            tr!(
+                m::GPU_LINE,
+                name = g.name,
+                vendor = format!("{:?}", g.vendor),
+                total = opt_bytes(g.vram_total_bytes, &na),
+                free = opt_bytes(g.vram_free_bytes, &na),
+                apis = if apis.is_empty() { tr!(m::GPU_NO_API) } else { apis.join(",") }
             ),
         );
     }
-    t.line("  (detection only: a GPU listed here is not a support claim)");
+    t.line(tr!(m::GPU_DISCLAIMER));
     if !res.unknown.is_empty() {
-        t.section("Not detected").line(format!("  {}", res.unknown.join(", ")));
+        t.section(&tr!(m::SECTION_NOT_DETECTED)).line(format!("  {}", res.unknown.join(", ")));
     }
     if !res.notes.is_empty() {
-        t.section("Notes");
+        t.section(&tr!(m::SECTION_NOTES));
         for n in &res.notes {
             t.line(format!("  - {n}"));
         }
@@ -126,14 +132,15 @@ fn watch(ctx: &Context, every: Duration, count: Option<u64>) -> NanoResult<Repor
     loop {
         let sample = monitor.sample()?;
         let cores = prev.as_ref().and_then(|p| sample.cpu_cores_since(p));
-        let human = format!(
-            "t={:>6}ms rss={} peak={} cpu={} cgroup.current={} cgroup.peak={}",
-            sample.elapsed_ms,
-            opt_bytes(sample.rss_bytes, "n/a"),
-            opt_bytes(sample.rss_peak_bytes, "n/a"),
-            opt(cores.map(|c| format!("{c:.3} cores")), "-"),
-            opt_bytes(sample.cgroup_memory_current_bytes, "n/a"),
-            opt_bytes(sample.cgroup_memory_peak_bytes, "n/a"),
+        let na = tr!(ui::NOT_AVAILABLE);
+        let human = tr!(
+            m::WATCH_LINE,
+            t = format!("{:>6}", sample.elapsed_ms),
+            rss = opt_bytes(sample.rss_bytes, &na),
+            peak = opt_bytes(sample.rss_peak_bytes, &na),
+            cpu = opt(cores.map(|c| tr!(ui::CORES, n = format!("{c:.3}"))), "-"),
+            current = opt_bytes(sample.cgroup_memory_current_bytes, &na),
+            cpeak = opt_bytes(sample.cgroup_memory_peak_bytes, &na)
         );
         emit_line(&sample, &human, ctx.json)?;
         prev = Some(sample);

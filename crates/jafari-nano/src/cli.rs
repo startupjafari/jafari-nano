@@ -1,7 +1,7 @@
 //! The clap command tree. Each subcommand's arguments live next to its variant; the
 //! implementation lives in `commands/<group>.rs`.
 
-use clap::{ArgAction, Args, Parser, Subcommand};
+use clap::{ArgAction, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -51,7 +51,8 @@ pub fn parse(args: &[OsString]) -> Result<Cli, clap::Error> {
     {
         return Ok(Cli { global, command: Command::Serve(serve) });
     }
-    Cli::try_parse_from(args)
+    let matches = crate::i18n::help::localized(Cli::command()).try_get_matches_from(args)?;
+    Cli::from_arg_matches(&matches)
 }
 
 /// Flags accepted by every command.
@@ -74,6 +75,11 @@ pub struct GlobalArgs {
     /// Overrides `logging.level`.
     #[arg(long, global = true, value_name = "FILTER")]
     pub log_level: Option<String>,
+
+    /// Language of the human output and help: kk, ru or en. Default: `JAFARI_NANO_LANG`, then
+    /// the locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), then en. `--json` is never translated.
+    #[arg(long, global = true, value_enum, value_name = "LANG")]
+    pub lang: Option<crate::i18n::Lang>,
 }
 
 #[derive(Debug, Subcommand)]

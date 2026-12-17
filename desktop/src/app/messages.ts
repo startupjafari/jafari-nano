@@ -111,7 +111,7 @@ export const appMessages = defineMessages({
     'section.fusion.subtitle': 'Үйлесімділік, әдіс, лицензиялар және біріктіру тапсырмасы',
     'section.agents.title': 'Агенттер',
     'section.agents.subtitle': 'Құралдары бар агенттер, олардың іске қосулары және MCP сервері',
-    'section.runtimes.title': 'Рантаймдар',
+    'section.runtimes.title': 'Орындау орталары',
     'section.runtimes.subtitle': 'llama.cpp жинақтары, супервизор, кезек',
     'section.hardware.title': 'Жабдық',
     'section.hardware.subtitle': 'CPU, жад, дискілер, үдеткіштер және модельдер бойынша ұсыныстар',

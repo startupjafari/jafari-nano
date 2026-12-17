@@ -26,6 +26,8 @@ impl Env {
                 c.env_remove(k);
             }
         }
+        // Human output is asserted in English whatever the locale of the machine (TD-052).
+        c.env("JAFARI_NANO_LANG", "en");
         let home = self.path().join("home");
         std::fs::create_dir_all(&home).unwrap();
         c.env("HOME", &home)

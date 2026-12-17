@@ -151,13 +151,13 @@ export const routerMessages = defineMessages({
     refresh: 'Жаңарту',
     unknownFormat: 'Статистиканың белгісіз форматы',
     unknownFormatReason:
-      'GET /api/v1/router/stats жауабы RouterStats-қа да, EngineStats-қа да ұқсамайды; Desktop түсінбейтінін көрсетпейді.',
+      'GET /api/v1/router/stats жауабы RouterStats-қа да, EngineStats-қа да ұқсамайды; Desktop өзі түсінбейтін деректі көрсетпейді.',
     decisions: 'Шешімдер',
     decisionsHint: 'тарихта {capacity} ішінен {len}',
     escalations: 'Эскалациялар',
     escalationsHint: 'валидация сәтсіз болғаннан кейін',
     replans: 'Қайта жоспарлаулар',
-    replansHint: 'маршрут қолданылмайды',
+    replansHint: 'маршрут қолдануға жарамсыз болды',
     decisionTime: 'Шешім уақыты',
     decisionTimeHint: 'p99 {p99} · макс {max}',
     noDecisions: 'шешімдер әлі болған жоқ',
@@ -184,7 +184,7 @@ export const routerMessages = defineMessages({
     none: 'жоқ',
     noEngineStats: 'Қозғалтқыш қорытындылары жоқ',
     noEngineStatsDesc:
-      'API тек маршрутизатор статистикасын береді, қозғалтқыш қорытындыларынсыз (сәттілер, қателер, жеңілдетулер). Жеке жауаптар Playground-та көрінеді.',
+      'API тек маршрутизатор статистикасын береді, қозғалтқыш қорытындыларынсыз (сәтті жауаптар, қателер, жеңілдетулер). Жеке жауаптар Playground-та көрінеді.',
     history: 'Шешімдер тарихы',
     historySubtitle:
       'Соңғы шешімдер (сұраудың 48 таңбасына дейін); демон жадында қайта іске қосылғанға дейін сақталады',

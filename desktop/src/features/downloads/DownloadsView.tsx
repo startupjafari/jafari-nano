@@ -15,6 +15,7 @@ import { toast } from 'sonner';
 
 import { downloadFraction, isFinalDownload } from '../../api/downloads';
 import type { DownloadFileRecord, DownloadSettings, DownloadView } from '../../api/platform';
+import { useDescribeReason } from '../../api/reasons/describe';
 import { useUi } from '../../app/ui-store';
 import { Page } from '../../components/Page';
 import { ServerPath } from '../../components/ServerPath';
@@ -148,6 +149,7 @@ function DownloadCard({
   const client = useConnection((s) => s.client);
   const confirm = useConfirm();
   const go = useUi((s) => s.go);
+  const describe = useDescribeReason();
   const { show } = useApiErrorToast(`download-${d.id}`);
   const [busy, setBusy] = useState<null | 'pause' | 'resume' | 'remove'>(null);
   const final = isFinalDownload(d.state);
@@ -279,7 +281,11 @@ function DownloadCard({
         )}
       </div>
 
-      {d.error && <p className="text-xs break-words text-destructive">{d.error}</p>}
+      {d.error && (
+        <p className="text-xs break-words text-destructive" data-reason={d.error_code}>
+          {describe({ code: d.error_code, message: d.error, params: d.error_params })}
+        </p>
+      )}
 
       {d.registration?.status === 'registered' && (
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -313,6 +319,7 @@ function DownloadCard({
 }
 
 function FileRow({ f, t }: { f: DownloadFileRecord; t: T }) {
+  const describe = useDescribeReason();
   const total = f.total_size ?? f.expected_size;
   return (
     <li className="flex flex-col gap-1 rounded-lg bg-muted/40 px-3 py-2">
@@ -331,7 +338,11 @@ function FileRow({ f, t }: { f: DownloadFileRecord; t: T }) {
           sha256 {f.sha256}
         </code>
       )}
-      {f.error && <span className="break-words text-destructive">{f.error}</span>}
+      {f.error && (
+        <span className="break-words text-destructive" data-reason={f.error_code}>
+          {describe({ code: f.error_code, message: f.error, params: f.error_params })}
+        </span>
+      )}
     </li>
   );
 }

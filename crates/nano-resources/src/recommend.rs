@@ -28,6 +28,7 @@
 
 use crate::cpu_details::{IsaSummary, VectorClass};
 use crate::storage::StorageKind;
+use nano_core::ReasonParams;
 use serde::{Deserialize, Serialize};
 
 const MIB: u64 = 1024 * 1024;
@@ -296,8 +297,20 @@ pub struct MemoryEstimate {
 pub struct Recommendation {
     pub fit: Fit,
     pub fit_reason: String,
+    /// Stable code of `fit_reason` for translation (`fit.*`, see `nano_resources::recommend::FIT_TEMPLATES`).
+    #[serde(default)]
+    pub fit_reason_code: String,
+    /// Values of `fit_reason` by name. `storage` and `rate_source` are keys of closed sets
+    /// (a client translates them with `@storage.<kind>` / `@rate_source.<value>`).
+    #[serde(default, skip_serializing_if = "ReasonParams::is_empty")]
+    pub fit_reason_params: ReasonParams,
     /// Set for `offload`: what the user should expect.
     pub offload_warning: Option<String>,
+    /// Code of `offload_warning` (`offload.dense` / `offload.moe`) when it is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offload_warning_code: Option<String>,
+    #[serde(default, skip_serializing_if = "ReasonParams::is_empty")]
+    pub offload_warning_params: ReasonParams,
     pub threads: u32,
     pub threads_reason: String,
     pub context: u32,
@@ -358,7 +371,11 @@ fn storage_rate(hw: &HardwareFacts) -> (Rate, StorageKind) {
 struct Assessment {
     fit: Fit,
     reason: String,
+    code: &'static str,
+    params: ReasonParams,
     warning: Option<String>,
+    warning_code: Option<&'static str>,
+    warning_params: ReasonParams,
     /// Page cache available for weights (offload) or 0.
     cache_bytes: u64,
     /// Estimated tok/s when offloaded (storage-bound).
@@ -376,7 +393,11 @@ fn assess(
         return Assessment {
             fit: Fit::Unknown,
             reason: "RAM size is unknown on this system; set the memory budget explicitly".into(),
+            code: "fit.ram_unknown",
+            params: ReasonParams::new(),
             warning: None,
+            warning_code: None,
+            warning_params: ReasonParams::new(),
             cache_bytes: 0,
             offload_tps: None,
         };
@@ -385,28 +406,37 @@ fn assess(
     let non_weight = m.kv_bytes_per_token.saturating_mul(min_ctx) + buffers(weight, o);
     let gib = |v: u64| v as f64 / GIB as f64;
     if weight.saturating_add(non_weight) <= b.usable {
+        let (w, nw, u) =
+            (format!("{:.2}", gib(weight)), format!("{:.2}", gib(non_weight)), format!("{:.2}", gib(b.usable)));
         return Assessment {
             fit: Fit::InRam,
-            reason: format!(
-                "weights {:.2} GiB + KV({min_ctx} tokens) and buffers {:.2} GiB fit into {:.2} GiB usable RAM",
-                gib(weight),
-                gib(non_weight),
-                gib(b.usable)
-            ),
+            reason: format!("weights {w} GiB + KV({min_ctx} tokens) and buffers {nw} GiB fit into {u} GiB usable RAM"),
+            code: "fit.in_ram",
+            params: params([
+                ("weights_gib", w),
+                ("context", min_ctx.to_string()),
+                ("other_gib", nw),
+                ("usable_gib", u),
+            ]),
             warning: None,
+            warning_code: None,
+            warning_params: ReasonParams::new(),
             cache_bytes: 0,
             offload_tps: None,
         };
     }
     if non_weight >= b.usable {
+        let (nw, u) = (format!("{:.2}", gib(non_weight)), format!("{:.2}", gib(b.usable)));
         return Assessment {
             fit: Fit::CannotRun,
             reason: format!(
-                "even without weights, KV({min_ctx} tokens) and buffers need {:.2} GiB of {:.2} GiB usable RAM",
-                gib(non_weight),
-                gib(b.usable)
+                "even without weights, KV({min_ctx} tokens) and buffers need {nw} GiB of {u} GiB usable RAM"
             ),
+            code: "fit.cannot_run_overhead",
+            params: params([("context", min_ctx.to_string()), ("other_gib", nw), ("usable_gib", u)]),
             warning: None,
+            warning_code: None,
+            warning_params: ReasonParams::new(),
             cache_bytes: 0,
             offload_tps: None,
         };
@@ -421,49 +451,126 @@ fn assess(
         secs += active * hit / bw.bytes_per_s.max(1.0);
     }
     let tps = if secs > 0.0 { 1.0 / secs } else { f64::INFINITY };
-    let disk_label = format!(
-        "{} {:.0} MB/s ({})",
-        kind_label(kind),
-        disk.bytes_per_s / 1e6,
-        if disk.source == RateSource::Measured { "measured" } else { "assumed" }
-    );
+    let rate_source = if disk.source == RateSource::Measured { "measured" } else { "assumed" };
+    let mbps = format!("{:.0}", disk.bytes_per_s / 1e6);
+    let disk_label = format!("{} {mbps} MB/s ({rate_source})", kind_label(kind));
+    // Storage and access pattern params shared by the streaming reasons and the warning.
+    let mut stream_params = params([
+        ("storage", storage_key(kind).to_string()),
+        ("disk_mbps", mbps),
+        ("rate_source", rate_source.to_string()),
+    ]);
     let pattern = if moe {
-        format!(
-            "MoE: {:.0} % of the weights read per token, ~{:.0} % of them from the page cache",
-            m.active_fraction() * 100.0,
-            hit * 100.0
-        )
+        let (active, cached) = (format!("{:.0}", m.active_fraction() * 100.0), format!("{:.0}", hit * 100.0));
+        let text = format!("MoE: {active} % of the weights read per token, ~{cached} % of them from the page cache");
+        stream_params.insert("active_pct".into(), active);
+        stream_params.insert("cache_pct".into(), cached);
+        text
     } else {
         "dense: every token scans all weights, larger than the page cache, so almost nothing is served from it".into()
     };
+    let (w, u) = (format!("{:.1}", gib(weight)), format!("{:.1}", gib(b.usable)));
     if tps < o.min_offload_tps {
+        let secs = format!("{:.0}", 1.0 / tps);
+        let mut p = stream_params.clone();
+        p.extend(params([("weights_gib", w.clone()), ("usable_gib", u.clone()), ("seconds_per_token", secs.clone())]));
         return Assessment {
             fit: Fit::CannotRun,
             reason: format!(
-                "weights {:.1} GiB do not fit into {:.1} GiB usable RAM; streaming them from {disk_label} would take \
-                 ~{:.0} s per token ({pattern})",
-                gib(weight),
-                gib(b.usable),
-                1.0 / tps
+                "weights {w} GiB do not fit into {u} GiB usable RAM; streaming them from {disk_label} would take \
+                 ~{secs} s per token ({pattern})"
             ),
+            code: if moe { "fit.cannot_run_streaming.moe" } else { "fit.cannot_run_streaming.dense" },
+            params: p,
             warning: None,
+            warning_code: None,
+            warning_params: ReasonParams::new(),
             cache_bytes: cache,
             offload_tps: Some(tps),
         };
     }
+    let tps_text = format!("{tps:.2}");
+    let mut warning_params = stream_params;
+    warning_params.insert("tps".into(), tps_text.clone());
     Assessment {
         fit: Fit::Offload,
-        reason: format!(
-            "weights {:.1} GiB exceed {:.1} GiB usable RAM; they are memory-mapped and re-read from disk",
-            gib(weight),
-            gib(b.usable)
-        ),
+        reason: format!("weights {w} GiB exceed {u} GiB usable RAM; they are memory-mapped and re-read from disk"),
+        code: "fit.offload",
+        params: params([("weights_gib", w), ("usable_gib", u)]),
         warning: Some(format!(
-            "performance warning: weights stream from {disk_label}; estimated ≤ {tps:.2} tokens/s ({pattern}). \
+            "performance warning: weights stream from {disk_label}; estimated ≤ {tps_text} tokens/s ({pattern}). \
              A smaller precision or more RAM avoids this"
         )),
+        warning_code: Some(if moe { "offload.moe" } else { "offload.dense" }),
+        warning_params,
         cache_bytes: cache,
         offload_tps: Some(tps),
+    }
+}
+
+/// English templates of [`Recommendation::fit_reason_code`] and
+/// [`Recommendation::offload_warning_code`] (the catalog clients copy). Rendering a
+/// template with the params, after replacing `storage` and `rate_source` values by their
+/// [`PARAM_VALUE_LABELS`], gives the English text exactly.
+pub const FIT_TEMPLATES: &[(&str, &str)] = &[
+    ("fit.ram_unknown", "RAM size is unknown on this system; set the memory budget explicitly"),
+    (
+        "fit.in_ram",
+        "weights {weights_gib} GiB + KV({context} tokens) and buffers {other_gib} GiB fit into {usable_gib} GiB usable RAM",
+    ),
+    (
+        "fit.cannot_run_overhead",
+        "even without weights, KV({context} tokens) and buffers need {other_gib} GiB of {usable_gib} GiB usable RAM",
+    ),
+    (
+        "fit.cannot_run_streaming.dense",
+        "weights {weights_gib} GiB do not fit into {usable_gib} GiB usable RAM; streaming them from {storage} {disk_mbps} MB/s ({rate_source}) would take ~{seconds_per_token} s per token (dense: every token scans all weights, larger than the page cache, so almost nothing is served from it)",
+    ),
+    (
+        "fit.cannot_run_streaming.moe",
+        "weights {weights_gib} GiB do not fit into {usable_gib} GiB usable RAM; streaming them from {storage} {disk_mbps} MB/s ({rate_source}) would take ~{seconds_per_token} s per token (MoE: {active_pct} % of the weights read per token, ~{cache_pct} % of them from the page cache)",
+    ),
+    (
+        "fit.offload",
+        "weights {weights_gib} GiB exceed {usable_gib} GiB usable RAM; they are memory-mapped and re-read from disk",
+    ),
+    (
+        "offload.dense",
+        "performance warning: weights stream from {storage} {disk_mbps} MB/s ({rate_source}); estimated ≤ {tps} tokens/s (dense: every token scans all weights, larger than the page cache, so almost nothing is served from it). A smaller precision or more RAM avoids this",
+    ),
+    (
+        "offload.moe",
+        "performance warning: weights stream from {storage} {disk_mbps} MB/s ({rate_source}); estimated ≤ {tps} tokens/s (MoE: {active_pct} % of the weights read per token, ~{cache_pct} % of them from the page cache). A smaller precision or more RAM avoids this",
+    ),
+];
+
+/// English labels of the closed-set param values (`@<param>.<value>` in client catalogs).
+pub const PARAM_VALUE_LABELS: &[(&str, &str)] = &[
+    ("storage.nvme", "NVMe"),
+    ("storage.ssd", "SSD"),
+    ("storage.hdd", "HDD"),
+    ("storage.network", "network storage"),
+    ("storage.virtual", "virtual disk"),
+    ("storage.memory", "RAM disk"),
+    ("storage.unknown", "storage of unknown type"),
+    ("rate_source.measured", "measured"),
+    ("rate_source.assumed", "assumed"),
+];
+
+fn params<const N: usize>(pairs: [(&str, String); N]) -> ReasonParams {
+    pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
+}
+
+/// The serde key of a storage kind (`nvme`, `network`, ...), a `storage` param value.
+fn storage_key(k: StorageKind) -> &'static str {
+    match k {
+        StorageKind::Nvme => "nvme",
+        StorageKind::Ssd => "ssd",
+        StorageKind::Hdd => "hdd",
+        StorageKind::Network => "network",
+        StorageKind::Virtual => "virtual",
+        StorageKind::Memory => "memory",
+        StorageKind::Unknown => "unknown",
     }
 }
 
@@ -665,7 +772,11 @@ pub fn recommend(hw: &HardwareFacts, m: &ModelRequirements, o: &RecommendOptions
     Recommendation {
         fit: main.fit,
         fit_reason: main.reason,
+        fit_reason_code: main.code.to_string(),
+        fit_reason_params: main.params,
         offload_warning: main.warning,
+        offload_warning_code: main.warning_code.map(str::to_string),
+        offload_warning_params: main.warning_params,
         threads,
         threads_reason,
         context,
@@ -870,6 +981,74 @@ mod tests {
         hw.usable_cores = 16.0;
         let force = RecommendOptions { reserve_core_for_system: Some(true), ..Default::default() };
         assert_eq!(recommend_threads(&hw, &force).0, 7);
+    }
+
+    /// Every fit reason and offload warning renders from its English template.
+    fn assert_fit_reasons(r: &Recommendation, seen: &mut std::collections::BTreeSet<String>) {
+        use nano_core::reason::{render_template, template_params};
+        let mut check = |code: &str, params: &ReasonParams, message: &str| {
+            seen.insert(code.to_string());
+            let t = FIT_TEMPLATES.iter().find(|(c, _)| *c == code).map(|(_, t)| *t).expect(code);
+            let have: Vec<String> = params.keys().cloned().collect();
+            assert_eq!(template_params(t), have, "{code}");
+            let shown: ReasonParams = params
+                .iter()
+                .map(|(k, v)| {
+                    let key = format!("{k}.{v}");
+                    let label = PARAM_VALUE_LABELS.iter().find(|(c, _)| *c == key).map(|(_, l)| l.to_string());
+                    (k.clone(), label.unwrap_or_else(|| v.clone()))
+                })
+                .collect();
+            assert_eq!(render_template(t, &shown), message, "{code}");
+        };
+        check(&r.fit_reason_code, &r.fit_reason_params, &r.fit_reason);
+        match (&r.offload_warning, &r.offload_warning_code) {
+            (Some(w), Some(c)) => check(c, &r.offload_warning_params, w),
+            (None, None) => assert!(r.offload_warning_params.is_empty()),
+            other => panic!("warning and its code disagree: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn fit_reasons_render_from_their_templates() {
+        let mut seen = std::collections::BTreeSet::new();
+        let o = RecommendOptions::default();
+        let kv = kv_bytes_per_token(48, 4, 128, 2.0);
+        let moe = ModelRequirements::moe(30_500_000_000, 3_300_000_000, 4.5, kv, 32_768);
+        let huge_moe = ModelRequirements::moe(30_500_000_000, 3_300_000_000, 16.0, kv, 32_768);
+        let dense13 = ModelRequirements::dense(13_000_000_000, 4.5, kv_bytes_per_token(40, 40, 128, 2.0), 4096);
+        let dense70 = ModelRequirements::dense(70_000_000_000, 16.0, kv_bytes_per_token(80, 8, 128, 2.0), 8192);
+        let cases = [
+            (machine(8, 6, 4, Some(20.0), nvme(2.5)), llama2_7b(4.5)),
+            (machine(6, 5, 4, Some(20.0), nvme(3.0)), dense13),
+            (machine(16, 14, 8, Some(40.0), None), dense70),
+            (machine(16, 14, 8, Some(40.0), nvme(3.0)), moe),
+            (machine(16, 14, 8, Some(40.0), None), huge_moe),
+            (machine(0, 0, 4, Some(20.0), None), llama2_7b(4.5)),
+            (
+                HardwareFacts {
+                    ram_total_bytes: GIB / 2,
+                    ram_available_bytes: GIB / 4,
+                    ..machine(1, 1, 4, None, None)
+                },
+                llama2_7b(4.5),
+            ),
+        ];
+        for (hw, m) in &cases {
+            assert_fit_reasons(&recommend(hw, m, &o), &mut seen);
+        }
+        for code in [
+            "fit.ram_unknown",
+            "fit.in_ram",
+            "fit.cannot_run_overhead",
+            "fit.cannot_run_streaming.dense",
+            "fit.cannot_run_streaming.moe",
+            "fit.offload",
+            "offload.dense",
+            "offload.moe",
+        ] {
+            assert!(seen.contains(code), "{code} not produced: {seen:?}");
+        }
     }
 
     #[test]

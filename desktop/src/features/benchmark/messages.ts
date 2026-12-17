@@ -111,7 +111,7 @@ export const benchmarkMessages = defineMessages({
   kk: {
     countError: '1–{max} аралығындағы бүтін сан қажет',
     compare: 'Салыстыру',
-    compareRow: '{name} салыстыру',
+    compareRow: 'Салыстыру: {name}',
     export: 'Экспорт',
     'col.scenario': 'Сценарий',
     'col.suite': 'Жиынтық',
@@ -125,7 +125,7 @@ export const benchmarkMessages = defineMessages({
     done: 'Бенчмарк аяқталды',
     run: 'Іске қосу',
     runSubtitle:
-      'Демон ішінде тек micro жиынтығы орындалады: қалғандары өз llama-server-ін іске қосады және CLI-да қалады',
+      'Демон ішінде тек micro жиынтығы орындалады: қалғандары өз llama-server-ін іске қосады және CLI-де қалады',
     filter: 'Сценарийлер сүзгісі',
     filterPlaceholder: 'барлығы',
     label: 'Белгі',
@@ -136,15 +136,15 @@ export const benchmarkMessages = defineMessages({
     range: '1-ден {max} дейін',
     runMicro: 'micro іске қосу',
     current: 'Ағымдағы іске қосу',
-    currentSubtitle: 'Демон тапсырмасы: барыс, тоқтату, нәтиже',
+    currentSubtitle: 'Демон тапсырмасы: барыс, болдырмау, нәтиже',
     noRuns: 'Бұл сессияда іске қосулар болған жоқ',
-    noRunsDesc: 'micro іске қосыңыз — барыс, тоқтату және нәтиже осында пайда болады.',
+    noRunsDesc: 'micro іске қосыңыз — барыс, болдырмау және нәтиже осында пайда болады.',
     history: 'Тарих',
     historyDir: '{dir} ішіндегі нәтиже файлдары (JSON schema v1); салыстыру үшін екеуін белгілеңіз',
     historySubtitle: 'Демонның бенчмарк каталогындағы нәтиже файлдары (JSON schema v1)',
     noResults: 'Нәтижелер жоқ',
     noResultsDesc:
-      'micro-ны осында немесе кез келген жиынтықты CLI-дан іске қосыңыз — нәтижелер осы тізімде пайда болады.',
+      'micro-ны осында немесе кез келген жиынтықты CLI-ден іске қосыңыз — нәтижелер осы тізімде пайда болады.',
     noisy: 'шулы',
     download: '{file} JSON жүктеп алу',
     copy: '{file} JSON көшіру',
@@ -158,7 +158,8 @@ export const benchmarkMessages = defineMessages({
     pickTwoDesc:
       'Салыстыру екі іске қосудың метрика медианаларын және олардың айырмасын көрсетеді.',
     noFull: 'Нәтижелердің толық құжаттары алынбады',
-    noFullDesc: 'Демон тек файлдар жиынтығын қайтарды: медианаларды салыстыруға дерек жоқ.',
+    noFullDesc:
+      'Демон тек файлдардың қысқаша мәліметін қайтарды: медианаларды салыстыруға дерек жоқ.',
     file: 'Файл:',
     noisyResult: ' · нәтиже шулы деп белгіленген',
   },

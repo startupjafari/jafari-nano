@@ -54,6 +54,10 @@ async fn wait_for(mgr: &DownloadManager, id: &JobId, what: &str, pred: impl Fn(&
     loop {
         let rec = mgr.get(id).unwrap();
         if pred(&rec) {
+            // Every error text renders from its code's English template.
+            if let Err(e) = nano_download::reasons::check_record(&rec) {
+                panic!("{e}: {rec:#?}");
+            }
             return rec;
         }
         assert!(Instant::now() < deadline, "timed out waiting for {what}: {rec:#?}");

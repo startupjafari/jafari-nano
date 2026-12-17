@@ -11,7 +11,9 @@
 //! **The GPU path is not hardware-tested** (the development machine has no GPU); it is
 //! covered by unit tests with synthetic snapshots only. Reports say so explicitly.
 
-use nano_core::{DevicePreference, Footprint, GpuApi, GpuInfo, ModelSpec, NanoError, NanoResult, ResourceSnapshot};
+use nano_core::{
+    DevicePreference, Footprint, GpuApi, GpuInfo, ModelSpec, NanoError, NanoResult, ReasonDetail, ResourceSnapshot,
+};
 
 pub const GPU_UNTESTED_NOTE: &str = "GPU offload path is not hardware-tested in this build of Nano";
 
@@ -25,11 +27,12 @@ pub struct DeviceChoice {
     pub gpu_layers: u32,
     /// VRAM that may be used (budget), bytes.
     pub vram_budget_bytes: u64,
-    pub notes: Vec<String>,
+    /// Localizable notes (codes `device.*`), copied into compatibility warnings.
+    pub notes: Vec<ReasonDetail>,
 }
 
 impl DeviceChoice {
-    pub fn cpu(note: Option<String>) -> Self {
+    pub fn cpu(note: Option<ReasonDetail>) -> Self {
         DeviceChoice {
             device: "cpu".into(),
             gpu: None,
@@ -99,11 +102,17 @@ pub fn select(
             let candidate = res.gpus.iter().find_map(|g| shared_api(g, backend_apis).map(|a| (g, a)));
             let Some((gpu, api)) = candidate else {
                 let why = if res.gpus.is_empty() {
-                    "no GPU detected; using CPU".to_string()
+                    ReasonDetail::new("device.no_gpu", "no GPU detected; using CPU")
                 } else if backend_apis.is_empty() {
-                    "GPU detected but the runtime build is CPU-only; using CPU".to_string()
+                    ReasonDetail::new(
+                        "device.cpu_only_build",
+                        "GPU detected but the runtime build is CPU-only; using CPU",
+                    )
                 } else {
-                    "detected GPU APIs are not supported by the runtime build; using CPU".to_string()
+                    ReasonDetail::new(
+                        "device.gpu_api_unsupported",
+                        "detected GPU APIs are not supported by the runtime build; using CPU",
+                    )
                 };
                 return Ok(DeviceChoice::cpu(Some(why)));
             };
@@ -111,12 +120,19 @@ pub fn select(
             let fit = layers_that_fit(spec, fp, budget);
             let layers = explicit_layers.map_or(fit, |n| n.min(fit));
             if layers == 0 {
-                return Ok(DeviceChoice::cpu(Some(format!(
-                    "GPU {} ({}) has too little VRAM budget ({} MiB) for any layer; using CPU",
-                    gpu.index,
-                    gpu.name,
-                    budget / (1024 * 1024)
-                ))));
+                let mib = budget / (1024 * 1024);
+                return Ok(DeviceChoice::cpu(Some(
+                    ReasonDetail::new(
+                        "device.vram_too_small",
+                        format!(
+                            "GPU {} ({}) has too little VRAM budget ({mib} MiB) for any layer; using CPU",
+                            gpu.index, gpu.name
+                        ),
+                    )
+                    .with("index", gpu.index)
+                    .with("name", &gpu.name)
+                    .with("budget_mib", mib),
+                )));
             }
             Ok(gpu_choice(gpu, api, layers, budget, spec))
         }
@@ -147,9 +163,14 @@ pub fn select(
 }
 
 fn gpu_choice(gpu: &GpuInfo, api: GpuApi, layers: u32, budget: u64, spec: &ModelSpec) -> DeviceChoice {
-    let mut notes = vec![GPU_UNTESTED_NOTE.to_string()];
+    let mut notes = vec![ReasonDetail::new("device.gpu_untested", GPU_UNTESTED_NOTE)];
     if spec.n_layers.is_some_and(|n| layers < n) {
-        notes.push(format!("partial offload: {layers}/{} layers on GPU", spec.n_layers.unwrap_or(0)));
+        let total = spec.n_layers.unwrap_or(0);
+        notes.push(
+            ReasonDetail::new("device.partial_offload", format!("partial offload: {layers}/{total} layers on GPU"))
+                .with("layers", layers)
+                .with("total", total),
+        );
     }
     DeviceChoice {
         device: format!("{}:{}", api_name(api), gpu.index),
@@ -211,14 +232,14 @@ mod tests {
         let c = select(DevicePreference::Auto, None, &[GpuApi::Cuda], &snap(vec![]), None, &spec(), &fp()).unwrap();
         assert_eq!(c.device, "cpu");
         assert_eq!(c.gpu_layers, 0);
-        assert!(c.notes[0].contains("no GPU detected"));
+        assert!(c.notes[0].message.contains("no GPU detected"));
     }
 
     #[test]
     fn auto_with_gpu_but_cpu_build_is_cpu() {
         let c = select(DevicePreference::Auto, None, &[], &snap(vec![cuda(8000)]), None, &spec(), &fp()).unwrap();
         assert_eq!(c.device, "cpu");
-        assert!(c.notes[0].contains("CPU-only"));
+        assert!(c.notes[0].message.contains("CPU-only"));
     }
 
     #[test]
@@ -227,7 +248,7 @@ mod tests {
             .unwrap();
         assert_eq!(full.device, "cuda:0");
         assert_eq!(full.gpu_layers, 20);
-        assert!(full.notes.iter().any(|n| n.contains("not hardware-tested")));
+        assert!(full.notes.iter().any(|n| n.message.contains("not hardware-tested")));
         // Limit VRAM to 256 MiB reserve + 5 layers × 60 MiB.
         let part = select(
             DevicePreference::Auto,
@@ -240,7 +261,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(part.gpu_layers, 5);
-        assert!(part.notes.iter().any(|n| n.contains("partial offload")));
+        assert!(part.notes.iter().any(|n| n.message.contains("partial offload")));
         // Too little VRAM: Auto falls back to CPU.
         let none = select(DevicePreference::Auto, None, &[GpuApi::Cuda], &snap(vec![cuda(200)]), None, &spec(), &fp())
             .unwrap();

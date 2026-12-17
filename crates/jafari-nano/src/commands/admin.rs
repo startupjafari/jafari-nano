@@ -3,8 +3,10 @@
 use crate::cli::{ApiKeysCommand, DiagnoseArgs, LogsArgs};
 use crate::context::Context;
 use crate::daemon;
+use crate::i18n::catalog::{admin as m, ui};
 use crate::local::to_json;
 use crate::output::{Report, Text};
+use crate::{err, tr};
 use nano_api::KeyStore;
 use nano_api::admin::{home_dir, log_path, redact, secret_name, tail};
 use nano_core::{NanoError, NanoResult};
@@ -16,13 +18,7 @@ pub fn logs(ctx: &Context, args: &LogsArgs) -> NanoResult<Report> {
     let cfg = &ctx.config()?.config;
     let path = log_path(cfg);
     if !path.exists() {
-        return Err(NanoError::NotFound {
-            kind: "file",
-            id: format!(
-                "{} (file logging is off: set logging.to_file = true, or read the daemon's stderr / journal)",
-                path.display()
-            ),
-        });
+        return Err(NanoError::NotFound { kind: "file", id: err!(m::LOG_OFF, path = path.display()) });
     }
     let (lines, mut pos) = tail(&path, args.lines)?;
     if !args.follow {
@@ -114,12 +110,12 @@ pub fn diagnose(ctx: &Context, args: &DiagnoseArgs) -> NanoResult<Report> {
     let body = serde_json::to_vec_pretty(&bundle).map_err(|e| NanoError::Internal(e.to_string()))?;
     daemon::write_private(&out, &body)?;
     let mut t = Text::new();
-    t.section("support bundle")
-        .kv("file", out.display())
-        .kv("size", crate::output::bytes(body.len() as u64))
-        .kv("daemon running", bundle["daemon"]["running"].as_bool().unwrap_or(false))
-        .kv("recent errors", bundle["recent_errors"].as_array().map_or(0, |a| a.len()))
-        .line("Review it before sharing; secrets are redacted, paths keep their structure.");
+    t.section(&tr!(m::SECTION_BUNDLE))
+        .kv(&tr!(m::FILE), out.display())
+        .kv(&tr!(m::SIZE), crate::output::bytes(body.len() as u64))
+        .kv(&tr!(m::DAEMON_RUNNING), ui::yes_no(bundle["daemon"]["running"].as_bool().unwrap_or(false)))
+        .kv(&tr!(m::RECENT_ERRORS), bundle["recent_errors"].as_array().map_or(0, |a| a.len()))
+        .line(tr!(m::REVIEW));
     Report::new(
         &serde_json::json!({ "file": out, "bytes": body.len(), "sections": ["config", "environment", "doctor", "daemon", "recent_errors"] }),
         t.finish(),
@@ -133,14 +129,14 @@ pub fn api_keys(ctx: &Context, cmd: &ApiKeysCommand) -> NanoResult<Report> {
         ApiKeysCommand::Create { name, tenant, admin } => {
             let created = store.create_with(name, tenant.as_deref(), *admin)?;
             let mut t = Text::new();
-            t.section("API key created (shown once; only its salted hash is stored)")
+            t.section(&tr!(m::KEY_CREATED))
                 .kv("id", &created.info.id)
-                .kv("tenant", &created.info.tenant)
-                .kv("admin", created.info.admin)
-                .kv("key", &created.key)
-                .line(format!("\nUse it as: Authorization: Bearer <key>   (CLI: export {}=<key>)", daemon::KEY_ENV));
+                .kv(&tr!(m::TENANT), &created.info.tenant)
+                .kv(&tr!(m::ADMIN), ui::yes_no(created.info.admin))
+                .kv(&tr!(m::KEY), &created.key)
+                .line(format!("\n{}", tr!(m::USE_IT, env = daemon::KEY_ENV)));
             if !cfg.api.require_auth {
-                t.line("note: api.require_auth is false; keys are checked only when a client sends one");
+                t.line(tr!(m::AUTH_OFF));
             }
             Report::new(&created, t.finish())
         }
@@ -148,7 +144,8 @@ pub fn api_keys(ctx: &Context, cmd: &ApiKeysCommand) -> NanoResult<Report> {
             let keys = store.list()?;
             let mut human = String::new();
             if keys.is_empty() {
-                human.push_str("no API keys (jafari-nano api-keys create <name>)\n");
+                human.push_str(&tr!(m::NO_KEYS));
+                human.push('\n');
             }
             for k in &keys {
                 human.push_str(&format!(
@@ -156,15 +153,15 @@ pub fn api_keys(ctx: &Context, cmd: &ApiKeysCommand) -> NanoResult<Report> {
                     k.id,
                     k.name,
                     k.tenant,
-                    if k.revoked_at.is_some() { "revoked" } else { "active" },
-                    if k.admin { " admin" } else { "" }
+                    if k.revoked_at.is_some() { tr!(m::REVOKED_STATE) } else { tr!(m::ACTIVE_STATE) },
+                    if k.admin { format!(" {}", tr!(m::ADMIN)) } else { String::new() }
                 ));
             }
             Report::new(&serde_json::json!({ "file": store.path(), "keys": keys }), human)
         }
         ApiKeysCommand::Revoke { id } => {
             let k = store.revoke(id)?;
-            Report::new(&k, format!("revoked {} ({})", k.id, k.name))
+            Report::new(&k, tr!(m::REVOKED, id = k.id, name = k.name))
         }
     }
 }

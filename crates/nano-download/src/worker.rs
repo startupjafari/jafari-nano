@@ -14,7 +14,7 @@ use crate::paths;
 use crate::space;
 use crate::types::{FileState, Secret};
 use futures_util::StreamExt;
-use nano_core::JobId;
+use nano_core::{JobId, ReasonDetail};
 use reqwest::header::{self, HeaderMap};
 use sha2::{Digest, Sha256};
 use std::io::Read;
@@ -64,7 +64,7 @@ pub(crate) enum Outcome {
         bytes_done: Option<u64>,
     },
     Failed {
-        message: String,
+        reason: ReasonDetail,
         bytes_done: Option<u64>,
     },
 }
@@ -73,25 +73,30 @@ pub(crate) enum Outcome {
 enum Fail {
     Stopped,
     Transient {
-        msg: String,
+        reason: ReasonDetail,
         retry_after: Option<Duration>,
     },
     /// Start the file again from byte zero (the source changed or refused the range).
-    Restart(String),
+    Restart(ReasonDetail),
     Fatal {
-        msg: String,
+        reason: ReasonDetail,
         delete_part: bool,
     },
 }
 
 impl Fail {
-    fn fatal(msg: impl Into<String>) -> Self {
-        Fail::Fatal { msg: msg.into(), delete_part: false }
+    fn fatal(reason: ReasonDetail) -> Self {
+        Fail::Fatal { reason, delete_part: false }
     }
 
-    fn transient(msg: impl Into<String>) -> Self {
-        Fail::Transient { msg: msg.into(), retry_after: None }
+    fn transient(reason: ReasonDetail) -> Self {
+        Fail::Transient { reason, retry_after: None }
     }
+}
+
+/// `download.<code>` for a file-system step that failed on `path` (`cannot create …`).
+fn io_reason(code: &'static str, text: &str, path: &Path, e: &dyn std::fmt::Display) -> ReasonDetail {
+    ReasonDetail::new(code, format!("{text} {}: {e}", path.display())).with("path", path.display()).with("error", e)
 }
 
 struct Progress {
@@ -102,8 +107,8 @@ struct Progress {
     last_modified: Option<String>,
 }
 
-fn failed(message: impl Into<String>, bytes_done: Option<u64>) -> Outcome {
-    Outcome::Failed { message: message.into(), bytes_done }
+fn failed(reason: ReasonDetail, bytes_done: Option<u64>) -> Outcome {
+    Outcome::Failed { reason, bytes_done }
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
@@ -117,11 +122,11 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
 pub(crate) async fn run(inner: Arc<Inner>, t: FileTask) -> Outcome {
     let final_path = match paths::final_path(&t.dest_dir, &t.rel_path) {
         Ok(p) => p,
-        Err(e) => return failed(e.to_string(), None),
+        Err(e) => return failed(ReasonDetail::from_error(&e), None),
     };
     let part = match paths::part_path(&t.dest_dir, &t.job, &t.rel_path) {
         Ok(p) => p,
-        Err(e) => return failed(e.to_string(), None),
+        Err(e) => return failed(ReasonDetail::from_error(&e), None),
     };
 
     // 1. A file already in place with the expected hash is not downloaded again.
@@ -151,10 +156,10 @@ pub(crate) async fn run(inner: Arc<Inner>, t: FileTask) -> Outcome {
     if let Some(parent) = part.parent()
         && let Err(e) = tokio::fs::create_dir_all(parent).await
     {
-        return failed(format!("cannot create {}: {e}", parent.display()), None);
+        return failed(io_reason("download.cannot_create", "cannot create", parent, &e), None);
     }
-    if let Err(msg) = ensure_inside(&t.dest_dir, &part).await {
-        return failed(msg, None);
+    if let Err(r) = ensure_inside(&t.dest_dir, &part).await {
+        return failed(r, None);
     }
     let mut p = Progress {
         offset: 0,
@@ -185,7 +190,7 @@ pub(crate) async fn run(inner: Arc<Inner>, t: FileTask) -> Outcome {
         p.last_modified = None;
     }
     if let Err(e) = truncate(&part, p.offset).await {
-        return failed(format!("cannot prepare {}: {e}", part.display()), None);
+        return failed(io_reason("download.cannot_prepare", "cannot prepare", &part, &e), None);
     }
     t.live.store(p.offset, Ordering::Relaxed);
 
@@ -205,9 +210,16 @@ pub(crate) async fn run(inner: Arc<Inner>, t: FileTask) -> Outcome {
                 restarts += 1;
                 if restarts > inner.cfg.max_restarts {
                     let _ = tokio::fs::remove_file(&part).await;
-                    return failed(format!("{why}; gave up after {} restarts", restarts - 1), Some(0));
+                    let n = restarts - 1;
+                    let r = ReasonDetail::new(
+                        "download.gave_up_restarts",
+                        format!("{}; gave up after {n} restarts", why.message),
+                    )
+                    .with("cause", &why.message)
+                    .with("restarts", n);
+                    return failed(r, Some(0));
                 }
-                tracing::info!(job = %t.job, file = %t.rel_path, "restarting from zero: {why}");
+                tracing::info!(job = %t.job, file = %t.rel_path, "restarting from zero: {}", why.message);
                 p = Progress {
                     offset: 0,
                     hasher: Sha256::new(),
@@ -216,7 +228,7 @@ pub(crate) async fn run(inner: Arc<Inner>, t: FileTask) -> Outcome {
                     last_modified: None,
                 };
                 if let Err(e) = truncate(&part, 0).await {
-                    return failed(format!("cannot truncate {}: {e}", part.display()), None);
+                    return failed(io_reason("download.cannot_truncate", "cannot truncate", &part, &e), None);
                 }
                 t.live.store(0, Ordering::Relaxed);
                 inner.update_file(&t.job, t.idx, |f| {
@@ -226,13 +238,20 @@ pub(crate) async fn run(inner: Arc<Inner>, t: FileTask) -> Outcome {
                     f.last_modified = None;
                 });
             }
-            Err(Fail::Transient { msg, retry_after }) => {
+            Err(Fail::Transient { reason, retry_after }) => {
+                let msg = &reason.message;
                 if p.offset.saturating_sub(before) >= PROGRESS_RESETS_RETRIES {
                     attempts = 0;
                 }
                 attempts += 1;
                 if attempts >= retry.max_attempts.max(1) {
-                    return failed(format!("{msg} (gave up after {attempts} attempts)"), Some(p.offset));
+                    let r = ReasonDetail::new(
+                        "download.gave_up_attempts",
+                        format!("{msg} (gave up after {attempts} attempts)"),
+                    )
+                    .with("cause", msg)
+                    .with("attempts", attempts);
+                    return failed(r, Some(p.offset));
                 }
                 let delay = retry_after.unwrap_or_else(|| backoff(retry.base_delay, attempts)).min(retry.max_delay);
                 tracing::warn!(job = %t.job, file = %t.rel_path, attempt = attempts, "transient error, retrying in {delay:?}: {msg}");
@@ -241,12 +260,12 @@ pub(crate) async fn run(inner: Arc<Inner>, t: FileTask) -> Outcome {
                     () = t.cancel.cancelled() => return Outcome::Stopped { bytes_done: Some(p.offset) },
                 }
             }
-            Err(Fail::Fatal { msg, delete_part }) => {
+            Err(Fail::Fatal { reason, delete_part }) => {
                 if delete_part {
                     let _ = tokio::fs::remove_file(&part).await;
-                    return failed(msg, Some(0));
+                    return failed(reason, Some(0));
                 }
-                return failed(msg, Some(p.offset));
+                return failed(reason, Some(p.offset));
             }
         }
     }
@@ -259,27 +278,41 @@ pub(crate) async fn run(inner: Arc<Inner>, t: FileTask) -> Outcome {
         && size != want
     {
         let _ = tokio::fs::remove_file(&part).await;
-        return failed(format!("size mismatch for {}: expected {want} bytes, got {size}", t.rel_path), Some(0));
+        let r = ReasonDetail::new(
+            "download.size_mismatch",
+            format!("size mismatch for {}: expected {want} bytes, got {size}", t.rel_path),
+        )
+        .with("file", &t.rel_path)
+        .with("expected", want)
+        .with("actual", size);
+        return failed(r, Some(0));
     }
     let actual = hex(&p.hasher.finalize());
     if let Some(expected) = &t.expected_sha
         && expected != &actual
     {
         let _ = tokio::fs::remove_file(&part).await;
-        return failed(format!("SHA-256 mismatch for {}: expected {expected}, actual {actual}", t.rel_path), Some(0));
+        let r = ReasonDetail::new(
+            "download.hash_mismatch",
+            format!("SHA-256 mismatch for {}: expected {expected}, actual {actual}", t.rel_path),
+        )
+        .with("file", &t.rel_path)
+        .with("expected", expected)
+        .with("actual", &actual);
+        return failed(r, Some(0));
     }
 
     // 5. Move into place.
     if let Some(parent) = final_path.parent()
         && let Err(e) = tokio::fs::create_dir_all(parent).await
     {
-        return failed(format!("cannot create {}: {e}", parent.display()), Some(size));
+        return failed(io_reason("download.cannot_create", "cannot create", parent, &e), Some(size));
     }
-    if let Err(msg) = ensure_inside(&t.dest_dir, &final_path).await {
-        return failed(msg, Some(size));
+    if let Err(r) = ensure_inside(&t.dest_dir, &final_path).await {
+        return failed(r, Some(size));
     }
     if let Err(e) = tokio::fs::rename(&part, &final_path).await {
-        return failed(format!("cannot move the file into {}: {e}", final_path.display()), Some(size));
+        return failed(io_reason("download.cannot_move", "cannot move the file into", &final_path, &e), Some(size));
     }
     if let Some(parent) = final_path.parent() {
         sync_dir(parent).await;
@@ -313,17 +346,30 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
     let total = match status {
         206 => {
             let Some(range) = parse_content_range(headers) else {
-                return Err(Fail::Restart("206 response without a valid Content-Range".into()));
+                return Err(Fail::Restart(ReasonDetail::new(
+                    "download.bad_content_range",
+                    "206 response without a valid Content-Range",
+                )));
             };
             if range.start != p.offset {
-                return Err(Fail::Restart(format!("server resumed at byte {} instead of {}", range.start, p.offset)));
+                return Err(Fail::Restart(
+                    ReasonDetail::new(
+                        "download.wrong_resume_offset",
+                        format!("server resumed at byte {} instead of {}", range.start, p.offset),
+                    )
+                    .with("got", range.start)
+                    .with("expected", p.offset),
+                ));
             }
             let changed = match (&p.etag, &new_etag) {
                 (Some(old), Some(new)) => old != new,
                 _ => matches!((&p.last_modified, &new_lm), (Some(old), Some(new)) if old != new),
             };
             if changed {
-                return Err(Fail::Restart("the file changed on the server".into()));
+                return Err(Fail::Restart(ReasonDetail::new(
+                    "download.changed_on_server",
+                    "the file changed on the server",
+                )));
             }
             range.total
         }
@@ -340,29 +386,54 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
             return if p.offset > 0 && p.total == Some(p.offset) {
                 Ok(())
             } else {
-                Err(Fail::Restart("range not satisfiable".into()))
+                Err(Fail::Restart(ReasonDetail::new("download.range_not_satisfiable", "range not satisfiable")))
             };
         }
         401 | 403 => {
-            return Err(Fail::fatal(format!(
-                "HTTP {status}: access denied — the file requires authentication or the model is gated \
-                 (supply a valid access token and accept the model's terms on the hub)"
-            )));
+            return Err(Fail::fatal(
+                ReasonDetail::new(
+                    "download.access_denied",
+                    format!(
+                        "HTTP {status}: access denied — the file requires authentication or the model is gated \
+                         (supply a valid access token and accept the model's terms on the hub)"
+                    ),
+                )
+                .with("status", status),
+            ));
         }
         404 | 410 => {
-            return Err(Fail::fatal(format!("HTTP {status}: file not found at {}", paths::redact_url(&t.url))));
+            let url = paths::redact_url(&t.url);
+            return Err(Fail::fatal(
+                ReasonDetail::new("download.not_found", format!("HTTP {status}: file not found at {url}"))
+                    .with("status", status)
+                    .with("url", url),
+            ));
         }
         408 | 429 | 500..=599 => {
-            return Err(Fail::Transient { msg: format!("HTTP {status}"), retry_after: retry_after(headers) });
+            return Err(Fail::Transient {
+                reason: ReasonDetail::new("download.http_status", format!("HTTP {status}")).with("status", status),
+                retry_after: retry_after(headers),
+            });
         }
-        _ => return Err(Fail::fatal(format!("unexpected HTTP status {status}"))),
+        _ => {
+            return Err(Fail::fatal(
+                ReasonDetail::new("download.unexpected_status", format!("unexpected HTTP status {status}"))
+                    .with("status", status),
+            ));
+        }
     };
 
     if let (Some(expected), Some(reported)) = (t.expected_size, total)
         && expected != reported
     {
         return Err(Fail::Fatal {
-            msg: format!("size mismatch for {}: expected {expected} bytes, server reports {reported}", t.rel_path),
+            reason: ReasonDetail::new(
+                "download.size_mismatch_server",
+                format!("size mismatch for {}: expected {expected} bytes, server reports {reported}", t.rel_path),
+            )
+            .with("file", &t.rel_path)
+            .with("expected", expected)
+            .with("reported", reported),
             delete_part: true,
         });
     }
@@ -386,7 +457,7 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
         && let Some(total) = p.total
     {
         space::ensure_free(&t.dest_dir, total.saturating_sub(p.offset), inner.cfg.free_space_margin)
-            .map_err(|e| Fail::fatal(e.to_string()))?;
+            .map_err(Fail::fatal)?;
     }
 
     // Stream the body into the temp file.
@@ -395,14 +466,14 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
         .create(true)
         .truncate(false)
         .open(part)
-        .map_err(|e| Fail::fatal(format!("cannot open {}: {e}", part.display())))?;
+        .map_err(|e| Fail::fatal(io_reason("download.cannot_open", "cannot open", part, &e)))?;
     let mut file = tokio::fs::File::from_std(file);
     let prepared = async {
         file.set_len(p.offset).await?;
         file.seek(std::io::SeekFrom::Start(p.offset)).await.map(|_| ())
     }
     .await;
-    prepared.map_err(|e| Fail::fatal(format!("cannot prepare {}: {e}", part.display())))?;
+    prepared.map_err(|e| Fail::fatal(io_reason("download.cannot_prepare", "cannot prepare", part, &e)))?;
     let mut w = tokio::io::BufWriter::with_capacity(WRITE_BUFFER, file);
     let limit = p.total.or(t.expected_size);
     let checkpoint_every = inner.cfg.checkpoint_interval;
@@ -417,7 +488,11 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
         let chunk = match item {
             None => break Ok(()),
             Some(Err(e)) => {
-                break Err(Fail::transient(format!("download interrupted: {}", error_chain(&e.without_url()))));
+                let detail = error_chain(&e.without_url());
+                break Err(Fail::transient(
+                    ReasonDetail::new("download.interrupted", format!("download interrupted: {detail}"))
+                        .with("detail", detail),
+                ));
             }
             Some(Ok(chunk)) => chunk,
         };
@@ -425,7 +500,12 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
             && p.offset + chunk.len() as u64 > limit
         {
             break Err(Fail::Fatal {
-                msg: format!("server sent more than the expected {limit} bytes for {}", t.rel_path),
+                reason: ReasonDetail::new(
+                    "download.too_large",
+                    format!("server sent more than the expected {limit} bytes for {}", t.rel_path),
+                )
+                .with("limit", limit)
+                .with("file", &t.rel_path),
                 delete_part: true,
             });
         }
@@ -436,7 +516,7 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
                 break 'stream Err(Fail::Stopped);
             }
             if let Err(e) = w.write_all(slice).await {
-                break 'stream Err(Fail::fatal(format!("cannot write {}: {e}", part.display())));
+                break 'stream Err(Fail::fatal(io_reason("download.cannot_write", "cannot write", part, &e)));
             }
             p.hasher.update(slice);
             p.offset += slice.len() as u64;
@@ -451,7 +531,7 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
                 break Err(f);
             }
             if let Err(e) = flush_sync(&mut w).await {
-                break Err(Fail::fatal(format!("cannot write {}: {e}", part.display())));
+                break Err(Fail::fatal(io_reason("download.cannot_write", "cannot write", part, &e)));
             }
             let offset = p.offset;
             inner.update_file(&t.job, t.idx, move |f| f.bytes_done = offset);
@@ -461,7 +541,7 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
     // Leave the temp file consistent with `offset` whatever happened, and make it durable
     // before recording it.
     if let Err(e) = flush_sync(&mut w).await {
-        return Err(Fail::fatal(format!("cannot write {}: {e}", part.display())));
+        return Err(Fail::fatal(io_reason("download.cannot_write", "cannot write", part, &e)));
     }
     let offset = p.offset;
     inner.update_file(&t.job, t.idx, move |f| f.bytes_done = offset);
@@ -469,7 +549,14 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
     if let Some(total) = p.total
         && p.offset < total
     {
-        return Err(Fail::transient(format!("connection closed at {} of {total} bytes", p.offset)));
+        return Err(Fail::transient(
+            ReasonDetail::new(
+                "download.connection_closed",
+                format!("connection closed at {} of {total} bytes", p.offset),
+            )
+            .with("offset", p.offset)
+            .with("total", total),
+        ));
     }
     Ok(())
 }
@@ -478,7 +565,11 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
 /// gets below the free-space margin.
 fn unknown_size_guard(dest: &Path, margin: u64) -> Result<(), Fail> {
     space::ensure_free(dest, 0, margin).map_err(|e| Fail::Fatal {
-        msg: format!("the server sent a body of unknown size and the disk is filling up: {e}"),
+        reason: ReasonDetail::new(
+            "download.disk_filling",
+            format!("the server sent a body of unknown size and the disk is filling up: {}", e.message),
+        )
+        .with("detail", &e.message),
         delete_part: true,
     })
 }
@@ -504,7 +595,8 @@ fn classify(e: reqwest::Error) -> Fail {
     let (builder, redirect) = (e.is_builder(), e.is_redirect());
     let e = e.without_url();
     let msg = error_chain(&e);
-    if builder || redirect { Fail::fatal(msg) } else { Fail::transient(msg) }
+    let reason = ReasonDetail::new("download.network", msg.clone()).with("detail", msg);
+    if builder || redirect { Fail::fatal(reason) } else { Fail::transient(reason) }
 }
 
 /// `Display` of an error and its sources, bounded.
@@ -600,17 +692,26 @@ async fn truncate(path: &Path, len: u64) -> std::io::Result<()> {
 }
 
 /// A pre-existing symlink inside the destination must not redirect writes elsewhere.
-async fn ensure_inside(dest: &Path, path: &Path) -> Result<(), String> {
-    let parent = path.parent().ok_or_else(|| format!("{} has no parent directory", path.display()))?;
-    let real =
-        tokio::fs::canonicalize(parent).await.map_err(|e| format!("cannot resolve {}: {e}", parent.display()))?;
+async fn ensure_inside(dest: &Path, path: &Path) -> Result<(), ReasonDetail> {
+    let unsafe_path = |code: &'static str, text: String| ReasonDetail::new(code, text).with("path", path.display());
+    let parent = path
+        .parent()
+        .ok_or_else(|| unsafe_path("download.no_parent", format!("{} has no parent directory", path.display())))?;
+    let real = tokio::fs::canonicalize(parent)
+        .await
+        .map_err(|e| io_reason("download.cannot_resolve", "cannot resolve", parent, &e))?;
     if !real.starts_with(dest) {
-        return Err(format!("{} resolves outside the destination directory (symlink?)", path.display()));
+        return Err(unsafe_path(
+            "download.outside_destination",
+            format!("{} resolves outside the destination directory (symlink?)", path.display()),
+        ));
     }
     // The file itself: opening `x.part` → `/home/u/.bashrc` would truncate and overwrite
     // the link's target.
     match tokio::fs::symlink_metadata(path).await {
-        Ok(m) if m.file_type().is_symlink() => Err(format!("{} is a symbolic link", path.display())),
+        Ok(m) if m.file_type().is_symlink() => {
+            Err(unsafe_path("download.symlink", format!("{} is a symbolic link", path.display())))
+        }
         _ => Ok(()),
     }
 }
@@ -656,7 +757,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(unknown_size_guard(dir.path(), 0).is_ok());
         match unknown_size_guard(dir.path(), u64::MAX / 2) {
-            Err(Fail::Fatal { msg, delete_part }) => assert!(delete_part && msg.contains("unknown size"), "{msg}"),
+            Err(Fail::Fatal { reason, delete_part }) => {
+                assert!(delete_part && reason.message.contains("unknown size"), "{}", reason.message);
+                crate::reasons::assert_reason(&reason);
+            }
             _ => panic!("a full volume must stop the download"),
         }
     }
@@ -671,7 +775,9 @@ mod tests {
         std::fs::write(&victim, "keep").unwrap();
         let part = dest.join("x.part");
         std::os::unix::fs::symlink(&victim, &part).unwrap();
-        assert!(ensure_inside(&dest, &part).await.unwrap_err().contains("symbolic link"));
+        let r = ensure_inside(&dest, &part).await.unwrap_err();
+        assert!(r.message.contains("symbolic link"));
+        crate::reasons::assert_reason(&r);
         assert!(ensure_inside(&dest, &dest.join("y.part")).await.is_ok());
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
     }

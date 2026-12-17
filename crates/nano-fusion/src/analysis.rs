@@ -13,7 +13,7 @@ use crate::model::{FusionModel, last_segment};
 use crate::names::{Family, family, layer_index, layer_pattern};
 use crate::stats::{mean, median};
 use crate::tokenizer::TokenizerCompat;
-use nano_core::{NanoError, NanoResult};
+use nano_core::{NanoError, NanoResult, ReasonDetail, ReasonParams};
 use nano_tensor::{SafetensorsModel, TensorInfo, TensorSource};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -213,6 +213,10 @@ pub struct LineageReport {
     pub measured: bool,
 }
 
+/// A blocker or warning of the analysis. `code` is stable (clients translate by it), the
+/// English `message` is rendered from the code's template with `params` (see
+/// `nano_core::reason`); `lineage_unmeasured` without `a`/`b` uses the
+/// `lineage_unmeasured.no_a` template.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Issue {
     pub code: String,
@@ -220,9 +224,13 @@ pub struct Issue {
     /// Methods this issue rules out (empty for warnings).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blocks: Vec<MethodKind>,
+    /// Dynamic values of `message`, by name (empty for fixed texts).
+    #[serde(default, skip_serializing_if = "ReasonParams::is_empty")]
+    pub params: ReasonParams,
 }
 
-/// What to do when weights cannot be merged directly.
+/// What to do when weights cannot be merged directly. Every variant carries the English
+/// `reason` plus its stable `reason_code` and `reason_params` for translation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Suggestion {
@@ -233,18 +241,56 @@ pub enum Suggestion {
         student: usize,
         mode: String,
         reason: String,
+        #[serde(default)]
+        reason_code: String,
+        #[serde(default, skip_serializing_if = "ReasonParams::is_empty")]
+        reason_params: ReasonParams,
     },
     /// Keep the models' MLPs as experts behind a trained router. Not implemented here.
     MixtureOfExperts {
         reason: String,
+        #[serde(default)]
+        reason_code: String,
+        #[serde(default, skip_serializing_if = "ReasonParams::is_empty")]
+        reason_params: ReasonParams,
     },
     /// Layer stacking is structurally possible but unproven for these inputs.
     LayerStacking {
         reason: String,
+        #[serde(default)]
+        reason_code: String,
+        #[serde(default, skip_serializing_if = "ReasonParams::is_empty")]
+        reason_params: ReasonParams,
     },
     NotPossible {
         reason: String,
+        #[serde(default)]
+        reason_code: String,
+        #[serde(default, skip_serializing_if = "ReasonParams::is_empty")]
+        reason_params: ReasonParams,
     },
+}
+
+impl Suggestion {
+    /// The reason as a localizable [`ReasonDetail`].
+    pub fn reason_detail(&self) -> ReasonDetail {
+        let (reason, code, params) = match self {
+            Self::KnowledgeDistillation { reason, reason_code, reason_params, .. }
+            | Self::MixtureOfExperts { reason, reason_code, reason_params }
+            | Self::LayerStacking { reason, reason_code, reason_params }
+            | Self::NotPossible { reason, reason_code, reason_params } => (reason, reason_code, reason_params),
+        };
+        ReasonDetail { code: code.clone(), message: reason.clone(), params: params.clone() }
+    }
+}
+
+/// `a, b, c` for a list of displayable values (`?` for a missing one).
+fn list<T: std::fmt::Display>(values: &[Option<T>]) -> String {
+    values.iter().map(|v| v.as_ref().map_or_else(|| "?".to_string(), |v| v.to_string())).collect::<Vec<_>>().join(", ")
+}
+
+fn params<const N: usize>(pairs: [(&str, String); N]) -> ReasonParams {
+    pairs.into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -303,12 +349,18 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
     }
     let mut blockers: Vec<Issue> = Vec::new();
     let mut warnings: Vec<Issue> = Vec::new();
-    let block = |code: &str, message: String, blocks: &[MethodKind]| Issue {
+    let block = |code: &str, message: String, params: ReasonParams, blocks: &[MethodKind]| Issue {
         code: code.into(),
         message,
         blocks: blocks.to_vec(),
+        params,
     };
-    let warn = |code: &str, message: String| Issue { code: code.into(), message, blocks: Vec::new() };
+    let warn = |code: &str, message: String, params: ReasonParams| Issue {
+        code: code.into(),
+        message,
+        blocks: Vec::new(),
+        params,
+    };
 
     let summaries: Vec<ModelSummary> = models.iter().map(summary).collect();
 
@@ -317,13 +369,15 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
     let types: Vec<Option<&String>> = models.iter().map(|m| m.config.model_type.as_ref()).collect();
     let architecture_equal = archs.windows(2).all(|w| w[0] == w[1]) && types.windows(2).all(|w| w[0] == w[1]);
     if !architecture_equal {
+        let (a, t) = (list(&archs), list(&types));
         blockers.push(block(
             "architecture_mismatch",
-            format!("architectures differ: {:?} / model_type {:?}", archs, types),
+            format!("architectures differ: {a} / model_type {t}"),
+            params([("architectures", a), ("model_types", t)]),
             &MethodKind::ALL,
         ));
     } else if archs[0].is_none() {
-        warnings.push(warn("architecture_unknown", "config.json declares no architecture".into()));
+        warnings.push(warn("architecture_unknown", "config.json declares no architecture".into(), ReasonParams::new()));
     }
 
     // Key dimensions.
@@ -345,26 +399,36 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
     for d in dims.iter().filter(|d| !d.equal) {
         let blocks: &[MethodKind] =
             if d.key == "num_hidden_layers" { &MethodKind::AVERAGING } else { &MethodKind::ALL };
-        blockers.push(block("dimension_mismatch", format!("{} differs: {:?}", d.key, d.values), blocks));
+        let values = list(&d.values);
+        blockers.push(block(
+            "dimension_mismatch",
+            format!("{} differs: {values}", d.key),
+            params([("key", d.key.clone()), ("values", values)]),
+            blocks,
+        ));
     }
 
     // Tensor names and shapes.
     let tensors = tensor_check(models);
     if !tensors.identical {
+        let counts = |v: &[usize]| v.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+        let (missing, extra) = (counts(&tensors.missing_vs_first), counts(&tensors.extra_vs_first));
+        let shape = tensors.shape_mismatch_count.to_string();
+        let examples = tensors
+            .differing_names
+            .iter()
+            .chain(tensors.shape_mismatches.iter().map(|s| &s.name))
+            .take(3)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
         blockers.push(block(
             "tensor_set_mismatch",
             format!(
-                "tensor names/shapes differ: missing {:?}, extra {:?}, {} shape mismatches (e.g. {:?})",
-                tensors.missing_vs_first,
-                tensors.extra_vs_first,
-                tensors.shape_mismatch_count,
-                tensors
-                    .differing_names
-                    .iter()
-                    .chain(tensors.shape_mismatches.iter().map(|s| &s.name))
-                    .take(3)
-                    .collect::<Vec<_>>()
+                "tensor names/shapes differ: missing per model {missing}, extra per model {extra}, \
+                 {shape} shape mismatches (e.g. {examples})"
             ),
+            params([("missing", missing), ("extra", extra), ("shape_mismatches", shape), ("examples", examples)]),
             &MethodKind::AVERAGING,
         ));
     }
@@ -372,6 +436,7 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
         blockers.push(block(
             "layer_structure_mismatch",
             "per-layer tensors differ in names or shapes; blocks cannot be stacked".into(),
+            ReasonParams::new(),
             &[MethodKind::Passthrough],
         ));
     }
@@ -380,9 +445,11 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
         dtypes.extend(s.dtypes.iter().cloned());
     }
     if dtypes.len() > 1 {
+        let list = dtypes.iter().cloned().collect::<Vec<_>>().join(", ");
         warnings.push(warn(
             "mixed_dtypes",
-            format!("inputs store {dtypes:?}; arithmetic runs in f32 and the output uses the reference dtype"),
+            format!("inputs store {list}; arithmetic runs in f32 and the output uses the reference dtype"),
+            params([("dtypes", list)]),
         ));
     }
 
@@ -391,6 +458,7 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
     for b in 1..models.len() {
         let compat = models[0].tokenizer.compare(&models[b].tokenizer);
         tokenizers.push(TokenizerPair { a: 0, b, compat });
+        let names = || params([("a", models[0].name.clone()), ("b", models[b].name.clone())]);
         match compat {
             TokenizerCompat::Identical => {}
             TokenizerCompat::SameVocabDifferentSpecials => warnings.push(warn(
@@ -400,6 +468,7 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
                      the output takes the tokenizer of the chosen donor",
                     models[0].name, models[b].name
                 ),
+                names(),
             )),
             TokenizerCompat::Incompatible => blockers.push(block(
                 "tokenizer_incompatible",
@@ -407,15 +476,21 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
                     "{} and {} use different vocabularies: embedding rows mean different tokens",
                     models[0].name, models[b].name
                 ),
+                names(),
                 &MethodKind::ALL,
             )),
-            TokenizerCompat::Unverifiable => warnings.push(warn(
-                "tokenizer_unverifiable",
-                format!(
-                    "cannot compare tokenizers of {} and {} ({:?} / {:?})",
-                    models[0].name, models[b].name, models[0].tokenizer.note, models[b].tokenizer.note
-                ),
-            )),
+            TokenizerCompat::Unverifiable => {
+                let note = |m: &FusionModel| m.tokenizer.note.clone().unwrap_or_else(|| "no details".into());
+                let (na, nb) = (note(&models[0]), note(&models[b]));
+                let mut p = names();
+                p.insert("a_note".into(), na.clone());
+                p.insert("b_note".into(), nb.clone());
+                warnings.push(warn(
+                    "tokenizer_unverifiable",
+                    format!("cannot compare tokenizers of {} and {} ({na} / {nb})", models[0].name, models[b].name),
+                    p,
+                ))
+            }
         }
     }
 
@@ -426,9 +501,11 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
             .map(|m| m.config.raw.get(key).map_or_else(|| "absent".to_string(), |v| v.to_string()))
             .collect();
         if vals.windows(2).any(|w| w[0] != w[1]) {
+            let values = vals.join(", ");
             warnings.push(warn(
                 "special_token_ids_differ",
-                format!("config {key} differs: {vals:?}; the output takes the tokenizer donor's ids"),
+                format!("config {key} differs: {values}; the output takes the tokenizer donor's ids"),
+                params([("key", key.to_string()), ("values", values)]),
             ));
         }
     }
@@ -454,27 +531,40 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
     }
     for p in &pairs {
         let (na, nb) = (&models[p.a].name, &models[p.b].name);
+        let pair = || params([("a", na.clone()), ("b", nb.clone())]);
+        let cosine = format!("{:.3}", p.weighted_cosine.unwrap_or(f64::NAN));
         match p.relation {
             Relation::SameBase => {}
-            Relation::Distant => warnings.push(warn(
-                "distant_weights",
-                format!(
-                    "{na} and {nb}: weighted cosine {:.3} — related but far apart; evaluate the result",
-                    p.weighted_cosine.unwrap_or(f64::NAN)
-                ),
-            )),
-            Relation::Unrelated => blockers.push(block(
-                "unrelated_weights",
-                format!(
-                    "{na} and {nb}: weighted cosine {:.3} (< {UNRELATED_COSINE}) — not fine-tunes of one base; \
-                     averaging independently trained weights destroys both models",
-                    p.weighted_cosine.unwrap_or(f64::NAN)
-                ),
-                &MethodKind::AVERAGING,
-            )),
+            Relation::Distant => {
+                let mut pp = pair();
+                pp.insert("cosine".into(), cosine.clone());
+                warnings.push(warn(
+                    "distant_weights",
+                    format!("{na} and {nb}: weighted cosine {cosine} — related but far apart; evaluate the result"),
+                    pp,
+                ))
+            }
+            Relation::Unrelated => {
+                let mut pp = pair();
+                pp.insert("cosine".into(), cosine.clone());
+                pp.insert("threshold".into(), UNRELATED_COSINE.to_string());
+                blockers.push(block(
+                    "unrelated_weights",
+                    format!(
+                        "{na} and {nb}: weighted cosine {cosine} (< {UNRELATED_COSINE}) — not fine-tunes of one base; \
+                         averaging independently trained weights destroys both models"
+                    ),
+                    pp,
+                    &MethodKind::AVERAGING,
+                ))
+            }
             Relation::Unknown => {
                 if tensors.identical {
-                    warnings.push(warn("lineage_unmeasured", format!("{na} and {nb}: no comparable non-zero tensors")));
+                    warnings.push(warn(
+                        "lineage_unmeasured",
+                        format!("{na} and {nb}: no comparable non-zero tensors"),
+                        pair(),
+                    ));
                 }
             }
         }
@@ -485,11 +575,12 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
             warnings.push(warn(
                 "lineage_contradiction",
                 format!("{na}/{nb}: the card declares a base link the weights do not show"),
+                params([("a", na.clone()), ("b", nb.clone())]),
             ));
         }
     }
     if !opts.similarity && tensors.identical {
-        warnings.push(warn("lineage_unmeasured", "weight similarity was not measured".into()));
+        warnings.push(warn("lineage_unmeasured", "weight similarity was not measured".into(), ReasonParams::new()));
     }
 
     // Method requirements.
@@ -497,6 +588,7 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
         blockers.push(block(
             "no_base",
             "task-vector methods (Task Arithmetic, TIES, DARE) need a designated base model".into(),
+            ReasonParams::new(),
             &MethodKind::NEED_BASE,
         ));
     }
@@ -504,6 +596,7 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
         blockers.push(block(
             "slerp_needs_two",
             format!("SLERP interpolates exactly two models, got {}", models.len()),
+            params([("count", models.len().to_string())]),
             &[MethodKind::Slerp],
         ));
     }
@@ -517,6 +610,7 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
             "layer stacking of unrelated models is structurally possible but its hidden states are not aligned; \
              expect a broken model unless evaluated and healed by training"
                 .into(),
+            ReasonParams::new(),
         ));
     }
 
@@ -748,12 +842,19 @@ fn suggest(
                     summaries[student].name,
                     if same_vocab { "token distributions" } else { "generated text (vocabularies differ)" }
                 ),
+                reason_code: format!("suggestion.knowledge_distillation.{mode}"),
+                reason_params: params([
+                    ("teacher", summaries[teacher].name.clone()),
+                    ("student", summaries[student].name.clone()),
+                ]),
             });
         } else {
             out.push(Suggestion::NotPossible {
                 reason: "the inputs are not all language models with known architectures; neither weight merging \
                          nor distillation can be set up automatically"
                     .into(),
+                reason_code: "suggestion.not_possible.not_language_models".into(),
+                reason_params: ReasonParams::new(),
             });
         }
     } else if unrelated {
@@ -761,17 +862,25 @@ fn suggest(
             reason: "same architecture and tokenizer but unrelated weights: keep each model's MLPs as experts \
                      behind a router trained on data (and attention/embeddings from one donor); needs training"
                 .into(),
+            reason_code: "suggestion.mixture_of_experts".into(),
+            reason_params: ReasonParams::new(),
         });
         if compatible.contains(&MethodKind::Passthrough) {
             out.push(Suggestion::LayerStacking {
                 reason: "a passthrough (frankenmerge) is structurally possible but unaligned hidden states make it \
                          unlikely to work without healing; only with an evaluation"
                     .into(),
+                reason_code: "suggestion.layer_stacking".into(),
+                reason_params: ReasonParams::new(),
             });
         }
     }
     if out.is_empty() {
-        out.push(Suggestion::NotPossible { reason: "no merge method applies to these inputs".into() });
+        out.push(Suggestion::NotPossible {
+            reason: "no merge method applies to these inputs".into(),
+            reason_code: "suggestion.not_possible.no_method".into(),
+            reason_params: ReasonParams::new(),
+        });
     }
     out
 }
