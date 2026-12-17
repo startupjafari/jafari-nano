@@ -52,8 +52,9 @@ export function EstimateBadge() {
   );
 }
 
-function mhz(t: T, v: number | null, source: string | null): string | null {
-  if (v === null) return null;
+function mhz(t: T, v: number | null, source: string | null): string {
+  // Not reported by the platform (often under a hypervisor) — say so instead of "empty".
+  if (v === null) return t('unknownValue');
   return source
     ? t('rep.cpu.mhzSource', { mhz: num(v), source })
     : t('rep.cpu.mhz', { mhz: num(v) });
