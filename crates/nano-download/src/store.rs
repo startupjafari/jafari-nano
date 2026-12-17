@@ -4,13 +4,52 @@
 //! through on every change. Tokens are never written here.
 
 use crate::types::{FileRecord, FileState, JobRecord, JobState};
-use nano_core::{JobId, NanoError, NanoResult};
+use nano_core::{JobId, NanoError, NanoResult, ReasonParams};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::path::{Path, PathBuf};
 
 const SCHEMA_VERSION: i64 = 1;
 /// Upper bound for the opaque `model_ref` JSON (it is the caller's reference, not data).
 pub const MAX_MODEL_REF_BYTES: usize = 1 << 20;
+/// Upper bound for the stored error code + params JSON.
+const MAX_ERROR_REASON_BYTES: usize = 64 << 10;
+
+/// `error_code` + `error_params` of a record, stored as one JSON column (`error_reason`,
+/// added to schema 1 without a version bump: older builds ignore the column).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct StoredReason {
+    code: String,
+    #[serde(default)]
+    params: ReasonParams,
+}
+
+fn reason_to_db(code: &Option<String>, params: &ReasonParams) -> Option<String> {
+    let code = code.clone()?;
+    serde_json::to_string(&StoredReason { code, params: params.clone() }).ok()
+}
+
+fn reason_from_db(v: Option<String>) -> NanoResult<(Option<String>, ReasonParams)> {
+    match v {
+        None => Ok((None, ReasonParams::new())),
+        Some(j) if j.len() > MAX_ERROR_REASON_BYTES => Err(corrupt("error reason")),
+        Some(j) => {
+            let r: StoredReason = serde_json::from_str(&j).map_err(|_| corrupt("error reason"))?;
+            Ok((Some(r.code), r.params))
+        }
+    }
+}
+
+/// Add a nullable column unless the table already has it (forward-compatible upgrade).
+fn add_column(conn: &Connection, table: &str, column: &str) -> NanoResult<()> {
+    let mut stmt = conn.prepare(&format!("PRAGMA table_info({table})")).map_err(db_err)?;
+    let names = stmt.query_map([], |r| r.get::<_, String>(1)).map_err(db_err)?;
+    for n in names {
+        if n.map_err(db_err)? == column {
+            return Ok(());
+        }
+    }
+    conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} TEXT")).map_err(db_err)
+}
 
 fn db_err(e: rusqlite::Error) -> NanoError {
     NanoError::Internal(format!("download database: {e}"))
@@ -122,6 +161,8 @@ pub(crate) fn open(db_path: &Path) -> NanoResult<Connection> {
             )));
         }
     }
+    add_column(&conn, "dl_jobs", "error_reason")?;
+    add_column(&conn, "dl_files", "error_reason")?;
     Ok(conn)
 }
 
@@ -140,10 +181,22 @@ struct JobRow {
 }
 
 /// `dl_jobs` columns in `SELECT` order.
-type RawJobRow = (String, i64, String, String, String, i32, String, Option<String>, i64, i64);
+type RawJobRow = (String, i64, String, String, String, i32, String, Option<String>, i64, i64, Option<String>);
 
 fn job_row(r: &Row<'_>) -> rusqlite::Result<RawJobRow> {
-    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?, r.get(8)?, r.get(9)?))
+    Ok((
+        r.get(0)?,
+        r.get(1)?,
+        r.get(2)?,
+        r.get(3)?,
+        r.get(4)?,
+        r.get(5)?,
+        r.get(6)?,
+        r.get(7)?,
+        r.get(8)?,
+        r.get(9)?,
+        r.get(10)?,
+    ))
 }
 
 /// `dl_files` columns in `SELECT` order.
@@ -161,6 +214,7 @@ type FileRow = (
     String,
     bool,
     bool,
+    Option<String>,
     Option<String>,
     Option<String>,
 );
@@ -182,6 +236,7 @@ fn file_row(r: &Row<'_>) -> rusqlite::Result<FileRow> {
         r.get(12)?,
         r.get(13)?,
         r.get(14)?,
+        r.get(15)?,
     ))
 }
 
@@ -190,14 +245,15 @@ fn file_row(r: &Row<'_>) -> rusqlite::Result<FileRow> {
 pub(crate) fn load_all(conn: &Connection) -> NanoResult<Vec<(JobRecord, i64)>> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, seq, name, model_ref, dest_dir, priority, state, error, created_at, updated_at
+            "SELECT id, seq, name, model_ref, dest_dir, priority, state, error, created_at, updated_at, error_reason
              FROM dl_jobs ORDER BY seq",
         )
         .map_err(db_err)?;
     let rows = stmt.query_map([], job_row).map_err(db_err)?;
     let mut jobs = Vec::new();
     for row in rows {
-        let (id, seq, name, model_ref, dest, priority, state, error, created, updated) = row.map_err(db_err)?;
+        let (id, seq, name, model_ref, dest, priority, state, error, created, updated, reason) = row.map_err(db_err)?;
+        let (error_code, error_params) = reason_from_db(reason)?;
         if model_ref.len() > MAX_MODEL_REF_BYTES {
             return Err(corrupt("model_ref"));
         }
@@ -212,6 +268,8 @@ pub(crate) fn load_all(conn: &Connection) -> NanoResult<Vec<(JobRecord, i64)>> {
                 priority,
                 state,
                 error,
+                error_code,
+                error_params,
                 created_at_ms: created,
                 updated_at_ms: updated,
                 files: Vec::new(),
@@ -226,15 +284,32 @@ pub(crate) fn load_all(conn: &Connection) -> NanoResult<Vec<(JobRecord, i64)>> {
     let mut stmt = conn
         .prepare(
             "SELECT job_id, idx, url, rel_path, expected_size, expected_sha256, total_size, bytes_done, etag,
-                    last_modified, state, needs_auth, reused, sha256, error
+                    last_modified, state, needs_auth, reused, sha256, error, error_reason
              FROM dl_files ORDER BY job_id, idx",
         )
         .map_err(db_err)?;
     let rows = stmt.query_map([], file_row).map_err(db_err)?;
     let mut by_job: std::collections::HashMap<String, Vec<FileRecord>> = std::collections::HashMap::new();
     for row in rows {
-        let (job, idx, url, rel, exp_size, exp_sha, total, done, etag, lm, state, needs_auth, reused, sha, error) =
-            row.map_err(db_err)?;
+        let (
+            job,
+            idx,
+            url,
+            rel,
+            exp_size,
+            exp_sha,
+            total,
+            done,
+            etag,
+            lm,
+            state,
+            needs_auth,
+            reused,
+            sha,
+            error,
+            reason,
+        ) = row.map_err(db_err)?;
+        let (error_code, error_params) = reason_from_db(reason)?;
         let rec = FileRecord {
             index: u32::try_from(idx).map_err(|_| corrupt("file index"))?,
             url,
@@ -250,6 +325,8 @@ pub(crate) fn load_all(conn: &Connection) -> NanoResult<Vec<(JobRecord, i64)>> {
             reused,
             sha256: sha,
             error,
+            error_code,
+            error_params,
         };
         by_job.entry(job).or_default().push(rec);
     }
@@ -274,8 +351,9 @@ pub(crate) fn insert_job(conn: &mut Connection, job: &JobRecord, seq: i64) -> Na
     }
     let tx = conn.transaction().map_err(db_err)?;
     tx.execute(
-        "INSERT INTO dl_jobs (id, seq, name, model_ref, dest_dir, priority, state, error, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        "INSERT INTO dl_jobs (id, seq, name, model_ref, dest_dir, priority, state, error, created_at, updated_at,
+                              error_reason)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         params![
             job.id.as_str(),
             seq,
@@ -286,7 +364,8 @@ pub(crate) fn insert_job(conn: &mut Connection, job: &JobRecord, seq: i64) -> Na
             job.state.as_str(),
             job.error,
             job.created_at_ms,
-            job.updated_at_ms
+            job.updated_at_ms,
+            reason_to_db(&job.error_code, &job.error_params)
         ],
     )
     .map_err(db_err)?;
@@ -299,8 +378,8 @@ pub(crate) fn insert_job(conn: &mut Connection, job: &JobRecord, seq: i64) -> Na
 fn insert_file(conn: &Connection, job: &JobId, f: &FileRecord) -> NanoResult<()> {
     conn.execute(
         "INSERT INTO dl_files (job_id, idx, url, rel_path, expected_size, expected_sha256, total_size, bytes_done,
-                               etag, last_modified, state, needs_auth, reused, sha256, error)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                               etag, last_modified, state, needs_auth, reused, sha256, error, error_reason)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
         params![
             job.as_str(),
             f.index,
@@ -316,7 +395,8 @@ fn insert_file(conn: &Connection, job: &JobId, f: &FileRecord) -> NanoResult<()>
             f.needs_auth,
             f.reused,
             f.sha256,
-            f.error
+            f.error,
+            reason_to_db(&f.error_code, &f.error_params)
         ],
     )
     .map_err(db_err)?;
@@ -325,8 +405,14 @@ fn insert_file(conn: &Connection, job: &JobId, f: &FileRecord) -> NanoResult<()>
 
 pub(crate) fn update_job(conn: &Connection, job: &JobRecord) -> NanoResult<()> {
     conn.execute(
-        "UPDATE dl_jobs SET state = ?2, error = ?3, updated_at = ?4 WHERE id = ?1",
-        params![job.id.as_str(), job.state.as_str(), job.error, job.updated_at_ms],
+        "UPDATE dl_jobs SET state = ?2, error = ?3, updated_at = ?4, error_reason = ?5 WHERE id = ?1",
+        params![
+            job.id.as_str(),
+            job.state.as_str(),
+            job.error,
+            job.updated_at_ms,
+            reason_to_db(&job.error_code, &job.error_params)
+        ],
     )
     .map_err(db_err)?;
     Ok(())
@@ -335,7 +421,7 @@ pub(crate) fn update_job(conn: &Connection, job: &JobRecord) -> NanoResult<()> {
 pub(crate) fn update_file(conn: &Connection, job: &JobId, f: &FileRecord) -> NanoResult<()> {
     conn.execute(
         "UPDATE dl_files SET total_size = ?3, bytes_done = ?4, etag = ?5, last_modified = ?6, state = ?7,
-                             needs_auth = ?8, reused = ?9, sha256 = ?10, error = ?11
+                             needs_auth = ?8, reused = ?9, sha256 = ?10, error = ?11, error_reason = ?12
          WHERE job_id = ?1 AND idx = ?2",
         params![
             job.as_str(),
@@ -348,7 +434,8 @@ pub(crate) fn update_file(conn: &Connection, job: &JobId, f: &FileRecord) -> Nan
             f.needs_auth,
             f.reused,
             f.sha256,
-            f.error
+            f.error,
+            reason_to_db(&f.error_code, &f.error_params)
         ],
     )
     .map_err(db_err)?;
