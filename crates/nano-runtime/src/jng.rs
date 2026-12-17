@@ -165,7 +165,7 @@ pub struct JngRunReport {
     pub runtime_weight_bytes: u64,
     /// Planned peak weight memory while loading: the weights that stay in RAM (all of
     /// them, or with a layer budget the resident tensors + the budget) plus the largest
-    /// f32 buffer a decode needs. Compared with [`JngRunOptions::max_memory_bytes`].
+    /// transient buffer of one tensor: f32 for a decode, one byte per code for a repack. Compared with [`JngRunOptions::max_memory_bytes`].
     pub peak_bytes: u64,
     pub open_seconds: f64,
 }
@@ -565,7 +565,10 @@ pub fn plan_reader(reader: &JngReader, opts: &JngRunOptions) -> NanoResult<(Hash
         };
         let skipped = tied_copy; // HF semantics: a tied head is the embedding table
         if !skipped {
-            if !native {
+            if native {
+                // A repack holds the codes one per byte next to the packed result.
+                largest_decode = largest_decode.max(2 * nano_tensor::numel(&meta.shape));
+            } else {
                 largest_decode = largest_decode.max(4 * nano_tensor::numel(&meta.shape));
             }
             if !meta.name.starts_with("model.layers.") {

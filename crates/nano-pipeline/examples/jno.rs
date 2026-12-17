@@ -133,6 +133,22 @@ enum Cmd {
         #[arg(long)]
         decoded: bool,
     },
+    /// Quality of one `.jng` on the held-out text against the source, reusing the
+    /// preparation of `experiments` (give the same --work, --menu and --family-probes).
+    /// Prints one JSON line.
+    Eval {
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        jng: PathBuf,
+        /// native (execute codes) | bf16 | f32 (decode every tensor at load to this format).
+        #[arg(long, default_value = "native")]
+        mode: String,
+        #[arg(long, default_value = "research")]
+        menu: String,
+        #[arg(long, value_delimiter = ',')]
+        family_probes: Vec<String>,
+    },
     /// Compare uniform codecs and allocated mixes at several bit targets (ТЗ-3 §27).
     Experiments {
         #[command(flatten)]
@@ -250,6 +266,22 @@ fn run(cli: Cli) -> NanoResult<()> {
             println!("{}", serde_json::json!({ "speed": s, "runtime": runtime }));
             Ok(())
         }
+        Cmd::Eval { common, jng, mode, menu, family_probes } => {
+            let (native, decoded) = match mode.as_str() {
+                "native" => (true, nano_runtime::WeightMode::Auto),
+                "bf16" => (false, nano_runtime::WeightMode::Auto),
+                "f32" => (false, nano_runtime::WeightMode::Uniform(nano_kernels::Format::F32)),
+                other => return Err(NanoError::InvalidInput(format!("--mode {other} (native | bf16 | f32)"))),
+            };
+            let probes = parse_probes(&family_probes)?;
+            let (c, _) = experiment_config(&common, &common.work, &menu, &probes)?;
+            let sink = progress();
+            let rep = Reporter::new(&sink, CancelToken::new());
+            let p = pipeline::prepare(&c, &rep)?;
+            let q = p.evaluate_with(&jng, &rep, native, decoded)?;
+            println!("{}", serde_json::json!({ "jng": jng, "mode": mode, "quality": q }));
+            Ok(())
+        }
         Cmd::Experiments {
             common,
             out_dir,
@@ -262,12 +294,7 @@ fn run(cli: Cli) -> NanoResult<()> {
             family_probes,
             eval_decoded,
         } => {
-            let probes = family_probes
-                .iter()
-                .map(|id| {
-                    nano_pipeline::spec::find(id).ok_or_else(|| NanoError::InvalidInput(format!("unknown spec {id}")))
-                })
-                .collect::<NanoResult<Vec<_>>>()?;
+            let probes = parse_probes(&family_probes)?;
             let flags = Flags { bench, keep, prepare_only, eval_decoded };
             experiments(&common, &out_dir, &targets, &menu, &only, flags, &probes)
         }
@@ -340,6 +367,38 @@ fn uniform_for(target: f64, menu: &[Spec]) -> Vec<(String, String)> {
     v
 }
 
+/// The pipeline configuration of `experiments` (all families, no thresholds) and its menu.
+fn experiment_config(
+    common: &Common,
+    out_dir: &Path,
+    menu: &str,
+    family_probes: &[Spec],
+) -> NanoResult<(PipelineConfig, Vec<Spec>)> {
+    let mut c = common.config(&out_dir.join("unused.jng"), ProfileKind::Custom);
+    c.custom = Some(CustomProfile {
+        body_bits: 4.0,
+        max_kl: f64::INFINITY,
+        max_ppl_ratio: f64::INFINITY,
+        min_top1: 0.0,
+        families: Family::ALL.into_iter().collect(),
+        native_only: false,
+        embeddings: EmbeddingPolicy::Int8,
+    });
+    let mut m = menu_named(menu)?;
+    if !m.contains(&c.probe) {
+        m.push(c.probe.clone());
+    }
+    c.menu = Some(m.clone());
+    c.family_probes = family_probes.to_vec();
+    Ok((c, m))
+}
+
+fn parse_probes(ids: &[String]) -> NanoResult<Vec<Spec>> {
+    ids.iter()
+        .map(|id| nano_pipeline::spec::find(id).ok_or_else(|| NanoError::InvalidInput(format!("unknown spec {id}"))))
+        .collect()
+}
+
 /// Switches of `experiments`.
 #[derive(Debug, Clone, Copy)]
 struct Flags {
@@ -360,23 +419,7 @@ fn experiments(
 ) -> NanoResult<()> {
     let Flags { bench: do_bench, keep, prepare_only, eval_decoded } = flags;
     std::fs::create_dir_all(out_dir)?;
-    let mut c = common.config(&out_dir.join("unused.jng"), ProfileKind::Custom);
-    let all: BTreeSet<Family> = Family::ALL.into_iter().collect();
-    c.custom = Some(CustomProfile {
-        body_bits: 4.0,
-        max_kl: f64::INFINITY,
-        max_ppl_ratio: f64::INFINITY,
-        min_top1: 0.0,
-        families: all.clone(),
-        native_only: false,
-        embeddings: EmbeddingPolicy::Int8,
-    });
-    let mut m = menu_named(menu)?;
-    if !m.contains(&c.probe) {
-        m.push(c.probe.clone());
-    }
-    c.menu = Some(m.clone());
-    c.family_probes = family_probes.to_vec();
+    let (c, m) = experiment_config(common, out_dir, menu, family_probes)?;
     let sink = progress();
     let rep = Reporter::new(&sink, CancelToken::new());
     let t0 = Instant::now();
@@ -501,7 +544,11 @@ fn experiments(
         let built = p.build(&plan, emb, &file, serde_json::json!({ "experiment": name }))?;
         let build_seconds = t.elapsed().as_secs_f64();
         let quality = p.evaluate(&file, &rep)?;
-        let quality_decoded = if eval_decoded { Some(p.evaluate_with(&file, &rep, false)?) } else { None };
+        let quality_decoded = if eval_decoded {
+            Some(p.evaluate_with(&file, &rep, false, nano_runtime::WeightMode::Auto)?)
+        } else {
+            None
+        };
         let (speed, runtime) =
             if do_bench { bench_subprocess(&file, &heldout_text, common.threads)? } else { (None, None) };
         let mut mix = BTreeMap::new();

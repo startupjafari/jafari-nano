@@ -536,10 +536,18 @@ impl Prepared {
     }
 
     /// [`Self::evaluate`] with native execution on or off: `native = false` decodes every
-    /// tensor at load (bf16 for bf16 sources) — the reference for checking that native
-    /// execution of an encoding changes nothing but rounding.
-    pub fn evaluate_with(&self, path: &Path, rep: &Reporter<'_>, native: bool) -> NanoResult<Quality> {
-        let opts = nano_runtime::jng::JngRunOptions { threads: self.cfg.threads, native, ..Default::default() };
+    /// tensor at load into `decoded` (`Auto`: bf16 for bf16 sources; `Uniform(F32)`: exactly
+    /// the decoder's values) — the reference for checking that native execution of an
+    /// encoding changes nothing but rounding.
+    pub fn evaluate_with(
+        &self,
+        path: &Path,
+        rep: &Reporter<'_>,
+        native: bool,
+        decoded: nano_runtime::WeightMode,
+    ) -> NanoResult<Quality> {
+        let opts =
+            nano_runtime::jng::JngRunOptions { threads: self.cfg.threads, native, decoded, ..Default::default() };
         let (m, _) = nano_runtime::jng::open(path, &opts)?;
         guard::compare(&self.reference_model, &self.reference, &m, rep)
     }
