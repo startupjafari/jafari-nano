@@ -20,10 +20,11 @@ export function ApiKeyPrompt() {
   const required = useConnection((s) => s.ready?.capabilities.auth_required ?? false);
   const apiKey = useConnection((s) => s.apiKey);
   const setApiKey = useConnection((s) => s.setApiKey);
+  const connected = useConnection((s) => s.phase === 'connected');
   const [key, setKey] = useState('');
-  if (!required || apiKey) return null;
+  if (!connected || !required || apiKey) return null;
   return (
-    <Alert variant="warning" className="mb-4" data-api-key-prompt="">
+    <Alert variant="warning" data-api-key-prompt="">
       <KeyRound aria-hidden />
       <AlertTitle>{t('keyTitle')}</AlertTitle>
       <AlertDescription>

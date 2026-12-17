@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 
 import { Page } from '../components/Page';
-import { ApiKeyPrompt } from '../daemon/ApiKeyPrompt';
 import { ConnectionPanel } from '../daemon/ConnectionPanel';
 import { useConnection } from '../daemon/store';
 import { ApiView } from '../features/api/ApiView';
@@ -63,7 +62,6 @@ export function App() {
   return (
     <ConfirmProvider>
       <AppShell>
-        {connected && <ApiKeyPrompt />}
         {connected || OFFLINE_OK.includes(section) ? (
           <View key={section} />
         ) : (

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { appMessages } from '../app/messages';
 import { useSectionText, type SectionId } from '../app/sections';
+import { ApiKeyPrompt } from '../daemon/ApiKeyPrompt';
 import { useT } from '../shared/lib/i18n';
 import { cn } from '../shared/lib/utils';
 import { PageHeader } from '../shared/ui/page-header';
@@ -56,6 +57,7 @@ export function Page({
         onBack={onBack}
         backLabel={t('back')}
       />
+      <ApiKeyPrompt />
       {children}
     </div>
   );
