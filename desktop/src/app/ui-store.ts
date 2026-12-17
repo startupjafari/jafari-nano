@@ -48,7 +48,10 @@ export const useUi = create<UiState>((set) => ({
   language: initialLanguage(),
   go(section) {
     writeJson(SECTION_KEY, section);
-    if (typeof history !== 'undefined') history.replaceState(null, '', `#/${section}`);
+    // A history entry per section: in the Web UI (TD-050) the browser's Back returns to the
+    // previous section (`watchHash`); in the Tauri window there is no Back, nothing changes.
+    if (typeof history !== 'undefined' && location.hash !== `#/${section}`)
+      history.pushState(null, '', `#/${section}`);
     set({ section });
   },
   toggleSidebar() {
@@ -79,6 +82,23 @@ export function applyTheme(choice: ThemeChoice) {
   const root = document.documentElement;
   root.classList.toggle('dark', !!dark);
   root.dataset.theme = dark ? 'dark' : 'light';
+}
+
+/**
+ * Follow `#/section` changes made outside the app (Web UI, TD-050: the browser's back/forward,
+ * a bookmarked or edited address). The app itself only replaces the hash, so this never loops.
+ */
+export function watchHash(): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const onChange = () => {
+    const id = location.hash.replace(/^#\/?/, '');
+    if (isSectionId(id) && id !== useUi.getState().section) {
+      writeJson(SECTION_KEY, id);
+      useUi.setState({ section: id });
+    }
+  };
+  window.addEventListener('hashchange', onChange);
+  return () => window.removeEventListener('hashchange', onChange);
 }
 
 /** Follow OS theme changes while the choice is `system`. */
