@@ -166,7 +166,7 @@ pub fn resolve(
         ),
         ProfileKind::MaximumCompression => t(
             kind,
-            Some(2.6),
+            Some(3.0),
             all_lossy(),
             false,
             EmbeddingPolicy::Int8,
