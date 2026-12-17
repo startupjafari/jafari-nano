@@ -289,7 +289,8 @@ pub(crate) async fn run(inner: Arc<Inner>, t: FileTask) -> Outcome {
 
 /// One HTTP request and its body.
 async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> Result<(), Fail> {
-    let mut req = inner.client.get(t.url.clone()).header(header::ACCEPT_ENCODING, "identity");
+    // Signed per attempt (S3 presigned GET); errors below name `t.url`, never this one.
+    let mut req = inner.client.get(inner.request_url(&t.url)).header(header::ACCEPT_ENCODING, "identity");
     if let Some(token) = &t.token {
         req = req.bearer_auth(token.expose());
     }

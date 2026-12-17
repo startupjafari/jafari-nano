@@ -77,6 +77,8 @@ pub struct Seen {
     pub range: Option<String>,
     pub if_range: Option<String>,
     pub authorization: Option<String>,
+    /// Raw query string of the request (signed URLs).
+    pub query: Option<String>,
     pub status: u16,
 }
 
@@ -179,7 +181,12 @@ fn empty(status: u16) -> Response {
     Response::builder().status(status).body(Body::empty()).unwrap()
 }
 
-async fn serve(State(s): State<Arc<ServerState>>, Path(name): Path<String>, headers: HeaderMap) -> Response {
+async fn serve(
+    State(s): State<Arc<ServerState>>,
+    Path(name): Path<String>,
+    axum::extract::RawQuery(query): axum::extract::RawQuery,
+    headers: HeaderMap,
+) -> Response {
     let range = header(&headers, header::RANGE);
     let if_range = header(&headers, header::IF_RANGE);
     let authorization = header(&headers, header::AUTHORIZATION);
@@ -199,6 +206,7 @@ async fn serve(State(s): State<Arc<ServerState>>, Path(name): Path<String>, head
             range: range.clone(),
             if_range: if_range.clone(),
             authorization: authorization.clone(),
+            query: query.clone(),
             status,
         });
     };

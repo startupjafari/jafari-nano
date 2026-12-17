@@ -13,7 +13,8 @@
 //!   while streaming (the existing prefix is re-hashed on resume); size and hash are
 //!   checked before an fsynced atomic rename into place.
 //! - **Safety**: destination-relative paths are plain relative paths on every OS; free
-//!   space is checked before a job starts; access tokens live only in memory.
+//!   space is checked before a job starts; access tokens live only in memory; URLs that need
+//!   a signature (S3 SigV4) are signed per request by a [`UrlSigner`] and stored unsigned.
 //! - **Recovery**: on [`DownloadManager::open`] interrupted jobs are re-queued (or
 //!   paused), and temp files of removed jobs are deleted (only inside `.jafari-partial`).
 //!
@@ -32,5 +33,5 @@ pub use manager::{DownloadManager, MAX_FILES_PER_JOB};
 pub use nano_core::JobId;
 pub use types::{
     DownloadConfig, DownloadEvent, DownloadRequest, FileRecord, FileRequest, FileState, JobRecord, JobState,
-    OnComplete, RetryPolicy, Secret,
+    OnComplete, RetryPolicy, Secret, UrlSigner,
 };

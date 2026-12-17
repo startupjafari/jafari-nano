@@ -11,6 +11,7 @@ use crate::space;
 use crate::store;
 use crate::types::{
     DownloadConfig, DownloadEvent, DownloadRequest, FileRecord, FileState, JobRecord, JobState, OnComplete, Secret,
+    UrlSigner,
 };
 use crate::worker::{self, FileTask, Outcome};
 use nano_core::{JobId, NanoError, NanoResult};
@@ -93,10 +94,19 @@ pub(crate) struct Inner {
     pub(crate) limiter: RateLimiter,
     pub(crate) client: reqwest::Client,
     hook: RwLock<Option<Arc<dyn OnComplete>>>,
+    signer: RwLock<Option<Arc<dyn UrlSigner>>>,
     /// Bumped whenever a worker or a completion hook finishes.
     quiesce: watch::Sender<u64>,
     stop: CancellationToken,
     rt: tokio::runtime::Handle,
+}
+
+impl Inner {
+    /// The URL one HTTP request of a file goes to: signed when a signer covers it.
+    pub(crate) fn request_url(&self, url: &reqwest::Url) -> reqwest::Url {
+        let signer = self.signer.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        signer.and_then(|s| s.sign(url)).unwrap_or_else(|| url.clone())
+    }
 }
 
 impl std::fmt::Debug for Inner {
@@ -311,6 +321,7 @@ impl DownloadManager {
             events,
             client,
             hook: RwLock::new(None),
+            signer: RwLock::new(None),
             quiesce: watch::Sender::new(0),
             stop: CancellationToken::new(),
             rt,
@@ -324,6 +335,11 @@ impl DownloadManager {
     /// library).
     pub fn set_on_complete(&self, hook: Arc<dyn OnComplete>) {
         *self.inner.hook.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(hook);
+    }
+
+    /// Sign URLs per request ([`UrlSigner`]); `None` removes the signer.
+    pub fn set_url_signer(&self, signer: Option<Arc<dyn UrlSigner>>) {
+        *self.inner.signer.write().unwrap_or_else(std::sync::PoisonError::into_inner) = signer;
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<DownloadEvent> {
