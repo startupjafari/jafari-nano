@@ -161,7 +161,7 @@ provenance — `experimental: true` и запись `jafari_adaptive_fusion` (н
 ## 7. Измерения на реальных моделях
 
 Железо: Intel Core i5-12400 (WSL2, 4 логических ядра выделено, 11 ГиБ RAM), release-сборка,
-один поток. Машину одновременно делили ещё ~9 агентов со сборками, поэтому настенное время
+один поток, сборка в отдельном `CARGO_TARGET_DIR` (`target-fusion`, `-j 2`). Машину одновременно делили ещё ~9 агентов со сборками, поэтому настенное время
 шумное; стабильнее процессорное время (user). Пик RSS — `VmHWM` процесса (один режим на
 процесс). Модели (Apache-2.0, bf16): SmolLM2-135M (база), SmolLM2-135M-Instruct
 (SFT + DPO от неё), Qwen2.5-0.5B.
@@ -179,7 +179,7 @@ provenance — `experimental: true` и запись `jafari_adaptive_fusion` (н
 | Отн. расстояние: медиана / максимум | 0.0714 / 0.328 (`layers.0.self_attn.v_proj`) |
 | Косинус по семействам | attention 0.99709, mlp 0.99662, embedding 0.99326, norm 0.99987 |
 | Предупреждения | `bos_token_id` 0→1, `eos_token_id` 0→2, `pad_token_id` нет→2 (донор решает) |
-| Время / пик RSS | 0.31 с CPU (1.7 с настенных) / 285 МиБ |
+| Время / пик RSS | 0.35 с CPU (0.79 с настенных) / 286 МиБ |
 
 Сильнее всего дообучение сдвинуло слой 0 (три самых низких косинуса — в нём).
 
@@ -190,7 +190,7 @@ provenance — `experimental: true` и запись `jafari_adaptive_fusion` (н
 1536/4864, vocab 49152/151936; `tensor_set_mismatch` (у Qwen 72 лишних тензора — bias q/k/v,
 218 несовпадений форм); `layer_structure_mismatch`; `tokenizer_incompatible`. Предложение:
 `knowledge_distillation`, учитель Qwen2.5-0.5B → ученик SmolLM2-135M, режим `sequence_level`
-(словари разные). Время 0.15 с CPU, 40 МиБ (веса не читаются: сравнивать нечего).
+(словари разные). Время 0.13 с CPU, 40 МиБ (веса не читаются: сравнивать нечего).
 
 ### 7.3 Функциональный анализ слоёв (Instruct относительно базы)
 
@@ -201,20 +201,20 @@ provenance — `experimental: true` и запись `jafari_adaptive_fusion` (н
 элементов несёт ≈ 10–12 %, верхние 10 % ≈ 48–51 % энергии; для 90 % нужно ≈ 39–42 % элементов.
 Подсказка: Task Arithmetic (одна дообученная модель), плотность TIES 0.40, DARE drop 0.7.
 Вывод для практики: TIES с плотностью 0.2 и DARE с p = 0.9 на этой паре выбрасывают заметную
-часть изменения — их прогон ниже проверяет механику, а не качество. Время 1.28 с CPU, 83 МиБ.
+часть изменения — их прогон ниже проверяет механику, а не качество. Время 1.21 с CPU, 83 МиБ.
 
 ### 7.4 Слияния (база + Instruct, донор токенизатора — Instruct, seed 42)
 
 | Метод (параметры) | CPU, с | Настенно, с | Пик RSS, МиБ | Оценка working set, МиБ | Выход, байт | Валидация |
 |---|---|---|---|---|---|---|
-| Linear (0.5 / 0.5) | 1.76 | 6.1 | 339 | 432 | 271 175 284 | ok |
-| SLERP (t = 0.5) | 1.77 | 9.5 | 339 | 432 | 271 175 198 | ok; 58 из 272 тензоров ушли в линейную ветку (|cos| > 0.9995) |
-| Task Arithmetic (λ = 0.7) | 1.54 | 3.9 | 339 | 432 | 271 175 311 | ok |
-| Task Arithmetic (λ = 1) | 1.68 | 4.2 | 339 | 432 | 271 175 309 | ok; **побитово равен Instruct** (max |Δ| = 0) |
-| TIES (density 0.2, λ = 1) | 3.00 | 4.8 | 447 | 675 | 271 175 375 | ok |
-| DARE (p = 0.9) | 1.89 | 3.5 | 366 | 459 | 271 175 391 | ok |
-| DARE-TIES (p = 0.9) | 2.35 | 6.7 | 366 | 459 | 271 175 391 | ok |
-| Passthrough (база [0,20) + Instruct [10,30) → 40 слоёв) | 0.90 | 3.2 | 177 | 162 | 341 987 596 | ok |
+| Linear (0.5 / 0.5) | 1.47 | 3.4 | 339 | 432 | 271 175 238 | ok |
+| SLERP (t = 0.5) | 1.57 | 3.9 | 339 | 432 | 271 175 153 | ok; 58 из 272 тензоров ушли в линейную ветку (|cos| > 0.9995) |
+| Task Arithmetic (λ = 0.7) | 1.62 | 4.9 | 339 | 432 | 271 175 266 | ok |
+| Task Arithmetic (λ = 1) | 1.62 | 5.6 | 339 | 432 | 271 175 265 | ok; **побитово равен Instruct** (max |Δ| = 0) |
+| TIES (density 0.2, λ = 1) | 2.85 | 7.0 | 447 | 675 | 271 175 332 | ok |
+| DARE (p = 0.9) | 1.84 | 4.4 | 366 | 459 | 271 175 347 | ok |
+| DARE-TIES (p = 0.9) | 2.43 | 7.7 | 366 | 459 | 271 175 346 | ok |
+| Passthrough (база [0,20) + Instruct [10,30) → 40 слоёв) | 0.93 | 13.9 | 177 | 162 | 341 987 554 | ok |
 
 Настенное время включает sha256 входов и выходов (0.5–2 с) и валидацию с повторным чтением
 результата. Пик RSS определяется самым большим тензором — эмбеддингом 49152×576
@@ -243,10 +243,10 @@ provenance — `experimental: true` и запись `jafari_adaptive_fusion` (н
 ## 9. Как воспроизвести
 
 ```bash
-export CARGO_TARGET_DIR=$HOME/.cache/jafari-nano/target
-cargo test -p nano-fusion                                   # 39 unit-тестов на синтетике
-cargo test -p nano-fusion --release --test real_models -- --ignored   # реальные модели
-cargo build --release -p nano-fusion --example fusion_real
+export CARGO_TARGET_DIR=$HOME/.cache/jafari-nano/target-fusion   # свой target: общий небезопасен между worktree
+cargo test -p nano-fusion -j 2                              # 39 unit-тестов на синтетике
+cargo test -p nano-fusion -j 2 --release --test real_models -- --ignored   # реальные модели
+cargo build -j 2 --release -p nano-fusion --example fusion_real
 B=$CARGO_TARGET_DIR/release/examples/fusion_real
 M=$HOME/.cache/jafari-nano/research-models
 for m in refuse analyze layers linear slerp task_arithmetic ta_identity ties dare dare_ties passthrough; do
