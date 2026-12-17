@@ -419,6 +419,20 @@ pub fn analyze_with(models: &[FusionModel], opts: &AnalyzeOptions) -> NanoResult
         }
     }
 
+    // Special-token ids in config.json (chat fine-tunes often change bos/eos/pad).
+    for key in ["bos_token_id", "eos_token_id", "pad_token_id"] {
+        let vals: Vec<String> = models
+            .iter()
+            .map(|m| m.config.raw.get(key).map_or_else(|| "absent".to_string(), |v| v.to_string()))
+            .collect();
+        if vals.windows(2).any(|w| w[0] != w[1]) {
+            warnings.push(warn(
+                "special_token_ids_differ",
+                format!("config {key} differs: {vals:?}; the output takes the tokenizer donor's ids"),
+            ));
+        }
+    }
+
     // Lineage: declared.
     let mut declared = Vec::new();
     for (i, m) in models.iter().enumerate() {

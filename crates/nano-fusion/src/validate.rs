@@ -150,7 +150,8 @@ pub fn validate_output(dir: &Path, expected: Option<&[TensorMergeStat]>) -> Nano
     if let Some(e) = expected {
         r.suspicious_norms = norm_sanity(e);
     }
-    match HfConfig::from_file(&dir.join("config.json")) {
+    let config = bounded_read(&dir.join("config.json")).and_then(|b| HfConfig::from_json(&String::from_utf8_lossy(&b)));
+    match config {
         Ok(cfg) => {
             r.config_ok = true;
             r.layer_count_ok = match (cfg.num_hidden_layers, max_layer) {
@@ -181,8 +182,19 @@ pub fn validate_output(dir: &Path, expected: Option<&[TensorMergeStat]>) -> Nano
     Ok(r)
 }
 
+/// Index and config files above this size are refused (bounded reads of untrusted dirs).
+const MAX_JSON_BYTES: u64 = 64 * 1024 * 1024;
+
+fn bounded_read(path: &Path) -> NanoResult<Vec<u8>> {
+    let len = std::fs::metadata(path)?.len();
+    if len > MAX_JSON_BYTES {
+        return Err(NanoError::Integrity(format!("{} is {len} bytes", path.display())));
+    }
+    Ok(std::fs::read(path)?)
+}
+
 fn index_map(path: &Path) -> NanoResult<BTreeMap<String, String>> {
-    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)
+    let v: serde_json::Value = serde_json::from_slice(&bounded_read(path)?)
         .map_err(|e| NanoError::Integrity(format!("{}: {e}", path.display())))?;
     let map = v["weight_map"]
         .as_object()

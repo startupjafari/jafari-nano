@@ -10,14 +10,14 @@
 //! report does not allow is refused with the blockers as the reason.
 
 use crate::analysis::{AnalyzeOptions, CompatibilityReport, MethodKind, analyze_with};
-use crate::methods::{add_scaled, dare_drop, linear, sign_consensus, slerp, to_task_vectors, trim_to_density};
+use crate::methods::{dare, linear, slerp, task_arithmetic, ties};
 use crate::model::FusionModel;
 use crate::names::{Family, family, layer_index, with_layer_index};
 use crate::provenance::{
     FileHash, InputRecord, PROVENANCE_FILE, PROVENANCE_FORMAT, Provenance, TOOL, hash_model_files, sha256_file, utc_now,
 };
 use crate::schedule::Scheduled;
-use crate::stats::{Rng, norm, require_finite, tensor_seed};
+use crate::stats::{norm, require_finite, tensor_seed};
 use crate::validate::{TensorMergeStat, ValidationReport, validate_output};
 use nano_core::{NanoError, NanoResult};
 use nano_tensor::{DType, SafetensorsWriter, TensorSource, from_f32_slice, to_f32_vec};
@@ -737,8 +737,15 @@ impl Ctx<'_> {
         }
         let input_norms: Vec<f64> = all.iter().map(|v| norm(v)).collect();
         let numel = all[0].len() as u64;
-        // inputs + output (+ one scratch buffer for trimming/masks).
-        let ws = numel * 4 * (all.len() as u64 + 2);
+        // Inputs + output; TIES adds an f32 task-vector copy and its magnitudes for the
+        // ranking; TIES/DARE keep one byte of mask per entry per model.
+        let models = all.len() as u64;
+        let ws = numel
+            * match &self.spec.method {
+                MergeMethod::Ties { .. } => 4 * (models + 1) + 8 + (models - 1),
+                MergeMethod::Dare { .. } => 4 * (models + 1) + (models - 1),
+                _ => 4 * (models + 1),
+            };
         let res = |s: &Scheduled| s.resolve(name, num_layers);
         let resolve_all = |v: &[Scheduled]| v.iter().map(res).collect::<Vec<f64>>();
         let mut note = None;
@@ -756,34 +763,17 @@ impl Ctx<'_> {
                 r.values
             }
             MergeMethod::TaskArithmetic { lambdas } => {
-                let (base, rest) = all.split_first_mut().ok_or_else(|| NanoError::Internal("no base".into()))?;
-                to_task_vectors(base, rest)?;
-                add_scaled(base, rest, &resolve_all(lambdas))?
+                let refs: Vec<&[f32]> = all[1..].iter().map(Vec::as_slice).collect();
+                task_arithmetic(&all[0], &refs, &resolve_all(lambdas))?
             }
             MergeMethod::Ties { weights, density, lambda } => {
-                let (base, rest) = all.split_first_mut().ok_or_else(|| NanoError::Internal("no base".into()))?;
-                to_task_vectors(base, rest)?;
-                let d = res(density);
-                for t in rest.iter_mut() {
-                    trim_to_density(t, d);
-                }
-                sign_consensus(base, rest, &resolve_all(weights), res(lambda))?
+                let refs: Vec<&[f32]> = all[1..].iter().map(Vec::as_slice).collect();
+                ties(&all[0], &refs, &resolve_all(weights), res(density), res(lambda))?
             }
             MergeMethod::Dare { weights, drop, lambda, ties } => {
-                let (base, rest) = all.split_first_mut().ok_or_else(|| NanoError::Internal("no base".into()))?;
-                to_task_vectors(base, rest)?;
-                let p = res(drop);
-                for (i, t) in rest.iter_mut().enumerate() {
-                    dare_drop(t, p, &mut Rng::new(tensor_seed(self.spec.seed, name, i)))?;
-                }
-                let w = resolve_all(weights);
-                let l = res(lambda);
-                if *ties {
-                    sign_consensus(base, rest, &w, l)?
-                } else {
-                    let wl: Vec<f64> = w.iter().map(|x| x * l).collect();
-                    add_scaled(base, rest, &wl)?
-                }
+                let refs: Vec<&[f32]> = all[1..].iter().map(Vec::as_slice).collect();
+                let seeds: Vec<u64> = (0..refs.len()).map(|i| tensor_seed(self.spec.seed, name, i)).collect();
+                dare(&all[0], &refs, &resolve_all(weights), res(drop), res(lambda), *ties, &seeds)?
             }
             MergeMethod::Passthrough { .. } => {
                 return Err(NanoError::Internal("passthrough tensors are copied, not merged".into()));

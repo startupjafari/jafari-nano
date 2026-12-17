@@ -87,109 +87,140 @@ pub fn slerp(a: &[f32], b: &[f32], t: f64) -> NanoResult<SlerpOut> {
     })
 }
 
-/// Turn model tensors into task vectors in place: `m ← m − base`.
-pub fn to_task_vectors(base: &[f32], models: &mut [Vec<f32>]) -> NanoResult<()> {
-    for m in models.iter_mut() {
-        same_len("task vector", base.len(), m.len())?;
-        for (x, &b) in m.iter_mut().zip(base) {
-            *x -= b;
+/// Exact task-vector entry `m_j − b_j` (two f32 values differ exactly in f64), so
+/// `base + 1·τ` reproduces the fine-tune bit for bit.
+#[inline]
+fn tau(m: &[f32], b: &[f32], j: usize) -> f64 {
+    f64::from(m[j]) - f64::from(b[j])
+}
+
+fn check_models(what: &str, base: &[f32], models: &[&[f32]], per_model: usize) -> NanoResult<()> {
+    same_len(&format!("{what}: models vs parameters"), models.len(), per_model)?;
+    for m in models {
+        same_len(what, base.len(), m.len())?;
+    }
+    Ok(())
+}
+
+fn check_masks(base: &[f32], models: &[&[f32]], masks: Option<&[Vec<bool>]>) -> NanoResult<()> {
+    if let Some(masks) = masks {
+        same_len("masks vs models", masks.len(), models.len())?;
+        for m in masks {
+            same_len("mask", base.len(), m.len())?;
         }
     }
     Ok(())
 }
 
-/// `base + Σ λ_i τ_i` for task vectors `taus`.
-pub fn add_scaled(base: &[f32], taus: &[Vec<f32>], lambdas: &[f64]) -> NanoResult<Vec<f32>> {
-    same_len("task arithmetic: models vs lambdas", taus.len(), lambdas.len())?;
-    for t in taus {
-        same_len("task arithmetic", base.len(), t.len())?;
-    }
-    Ok(base
+/// TIES trimming: for each model, keep the `floor(density · n)` entries of `|m − base|`
+/// with the largest magnitude (ties broken by index). The ranking uses an f32 copy of the
+/// task vector; the arithmetic later uses exact differences.
+pub fn trim_masks(base: &[f32], models: &[&[f32]], density: f64) -> NanoResult<Vec<Vec<bool>>> {
+    let n = base.len();
+    let k = ((density.clamp(0.0, 1.0) * n as f64).floor()) as usize;
+    models
         .iter()
-        .enumerate()
-        .map(|(j, &b)| (f64::from(b) + taus.iter().zip(lambdas).map(|(t, l)| f64::from(t[j]) * l).sum::<f64>()) as f32)
-        .collect())
+        .map(|m| {
+            same_len("trim", n, m.len())?;
+            if k >= n {
+                return Ok(vec![true; n]);
+            }
+            let t: Vec<f32> = m.iter().zip(base).map(|(&x, &b)| x - b).collect();
+            Ok(top_k_mask(&t, k))
+        })
+        .collect()
 }
 
-/// Task Arithmetic from model tensors (convenience for tests and small inputs).
-pub fn task_arithmetic(base: &[f32], models: &[&[f32]], lambdas: &[f64]) -> NanoResult<Vec<f32>> {
-    let mut taus: Vec<Vec<f32>> = models.iter().map(|m| m.to_vec()).collect();
-    to_task_vectors(base, &mut taus)?;
-    add_scaled(base, &taus, lambdas)
-}
-
-/// Keep the `floor(density · n)` largest-magnitude entries of `tau`, zero the rest.
-pub fn trim_to_density(tau: &mut [f32], density: f64) {
-    let k = ((density.clamp(0.0, 1.0) * tau.len() as f64).floor()) as usize;
-    if k >= tau.len() {
-        return;
-    }
-    let mask = top_k_mask(tau, k);
-    for (x, keep) in tau.iter_mut().zip(mask) {
-        if !keep {
-            *x = 0.0;
-        }
-    }
-}
-
-/// DARE: drop each entry with probability `p`, rescale survivors by `1/(1−p)`.
-pub fn dare_drop(tau: &mut [f32], p: f64, rng: &mut Rng) -> NanoResult<()> {
+/// DARE masks: each entry survives with probability `1 − p`; `seeds[i]` drives model `i`.
+pub fn dare_masks(len: usize, p: f64, seeds: &[u64]) -> NanoResult<Vec<Vec<bool>>> {
     if !(0.0..1.0).contains(&p) {
         return Err(NanoError::InvalidInput(format!("DARE drop rate {p} is outside [0, 1)")));
     }
-    if p == 0.0 {
-        return Ok(());
-    }
-    let scale = (1.0 / (1.0 - p)) as f32;
-    for x in tau.iter_mut() {
-        if rng.next_f64() < p {
-            *x = 0.0;
-        } else {
-            *x *= scale;
-        }
-    }
-    Ok(())
+    Ok(seeds
+        .iter()
+        .map(|&s| {
+            let mut rng = Rng::new(s);
+            (0..len).map(|_| rng.next_f64() >= p).collect()
+        })
+        .collect())
 }
 
-/// TIES sign election and disjoint weighted mean of (already sparsified) task vectors,
+/// `base + Σ λ_i · scale · (mask_i ⊙ τ_i)`.
+pub fn combine_linear(
+    base: &[f32],
+    models: &[&[f32]],
+    masks: Option<&[Vec<bool>]>,
+    scale: f64,
+    lambdas: &[f64],
+) -> NanoResult<Vec<f32>> {
+    check_models("task arithmetic", base, models, lambdas.len())?;
+    check_masks(base, models, masks)?;
+    Ok((0..base.len())
+        .map(|j| {
+            let mut acc = f64::from(base[j]);
+            for (i, (m, l)) in models.iter().zip(lambdas).enumerate() {
+                if masks.is_none_or(|k| k[i][j]) {
+                    acc += l * scale * tau(m, base, j);
+                }
+            }
+            acc as f32
+        })
+        .collect())
+}
+
+/// TIES sign election and disjoint weighted mean of the (masked, scaled) task vectors,
 /// then `base + λ · mixed`. Entries where no model agrees with the elected sign keep the
 /// base value.
-pub fn sign_consensus(base: &[f32], taus: &[Vec<f32>], weights: &[f64], lambda: f64) -> NanoResult<Vec<f32>> {
-    same_len("ties: models vs weights", taus.len(), weights.len())?;
-    for t in taus {
-        same_len("ties", base.len(), t.len())?;
-    }
-    Ok(base
-        .iter()
-        .enumerate()
-        .map(|(j, &b)| {
-            let total: f64 = taus.iter().zip(weights).map(|(t, w)| w * f64::from(t[j])).sum();
+pub fn combine_consensus(
+    base: &[f32],
+    models: &[&[f32]],
+    masks: Option<&[Vec<bool>]>,
+    scale: f64,
+    weights: &[f64],
+    lambda: f64,
+) -> NanoResult<Vec<f32>> {
+    check_models("ties", base, models, weights.len())?;
+    check_masks(base, models, masks)?;
+    let kept = |i: usize, j: usize| masks.is_none_or(|k| k[i][j]);
+    Ok((0..base.len())
+        .map(|j| {
+            let mut total = 0.0f64;
+            for (i, (m, w)) in models.iter().zip(weights).enumerate() {
+                if kept(i, j) {
+                    total += w * scale * tau(m, base, j);
+                }
+            }
             let elected = if total >= 0.0 { 1.0 } else { -1.0 };
             let (mut num, mut den) = (0.0f64, 0.0f64);
-            for (t, w) in taus.iter().zip(weights) {
-                let v = w * f64::from(t[j]);
+            for (i, (m, w)) in models.iter().zip(weights).enumerate() {
+                if !kept(i, j) {
+                    continue;
+                }
+                let v = w * scale * tau(m, base, j);
                 if v != 0.0 && v.signum() == elected {
                     num += v;
                     den += w;
                 }
             }
             let mixed = if den.abs() < 1e-12 { 0.0 } else { num / den };
-            (f64::from(b) + lambda * mixed) as f32
+            (f64::from(base[j]) + lambda * mixed) as f32
         })
         .collect())
 }
 
-/// TIES from model tensors (convenience for tests and small inputs).
-pub fn ties(base: &[f32], models: &[&[f32]], weights: &[f64], density: f64, lambda: f64) -> NanoResult<Vec<f32>> {
-    let mut taus: Vec<Vec<f32>> = models.iter().map(|m| m.to_vec()).collect();
-    to_task_vectors(base, &mut taus)?;
-    for t in &mut taus {
-        trim_to_density(t, density);
-    }
-    sign_consensus(base, &taus, weights, lambda)
+/// Task Arithmetic: `base + Σ λ_i (θ_i − base)`.
+pub fn task_arithmetic(base: &[f32], models: &[&[f32]], lambdas: &[f64]) -> NanoResult<Vec<f32>> {
+    combine_linear(base, models, None, 1.0, lambdas)
 }
 
-/// DARE (linear or TIES-style) from model tensors; `seeds[i]` seeds model `i`'s mask.
+/// TIES: trim to `density`, elect signs, disjoint mean, scale by λ.
+pub fn ties(base: &[f32], models: &[&[f32]], weights: &[f64], density: f64, lambda: f64) -> NanoResult<Vec<f32>> {
+    let masks = trim_masks(base, models, density)?;
+    combine_consensus(base, models, Some(&masks), 1.0, weights, lambda)
+}
+
+/// DARE (linear: `base + λ Σ w_i τ̃_i`) or DARE-TIES (sign election on `τ̃_i`), where
+/// `τ̃_i` is `τ_i` with entries dropped at rate `p` and survivors scaled by `1/(1−p)`.
 pub fn dare(
     base: &[f32],
     models: &[&[f32]],
@@ -200,16 +231,13 @@ pub fn dare(
     seeds: &[u64],
 ) -> NanoResult<Vec<f32>> {
     same_len("dare: models vs seeds", models.len(), seeds.len())?;
-    let mut taus: Vec<Vec<f32>> = models.iter().map(|m| m.to_vec()).collect();
-    to_task_vectors(base, &mut taus)?;
-    for (t, &s) in taus.iter_mut().zip(seeds) {
-        dare_drop(t, p, &mut Rng::new(s))?;
-    }
+    let masks = dare_masks(base.len(), p, seeds)?;
+    let scale = 1.0 / (1.0 - p);
     if ties_consensus {
-        sign_consensus(base, &taus, weights, lambda)
+        combine_consensus(base, models, Some(&masks), scale, weights, lambda)
     } else {
         let l: Vec<f64> = weights.iter().map(|w| w * lambda).collect();
-        add_scaled(base, &taus, &l)
+        combine_linear(base, models, Some(&masks), scale, &l)
     }
 }
 
@@ -316,5 +344,15 @@ mod tests {
             &ties(&base, &[&m, &m2], &[1.0, 2.0], 1.0, 1.0).unwrap(),
         );
         assert!(dare(&base, &[&m], &[1.0], 1.0, 1.0, false, &[1]).is_err());
+    }
+
+    #[test]
+    fn unit_task_vector_reproduces_the_finetune_exactly() {
+        // A tiny value next to a large base: an f32 task vector would round it away.
+        let base = [0.03f32, 1.0, -2.5];
+        let ft = [1.0e-7f32, 1.000_000_1, 3.0];
+        assert_eq!(task_arithmetic(&base, &[&ft], &[1.0]).unwrap(), ft.to_vec());
+        assert_eq!(ties(&base, &[&ft], &[1.0], 1.0, 1.0).unwrap(), ft.to_vec());
+        assert_eq!(dare(&base, &[&ft], &[1.0], 0.0, 1.0, true, &[5]).unwrap(), ft.to_vec());
     }
 }
