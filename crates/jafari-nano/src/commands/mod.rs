@@ -9,6 +9,7 @@ pub mod doctor;
 pub mod hardware;
 pub mod info;
 pub mod knowledge;
+pub mod mcp;
 pub mod models;
 pub mod platform;
 pub mod serve;
@@ -29,6 +30,7 @@ pub fn run(ctx: &Context, command: &Command) -> NanoResult<Report> {
         Command::Serve(args) => serve::serve(ctx, args),
         Command::Stop(args) => serve::stop(ctx, args),
         Command::Status => serve::status(ctx),
+        Command::Mcp => mcp::run(ctx),
         Command::Models(cmd) => models::run(ctx, cmd),
         Command::Search(args) => platform::search(ctx, args),
         Command::Pull(args) => platform::pull(ctx, args),

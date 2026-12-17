@@ -98,6 +98,9 @@ pub enum Command {
     Stop(StopArgs),
     /// Is a daemon running for this data directory? Address, uptime, loaded models.
     Status,
+    /// MCP server on stdin/stdout for AI clients (Claude Desktop, Claude Code, Cursor):
+    /// a bridge to the running daemon's tools, model cards and agents.
+    Mcp,
     /// Model library: list, add, remove, inspect, load, unload, move, rename, clone, export.
     #[command(subcommand)]
     Models(ModelsCommand),
