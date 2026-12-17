@@ -4,7 +4,9 @@
 //! reason's `params`, gives exactly its `message` (see `nano_core::reason`). Codes
 //! `error.<NanoError code>` carry the whole error text in `detail` (template `{detail}`).
 
+#[cfg(any(test, feature = "test-util"))]
 use nano_core::ReasonDetail;
+#[cfg(any(test, feature = "test-util"))]
 use nano_core::reason::{render_template, template_params};
 
 /// Template for every `error.*` code.

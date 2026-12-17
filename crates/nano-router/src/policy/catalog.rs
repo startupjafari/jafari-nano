@@ -21,6 +21,13 @@ pub trait ModelCatalog: Send + Sync + std::fmt::Debug {
 
     /// RAM held by loaded models that the Model Manager may evict (LRU) for a new one.
     fn reclaimable_bytes(&self, except: &ModelId) -> u64;
+
+    /// Installed models kept out of routing for a reason the user can fix, with that
+    /// reason (today: a license that needs explicit acceptance). Lets the planner say why
+    /// nothing was found instead of "not found".
+    fn blocked(&self) -> Vec<(ModelId, String)> {
+        Vec::new()
+    }
 }
 
 /// A fixed list of models (tests, tools, and engines with a static model set).

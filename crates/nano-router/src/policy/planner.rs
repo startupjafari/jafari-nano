@@ -243,10 +243,12 @@ impl AdaptivePlanner {
     ) -> NanoResult<(CatalogModel, bool)> {
         let budget = &req.budget;
         if let Some(pin) = &req.request.model {
-            let m = self
-                .catalog
-                .model_for(class, budget.max_tier, Some(pin))
-                .ok_or_else(|| NanoError::NotFound { kind: "model", id: pin.to_string() })?;
+            let m = self.catalog.model_for(class, budget.max_tier, Some(pin)).ok_or_else(|| {
+                match self.catalog.blocked().into_iter().find(|(id, _)| id == pin) {
+                    Some((_, why)) => NanoError::PermissionDenied(why),
+                    None => NanoError::NotFound { kind: "model", id: pin.to_string() },
+                }
+            })?;
             if m.tier > budget.max_tier {
                 return Err(NanoError::InvalidInput(format!(
                     "pinned model `{}` is tier {}, above the {} mode limit ({})",
@@ -262,6 +264,14 @@ impl AdaptivePlanner {
         }
         let ladder = self.ladder(class, budget);
         if ladder.is_empty() {
+            let blocked = self.catalog.blocked();
+            if !blocked.is_empty() {
+                let why: Vec<String> = blocked.into_iter().map(|(_, why)| why).collect();
+                return Err(NanoError::PermissionDenied(format!(
+                    "no installed model can answer until its license is accepted: {}",
+                    why.join("; ")
+                )));
+            }
             return Err(NanoError::NotFound {
                 kind: "installed model",
                 id: format!("any tier ≤ {} ({} mode)", tier_str(budget.max_tier), budget.mode.as_str()),
@@ -941,6 +951,47 @@ mod tests {
             StepKind::Neural { model, .. } => model.clone(),
             _ => None,
         }
+    }
+
+    /// A catalog whose only model waits for license acceptance.
+    #[derive(Debug)]
+    struct LicenseBlocked;
+
+    impl ModelCatalog for LicenseBlocked {
+        fn model_for(&self, _: TaskClass, _: NeuralTier, _: Option<&ModelId>) -> Option<CatalogModel> {
+            None
+        }
+        fn reclaimable_bytes(&self, _: &ModelId) -> u64 {
+            0
+        }
+        fn blocked(&self) -> Vec<(ModelId, String)> {
+            vec![(ModelId::new("m"), "model `m` is under `unknown`, which requires explicit acceptance".into())]
+        }
+    }
+
+    /// Nothing routable only because of a license: the error says so (permission denied
+    /// with the model and the fix), for automatic and pinned choices; "not found" stays for
+    /// models that really are missing.
+    #[test]
+    fn license_blocked_models_are_named_instead_of_not_found() {
+        let p = AdaptivePlanner::new(table(), Arc::new(LicenseBlocked), PlannerSettings::default());
+        let d = decision(TaskClass::ChatSimple, RouteKind::Neural);
+        let e = p.plan(&d, &req("x", Mode::Standard, HardwareProfile::D), &snap(8000)).unwrap_err();
+        assert_eq!(e.code(), "permission_denied", "{e}");
+        assert!(e.to_string().contains("model `m`") && e.to_string().contains("license"), "{e}");
+        let mut pinned = req("x", Mode::Standard, HardwareProfile::D);
+        pinned.request.model = Some(ModelId::new("m"));
+        let e = p.plan(&d, &pinned, &snap(8000)).unwrap_err();
+        assert_eq!(e.code(), "permission_denied", "{e}");
+        pinned.request.model = Some(ModelId::new("other"));
+        let e = p.plan(&d, &pinned, &snap(8000)).unwrap_err();
+        assert_eq!(e.code(), "not_found", "{e}");
+        let e = planner_without_models().plan(&d, &req("x", Mode::Standard, HardwareProfile::D), &snap(8000));
+        assert_eq!(e.unwrap_err().code(), "not_found");
+    }
+
+    fn planner_without_models() -> AdaptivePlanner {
+        AdaptivePlanner::new(table(), Arc::new(StaticCatalog::default()), PlannerSettings::default())
     }
 
     #[test]
