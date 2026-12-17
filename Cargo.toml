@@ -29,6 +29,7 @@ nano-api = { path = "crates/nano-api" }
 nano-client = { path = "crates/nano-client" }
 nano-tensor = { path = "crates/nano-tensor" }
 nano-genome = { path = "crates/nano-genome" }
+nano-hub = { path = "crates/nano-hub" }
 
 # Shared third-party crates (TD-019: each one is justified in TECHNICAL_DECISIONS).
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs", "process", "signal"] }

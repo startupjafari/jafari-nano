@@ -1,0 +1,95 @@
+{
+ "Code": 200,
+ "Data": {
+  "Model": {
+   "Models": [
+    {
+     "Name": "Qwen2.5-0.5B-Instruct",
+     "Path": "Qwen",
+     "Revision": "master",
+     "Stars": 312,
+     "Downloads": 17463826,
+     "Tasks": [
+      {
+       "Name": "text-generation",
+       "ChineseName": "文本生成",
+       "DomainName": "nlp"
+      }
+     ],
+     "Tags": [
+      "chat"
+     ],
+     "License": "apache-2.0",
+     "Language": [
+      "en"
+     ],
+     "StorageSize": 999604128,
+     "ModelType": [
+      "qwen2"
+     ],
+     "Architectures": [
+      "Qwen2ForCausalLM"
+     ],
+     "IsAccessible": 1,
+     "Visibility": 5,
+     "BaseModel": [
+      "Qwen/Qwen2.5-0.5B"
+     ],
+     "Description": "Qwen 2.5系列开源模型基于更大的训练数据集训练而成，在编程能力、数学能力以及指令遵循能力等方面都有显著提升。同时Qwen 2.5提供强大的多语言能力，包括了29种以上语言的支持。",
+     "LastUpdatedTime": 1740594293,
+     "Libraries": [
+      "transformer",
+      "safetensors"
+     ],
+     "ChineseName": "千问2.5-0.5B-Instruct",
+     "CreatedBy": "Cherrytest",
+     "Id": 331839,
+     "ProtectedMode": 2,
+     "ApprovalMode": 1
+    },
+    {
+     "Name": "Qwen2.5-0.5B",
+     "Path": "Qwen",
+     "Revision": "master",
+     "Stars": 52,
+     "Downloads": 484648,
+     "Tasks": [
+      {
+       "Name": "text-generation",
+       "ChineseName": "文本生成",
+       "DomainName": "nlp"
+      }
+     ],
+     "Tags": [],
+     "License": "apache-2.0",
+     "Language": [
+      "en"
+     ],
+     "StorageSize": 999602902,
+     "ModelType": [
+      "qwen2"
+     ],
+     "Architectures": [
+      "Qwen2ForCausalLM"
+     ],
+     "IsAccessible": 1,
+     "Visibility": 5,
+     "BaseModel": [],
+     "Description": "Qwen 2.5系列开源模型基于更大的训练数据集训练而成，在编程能力、数学能力以及指令遵循能力等方面都有显著提升。同时Qwen 2.5提供强大的多语言能力，包括了29种以上语言的支持。",
+     "LastUpdatedTime": 1727277377,
+     "Libraries": [
+      "safetensors"
+     ],
+     "ChineseName": "千问2.5-0.5B-预训练",
+     "CreatedBy": "Cherrytest",
+     "Id": 331569,
+     "ProtectedMode": 2,
+     "ApprovalMode": 1
+    }
+   ],
+   "TotalCount": 719
+  }
+ },
+ "Message": "success",
+ "Success": true
+}
