@@ -19,14 +19,20 @@
 //! Module ownership (TD-047): `raw`, `metrics` and this file — coordinator; other modules
 //! are owned by the agent named in docs/PLATFORM_PLAN.md §5.
 
+pub mod adaptive;
+pub mod allocate;
 pub mod bitpack;
 pub mod entropy;
 pub mod gptq;
+pub mod linalg;
 pub mod lossless;
+pub mod lowrank;
 pub mod metrics;
 pub mod raw;
 pub mod rotate;
 pub mod scalar;
+pub mod sparse;
+pub mod spectral;
 
 use nano_core::{NanoError, NanoResult};
 use serde::{Deserialize, Serialize};
@@ -160,14 +166,15 @@ pub trait TensorCodec: Send + Sync {
 }
 
 /// Decoder entry point: dispatch on [`Encoded::codec`], then add the correction, if any.
-// `shared` is read by codecs with shared dictionaries (vector codebooks, bases).
-#[allow(clippy::only_used_in_recursion)]
 pub fn decode(e: &Encoded, shared: &SharedStore) -> NanoResult<Vec<f32>> {
     let mut out = match e.codec.as_str() {
         raw::CODEC => raw::decode(e)?,
         scalar::CODEC => scalar::decode(e)?,
         rotate::CODEC => rotate::decode(e)?,
         lossless::CODEC_BF16 | lossless::CODEC_F16 => lossless::decode(e)?,
+        lowrank::CODEC => lowrank::decode(e, shared)?,
+        sparse::CODEC => sparse::decode(e)?,
+        spectral::CODEC => spectral::decode(e)?,
         other => return Err(NanoError::Unsupported(format!("JNG codec {other:?}"))),
     };
     if let Some(c) = &e.correction {
