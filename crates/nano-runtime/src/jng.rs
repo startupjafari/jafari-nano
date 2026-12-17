@@ -393,11 +393,21 @@ pub fn tokenizer_of(reader: &JngReader) -> NanoResult<Option<Tokenizer>> {
     }
 }
 
-/// Open a `.jng` set for inference.
-pub fn open(path: &Path, opts: &JngRunOptions) -> NanoResult<(Model, JngRunReport)> {
+/// The run-time plan of a `.jng` set: per tensor, the representation [`open`] would use and
+/// the bytes it would take in RAM, plus the planned peak — from the index and
+/// `config.json` only (no tensor data is read). Refuses files whose tensor shapes disagree
+/// with `config.json`, like [`open`]; does **not** apply the memory limit.
+pub fn plan(path: &Path, opts: &JngRunOptions) -> NanoResult<JngRunReport> {
     let started = Instant::now();
-    let reader = Arc::new(JngReader::open(path)?);
-    let cfg = config_of(&reader)?;
+    let reader = JngReader::open(path)?;
+    let mut report = plan_reader(&reader, opts)?.1;
+    report.open_seconds = started.elapsed().as_secs_f64();
+    Ok(report)
+}
+
+/// [`plan`] over an open reader; also returns the kernel format of every repacked matrix.
+pub fn plan_reader(reader: &JngReader, opts: &JngRunOptions) -> NanoResult<(HashMap<String, Format>, JngRunReport)> {
+    let cfg = config_of(reader)?;
     let expected = expected_shapes(&cfg);
     let mut plans = HashMap::new();
     let mut tensors = Vec::new();
@@ -433,7 +443,9 @@ pub fn open(path: &Path, opts: &JngRunOptions) -> NanoResult<(Model, JngRunRepor
             let (rows, cols) = (meta.shape[0] as usize, meta.shape[1] as usize);
             match opts.native.then(|| native_format(&meta)) {
                 Some(Ok(f)) => {
-                    plans.insert(meta.name.clone(), f);
+                    if !tied_copy {
+                        plans.insert(meta.name.clone(), f);
+                    }
                     (f.name(), true, None, f.bytes(rows, cols) as u64)
                 }
                 other => {
@@ -479,12 +491,38 @@ pub fn open(path: &Path, opts: &JngRunOptions) -> NanoResult<(Model, JngRunRepor
         None => runtime_weight_bytes,
     };
     let peak_bytes = kept.saturating_add(largest_decode);
+    Ok((
+        plans,
+        JngRunReport {
+            file_bytes: reader.total_bytes(),
+            file_effective_bits: reader.effective_bits_per_param(),
+            tensors: report_tensors,
+            native_tensors,
+            decoded_tensors,
+            runtime_weight_bytes,
+            peak_bytes,
+            open_seconds: 0.0,
+        },
+    ))
+}
+
+/// Open a `.jng` set for inference.
+pub fn open(path: &Path, opts: &JngRunOptions) -> NanoResult<(Model, JngRunReport)> {
+    open_reader(Arc::new(JngReader::open(path)?), opts)
+}
+
+/// [`open`] over an already open reader.
+pub fn open_reader(reader: Arc<JngReader>, opts: &JngRunOptions) -> NanoResult<(Model, JngRunReport)> {
+    let started = Instant::now();
+    let cfg = config_of(&reader)?;
+    let expected = expected_shapes(&cfg);
+    let (plans, mut report) = plan_reader(&reader, opts)?;
     if let Some(limit) = opts.max_memory_bytes.or_else(available_memory_bytes)
-        && peak_bytes > limit
+        && report.peak_bytes > limit
     {
         return Err(NanoError::ResourceExhausted(format!(
             "loading needs ≈{} MiB of weight memory (config.json shapes), the limit is {} MiB",
-            peak_bytes >> 20,
+            report.peak_bytes >> 20,
             limit >> 20
         )));
     }
@@ -500,17 +538,6 @@ pub fn open(path: &Path, opts: &JngRunOptions) -> NanoResult<(Model, JngRunRepor
         native: Some(native),
     };
     let model = Model::load(cfg, source, &load)?;
-    Ok((
-        model,
-        JngRunReport {
-            file_bytes: reader.total_bytes(),
-            file_effective_bits: reader.effective_bits_per_param(),
-            tensors: report_tensors,
-            native_tensors,
-            decoded_tensors,
-            runtime_weight_bytes,
-            peak_bytes,
-            open_seconds: started.elapsed().as_secs_f64(),
-        },
-    ))
+    report.open_seconds = started.elapsed().as_secs_f64();
+    Ok((model, report))
 }

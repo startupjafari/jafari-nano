@@ -1,7 +1,9 @@
 //! What the Jafari runtime needs to know about a safetensors directory or a `.jng` set
 //! before loading it: the normalized architecture (refused with a reason when the runtime
 //! does not run it), the presence and shape of every tensor it will read, the tokenizer and
-//! chat template, and the memory the weights will take **in the runtime's representation**.
+//! chat template, and the memory the weights will take **in the runtime's representation**
+//! (for `.jng`: the plan of `nano_runtime::jng` — repacked int4/int8 matrices at their
+//! kernel size, everything else decoded to bf16/f32).
 //!
 //! Reading this costs the headers/index and a few small JSON files — never tensor data and
 //! never the tokenizer itself — so it runs at import time (capabilities) and for every
@@ -11,6 +13,7 @@ use super::chat::ChatFormat;
 use nano_core::model::Confidence;
 use nano_core::{Capability, Footprint, ModelFormat, NanoError, NanoResult};
 use nano_jng::{JngReader, SectionKind};
+use nano_runtime::jng::{JngRunOptions, JngRunReport, TensorPlan};
 use nano_runtime::{Arch, ModelConfig};
 use nano_tensor::{DType, HfConfig, SafetensorsModel, TensorInfo, TensorSource};
 use serde_json::Value;
@@ -121,26 +124,18 @@ impl Container {
         }
     }
 
-    /// `.jng` tensors whose codec is not plain `raw`: they are decoded whole on every row
-    /// block read (see [`Probe::transient_load_bytes`]). Returns (codec names, largest
-    /// such tensor in elements).
-    fn decoded_codecs(&self) -> (Vec<String>, u64) {
-        let Container::Jng(r) = self else { return (Vec::new(), 0) };
-        let mut codecs: Vec<String> = Vec::new();
-        let mut largest = 0u64;
-        for t in r.tensors() {
-            if t.codec != RAW_CODEC || t.corrections > 0 {
-                if !codecs.contains(&t.codec) {
-                    codecs.push(t.codec.clone());
-                }
-                largest = largest.max(nano_tensor::numel(&t.shape));
-            }
-        }
-        (codecs, largest)
+    /// The run-time plan of a `.jng` set (index and `config.json` only): which matrices
+    /// are repacked into the kernels' int4/int8 layouts and which are decoded.
+    fn jng_plan(&self) -> NanoResult<Option<JngRunReport>> {
+        let Container::Jng(r) = self else { return Ok(None) };
+        Ok(Some(nano_runtime::jng::plan_reader(r, &JngRunOptions::default())?.1))
     }
 }
 
-/// `JngReader` as a row source for the runtime. The runtime reads matrices in row blocks;
+/// `JngReader` as a plain row source (every tensor decoded to f32 on read). The runtime
+/// loads `.jng` sets through `nano_runtime::jng::open_reader` instead (exact repack, bounded
+/// decoding); this source stays for callers that want the decoded floats.
+/// The runtime reads matrices in row blocks;
 /// `JngReader` decodes a non-`raw` tensor whole for every row-block read, so an embedding
 /// table of 7 blocks would be decoded 7 times. The last decoded tensor is kept and sliced
 /// instead (memory: one decoded tensor, already counted in the load peak).
@@ -281,13 +276,16 @@ pub struct Probe {
     /// Weights in the runtime's representation (`WeightMode::Auto`: bf16 stays bf16, other
     /// float dtypes become f32; tied `lm_head` is not a second copy).
     pub weights_bytes: u64,
-    /// Extra peak memory while loading (row-block buffers; whole-tensor decodes of `.jng`
-    /// codecs other than `raw`).
+    /// Extra peak memory while loading (row-block buffers; the largest whole-tensor decode
+    /// of a `.jng` matrix that is not repacked).
     pub transient_load_bytes: u64,
     pub tokenizer_json_bytes: u64,
-    /// `.jng` codecs decoded to floats at load (no memory saving over the source model).
+    /// `.jng` codecs of matrices decoded to floats at load (not repacked).
     pub decoded_codecs: Vec<String>,
     pub is_jng: bool,
+    /// `.jng`: the runtime plan — per tensor, the representation in RAM (native `q4gN` /
+    /// `q8gN` or decoded `bf16`/`f32`) and its bytes.
+    pub jng: Option<JngRunReport>,
 }
 
 impl Probe {
@@ -308,13 +306,24 @@ impl Probe {
             return Err(NanoError::ResourceExhausted(format!("tokenizer.json: {tokenizer_json_bytes} bytes")));
         }
         let infos: HashMap<String, TensorInfo> = c.tensor_infos().into_iter().map(|t| (t.name.clone(), t)).collect();
-        let weights_bytes = runtime_weight_bytes(&cfg, &infos)?;
+        let mut weights_bytes = runtime_weight_bytes(&cfg, &infos)?;
         let largest_matrix = infos.values().filter(|t| t.shape.len() == 2).map(TensorInfo::numel).max().unwrap_or(0);
-        let (decoded_codecs, largest_decoded) = c.decoded_codecs();
-        // Row-block f32 buffer + the source bytes of that block; a non-raw `.jng` tensor
-        // is decoded whole (f32) for each block read.
+        // Row-block f32 buffer + the source bytes of that block.
         let block = largest_matrix.min(RUNTIME_READ_BLOCK_ELEMS);
-        let transient_load_bytes = block * 4 + block * 4 + largest_decoded * 4;
+        let mut transient_load_bytes = block * 4 + block * 4;
+        let jng = c.jng_plan()?;
+        let mut decoded_codecs: Vec<String> = Vec::new();
+        if let Some(plan) = &jng {
+            // What the runtime will really hold: repacked matrices at their kernel size.
+            weights_bytes = plan.runtime_weight_bytes;
+            // A matrix that is not repacked is decoded whole (f32) once.
+            transient_load_bytes += plan.peak_bytes.saturating_sub(plan.runtime_weight_bytes);
+            for t in plan.tensors.iter().filter(|t| is_decoded_matrix(t)) {
+                if !decoded_codecs.contains(&t.codec) {
+                    decoded_codecs.push(t.codec.clone());
+                }
+            }
+        }
         let text_cfg = TextConfig::read(c)?;
         let chat = ChatFormat::detect(text_cfg.chat_template.as_deref());
         Ok(Probe {
@@ -325,6 +334,7 @@ impl Probe {
             tokenizer_json_bytes,
             decoded_codecs,
             is_jng: matches!(c, Container::Jng(_)),
+            jng,
         })
     }
 
@@ -364,6 +374,11 @@ impl Probe {
             confidence: Some(Confidence::Estimated),
         }
     }
+}
+
+/// A matrix of the model held decoded (bf16/f32) rather than repacked.
+pub fn is_decoded_matrix(t: &TensorPlan) -> bool {
+    !t.native && t.runtime_bytes > 0 && t.runtime != "f32-vector"
 }
 
 /// Bytes of a `[rows, cols]` float matrix in the runtime's `Auto` representation.
