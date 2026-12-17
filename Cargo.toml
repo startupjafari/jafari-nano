@@ -34,6 +34,8 @@ nano-license = { path = "crates/nano-license" }
 nano-hub = { path = "crates/nano-hub" }
 nano-fusion = { path = "crates/nano-fusion" }
 nano-download = { path = "crates/nano-download" }
+nano-kernels = { path = "crates/nano-kernels" }
+nano-runtime = { path = "crates/nano-runtime" }
 
 # Shared third-party crates (TD-019: each one is justified in TECHNICAL_DECISIONS).
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs", "process", "signal"] }
@@ -72,6 +74,10 @@ fs4 = { version = "=1.1.0", default-features = false }
 # Safe `statvfs` / `posix_fadvise` / `F_NOCACHE` for the hardware analyzer (already in the
 # lockfile through tempfile; Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT).
 rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+# Persistent thread pool for the CPU kernels (MIT OR Apache-2.0).
+rayon = "1"
+# HF tokenizer.json (Apache-2.0); pure-Rust regex backend, no onig/C, no downloads.
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

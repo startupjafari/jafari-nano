@@ -1,0 +1,24 @@
+[package]
+name = "nano-runtime"
+description = "Jafari Neural Runtime (ТЗ-3 §13, §15): CPU forward pass for dense Llama / Qwen2 / Qwen3 decoders from any TensorSource, KV cache and sampling, HF tokenizer, lazily loaded layers under a byte budget, and the Quality Guard measurements (perplexity, logits KL / top-k agreement, per-layer hidden-state error, calibration capture)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+nano-core.workspace = true
+nano-tensor.workspace = true
+nano-kernels.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokenizers.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+clap.workspace = true
+
+[lints]
+workspace = true

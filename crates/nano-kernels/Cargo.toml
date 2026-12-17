@@ -1,0 +1,19 @@
+[package]
+name = "nano-kernels"
+description = "Jafari Nano CPU Engine (ТЗ-3 §14): matvec/matmul for f32, bf16 and runtime-packed int8/int4 group-quantized weights with fused dequantization; AVX2+FMA and NEON paths with runtime dispatch and a scalar reference."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+nano-core.workspace = true
+half.workspace = true
+# Persistent work-stealing thread pool: a decode step issues ~200 matvecs per token, so
+# spawning OS threads per call (std::thread::scope) would cost more than the small ones take.
+rayon.workspace = true
+
+[lints]
+workspace = true
