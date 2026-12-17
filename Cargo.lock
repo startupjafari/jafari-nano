@@ -1314,6 +1314,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "nano-fusion"
+version = "0.1.0"
+dependencies = [
+ "nano-core",
+ "nano-tensor",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+]
+
+[[package]]
 name = "nano-genome"
 version = "0.1.0"
 dependencies = [
