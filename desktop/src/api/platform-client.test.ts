@@ -2,9 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import * as pfx from '../test/platform-fixtures';
 import { NanoClient } from './client';
-import { describeError, NanoApiError } from './errors';
+import { describeError, NanoApiError, parseRetryAfter } from './errors';
 import { withLicenseConfirmation } from './license';
 import type { DownloadEvent, GenomeOptimizeBody } from './platform';
+import type { Job, JobEvent, JobsEvent } from './types';
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
@@ -351,5 +352,233 @@ describe('NanoClient — platform endpoints (ТЗ-3)', () => {
       .streamDownloadEvents({ onEvent: () => {} })
       .catch((x: unknown) => x)) as NanoApiError;
     expect(e.status).toBe(401);
+  });
+
+  it('download events: a snapshot frame (newer daemons) is passed through', async () => {
+    const snapshot = {
+      type: 'snapshot',
+      downloads: [pfx.downloadRunning],
+      settings: { max_concurrent_files: 3, max_files_per_download: 2, rate_limit_bps: null },
+    };
+    const { c } = client(() =>
+      sseResponse(`event: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`),
+    );
+    const events: DownloadEvent[] = [];
+    await c.streamDownloadEvents({ onEvent: (e) => events.push(e) });
+    expect(events).toEqual([snapshot]);
+  });
+});
+
+/** A finished SSE body, delivered in small chunks (frames split anywhere). */
+function sseResponse(text: string, status = 200): Response {
+  const bytes = new TextEncoder().encode(text);
+  return new Response(
+    new ReadableStream<Uint8Array>({
+      start(ctl) {
+        for (let i = 0; i < bytes.length; i += 11) ctl.enqueue(bytes.slice(i, i + 11));
+        ctl.close();
+      },
+    }),
+    { status, headers: { 'content-type': 'text/event-stream' } },
+  );
+}
+
+const jobRec = (state: Job['state'], progress: number | null = null): Job => ({
+  id: 'job-1',
+  kind: 'genome_optimize',
+  state,
+  progress,
+  message: null,
+  created_at: 1,
+  started_at: 2,
+  finished_at: null,
+  cancel_requested: false,
+  result: null,
+  error: null,
+});
+
+const frame = (type: string, id: string | null, data: unknown) =>
+  `event: ${type}\n${id === null ? '' : `id: ${id}\n`}data: ${JSON.stringify(data)}\n\n`;
+
+describe('NanoClient — job event streams', () => {
+  it('one job: snapshot, progress, log and done with their SSE ids; Last-Event-ID is sent', async () => {
+    const text =
+      frame('snapshot', '3', { type: 'snapshot', job: jobRec('running', 0.1) }) +
+      ': keep-alive\n\n' +
+      frame('progress', '4', {
+        type: 'progress',
+        id: 'job-1',
+        progress: 0.42,
+        stage: { name: 'quantize', index: 1, count: 3, fraction: 0.26 },
+        message: 'layer 7/28',
+      }) +
+      frame('log', '5', { type: 'log', id: 'job-1', seq: 5, ts: 1765000000, line: 'q4g32 ok' }) +
+      frame('done', '6', { type: 'done', job: { ...jobRec('succeeded', 1), finished_at: 9 } });
+    const { c, calls } = client(() => sseResponse(text));
+    const got: [JobEvent, string | null][] = [];
+    let opened = false;
+    await c.streamJobEvents('job/1', {
+      lastEventId: '2',
+      onOpen: () => (opened = true),
+      onEvent: (e, id) => got.push([e, id]),
+    });
+    expect(opened).toBe(true);
+    expect(got.map(([e, id]) => [e.type, id])).toEqual([
+      ['snapshot', '3'],
+      ['progress', '4'],
+      ['log', '5'],
+      ['done', '6'],
+    ]);
+    expect(got[1]![0]).toMatchObject({ progress: 0.42, stage: { name: 'quantize' } });
+    expect(got[3]![0]).toMatchObject({ job: { state: 'succeeded', finished_at: 9 } });
+    expect(calls[0]?.url).toBe('http://127.0.0.1:8690/api/v1/jobs/job%2F1/events');
+    const headers = calls[0]?.init.headers as Record<string, string>;
+    expect(headers['Last-Event-ID']).toBe('2');
+    expect(headers.Accept).toBe('text/event-stream');
+    expect(headers.Authorization).toBe('Bearer jnk_k');
+  });
+
+  it('one job: no Last-Event-ID header on the first connection', async () => {
+    const { c, calls } = client(() =>
+      sseResponse(frame('done', '1', { type: 'done', job: jobRec('failed') })),
+    );
+    await c.streamJobEvents('job-1', { onEvent: () => {} });
+    expect((calls[0]?.init.headers as Record<string, string>)['Last-Event-ID']).toBeUndefined();
+  });
+
+  it('503 resource_exhausted is thrown before the stream with its Retry-After', async () => {
+    const { c } = client(
+      () =>
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'resource_exhausted',
+              message: 'too many event streams',
+              retryable: true,
+              type: 'server_error',
+            },
+          }),
+          {
+            status: 503,
+            headers: { 'content-type': 'application/json', 'retry-after': '5' },
+          },
+        ),
+    );
+    let opened = false;
+    const e = (await c
+      .streamJobEvents('job-1', { onEvent: () => {}, onOpen: () => (opened = true) })
+      .catch((x: unknown) => x)) as NanoApiError;
+    expect(e).toBeInstanceOf(NanoApiError);
+    expect(e).toMatchObject({ code: 'resource_exhausted', status: 503, retryAfterMs: 5000 });
+    expect(opened).toBe(false);
+  });
+
+  it('404 for an unknown job is a not_found error', async () => {
+    const { c } = client(() =>
+      json(
+        { error: { code: 'not_found', message: 'job not found', retryable: false, type: 'x' } },
+        404,
+      ),
+    );
+    await expect(c.streamJobEvents('nope', { onEvent: () => {} })).rejects.toMatchObject({
+      code: 'not_found',
+      status: 404,
+    });
+  });
+
+  it('aborting an open stream ends it with `aborted`', async () => {
+    const ctl = new AbortController();
+    const enc = new TextEncoder();
+    let push!: ReadableStreamDefaultController<Uint8Array>;
+    const { c } = client(
+      () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(x) {
+              push = x;
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'text/event-stream' } },
+        ),
+    );
+    const got: JobEvent[] = [];
+    const p = c.streamJobEvents('job-1', {
+      signal: ctl.signal,
+      onEvent: (e) => got.push(e),
+      onOpen: () => {
+        push.enqueue(
+          enc.encode(frame('snapshot', '1', { type: 'snapshot', job: jobRec('running') })),
+        );
+        setTimeout(() => ctl.abort(), 0);
+      },
+    });
+    await expect(p).rejects.toMatchObject({ code: 'aborted' });
+    expect(got.map((e) => e.type)).toEqual(['snapshot']);
+  });
+
+  it('all jobs: snapshot of the list, then state/progress/done, the stream goes on', async () => {
+    const text =
+      frame('snapshot', '10', {
+        type: 'snapshot',
+        jobs: [jobRec('running'), { ...jobRec('queued'), id: 'job-2' }],
+      }) +
+      frame('state', '11', { type: 'state', job: { ...jobRec('running'), id: 'job-2' } }) +
+      frame('progress', '12', {
+        type: 'progress',
+        id: 'job-2',
+        progress: null,
+        stage: null,
+        message: 'reading',
+      }) +
+      frame('done', '13', { type: 'done', job: jobRec('succeeded', 1) }) +
+      frame('lagged', null, { type: 'lagged', missed: 3 }) +
+      frame('snapshot', '20', { type: 'snapshot', jobs: [] });
+    const { c, calls } = client(() => sseResponse(text));
+    const got: JobsEvent[] = [];
+    await c.streamJobsEvents({ onEvent: (e) => got.push(e) });
+    expect(got.map((e) => e.type)).toEqual([
+      'snapshot',
+      'state',
+      'progress',
+      'done',
+      'lagged',
+      'snapshot',
+    ]);
+    expect(got[0]).toMatchObject({ jobs: [{ id: 'job-1' }, { id: 'job-2' }] });
+    expect(calls[0]?.url).toBe('http://127.0.0.1:8690/api/v1/jobs/events');
+  });
+
+  it('storage dirs: GET, admin-only 403 surfaces as an error', async () => {
+    const dirs = {
+      dirs: [
+        { path: '/srv/models', kind: 'models', exists: true, free_bytes: 1024, total_bytes: 4096 },
+      ],
+    };
+    const ok = client(() => json(dirs));
+    await expect(ok.c.storageDirs()).resolves.toEqual(dirs);
+    expect(ok.calls[0]?.url).toBe('http://127.0.0.1:8690/api/v1/storage/dirs');
+    const denied = client(() =>
+      json(
+        {
+          error: {
+            code: 'permission_denied',
+            message: 'admin key required',
+            retryable: false,
+            type: 'x',
+          },
+        },
+        403,
+      ),
+    );
+    await expect(denied.c.storageDirs()).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('Retry-After: seconds or an HTTP date', () => {
+    expect(parseRetryAfter(null)).toBeNull();
+    expect(parseRetryAfter('7')).toBe(7000);
+    expect(parseRetryAfter('soon')).toBeNull();
+    const now = Date.parse('2026-12-17T10:00:00Z');
+    expect(parseRetryAfter('Thu, 17 Dec 2026 10:00:30 GMT', now)).toBe(30_000);
+    expect(parseRetryAfter('Thu, 17 Dec 2026 09:00:00 GMT', now)).toBe(0);
   });
 });

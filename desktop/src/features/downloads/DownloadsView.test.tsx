@@ -112,6 +112,60 @@ describe('DownloadsView', () => {
     expect(within(done).getByText(`sha256 ${'bb'.repeat(32)}`)).toBeInTheDocument();
   });
 
+  it('a daemon that sends a snapshot on the stream is not asked with GET', async () => {
+    const { stream, calls } = connect();
+    renderView();
+    act(() =>
+      stream.send({
+        type: 'snapshot',
+        downloads: [{ ...downloadRunning, name: 'from-snapshot' }],
+        settings,
+      }),
+    );
+    expect(await screen.findByText('from-snapshot')).toBeInTheDocument();
+    expect(await screen.findByText('Обновляется вживую')).toBeInTheDocument();
+    // Longer than the silent-stream wait: still no GET of the list.
+    await new Promise((r) => setTimeout(r, 700));
+    expect(calls.filter((c) => c.path === '/api/v1/downloads')).toEqual([]);
+    act(() => stream.send({ type: 'lagged', missed: 5 }));
+    act(() => stream.send({ type: 'snapshot', downloads: [], settings }));
+    await waitFor(() => expect(screen.queryByText('from-snapshot')).toBeNull());
+    expect(calls.filter((c) => c.path === '/api/v1/downloads')).toEqual([]);
+  });
+
+  it('an older daemon (first frame is not a snapshot) is read with GET at once', async () => {
+    const { stream, calls } = connect();
+    renderView();
+    act(() =>
+      stream.send({
+        type: 'progress',
+        job: 'dl-1',
+        bytes_done: 500,
+        total: 1000,
+        speed_bps: 2048,
+        eta_secs: 90,
+      }),
+    );
+    await screen.findAllByText('smollm2-135m');
+    expect(calls.filter((c) => c.path === '/api/v1/downloads')).toHaveLength(1);
+  });
+
+  it('when the stream is refused (503), the list still comes with GET', async () => {
+    const { calls } = connect({
+      '/api/v1/downloads/events': () =>
+        new Response(
+          JSON.stringify({
+            error: { code: 'resource_exhausted', message: 'too many', retryable: true, type: 'x' },
+          }),
+          { status: 503, headers: { 'content-type': 'application/json', 'retry-after': '1' } },
+        ),
+    });
+    renderView();
+    await screen.findAllByText('smollm2-135m');
+    expect(calls.filter((c) => c.path === '/api/v1/downloads').length).toBeGreaterThan(0);
+    expect(screen.queryByText('Обновляется вживую')).toBeNull();
+  });
+
   it('pause posts to the download’s pause endpoint', async () => {
     const { calls } = connect();
     renderView();

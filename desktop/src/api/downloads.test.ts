@@ -108,6 +108,31 @@ describe('downloads reducer (snapshot + SSE events)', () => {
     expect(s.byId.other).toBeUndefined();
   });
 
+  it('a stream snapshot replaces the list; then `lagged` waits for the next snapshot', () => {
+    const settings = { max_concurrent_files: 3, max_files_per_download: 2, rate_limit_bps: null };
+    let s = downloadsReducer(snap(), { type: 'opened' });
+    expect(s.streamSnapshots).toBe(false);
+    s = ev(
+      { ...s, resync: true },
+      {
+        type: 'snapshot',
+        downloads: [{ ...downloadRunning, id: 'dl-9' }, downloadRunning],
+        settings,
+      },
+    );
+    expect(downloadsList(s).map((d) => d.id)).toEqual(['dl-9', 'dl-1']);
+    expect(s.resync).toBe(false);
+    expect(s.streamSnapshots).toBe(true);
+    // The daemon follows `lagged` with a snapshot: no GET.
+    s = ev(s, { type: 'lagged', missed: 12 });
+    expect(s.resync).toBe(false);
+    s = ev(s, { type: 'snapshot', downloads: [], settings });
+    expect(downloadsList(s)).toEqual([]);
+    // A reconnect starts over: until a snapshot arrives, `lagged` asks for a GET again.
+    s = downloadsReducer(s, { type: 'opened' });
+    expect(ev(s, { type: 'lagged', missed: 1 }).resync).toBe(true);
+  });
+
   it('upsert adds a new download first (enqueued from this window)', () => {
     const s = downloadsReducer(snap(), {
       type: 'upsert',
