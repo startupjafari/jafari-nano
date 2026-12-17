@@ -1358,6 +1358,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nano-license"
+version = "0.1.0"
+dependencies = [
+ "nano-core",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "nano-memory"
 version = "0.1.0"
 dependencies = [
