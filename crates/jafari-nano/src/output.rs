@@ -135,6 +135,8 @@ pub fn kind_label(kind: &str) -> String {
         "download" => ui::KIND_DOWNLOAD,
         "session" => ui::KIND_SESSION,
         "api key" | "key" => ui::KIND_KEY,
+        "agent" => ui::KIND_AGENT,
+        "run" => ui::KIND_RUN,
         other => return other.to_string(),
     };
     tr!(m)

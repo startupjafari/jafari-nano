@@ -76,6 +76,7 @@ crate::messages! {
         kk: "{what} демонда орындалады: оны `jafari-nano serve` командасымен іске қосыңыз (немесе демон URL мекенжайын орнатыңыз)",
     }
     WHAT_DOWNLOADS { en: "downloads", ru: "загрузки", kk: "жүктеп алулар" }
+    WHAT_AGENTS { en: "agents", ru: "агенты", kk: "агенттер" }
     NO_DAEMON_LOAD {
         en: "no daemon is running: start it with `jafari-nano serve` (a model loaded by a one-shot command would be unloaded when the command exits; `run`/`chat` load models on demand)",
         ru: "демон не запущен: запустите его командой `jafari-nano serve` (модель, загруженная разовой командой, выгрузилась бы при её завершении; `run`/`chat` загружают модели по требованию)",
