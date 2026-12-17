@@ -13,7 +13,7 @@
    | ModelScope | `PUT /api/v1/dolphin/models` (эндпоинт сайта, **не** документирован; фильтры автор/задача/теги/формат — по странице) | API v1: карточка + `repo/files?Recursive=true` (размеры, sha256) + `config.json` | `/api/v1/models/{id}/repo?Revision=&FilePath=` (как в SDK) |
    | GitHub releases | нет (`Unsupported`) | `/repos/{o}/{r}`, релиз (тег или latest), `/repos/{o}/{r}/license` (SPDX) | `browser_download_url`; для приватных — API-URL ассета + `Accept: application/octet-stream` |
    | Прямой URL | нет | `HEAD` (или `GET Range: bytes=0-0` при 405): размер, `Accept-Ranges`, имя из `Content-Disposition` | сам URL (presigned допустим) |
-   | HTTP-бакет (S3-совместимый) | нет | `ListObjectsV2` (`list-type=2`, пагинация), анонимно или bearer | `{endpoint}/{bucket}/{key}` |
+   | S3-совместимый бакет | нет | `ListObjectsV2` (`list-type=2`, пагинация), анонимно, bearer или **SigV4** | `{endpoint}/{bucket}/{key}` или `{bucket}.{host}/{key}`; с SigV4 — presigned GET на каждый запрос загрузки ([infra-wave-d](infra-wave-d.md)) |
    | Локальный путь / сетевой диск | имена в корнях | обход с ограничением глубины и числа записей, заголовки safetensors/GGUF | `file://` |
 
    Все базовые URL настраиваются (зеркала, GitHub Enterprise, тесты).
@@ -75,9 +75,11 @@
 
 ## Ограничения (честно)
 
-- **S3 SigV4 не реализован** (ключ доступа + секрет). Поддерживаются: публичные/анонимные
-  бакеты, шлюзы с bearer-токеном (Jafari Storage, если примет bearer), presigned URL через
-  источник «прямой URL». Только path-style адресация.
+- **S3 SigV4** реализован (волна D, [infra-wave-d.md](infra-wave-d.md)): access key + secret
+  (+ session token), path-style и virtual-hosted, подписанные `ListObjectsV2`, presigned GET
+  для загрузок (в БД — неподписанный URL). Настройка — `[hub.bucket]`. Нет STS/AssumeRole.
+- **Оценка памяти** (`Requirements`): KV по рантайму варианта — f16 для llama.cpp (GGUF),
+  f32 для Jafari runtime (float-safetensors), поле `kv_bytes_per_element`.
 - Поиск ModelScope идёт через недокументированный эндпоинт сайта; при его изменении
   поиск сломается, детали и файлы (API v1) — нет. Фильтры автора/задачи/формата
   применяются к странице, поэтому страница может быть короче `limit`.
