@@ -414,6 +414,10 @@ pub enum GenomeCommand {
         #[command(flatten)]
         out: OutputArgs,
     },
+    /// Optimize a safetensors model with the Jafari Nano Optimization pipeline: profile →
+    /// per-tensor bit allocation over measured encodings → `.jng` → Quality Guard →
+    /// report. Registered only if the Quality Guard passes (exit code 10 otherwise).
+    Optimize(Box<OptimizeArgs>),
     /// Merge compatibility of two or more safetensors models.
     Compat {
         #[arg(required = true, num_args = 2..)]
@@ -434,6 +438,59 @@ pub enum GenomeCommand {
         #[command(flatten)]
         out: OutputArgs,
     },
+}
+
+#[derive(Debug, Args)]
+pub struct OptimizeArgs {
+    pub model: String,
+    /// lossless, maximum-quality, balanced, maximum-performance, maximum-compression,
+    /// auto, custom.
+    #[arg(long, default_value = "balanced")]
+    pub profile: String,
+    /// custom: bits per weight of the decoder's linear weights (true stored size).
+    #[arg(long)]
+    pub target_bits: Option<f64>,
+    /// custom: max mean KL(source ‖ optimized) per token on the evaluation text.
+    #[arg(long)]
+    pub max_kl: Option<f64>,
+    /// custom: max perplexity ratio optimized / source.
+    #[arg(long)]
+    pub max_ppl_ratio: Option<f64>,
+    /// custom: min share of positions whose top-1 token agrees with the source.
+    #[arg(long)]
+    pub min_top1: Option<f64>,
+    /// custom: only encodings the runtime executes natively (int4/int8 kernels).
+    #[arg(long)]
+    pub native_only: bool,
+    /// custom: embeddings / lm_head storage (lossless, int8, int4).
+    #[arg(long)]
+    pub embeddings: Option<String>,
+    /// Calibration text (default `<data_dir>/optimize/texts/calibration.txt`). With a
+    /// daemon: a path on the daemon's host inside the allowed dirs.
+    #[arg(long, value_name = "FILE")]
+    pub calib: Option<PathBuf>,
+    /// Held-out evaluation text, a different file (default
+    /// `<data_dir>/optimize/texts/evaluation.txt`).
+    #[arg(long = "eval", value_name = "FILE")]
+    pub eval: Option<PathBuf>,
+    /// Calibration tokens (default 8192).
+    #[arg(long)]
+    pub calib_tokens: Option<usize>,
+    /// Evaluation tokens (default 8192).
+    #[arg(long)]
+    pub eval_tokens: Option<usize>,
+    /// Id (and directory name) of the new model; default `<model>-<profile>`.
+    #[arg(long)]
+    pub name: Option<String>,
+    #[arg(long)]
+    pub display_name: Option<String>,
+    /// Directory to create `<name>/` in (default: the models directory).
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    #[arg(long)]
+    pub accept_license: bool,
+    #[arg(long)]
+    pub commercial: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -760,6 +817,36 @@ mod tests {
             _ => panic!("merge"),
         }
         assert!(p(&["jafari-nano", "genome", "compat", "a"]).is_err(), "two models");
+        let cli = p(&[
+            "jafari-nano",
+            "genome",
+            "optimize",
+            "m",
+            "--profile",
+            "custom",
+            "--target-bits",
+            "4.5",
+            "--max-kl",
+            "0.2",
+            "--max-ppl-ratio",
+            "1.2",
+            "--calib",
+            "/t/train.txt",
+            "--eval",
+            "/t/test.txt",
+            "--out",
+            "/d",
+            "--accept-license",
+        ])
+        .unwrap();
+        match cli.command {
+            Command::Genome(GenomeCommand::Optimize(a)) => {
+                assert_eq!((a.profile.as_str(), a.target_bits, a.max_kl), ("custom", Some(4.5), Some(0.2)));
+                assert_eq!(a.eval.as_deref(), Some(std::path::Path::new("/t/test.txt")));
+                assert!(a.accept_license && a.name.is_none());
+            }
+            _ => panic!("optimize"),
+        }
         for argv in [
             &["jafari-nano", "models", "move", "m", "/d"][..],
             &["jafari-nano", "models", "rename", "m", "New name"],

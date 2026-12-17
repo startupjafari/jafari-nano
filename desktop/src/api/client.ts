@@ -14,6 +14,7 @@ import type {
   FusionCompatibilityReport,
   FusionMergeBody,
   GenomeConvertBody,
+  GenomeOptimizeBody,
   GenomeInspect,
   HardwareReportParams,
   HardwareReportV1,
@@ -556,6 +557,14 @@ export class NanoClient {
   /** Job `genome_convert` (safetensors → `.jng`, one codec policy). Admin; license gate. */
   genomeConvert(body: GenomeConvertBody) {
     return this.json<Job>('POST', '/api/v1/genome/convert', body, { timeoutMs: 60_000 });
+  }
+
+  /**
+   * Job `genome_optimize` (multi-stage nano-pipeline with Quality Guard; reports `stage`).
+   * Admin; license gate (`quantize`, `modify_weights`, `create_derivative`).
+   */
+  genomeOptimize(body: GenomeOptimizeBody) {
+    return this.json<Job>('POST', '/api/v1/genome/optimize', body, { timeoutMs: 60_000 });
   }
 
   // ------------------------------------------------------------ fusion

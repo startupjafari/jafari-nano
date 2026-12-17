@@ -65,6 +65,7 @@ fn base_routes(upload_body_limit: usize) -> RouteTable {
         .add("GET", "/api/v1/genome/inspect/{model}", get(genome::inspect))
         .add("POST", "/api/v1/genome/verify/{model}", post(genome::verify))
         .add("POST", "/api/v1/genome/convert", post(genome::convert))
+        .add("POST", "/api/v1/genome/optimize", post(genome::optimize))
         .add("POST", "/api/v1/fusion/analyze", post(genome::analyze))
         .add("POST", "/api/v1/fusion/merge", post(genome::merge))
         .add("GET", "/api/v1/runtimes", get(system::runtimes))

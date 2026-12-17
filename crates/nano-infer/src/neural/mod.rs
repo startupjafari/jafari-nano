@@ -9,9 +9,11 @@
 //! - **Memory.** Weights stay in their stored precision (`WeightMode::Auto`: bf16 → bf16,
 //!   f32 → f32); the footprint is computed from tensor metadata in that representation, plus
 //!   an f32 KV cache for the planned context, one prefill chunk of activations, the
-//!   tokenizer and the load-time peak. A `.jng` set is read through `nano_jng::JngReader`
-//!   as a `TensorSource`, i.e. decoded to floats: no RAM saving over the source model until
-//!   the runtime's repack path for `.jng` codecs lands (one call in [`load_model`]).
+//!   tokenizer and the load-time peak. A `.jng` set is opened by `nano_runtime::jng`:
+//!   symmetric 4/8-bit `rtn` matrices are repacked bit-exactly into the int4/int8 kernel
+//!   layouts and stay compressed in RAM; every other codec is decoded to bf16/f32. The
+//!   footprint uses that plan, and loading is bounded by a memory limit
+//!   (`RuntimeLimits::ram_limit_bytes`, at most the memory available now).
 //! - **Threads.** `RuntimeLimits::threads` (the manager's default is the physical cores of
 //!   the usable CPU set, TD-014). The runtime's rayon pool belongs to the loaded model:
 //!   it starts on load and ends on unload; an idle daemon has no worker threads.
@@ -36,6 +38,7 @@ use nano_core::{
     GenOutput, GenRequest, GenStats, InferenceBackend, ModelFormat, ModelHandle, ModelSource, ModelSpec, NanoError,
     NanoResult, ResourceSnapshot, RuntimeLimits, TokenSink,
 };
+use nano_runtime::jng::{JngRunOptions, JngRunReport};
 use nano_runtime::{KvCache, LoadOptions, Model, Sampler, SamplingParams, Tokenizer};
 use nano_tensor::{TensorInfo, TensorSource};
 use probe::{Container, PREFILL_CHUNK, Probe, TextConfig};
@@ -148,22 +151,56 @@ fn check_format(spec: &ModelSpec) -> NanoResult<()> {
 
 /// Build the runtime model from the container's weights.
 ///
-/// `.jng` sets go through `JngReader` as a `TensorSource` ([`probe::JngRows`]: each tensor
-/// decoded to f32 once, then stored like a safetensors tensor of its source dtype). When
-/// `nano-runtime` gets its `.jng` load path (exact repack of rtn codecs into the kernels'
-/// int4/int8 formats), `Model::load` below is the one call to switch for `Container::Jng`.
+/// safetensors: `Model::load` over the checkpoint (reads interrupted by `stop`). `.jng`:
+/// `nano_runtime::jng::open_reader` — shapes bound by `config.json`, exact int4/int8
+/// repack where the codec allows it, the planned peak weight memory checked against
+/// `max_memory_bytes` before anything is decoded, `stop` checked before every tensor.
 fn load_model(
     c: &Container,
     cfg: nano_runtime::ModelConfig,
     opts: &LoadOptions,
     stop: Arc<AtomicBool>,
+    max_memory_bytes: Option<u64>,
 ) -> NanoResult<Model> {
-    let source: Arc<dyn TensorSource> = Arc::new(Interruptible { inner: c.source()?, stop });
-    let model = Model::load(cfg, source, opts)?;
+    let model = match c {
+        Container::Jng(reader) => {
+            let jopts = JngRunOptions {
+                threads: opts.threads,
+                max_memory_bytes,
+                cancel: Some(stop),
+                ..JngRunOptions::default()
+            };
+            let (model, report) = nano_runtime::jng::open_reader(reader.clone(), &jopts)?;
+            if model.config() != &cfg {
+                return Err(NanoError::Integrity("the .jng config changed while loading".into()));
+            }
+            tracing::debug!(
+                native = report.native_tensors,
+                decoded = report.decoded_tensors,
+                weights_mib = report.runtime_weight_bytes / MIB,
+                "jafari runtime: .jng plan"
+            );
+            model
+        }
+        Container::Dir { .. } => {
+            let source: Arc<dyn TensorSource> = Arc::new(Interruptible { inner: c.source()?, stop });
+            Model::load(cfg, source, opts)?
+        }
+    };
     // Decode every layer now: the first request should not pay for it, and the
     // footprint is then what admission control accounted.
     model.preload()?;
     Ok(model)
+}
+
+/// Weight-memory limit for loading: the configured RAM ceiling, never above the memory
+/// available now (`None` on both: the runtime uses the available memory itself).
+fn load_memory_limit(ram_limit_bytes: Option<u64>) -> Option<u64> {
+    let available = nano_runtime::jng::available_memory_bytes();
+    match (ram_limit_bytes, available) {
+        (Some(l), Some(a)) => Some(l.min(a)),
+        (l, a) => l.or(a),
+    }
 }
 
 fn load_instance(
@@ -172,6 +209,7 @@ fn load_instance(
     threads: usize,
     context: usize,
     stop: Arc<AtomicBool>,
+    max_memory_bytes: Option<u64>,
 ) -> NanoResult<Instance> {
     let c = Container::open(format, path)?;
     let probe = Probe::run(&c)?;
@@ -191,7 +229,7 @@ fn load_instance(
     let cfg = probe.cfg.clone();
     let context = context.clamp(1, cfg.max_positions);
     let opts = LoadOptions { threads, ..LoadOptions::default() };
-    let model = load_model(&c, cfg.clone(), &opts, stop)?;
+    let model = load_model(&c, cfg.clone(), &opts, stop, max_memory_bytes)?;
 
     let mut chat = probe.chat.clone();
     if let Ok(Some(f)) = &chat
@@ -219,6 +257,56 @@ fn load_instance(
         session: Mutex::new(Session::default()),
         cancel: CancellationToken::new(),
     })
+}
+
+/// How a `.jng` set is held at run time, for the compatibility report: native int4/int8
+/// matrices by format, decoded ones with their codecs, and the weight RAM vs the file.
+pub fn jng_notes(plan: &JngRunReport, decoded_codecs: &[String]) -> Vec<String> {
+    let mut formats: std::collections::BTreeMap<&str, (usize, u64)> = Default::default();
+    for t in plan.tensors.iter().filter(|t| t.native) {
+        let e = formats.entry(t.runtime.as_str()).or_default();
+        e.0 += 1;
+        e.1 += t.runtime_bytes;
+    }
+    let decoded: Vec<&nano_runtime::jng::TensorPlan> =
+        plan.tensors.iter().filter(|t| probe::is_decoded_matrix(t)).collect();
+    let decoded_bytes: u64 = decoded.iter().map(|t| t.runtime_bytes).sum();
+    let mut decoded_formats: Vec<&str> = decoded.iter().map(|t| t.runtime.as_str()).collect();
+    decoded_formats.sort_unstable();
+    decoded_formats.dedup();
+    let mut notes = Vec::new();
+    let summary = format!(
+        ".jng weights in RAM ≈ {} MiB (file {} MiB, {:.2} bits/param)",
+        plan.runtime_weight_bytes / MIB,
+        plan.file_bytes / MIB,
+        plan.file_effective_bits
+    );
+    if plan.native_tensors > 0 {
+        let f: Vec<String> = formats.iter().map(|(name, (n, b))| format!("{name} ×{n} ({} MiB)", b / MIB)).collect();
+        notes.push(format!(
+            "{summary}: {} matrices run natively on the int4/int8 kernels ({})",
+            plan.native_tensors,
+            f.join(", ")
+        ));
+        if !decoded.is_empty() {
+            notes.push(format!(
+                "{} matrices are decoded to {} at load ({} MiB; codecs {})",
+                decoded.len(),
+                decoded_formats.join("/"),
+                decoded_bytes / MIB,
+                decoded_codecs.join(", ")
+            ));
+        }
+    } else if decoded_codecs.iter().any(|c| c != probe::RAW_CODEC) {
+        notes.push(format!(
+            "{summary}: codecs {} are decoded to floats ({}) at load — no memory saving over the source model",
+            decoded_codecs.join(", "),
+            decoded_formats.join("/")
+        ));
+    } else {
+        notes.push(format!("{summary}: weights are read as floats (bf16/f32), like the source model"));
+    }
+    notes
 }
 
 impl NeuralRuntimeBackend {
@@ -313,13 +401,8 @@ impl InferenceBackend for NeuralRuntimeBackend {
                     Ok(None) => warnings.push("no chat template: completion only (send `prompt`)".into()),
                     Err(e) => warnings.push(format!("chat unavailable: {e}; completion works")),
                 }
-                if !p.decoded_codecs.is_empty() {
-                    warnings.push(format!(
-                        ".jng codecs {} are decoded to floats at load: no memory saving over the source model yet",
-                        p.decoded_codecs.join(", ")
-                    ));
-                } else if p.is_jng {
-                    warnings.push(".jng weights are read as floats (bf16/f32), like the source model".into());
+                if let Some(plan) = &p.jng {
+                    warnings.extend(jng_notes(plan, &p.decoded_codecs));
                 }
                 if limits.context_tokens as usize > p.cfg.max_positions {
                     warnings.push(format!("context capped at the model's {} positions", p.cfg.max_positions));
@@ -368,7 +451,9 @@ impl InferenceBackend for NeuralRuntimeBackend {
         let (format, threads, context) = (spec.format, limits.threads.max(1) as usize, limits.context_tokens as usize);
         let stop = Arc::new(AtomicBool::new(false));
         let stop2 = stop.clone();
-        let task = tokio::task::spawn_blocking(move || load_instance(format, &path, threads, context, stop2));
+        let max_memory = load_memory_limit(limits.ram_limit_bytes);
+        let task =
+            tokio::task::spawn_blocking(move || load_instance(format, &path, threads, context, stop2, max_memory));
         let timeout = Duration::from_millis(limits.load_timeout_ms.max(1));
         let inst = tokio::select! {
             r = task => r.map_err(|e| NanoError::Internal(format!("load task: {e}")))??,
@@ -708,7 +793,8 @@ mod tests {
             let dir = tiny_runtime_model(&tmp.path().join(format!("m{i}")), fam, 4);
             let c = Container::open(ModelFormat::Safetensors, &dir).unwrap();
             let p = Probe::run(&c).unwrap();
-            let inst = load_instance(ModelFormat::Safetensors, &dir, 1, 64, Arc::new(AtomicBool::new(false))).unwrap();
+            let inst =
+                load_instance(ModelFormat::Safetensors, &dir, 1, 64, Arc::new(AtomicBool::new(false)), None).unwrap();
             let m = inst.model.mem_stats();
             assert_eq!(p.weights_bytes, m.resident_bytes + m.layer_bytes, "{fam:?}");
             assert_eq!(m.layer_bytes, m.all_layers_bytes, "preloaded");
@@ -720,7 +806,7 @@ mod tests {
     fn a_set_stop_flag_interrupts_loading_at_the_next_tensor_read() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tiny_runtime_model(&tmp.path().join("m"), TinyFamily::Llama, 4);
-        let r = load_instance(ModelFormat::Safetensors, &dir, 1, 64, Arc::new(AtomicBool::new(true)));
+        let r = load_instance(ModelFormat::Safetensors, &dir, 1, 64, Arc::new(AtomicBool::new(true)), None);
         assert!(matches!(r, Err(NanoError::Cancelled)), "{r:?}");
     }
 

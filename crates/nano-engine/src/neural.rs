@@ -230,6 +230,25 @@ async fn forward(
     fwd.text.push_str(&t);
 }
 
+/// A Jafari-runtime model without a chat template (a base model such as SmolLM2-135M)
+/// completes raw text: its backend refuses chat messages it cannot render. llama-server
+/// models keep messages (llama-server applies its own template fallback).
+fn completion_only(manager: &ModelManager, model: &nano_core::ModelId) -> bool {
+    use nano_core::{Capability, ModelFormat};
+    manager.registry().get(model).is_ok_and(|r| {
+        matches!(r.spec.format, ModelFormat::Safetensors | ModelFormat::Jng)
+            && r.spec.has(Capability::Completion)
+            && !r.spec.has(Capability::Chat)
+    })
+}
+
+/// The conversation as plain text for a completion-only model: message contents in order,
+/// separated by blank lines (a single user message — `/v1/completions` — is the prompt
+/// itself).
+fn plain_prompt(messages: &[nano_core::Message]) -> String {
+    messages.iter().map(|m| m.content.trim_end()).filter(|c| !c.is_empty()).collect::<Vec<_>>().join("\n\n")
+}
+
 #[async_trait]
 impl Executor for NeuralExecutor {
     fn route(&self) -> RouteKind {
@@ -249,9 +268,15 @@ impl Executor for NeuralExecutor {
             return Err(NanoError::Cancelled);
         }
         let start = Instant::now();
+        let messages = prompt::messages(&ctx.request, &ctx.previous, *formalize, *compose);
+        let (messages, raw) = if completion_only(&self.manager, &model) {
+            (Vec::new(), Some(plain_prompt(&messages)))
+        } else {
+            (messages, None)
+        };
         let req = GenRequest {
-            messages: prompt::messages(&ctx.request, &ctx.previous, *formalize, *compose),
-            prompt: None,
+            messages,
+            prompt: raw,
             params: step_params(self.sampling.for_request(&ctx.request.text), self.seed, &step.kind, &ctx.previous)?,
             json_schema: None,
             cache_prompt: self.cache_prompt,

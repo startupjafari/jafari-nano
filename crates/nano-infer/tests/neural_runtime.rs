@@ -267,6 +267,75 @@ async fn jng_sets_run_and_lossless_ones_match_the_source() {
     assert_eq!(out[0].len(), 32, "rtn 4-bit runs (decoded): {out:?}");
 }
 
+/// Symmetric 4-bit `rtn` (group 32) is repacked into the int4 kernel layout: the backend
+/// loads it through `nano_runtime::jng`, its footprint is the int4 size (smaller than the
+/// bf16 source), the compatibility report says so, and greedy decoding gives exactly the
+/// tokens of `jng::open` used directly. A RAM ceiling below the plan refuses the load.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn symmetric_rtn4_jng_loads_natively_and_matches_the_runtime() {
+    use nano_runtime::jng::{JngRunOptions, open, tokenizer_of};
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tiny_runtime_model(&tmp.path().join("src"), TinyFamily::Llama, 5);
+    let jng = tmp.path().join("q4.jng");
+    {
+        use nano_genome::TensorCodec;
+        let st = SafetensorsModel::open(&dir).unwrap();
+        let policy = |info: &TensorInfo| -> Box<dyn TensorCodec> {
+            if info.shape.len() >= 2 {
+                Box::new(nano_genome::scalar::Rtn { cfg: nano_genome::scalar::RtnConfig::new(4, 32, true) })
+            } else {
+                Box::new(nano_genome::raw::Raw { dtype: info.dtype })
+            }
+        };
+        safetensors_to_jng(&st, &policy, &jng, &ConvertOptions::default()).unwrap();
+    }
+    let b = NeuralRuntimeBackend::new();
+    let limits = test_limits(256);
+    let src = spec(&dir, ModelFormat::Safetensors, "src");
+    let q4 = spec(&jng, ModelFormat::Jng, "q4");
+    let (fp_src, fp_q4) = (b.footprint(&src, &limits), b.footprint(&q4, &limits));
+    assert!(
+        fp_q4.weights_bytes * 2 < fp_src.weights_bytes,
+        "int4 weights {} vs bf16 {}",
+        fp_q4.weights_bytes,
+        fp_src.weights_bytes
+    );
+    let report = b.compatibility(&q4, &limits, &ResourceSnapshot::default());
+    assert!(report.compatible, "{report:?}");
+    assert!(report.warnings.iter().any(|w| w.contains("natively") && w.contains("q4g32")), "{:?}", report.warnings);
+    assert!(!report.warnings.iter().any(|w| w.contains("no memory saving")), "{:?}", report.warnings);
+
+    // The runtime directly: same plan, same weights, greedy tokens.
+    let opts = JngRunOptions { threads: limits.threads as usize, ..JngRunOptions::default() };
+    let (model, plan) = open(&jng, &opts).unwrap();
+    assert_eq!(plan.decoded_tensors, 0, "every matrix repacks: {:?}", plan.tensors);
+    assert!(plan.native_tensors > 0);
+    let mem = model.mem_stats();
+    assert_eq!(mem.resident_bytes + mem.all_layers_bytes, fp_q4.weights_bytes, "footprint = what the runtime holds");
+    let reader = nano_jng::JngReader::open(&jng).unwrap();
+    let tok = tokenizer_of(&reader).unwrap().unwrap();
+    let prompt = "The quick brown fox";
+    let ids = tok.encode(prompt, true).unwrap();
+    let mut session = nano_runtime::Session::new(&model, 256).unwrap();
+    let params = nano_runtime::GenParams {
+        max_new_tokens: 24,
+        stop_tokens: Vec::new(),
+        sampling: nano_runtime::SamplingParams { temperature: 0.0, top_k: 0, top_p: 1.0, seed: 1 },
+    };
+    let direct = session.generate(&ids, &params, |_| Ok(true)).unwrap();
+    let want = tok.decode(&direct.tokens, false).unwrap();
+    drop(session);
+    drop(model);
+    let got = run(&b, &q4, vec![greedy(prompt, 24)]).await;
+    assert_eq!(got[0], want, "backend and jng::open produce the same greedy tokens");
+
+    // A RAM ceiling below the planned weights refuses the load before decoding.
+    let mut tight = limits.clone();
+    tight.ram_limit_bytes = Some(fp_q4.weights_bytes / 2);
+    let e = b.load(&q4, &tight, CancellationToken::new()).await.unwrap_err();
+    assert!(matches!(e, NanoError::ResourceExhausted(_)), "{e:?}");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn all_families_run_and_qwen3_thinking_switch_changes_the_prompt() {
     let tmp = tempfile::tempdir().unwrap();

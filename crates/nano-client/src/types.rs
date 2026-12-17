@@ -65,6 +65,18 @@ pub struct Job {
     pub cancel_requested: bool,
     pub result: Option<serde_json::Value>,
     pub error: Option<JobError>,
+    /// Current stage of a multi-stage job (`genome_optimize`).
+    #[serde(default)]
+    pub stage: Option<JobStage>,
+}
+
+/// Stage of a multi-stage job: `progress` = `(index + fraction) / count`.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct JobStage {
+    pub name: String,
+    pub index: usize,
+    pub count: usize,
+    pub fraction: f32,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
