@@ -163,3 +163,84 @@ fn layer_streaming_equals_the_full_forward() {
     model.final_norm(&mut x);
     assert_eq!(x, full);
 }
+
+/// R-01: a rank-0 low-rank tensor has no payload but decodes to `rows × cols` values.
+fn empty_lowrank(rows: u64, cols: u64) -> nano_genome::Encoded {
+    nano_genome::Encoded {
+        codec: nano_genome::lowrank::CODEC.to_string(),
+        params: serde_json::json!({"rows": rows, "cols": cols, "rank": 0, "dtype": "F16"}),
+        payload: Vec::new(),
+        shape: vec![rows, cols],
+        shared_refs: Vec::new(),
+        correction: None,
+    }
+}
+
+/// The tiny model with some tensors replaced and `config` as its config.json.
+fn write_hostile(path: &std::path::Path, config: &str, replace: &[(&str, nano_genome::Encoded)]) {
+    write_model(path);
+    let reader = JngReader::open(path).unwrap();
+    let out = path.with_extension("hostile.jng");
+    let mut w = JngWriter::create(&out, JngOptions::default()).unwrap();
+    for meta in reader.tensors() {
+        let e = match replace.iter().find(|(n, _)| *n == meta.name) {
+            Some((_, e)) => e.clone(),
+            None => reader.read_encoded(&meta.name).unwrap(),
+        };
+        w.add_tensor_typed(&meta.name, &e, Some(DType::BF16)).unwrap();
+    }
+    w.add_named_section(SectionKind::ARCHITECTURE, "config.json", config.as_bytes()).unwrap();
+    w.finish().unwrap();
+    drop(reader);
+    std::fs::rename(&out, path).unwrap();
+}
+
+#[test]
+fn hostile_expanding_tensor_is_refused_before_allocation() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("hostile.jng");
+    // A tensor without payload bytes that claims [97, 2^25]: 13 GiB of f32 if decoded. The
+    // config says the embedding table is [97, 64], so the file is refused at metadata time.
+    write_hostile(&path, CONFIG, &[("model.embed_tokens.weight", empty_lowrank(97, 1 << 25))]);
+    let err = open(&path, &JngRunOptions { threads: 1, ..Default::default() }).unwrap_err();
+    assert!(matches!(err, nano_core::NanoError::Integrity(_)), "{err:?}");
+
+    // Same expansion, but the config agrees with it (vocab 2^22: two [2^22, 64] tables,
+    // 1 GiB of f32 each): refused by the memory limit before any tensor is decoded.
+    let big = CONFIG.replace("\"vocab_size\":97", "\"vocab_size\":4194304");
+    let huge =
+        [("model.embed_tokens.weight", empty_lowrank(1 << 22, 64)), ("lm_head.weight", empty_lowrank(1 << 22, 64))];
+    write_hostile(&path, &big, &huge);
+    let opts = JngRunOptions { threads: 1, max_memory_bytes: Some(256 << 20), ..Default::default() };
+    let err = open(&path, &opts).unwrap_err();
+    assert!(matches!(err, nano_core::NanoError::ResourceExhausted(_)), "{err:?}");
+}
+
+#[test]
+fn memory_limit_and_cancellation_are_honoured() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tiny.jng");
+    write_model(&path);
+    let (_, report) = open(&path, &JngRunOptions { threads: 1, ..Default::default() }).unwrap();
+    assert!(report.peak_bytes >= report.runtime_weight_bytes);
+    let tight = JngRunOptions { threads: 1, max_memory_bytes: Some(report.peak_bytes - 1), ..Default::default() };
+    assert!(matches!(open(&path, &tight), Err(nano_core::NanoError::ResourceExhausted(_))));
+    let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let opts = JngRunOptions { threads: 1, cancel: Some(cancel), ..Default::default() };
+    assert!(matches!(open(&path, &opts), Err(nano_core::NanoError::Cancelled)));
+}
+
+#[test]
+fn bounded_source_refuses_tensors_outside_the_model() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tiny.jng");
+    write_model(&path);
+    let reader = std::sync::Arc::new(JngReader::open(&path).unwrap());
+    let cfg = jng::config_of(&reader).unwrap();
+    let mut expected = jng::expected_shapes(&cfg);
+    expected.insert("model.norm.weight".into(), vec![65]); // disagrees with the file
+    let src = jng::JngSource::bounded(reader, expected, None);
+    use nano_tensor::TensorSource;
+    assert!(src.read_f32("model.layers.0.self_attn.o_proj.weight").is_ok());
+    assert!(matches!(src.read_f32("model.norm.weight"), Err(nano_core::NanoError::Integrity(_))));
+}

@@ -19,6 +19,15 @@
 //! [`JngRunReport`] says, per tensor, which representation is used at run time and how many
 //! bytes it takes in RAM — the file size and the run-time size are different numbers
 //! (ТЗ-3 §20) and are reported separately.
+//!
+//! **Untrusted files.** A `.jng` file may come from anywhere, and several codecs expand a
+//! few bytes into a large tensor, so the payload size bounds nothing. [`open`] therefore
+//! (1) derives every tensor's shape from `config.json` and refuses a file whose tensor
+//! metadata disagrees, (2) decodes each tensor with `nano_genome::decode_bounded` limited
+//! to that expected size and refuses any encoding whose own shape differs, (3) refuses to
+//! load when the planned peak memory exceeds [`JngRunOptions::max_memory_bytes`] (by
+//! default the memory available now), and (4) checks [`JngRunOptions::cancel`] between
+//! tensors.
 
 use crate::config::ModelConfig;
 use crate::model::Model;
@@ -33,6 +42,7 @@ use nano_tensor::{DType, HfConfig, TensorInfo, TensorSource};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -46,12 +56,73 @@ pub struct JngRunOptions {
     pub threads: usize,
     pub isa: Option<nano_kernels::Isa>,
     pub layer_budget_bytes: Option<u64>,
+    /// Refuse to load when the planned peak weight memory (see [`JngRunReport::peak_bytes`])
+    /// is above this. `None`: the memory available now ([`available_memory_bytes`]); when
+    /// that is unknown (not Linux) only the per-tensor shape checks apply.
+    pub max_memory_bytes: Option<u64>,
+    /// Cooperative cancellation: set it to `true` from another thread and loading stops
+    /// with `NanoError::Cancelled` before the next tensor.
+    pub cancel: Option<Arc<AtomicBool>>,
 }
 
 impl Default for JngRunOptions {
     fn default() -> Self {
-        Self { native: true, decoded: WeightMode::Auto, threads: 0, isa: None, layer_budget_bytes: None }
+        Self {
+            native: true,
+            decoded: WeightMode::Auto,
+            threads: 0,
+            isa: None,
+            layer_budget_bytes: None,
+            max_memory_bytes: None,
+            cancel: None,
+        }
     }
+}
+
+/// `MemAvailable` from `/proc/meminfo`, bytes (`None` elsewhere or when unreadable).
+pub fn available_memory_bytes() -> Option<u64> {
+    let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+    let line = text.lines().find(|l| l.starts_with("MemAvailable:"))?;
+    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    kib.checked_mul(1024)
+}
+
+fn check_cancel(cancel: &Option<Arc<AtomicBool>>) -> NanoResult<()> {
+    match cancel {
+        Some(c) if c.load(Ordering::Relaxed) => Err(NanoError::Cancelled),
+        _ => Ok(()),
+    }
+}
+
+/// Every tensor the runtime may read, with the shape `cfg` implies (biases and the untied
+/// head are optional in a file; tensors not listed here are never read).
+pub fn expected_shapes(cfg: &ModelConfig) -> HashMap<String, Vec<u64>> {
+    let (h, v) = (cfg.hidden as u64, cfg.vocab as u64);
+    let mut m = HashMap::new();
+    m.insert("model.embed_tokens.weight".to_string(), vec![v, h]);
+    m.insert("lm_head.weight".to_string(), vec![v, h]);
+    m.insert("model.norm.weight".to_string(), vec![h]);
+    let (q, kv, ff) = (cfg.q_dim() as u64, cfg.kv_dim() as u64, cfg.intermediate as u64);
+    for i in 0..cfg.layers {
+        let p = format!("model.layers.{i}.");
+        for (suffix, out, inp) in [
+            ("self_attn.q_proj", q, h),
+            ("self_attn.k_proj", kv, h),
+            ("self_attn.v_proj", kv, h),
+            ("self_attn.o_proj", h, q),
+            ("mlp.gate_proj", ff, h),
+            ("mlp.up_proj", ff, h),
+            ("mlp.down_proj", h, ff),
+        ] {
+            m.insert(format!("{p}{suffix}.weight"), vec![out, inp]);
+            m.insert(format!("{p}{suffix}.bias"), vec![out]);
+        }
+        m.insert(format!("{p}input_layernorm.weight"), vec![h]);
+        m.insert(format!("{p}post_attention_layernorm.weight"), vec![h]);
+        m.insert(format!("{p}self_attn.q_norm.weight"), vec![cfg.head_dim as u64]);
+        m.insert(format!("{p}self_attn.k_norm.weight"), vec![cfg.head_dim as u64]);
+    }
+    m
 }
 
 /// How one tensor is held at run time.
@@ -83,6 +154,10 @@ pub struct JngRunReport {
     pub decoded_tensors: usize,
     /// Planned weight bytes in RAM (all matrices in their run-time formats + vectors).
     pub runtime_weight_bytes: u64,
+    /// Planned peak weight memory while loading: the weights that stay in RAM (all of
+    /// them, or with a layer budget the resident tensors + the budget) plus the largest
+    /// f32 buffer a decode needs. Compared with [`JngRunOptions::max_memory_bytes`].
+    pub peak_bytes: u64,
     pub open_seconds: f64,
 }
 
@@ -162,6 +237,10 @@ pub fn repack(enc: &Encoded) -> NanoResult<Option<Matrix>> {
 pub struct JngSource {
     reader: Arc<JngReader>,
     last: Mutex<Option<(String, Arc<Vec<f32>>)>>,
+    /// Shapes the decoder may produce (`None`: any shape up to the crate-wide bound —
+    /// only for trusted files).
+    expected: Option<HashMap<String, Vec<u64>>>,
+    cancel: Option<Arc<AtomicBool>>,
 }
 
 impl std::fmt::Debug for JngSource {
@@ -171,8 +250,41 @@ impl std::fmt::Debug for JngSource {
 }
 
 impl JngSource {
+    /// A source for a trusted file (shapes bounded only by the crate-wide decode limit).
     pub fn new(reader: Arc<JngReader>) -> Self {
-        Self { reader, last: Mutex::new(None) }
+        Self { reader, last: Mutex::new(None), expected: None, cancel: None }
+    }
+
+    /// A source for an untrusted file: only tensors in `expected` can be decoded, and only
+    /// with exactly that shape (checked before anything is allocated).
+    pub fn bounded(
+        reader: Arc<JngReader>,
+        expected: HashMap<String, Vec<u64>>,
+        cancel: Option<Arc<AtomicBool>>,
+    ) -> Self {
+        Self { reader, last: Mutex::new(None), expected: Some(expected), cancel }
+    }
+
+    /// Read `name`'s encoding and check it against the expected shape.
+    fn encoded(&self, name: &str) -> NanoResult<(Encoded, u64)> {
+        check_cancel(&self.cancel)?;
+        let enc = self.reader.read_encoded(name)?;
+        let limit = match &self.expected {
+            None => nano_genome::linalg::MAX_DECODE_NUMEL,
+            Some(map) => {
+                let want =
+                    map.get(name).ok_or_else(|| NanoError::Integrity(format!("{name}: not a tensor of this model")))?;
+                if enc.shape != *want {
+                    return Err(NanoError::Integrity(format!(
+                        "{name}: encoded shape {:?}, expected {want:?}",
+                        enc.shape
+                    )));
+                }
+                nano_tensor::numel(want)
+            }
+        };
+        nano_genome::check_bounded(&enc, limit)?;
+        Ok((enc, limit))
     }
 
     fn decoded(&self, name: &str) -> NanoResult<Arc<Vec<f32>>> {
@@ -183,7 +295,13 @@ impl JngSource {
             return Ok(v.clone());
         }
         *g = None; // release the previous tensor before decoding the next one
-        let v = Arc::new(self.reader.decode_f32(name)?);
+        let (enc, limit) = self.encoded(name)?;
+        let shared = if all_refs_empty(&enc) {
+            Arc::new(nano_genome::SharedStore::default())
+        } else {
+            self.reader.shared_store()?
+        };
+        let v = Arc::new(nano_genome::decode_bounded(&enc, &shared, limit)?);
         *g = Some((name.to_string(), v.clone()));
         Ok(v)
     }
@@ -205,6 +323,12 @@ impl TensorSource for JngSource {
     fn read_rows_f32(&self, name: &str, row_start: u64, rows: u64) -> NanoResult<Vec<f32>> {
         let meta = self.reader.tensor(name)?;
         if meta.codec == nano_genome::raw::CODEC && meta.corrections == 0 {
+            check_cancel(&self.cancel)?;
+            if let Some(want) = self.expected.as_ref().map(|m| m.get(name))
+                && want != Some(&meta.shape)
+            {
+                return Err(NanoError::Integrity(format!("{name}: shape {:?}, expected {want:?}", meta.shape)));
+            }
             return self.reader.read_rows_f32(name, row_start, rows);
         }
         let cols = match meta.shape.len() {
@@ -221,11 +345,17 @@ impl TensorSource for JngSource {
     }
 }
 
+/// `true` if neither `e` nor any correction in its chain references a shared dictionary.
+fn all_refs_empty(e: &Encoded) -> bool {
+    e.shared_refs.is_empty() && e.correction.as_deref().is_none_or(all_refs_empty)
+}
+
 /// [`NativeWeights`] over a `.jng` set: repacks the tensors listed in `plans`.
 #[derive(Debug)]
 struct Repacker {
     reader: Arc<JngReader>,
     plans: HashMap<String, Format>,
+    cancel: Option<Arc<AtomicBool>>,
 }
 
 impl NativeWeights for Repacker {
@@ -233,6 +363,7 @@ impl NativeWeights for Repacker {
         if !self.plans.contains_key(name) {
             return Ok(None);
         }
+        check_cancel(&self.cancel)?;
         let enc = self.reader.read_encoded(name)?;
         if enc.shape != [rows as u64, cols as u64] {
             return Err(NanoError::Integrity(format!("{name}: shape {:?}", enc.shape)));
@@ -267,9 +398,33 @@ pub fn open(path: &Path, opts: &JngRunOptions) -> NanoResult<(Model, JngRunRepor
     let started = Instant::now();
     let reader = Arc::new(JngReader::open(path)?);
     let cfg = config_of(&reader)?;
+    let expected = expected_shapes(&cfg);
     let mut plans = HashMap::new();
     let mut tensors = Vec::new();
+    // The largest f32 buffer one decode needs (decoded tensors are converted after it).
+    let mut largest_decode = 0u64;
+    let mut resident = 0u64; // embeddings, head, final norm: in RAM even with a layer budget
     for meta in reader.tensors() {
+        check_cancel(&opts.cancel)?;
+        let Some(want) = expected.get(&meta.name) else {
+            // Never read by the runtime; its metadata is not trusted for any size either.
+            tensors.push(TensorPlan {
+                name: meta.name.clone(),
+                codec: meta.codec.clone(),
+                file_bits: meta.effective_bits,
+                runtime: "unused (not part of the model graph)".into(),
+                native: false,
+                decoded_because: None,
+                runtime_bytes: 0,
+            });
+            continue;
+        };
+        if meta.shape != *want {
+            return Err(NanoError::Integrity(format!(
+                "{}: shape {:?} in the file, config.json implies {want:?}",
+                meta.name, meta.shape
+            )));
+        }
         let is_matrix = meta.shape.len() == 2;
         let tied_copy = cfg.tie_embeddings && meta.name == "lm_head.weight";
         let (runtime, native, because, bytes) = if !is_matrix {
@@ -296,6 +451,14 @@ pub fn open(path: &Path, opts: &JngRunOptions) -> NanoResult<(Model, JngRunRepor
             }
         };
         let skipped = tied_copy; // HF semantics: a tied head is the embedding table
+        if !skipped {
+            if !native {
+                largest_decode = largest_decode.max(4 * nano_tensor::numel(&meta.shape));
+            }
+            if !meta.name.starts_with("model.layers.") {
+                resident = resident.saturating_add(bytes);
+            }
+        }
         tensors.push(TensorPlan {
             name: meta.name.clone(),
             codec: meta.codec.clone(),
@@ -310,9 +473,24 @@ pub fn open(path: &Path, opts: &JngRunOptions) -> NanoResult<(Model, JngRunRepor
     let native_tensors = report_tensors.iter().filter(|t| t.native).count();
     let decoded_tensors =
         report_tensors.iter().filter(|t| !t.native && t.runtime_bytes > 0 && t.runtime != "f32-vector").count();
-    let runtime_weight_bytes = report_tensors.iter().map(|t| t.runtime_bytes).sum();
-    let source: Arc<dyn TensorSource> = Arc::new(JngSource::new(reader.clone()));
-    let native: Arc<dyn NativeWeights> = Arc::new(Repacker { reader: reader.clone(), plans });
+    let runtime_weight_bytes: u64 = report_tensors.iter().map(|t| t.runtime_bytes).fold(0, u64::saturating_add);
+    let kept = match opts.layer_budget_bytes {
+        Some(b) => runtime_weight_bytes.min(resident.saturating_add(b)),
+        None => runtime_weight_bytes,
+    };
+    let peak_bytes = kept.saturating_add(largest_decode);
+    if let Some(limit) = opts.max_memory_bytes.or_else(available_memory_bytes)
+        && peak_bytes > limit
+    {
+        return Err(NanoError::ResourceExhausted(format!(
+            "loading needs ≈{} MiB of weight memory (config.json shapes), the limit is {} MiB",
+            peak_bytes >> 20,
+            limit >> 20
+        )));
+    }
+    let source: Arc<dyn TensorSource> = Arc::new(JngSource::bounded(reader.clone(), expected, opts.cancel.clone()));
+    let native: Arc<dyn NativeWeights> =
+        Arc::new(Repacker { reader: reader.clone(), plans, cancel: opts.cancel.clone() });
     let load = LoadOptions {
         weights: opts.decoded,
         embeddings: Some(opts.decoded),
@@ -331,6 +509,7 @@ pub fn open(path: &Path, opts: &JngRunOptions) -> NanoResult<(Model, JngRunRepor
             native_tensors,
             decoded_tensors,
             runtime_weight_bytes,
+            peak_bytes,
             open_seconds: started.elapsed().as_secs_f64(),
         },
     ))
