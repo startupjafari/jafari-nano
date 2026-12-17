@@ -55,6 +55,15 @@ nano-runtime.workspace = true
 fs4.workspace = true
 # URL host keys for hub tokens (reqwest is already the HTTP client of the workspace).
 reqwest.workspace = true
+# Agents and MCP (ТЗ-3 §23): protocol types and dispatcher, the `calculate` tool
+# (Algorithmic Engine), agent/run storage in nano.db, in-process tool calls through the
+# route table (`tower::ServiceExt::oneshot`; already built by axum with `util`), the
+# `current_time` tool (jiff with the same features as nano-algo: no new crate).
+nano-mcp.workspace = true
+nano-algo.workspace = true
+rusqlite.workspace = true
+tower = { version = "0.5", default-features = false, features = ["util"] }
+jiff = { version = "1.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
 
 [dev-dependencies]
 # `tls`: installs the rustls provider that nano-infer's default `tls` feature requires

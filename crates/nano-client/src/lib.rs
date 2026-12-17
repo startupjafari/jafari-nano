@@ -636,6 +636,86 @@ impl NanoClient {
         self.post(&format!("/api/v1/jobs/{}/cancel", encode_segment(id)), &serde_json::json!({})).await
     }
 
+    // --------------------------------------------------------------- agents / MCP
+
+    /// `GET /api/v1/tools`.
+    pub async fn tools(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/tools").await
+    }
+
+    /// `GET /api/v1/agents`.
+    pub async fn agents(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/agents").await
+    }
+
+    /// `POST /api/v1/agents/{id}/runs` with `stream: false`: the finished run.
+    pub async fn run_agent(&self, id: &str, input: &str) -> ClientResult<serde_json::Value> {
+        self.post(
+            &format!("/api/v1/agents/{}/runs", encode_segment(id)),
+            &serde_json::json!({ "input": input, "stream": false }),
+        )
+        .await
+    }
+
+    /// `GET /api/v1/mcp`: connection info of the MCP server.
+    pub async fn mcp_info(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/mcp").await
+    }
+
+    /// One MCP message to the daemon's Streamable HTTP endpoint (`POST /mcp`). HTTP errors
+    /// with a JSON-RPC body are returned as replies (the caller forwards them); only
+    /// transport failures are `Err`.
+    pub async fn mcp_post(
+        &self,
+        message: &serde_json::Value,
+        session: Option<&str>,
+        protocol: Option<&str>,
+    ) -> ClientResult<McpReply> {
+        let mut rb = self
+            .request(Method::POST, "/mcp")
+            .header(reqwest::header::ACCEPT, "application/json, text/event-stream")
+            .json(message);
+        if let Some(s) = session {
+            rb = rb.header("mcp-session-id", s);
+        }
+        if let Some(p) = protocol {
+            rb = rb.header("mcp-protocol-version", p);
+        }
+        let resp = rb.send().await.map_err(|e| ClientError::from_reqwest(e, &self.base))?;
+        let status = resp.status().as_u16();
+        let session_id = resp.headers().get("mcp-session-id").and_then(|v| v.to_str().ok()).map(str::to_string);
+        let sse = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|c| c.starts_with("text/event-stream"));
+        let bytes = resp.bytes().await.map_err(|e| ClientError::from_reqwest(e, &self.base))?;
+        let body = if sse {
+            // The last `data:` event that is a JSON-RPC response.
+            String::from_utf8_lossy(&bytes)
+                .lines()
+                .filter_map(|l| l.strip_prefix("data:"))
+                .filter_map(|d| serde_json::from_str::<serde_json::Value>(d.trim()).ok())
+                .rfind(|v| v.get("id").is_some() && (v.get("result").is_some() || v.get("error").is_some()))
+        } else if bytes.is_empty() {
+            None
+        } else {
+            serde_json::from_slice(&bytes).ok()
+        };
+        Ok(McpReply { status, session_id, body })
+    }
+
+    /// `DELETE /mcp`: end an MCP session.
+    pub async fn mcp_delete(&self, session: &str) -> ClientResult<u16> {
+        let resp = self
+            .request(Method::DELETE, "/mcp")
+            .header("mcp-session-id", session)
+            .send()
+            .await
+            .map_err(|e| ClientError::from_reqwest(e, &self.base))?;
+        Ok(resp.status().as_u16())
+    }
+
     /// Poll a job until it is final (`succeeded`, `failed`, `cancelled`) or `timeout`.
     pub async fn wait_job(&self, id: &str, poll: Duration, timeout: Option<Duration>) -> ClientResult<Job> {
         let start = std::time::Instant::now();
