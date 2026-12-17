@@ -106,7 +106,9 @@ async fn hf_details_card_plan_and_resolve() {
     let bpw = v.bits_per_weight.unwrap();
     assert!((16.0..16.01).contains(&bpw), "{bpw}");
     let req = card.requirements("safetensors:BF16", Some(8192)).unwrap();
-    assert_eq!(req.kv_cache_bytes, Some(2 * 30 * 3 * 64 * 2 * 8192));
+    // Runs on the Jafari runtime: f32 KV cache.
+    assert_eq!(req.kv_cache_bytes, Some(2 * 30 * 3 * 64 * 4 * 8192));
+    assert_eq!(req.kv_bytes_per_element, 4);
 
     let plan = plan_download(&d, &card, &PlanRequest::default()).unwrap();
     let paths: Vec<&str> = plan.files.iter().map(|f| f.path.as_str()).collect();
@@ -395,12 +397,8 @@ async fn bucket_listing_with_pagination() {
         _ => Resp::status(404),
     })
     .await;
-    let src = Bucket::new(BucketConfig {
-        endpoint: s.url(),
-        token: Some(Token::new("jst_SECRET")),
-        http: Default::default(),
-    })
-    .unwrap();
+    let src = Bucket::new(BucketConfig { token: Some(Token::new("jst_SECRET")), ..BucketConfig::anonymous(s.url()) })
+        .unwrap();
     let d = src.details("models/tiny", None).await.unwrap();
     let paths: Vec<&str> = d.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, ["config.json", "tiny-Q4_K_M.gguf"]);
@@ -431,4 +429,117 @@ async fn hub_caches_details_and_search() {
     hub.search(SourceKind::HuggingFace, &q).await.unwrap();
     assert_eq!(s.requests().iter().filter(|r| r.path == "/api/models").count(), 2);
     assert_eq!(hub.search(SourceKind::GitHub, &q).await.unwrap_err().code(), "not_found");
+}
+
+// ------------------------------------------------------------------ S3 SigV4
+
+const AK: &str = "AKIAJAFARITEST";
+const SK: &str = "wJalrXUtnFEMI/K7MDENG/bPxRfiCYTESTKEY";
+
+fn creds() -> S3Credentials {
+    S3Credentials { access_key_id: AK.into(), secret_access_key: Token::new(SK), session_token: None }
+}
+
+/// What a fake S3 server checks: the signature recomputed from the request *as received*
+/// (path, query, headers), so a mismatch between what the client signed and what it sent
+/// (host/port, encoding of the key or the query) fails.
+fn s3_verified(r: &Req) -> bool {
+    use nano_hub::sigv4::{CanonicalRequest, SigV4, query_pairs};
+    let host = r.headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or_default().to_string();
+    let q = if r.query.is_empty() { String::new() } else { format!("?{}", r.query) };
+    let url = reqwest::Url::parse(&format!("http://{host}{}{q}", r.path)).unwrap();
+    let sig = SigV4::new(creds(), "us-east-1", "s3");
+    if let Some(auth) = r.auth() {
+        // Header signing.
+        let Some(rest) = auth.strip_prefix("AWS4-HMAC-SHA256 ") else { return false };
+        let field = |name: &str| {
+            rest.split(", ").find_map(|p| p.strip_prefix(&format!("{name}="))).unwrap_or_default().to_string()
+        };
+        if !field("Credential").starts_with(&format!("{AK}/")) {
+            return false;
+        }
+        let signed = field("SignedHeaders");
+        let values: Vec<(String, String)> = signed
+            .split(';')
+            .map(|h| (h.to_string(), r.headers.get(h).and_then(|v| v.to_str().ok()).unwrap_or_default().to_string()))
+            .collect();
+        let hs: Vec<(&str, &str)> = values.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+        let payload = r.headers.get("x-amz-content-sha256").and_then(|v| v.to_str().ok()).unwrap_or_default();
+        let date = r.headers.get("x-amz-date").and_then(|v| v.to_str().ok()).unwrap_or_default();
+        let req = CanonicalRequest::new(r.method.as_str(), &url, &hs, payload);
+        return sig.signature(&req, date) == field("Signature");
+    }
+    // Presigned URL.
+    let mut pairs = query_pairs(&url);
+    let Some(i) = pairs.iter().position(|(k, _)| k == "X-Amz-Signature") else { return false };
+    let given = pairs.remove(i).1;
+    let date = pairs.iter().find(|(k, _)| k == "X-Amz-Date").map(|(_, v)| v.clone()).unwrap_or_default();
+    let req = CanonicalRequest::with_query(
+        r.method.as_str(),
+        &url,
+        &pairs,
+        &[("host", &host)],
+        nano_hub::sigv4::UNSIGNED_PAYLOAD,
+    );
+    sig.signature(&req, &date) == given
+}
+
+#[tokio::test]
+async fn bucket_sigv4_listing_reads_and_presigned_downloads() {
+    let s = Server::start(|r| {
+        if !s3_verified(r) {
+            return Resp::text(403, "<Error><Code>SignatureDoesNotMatch</Code></Error>");
+        }
+        match r.path.as_str() {
+            "/models" if r.param("list-type") == ["2"] && r.param("prefix") == ["tiny v1/"] => Resp::text(
+                200,
+                "<ListBucketResult><IsTruncated>false</IsTruncated>\
+                 <Contents><Key>tiny v1/config.json</Key><Size>2</Size></Contents>\
+                 <Contents><Key>tiny v1/w+eights (1).gguf</Key><Size>1000</Size></Contents></ListBucketResult>",
+            ),
+            "/models/tiny v1/config.json" => Resp::json("{}"),
+            "/models/tiny v1/w+eights (1).gguf" => Resp::text(200, "GGUF"),
+            _ => Resp::status(404),
+        }
+    })
+    .await;
+    let mut cfg = BucketConfig::anonymous(s.url());
+    cfg.s3 = Some(S3Auth { credentials: creds(), region: "us-east-1".into(), presign_expiry: DEFAULT_PRESIGN_EXPIRY });
+    let src = Bucket::new(cfg).unwrap();
+    let d = src.details("models/tiny v1", None).await.unwrap();
+    assert!(d.private);
+    let paths: Vec<&str> = d.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(paths, ["config.json", "w+eights (1).gguf"]);
+    let reqs = s.requests();
+    assert!(reqs.iter().all(|r| r.auth().is_some_and(|a| a.starts_with("AWS4-HMAC-SHA256 "))), "header-signed");
+    // (The fixture server records decoded paths.)
+    assert_eq!(reqs.iter().filter(|r| r.path == "/models/tiny v1/config.json").count(), 1, "config read, signed");
+
+    // Download: the stored URL is unsigned; the signer presigns it per request.
+    let f = src.remote_file(&d, "w+eights (1).gguf").unwrap();
+    assert!(!f.requires_auth && !f.url.contains("X-Amz"), "{}", f.url);
+    let signer = src.signer().unwrap();
+    let url = reqwest::Url::parse(&f.url).unwrap();
+    let signed = signer.presign_get(&url).unwrap();
+    let body = reqwest::get(signed.clone()).await.unwrap();
+    assert_eq!(body.status(), 200);
+    assert_eq!(body.text().await.unwrap(), "GGUF");
+    // A tampered signature, or the unsigned URL, is refused by the server.
+    let bad = reqwest::Url::parse(&signed.as_str().replace("X-Amz-Expires=900", "X-Amz-Expires=901")).unwrap();
+    assert_eq!(reqwest::get(bad).await.unwrap().status(), 403);
+    assert_eq!(reqwest::get(url).await.unwrap().status(), 403);
+    // Errors and Debug never carry the secret.
+    assert!(!format!("{src:?} {signer:?}").contains(SK));
+}
+
+#[tokio::test]
+async fn bucket_wrong_secret_is_permission_denied() {
+    let s = Server::start(|r| if s3_verified(r) { Resp::status(500) } else { Resp::text(403, "denied") }).await;
+    let mut cfg = BucketConfig::anonymous(s.url());
+    let mut c = creds();
+    c.secret_access_key = Token::new("not-the-secret");
+    cfg.s3 = Some(S3Auth { credentials: c, region: "us-east-1".into(), presign_expiry: DEFAULT_PRESIGN_EXPIRY });
+    let e = Bucket::new(cfg).unwrap().details("models/x", None).await.unwrap_err();
+    assert_eq!(e.code(), "permission_denied");
+    assert!(!e.to_string().contains("not-the-secret"));
 }

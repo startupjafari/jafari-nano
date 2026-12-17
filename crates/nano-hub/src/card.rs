@@ -79,10 +79,19 @@ pub struct Variant {
 pub struct Requirements {
     pub variant: String,
     pub context: u64,
+    /// Weights in RAM on `runner` (the Jafari runtime holds f16 weights as f32).
     pub weights_bytes: u64,
-    /// f16 KV cache for `context` tokens (`HfConfig::kv_bytes_per_token(2)`); `None` when
-    /// the config is unknown.
+    /// KV cache for `context` tokens in the runner's element type; `None` when the config
+    /// is unknown.
     pub kv_cache_bytes: Option<u64>,
+    /// Runtime the estimate is for: `llama_cpp` for GGUF, `nano_runtime` for float
+    /// safetensors of a supported architecture, `None` when neither runs the variant as is
+    /// (a GGUF conversion for llama.cpp is then assumed).
+    #[serde(default)]
+    pub runner: Option<Runner>,
+    /// KV element size: 4 on the Jafari runtime (f32 KV cache), 2 on llama.cpp (f16).
+    #[serde(default)]
+    pub kv_bytes_per_element: u64,
     /// Heuristic: [`OVERHEAD_FIXED_BYTES`] + [`OVERHEAD_PERCENT`] % of the weights.
     pub overhead_bytes: u64,
     /// weights + KV (0 if unknown) + overhead.
@@ -248,18 +257,40 @@ impl ModelCard {
             .ok_or_else(|| NanoError::NotApplicable { reason: format!("size of variant {variant} is unknown") })?;
         let context =
             context.unwrap_or_else(|| self.context_length.map_or(DEFAULT_CONTEXT, |c| c.min(DEFAULT_CONTEXT)));
-        let kv = self.kv_bytes_per_token_f16.map(|b| b.saturating_mul(context));
-        let overhead = OVERHEAD_FIXED_BYTES.saturating_add(weights / 100 * OVERHEAD_PERCENT);
+        let runner = self.runner_for(v);
+        // KV element: the Jafari runtime keeps K/V in f32, llama-server in f16 (its default
+        // cache type).
+        let kv_elem: u64 = if runner == Some(Runner::NanoRuntime) { 4 } else { 2 };
+        let kv = self.kv_bytes_per_token_f16.map(|b| (b / 2).saturating_mul(kv_elem).saturating_mul(context));
+        // The Jafari runtime keeps bf16 matrices as bf16 and widens other floats (f16) to f32.
+        let ram_weights = match (runner, v.quantization.as_deref()) {
+            (Some(Runner::NanoRuntime), Some(q)) if q.eq_ignore_ascii_case("f16") => weights.saturating_mul(2),
+            _ => weights,
+        };
+        let overhead = OVERHEAD_FIXED_BYTES.saturating_add(ram_weights / 100 * OVERHEAD_PERCENT);
         Ok(Requirements {
             variant: v.id.clone(),
             context,
-            weights_bytes: weights,
+            weights_bytes: ram_weights,
             kv_cache_bytes: kv,
+            runner,
+            kv_bytes_per_element: kv_elem,
             overhead_bytes: overhead,
-            ram_bytes: weights.saturating_add(kv.unwrap_or(0)).saturating_add(overhead),
+            ram_bytes: ram_weights.saturating_add(kv.unwrap_or(0)).saturating_add(overhead),
             disk_bytes: weights,
             method: "estimate".into(),
         })
+    }
+
+    /// The runtime that would run `v` as downloaded.
+    pub fn runner_for(&self, v: &Variant) -> Option<Runner> {
+        match v.format {
+            StorageFormat::Gguf => Some(Runner::LlamaCpp),
+            StorageFormat::Safetensors if v.float_weights && self.runnable_by.contains(&Runner::NanoRuntime) => {
+                Some(Runner::NanoRuntime)
+            }
+            _ => None,
+        }
     }
 }
 
@@ -500,6 +531,30 @@ mod tests {
     }
 
     #[test]
+    fn kv_estimate_follows_the_runner() {
+        let mut d = ModelDetails::new(SourceKind::Local, "/m", "local");
+        d.files = vec![
+            file("model.safetensors", 400),
+            file("m-Q4_K_M.gguf", 100),
+            file("config.json", 1),
+            file("tokenizer.json", 1),
+        ];
+        d.config =
+            Some(nano_tensor::HfConfig::from_json(include_str!("../tests/fixtures/hf_config_smollm2.json")).unwrap());
+        let c = ModelCard::from_details(&d);
+        let kv_f16 = c.kv_bytes_per_token_f16.unwrap();
+        let g = c.requirements("gguf:Q4_K_M", Some(1000)).unwrap();
+        assert_eq!(
+            (g.runner, g.kv_bytes_per_element, g.kv_cache_bytes),
+            (Some(Runner::LlamaCpp), 2, Some(kv_f16 * 1000))
+        );
+        let st = c.variants.iter().find(|v| v.format == StorageFormat::Safetensors).unwrap().id.clone();
+        let n = c.requirements(&st, Some(1000)).unwrap();
+        assert_eq!((n.runner, n.kv_bytes_per_element), (Some(Runner::NanoRuntime), 4));
+        assert_eq!(n.kv_cache_bytes, Some(kv_f16 * 2 * 1000), "f32 KV is twice llama.cpp's f16");
+    }
+
+    #[test]
     fn safetensors_card_from_config() {
         let mut d = ModelDetails::new(SourceKind::Local, "/m", "local");
         d.files = vec![
@@ -521,7 +576,9 @@ mod tests {
         assert!(c.optimizable && c.has_tokenizer && c.has_config);
         assert_eq!(c.merge_family.as_deref(), Some("LlamaForCausalLM:h576:l30:v49152"));
         let r = c.requirements("safetensors:BF16", Some(2048)).unwrap();
-        assert_eq!(r.kv_cache_bytes, Some(2 * 30 * 3 * 64 * 2 * 2048));
+        // The Jafari runtime runs it and keeps the KV cache in f32: 2 · layers · kv_dim · 4.
+        assert_eq!((r.runner, r.kv_bytes_per_element), (Some(Runner::NanoRuntime), 4));
+        assert_eq!(r.kv_cache_bytes, Some(2 * 30 * 3 * 64 * 4 * 2048));
         assert_eq!(r.ram_bytes, 201 + r.kv_cache_bytes.unwrap() + OVERHEAD_FIXED_BYTES + 201 / 100 * 5);
         assert!(c.requirements("nope", None).is_err());
     }
