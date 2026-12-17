@@ -237,6 +237,32 @@ async fn auth_and_missing_files_fail_fast() {
     assert_eq!(e.srv.seen("nope").len(), 1, "no retries on 404");
 }
 
+/// Presigned URLs carry their signature in the query; reqwest puts the full URL into its
+/// error text. Neither may reach the job record (API, SSE, logs, downloads.db).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn errors_never_carry_url_signatures() {
+    let e = env().await;
+    let mgr = DownloadManager::open(&e.db, cfg()).unwrap();
+    let missing = format!("{}?X-Amz-Signature=topsecret404", e.srv.url("nope"));
+    let id = mgr.enqueue(req(&e.dest, vec![FileRequest::new(missing, "n.bin")])).unwrap();
+    let rec = wait_state(&mgr, &id, JobState::Failed).await;
+    let err = rec.error.clone().unwrap();
+    assert!(err.contains("HTTP 404") && !err.contains("topsecret404"), "{err}");
+    assert!(rec.files.iter().all(|f| !f.error.as_deref().unwrap_or("").contains("topsecret404")));
+
+    // Transport error (connection refused): reqwest's message names the URL.
+    let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = closed.local_addr().unwrap().port();
+    drop(closed);
+    let url = format!("http://127.0.0.1:{port}/f/x.bin?sig=topsecretTCP");
+    let dest2 = e.dest.with_file_name("m2");
+    let id = mgr.enqueue(req(&dest2, vec![FileRequest::new(url, "x.bin")])).unwrap();
+    let rec = wait_state(&mgr, &id, JobState::Failed).await;
+    let err = rec.error.clone().unwrap();
+    assert!(!err.contains("topsecretTCP"), "{err}");
+    assert!(rec.files.iter().all(|f| !f.error.as_deref().unwrap_or("").contains("topsecretTCP")), "{rec:#?}");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn bearer_token_is_sent_but_never_persisted() {
     let e = env().await;

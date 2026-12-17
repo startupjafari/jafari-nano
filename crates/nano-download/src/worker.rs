@@ -349,7 +349,9 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
                  (supply a valid access token and accept the model's terms on the hub)"
             )));
         }
-        404 | 410 => return Err(Fail::fatal(format!("HTTP {status}: file not found at {}", t.url))),
+        404 | 410 => {
+            return Err(Fail::fatal(format!("HTTP {status}: file not found at {}", paths::redact_url(&t.url))));
+        }
         408 | 429 | 500..=599 => {
             return Err(Fail::Transient { msg: format!("HTTP {status}"), retry_after: retry_after(headers) });
         }
@@ -414,7 +416,9 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
         };
         let chunk = match item {
             None => break Ok(()),
-            Some(Err(e)) => break Err(Fail::transient(format!("download interrupted: {}", error_chain(&e)))),
+            Some(Err(e)) => {
+                break Err(Fail::transient(format!("download interrupted: {}", error_chain(&e.without_url()))));
+            }
             Some(Ok(chunk)) => chunk,
         };
         if let Some(limit) = limit
@@ -439,6 +443,13 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
             t.live.store(p.offset, Ordering::Relaxed);
         }
         if last_checkpoint.elapsed() >= checkpoint_every {
+            // Without a known size nothing above bounds the body: a server that streams
+            // forever would fill the volume. Keep the free-space margin while streaming.
+            if limit.is_none()
+                && let Err(f) = unknown_size_guard(&t.dest_dir, inner.cfg.free_space_margin)
+            {
+                break Err(f);
+            }
             if let Err(e) = flush_sync(&mut w).await {
                 break Err(Fail::fatal(format!("cannot write {}: {e}", part.display())));
             }
@@ -463,6 +474,15 @@ async fn attempt(inner: &Inner, t: &FileTask, part: &Path, p: &mut Progress) -> 
     Ok(())
 }
 
+/// A body of unknown size stops (and its temp file goes) once the destination volume
+/// gets below the free-space margin.
+fn unknown_size_guard(dest: &Path, margin: u64) -> Result<(), Fail> {
+    space::ensure_free(dest, 0, margin).map_err(|e| Fail::Fatal {
+        msg: format!("the server sent a body of unknown size and the disk is filling up: {e}"),
+        delete_part: true,
+    })
+}
+
 async fn flush_sync(w: &mut tokio::io::BufWriter<tokio::fs::File>) -> std::io::Result<()> {
     w.flush().await?;
     w.get_ref().sync_data().await
@@ -476,9 +496,15 @@ fn backoff(base: Duration, attempt: u32) -> Duration {
 }
 
 /// Transport errors are retried, except a malformed request or a redirect loop.
+///
+/// `reqwest::Error`'s `Display` ends with `for url (<full URL>)` — the URL after
+/// redirects, i.e. often a signed CDN or presigned object-store URL. The message is
+/// stored in the job, sent to API clients and logged, so the URL is cut off here.
 fn classify(e: reqwest::Error) -> Fail {
+    let (builder, redirect) = (e.is_builder(), e.is_redirect());
+    let e = e.without_url();
     let msg = error_chain(&e);
-    if e.is_builder() || e.is_redirect() { Fail::fatal(msg) } else { Fail::transient(msg) }
+    if builder || redirect { Fail::fatal(msg) } else { Fail::transient(msg) }
 }
 
 /// `Display` of an error and its sources, bounded.
@@ -578,10 +604,14 @@ async fn ensure_inside(dest: &Path, path: &Path) -> Result<(), String> {
     let parent = path.parent().ok_or_else(|| format!("{} has no parent directory", path.display()))?;
     let real =
         tokio::fs::canonicalize(parent).await.map_err(|e| format!("cannot resolve {}: {e}", parent.display()))?;
-    if real.starts_with(dest) {
-        Ok(())
-    } else {
-        Err(format!("{} resolves outside the destination directory (symlink?)", path.display()))
+    if !real.starts_with(dest) {
+        return Err(format!("{} resolves outside the destination directory (symlink?)", path.display()));
+    }
+    // The file itself: opening `x.part` → `/home/u/.bashrc` would truncate and overwrite
+    // the link's target.
+    match tokio::fs::symlink_metadata(path).await {
+        Ok(m) if m.file_type().is_symlink() => Err(format!("{} is a symbolic link", path.display())),
+        _ => Ok(()),
     }
 }
 
@@ -619,6 +649,31 @@ mod tests {
         assert!(d1 >= Duration::from_millis(75) && d1 <= Duration::from_millis(125), "{d1:?}");
         assert!(d4 >= Duration::from_millis(600) && d4 <= Duration::from_millis(1000), "{d4:?}");
         let _ = backoff(b, u32::MAX);
+    }
+
+    #[test]
+    fn unknown_size_guard_keeps_the_margin() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(unknown_size_guard(dir.path(), 0).is_ok());
+        match unknown_size_guard(dir.path(), u64::MAX / 2) {
+            Err(Fail::Fatal { msg, delete_part }) => assert!(delete_part && msg.contains("unknown size"), "{msg}"),
+            _ => panic!("a full volume must stop the download"),
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn temp_file_symlink_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().canonicalize().unwrap().join("dest");
+        std::fs::create_dir_all(&dest).unwrap();
+        let victim = dir.path().join("victim");
+        std::fs::write(&victim, "keep").unwrap();
+        let part = dest.join("x.part");
+        std::os::unix::fs::symlink(&victim, &part).unwrap();
+        assert!(ensure_inside(&dest, &part).await.unwrap_err().contains("symbolic link"));
+        assert!(ensure_inside(&dest, &dest.join("y.part")).await.is_ok());
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep");
     }
 
     #[test]
