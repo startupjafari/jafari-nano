@@ -182,7 +182,7 @@ fn not_found_kind(msg: &str) -> &'static str {
 /// are identical in client and in-process mode.
 pub fn from_client(e: ClientError) -> NanoError {
     match e {
-        ClientError::Api { code, message, retry_after_secs, .. } => match code.as_str() {
+        ClientError::Api { status, code, message, retry_after_secs, .. } => match code.as_str() {
             "invalid_input" | "not_applicable" => {
                 NanoError::InvalidInput(strip(&message, "invalid input: ").to_string())
             }
@@ -199,11 +199,15 @@ pub fn from_client(e: ClientError) -> NanoError {
             // A license decision, not an access problem: the message already says what to do.
             "license_confirmation_required" => NanoError::PermissionDenied(message),
             "permission_denied" if message.starts_with("license ") => NanoError::PermissionDenied(message),
-            "permission_denied" => NanoError::PermissionDenied(err!(
+            // Only a missing or rejected API key (401) is fixed by setting one; other refusals
+            // (gated upstream repositories, paths outside the allowed dirs, admin-only routes)
+            // already say what to do.
+            "permission_denied" if status == 401 => NanoError::PermissionDenied(err!(
                 m::SET_KEY_HINT,
                 detail = strip(&message, "permission denied: "),
                 env = KEY_ENV
             )),
+            "permission_denied" => NanoError::PermissionDenied(strip(&message, "permission denied: ").to_string()),
             "rate_limited" => NanoError::RateLimited { retry_after_ms: retry_after_secs.unwrap_or(1) * 1000 },
             "not_ready" => NanoError::NotReady(strip(&message, "not ready: ").to_string()),
             _ => NanoError::Internal(message),
@@ -274,20 +278,25 @@ mod tests {
         assert_eq!(e.to_string(), "invalid input: bad");
         let e = from_client(ClientError::Connect { url: "http://x".into(), message: "refused".into() });
         assert_eq!(e.code(), "not_ready");
-        let api = |code: &str, message: &str| ClientError::Api {
-            status: 409,
+        let api_at = |status: u16, code: &str, message: &str| ClientError::Api {
+            status,
             code: code.into(),
             message: message.into(),
             retryable: false,
             request_id: None,
             retry_after_secs: None,
         };
+        let api = |code: &str, message: &str| api_at(409, code, message);
         let e = from_client(api("license_confirmation_required", "license requires confirmation for `merge`: x"));
         assert_eq!(e.code(), "permission_denied");
         assert!(!e.to_string().contains("api-keys"), "no API-key hint for license decisions: {e}");
         let e = from_client(api("permission_denied", "license forbids `merge`: y"));
         assert!(!e.to_string().contains("api-keys"));
-        let e = from_client(api("permission_denied", "admin key required"));
-        assert!(e.to_string().contains("api-keys"));
+        let e = from_client(api_at(401, "permission_denied", "missing API key"));
+        assert!(e.to_string().contains("api-keys"), "a missing key gets the hint: {e}");
+        let gated = "permission denied: org/model is gated or private: set the source's token variable";
+        let e = from_client(api_at(403, "permission_denied", gated));
+        assert_eq!(e.code(), "permission_denied");
+        assert!(!e.to_string().contains("api-keys"), "an upstream refusal is not about the daemon key: {e}");
     }
 }
