@@ -22,6 +22,31 @@ pub enum ModelFormat {
     Onnx,
     /// No local weights: the model lives behind a provider endpoint.
     Remote,
+    /// Hugging Face directory: `config.json` + `*.safetensors` shards (+ tokenizer files).
+    /// Stored, inspected, merged and converted; runs on Jafari Neural Runtime (wave C),
+    /// not on llama-server.
+    Safetensors,
+    /// A `.jng` set (Jafari Neural Genome container, TD-048); `path` is its first volume.
+    Jng,
+}
+
+impl ModelFormat {
+    /// Formats that llama-server cannot execute and whose own runtime (`nano-runtime`)
+    /// is not wired in yet. Such models are storable and optimizable, never loadable.
+    pub fn runtime_pending(self) -> bool {
+        matches!(self, ModelFormat::Safetensors | ModelFormat::Jng)
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ModelFormat::Gguf => "gguf",
+            ModelFormat::Model2Vec => "model2vec",
+            ModelFormat::Onnx => "onnx",
+            ModelFormat::Remote => "remote",
+            ModelFormat::Safetensors => "safetensors",
+            ModelFormat::Jng => "jng",
+        }
+    }
 }
 
 /// What a model/backend pair can do. A capability is advertised only when the backend

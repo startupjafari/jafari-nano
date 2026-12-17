@@ -19,6 +19,12 @@ test-util = []
 
 [dependencies]
 nano-core.workspace = true
+# License identification and policy for the registry (TD-004 → ТЗ-3 §5).
+nano-license.workspace = true
+# Safetensors headers and `config.json` of directory models (ТЗ-3 §19 library formats).
+nano-tensor.workspace = true
+# `.jng` sets: metadata on import, export to safetensors.
+nano-jng.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true
@@ -36,6 +42,8 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 # Enables `test-util` for the integration tests and examples of this crate.
 nano-infer = { path = ".", features = ["test-util"] }
 tempfile.workspace = true
+# Raw codec to write tiny `.jng` fixtures in library tests.
+nano-genome.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

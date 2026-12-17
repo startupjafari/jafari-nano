@@ -21,6 +21,7 @@
 pub mod device;
 pub mod footprint;
 pub mod gguf;
+pub mod library;
 pub mod license;
 pub mod lifecycle;
 pub mod llama;
@@ -43,6 +44,7 @@ pub mod mock;
 pub mod testing;
 
 pub use footprint::{EstimatorParams, MeasuredFootprint};
+pub use library::{ModelExtra, ModelFile, ModelSet};
 pub use llama::{CancelPolicy, LlamaServerBackend, LlamaServerConfig};
 pub use manager::{
     Admission, AdmissionRequest, BackendEntry, BudgetAdmission, FixedSnapshot, LoadedInfo, ManagerConfig, ModelLease,

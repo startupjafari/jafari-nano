@@ -1,8 +1,9 @@
 //! Router assembly, binding and graceful shutdown.
 
-use crate::error::ApiError;
 use crate::middleware;
-use crate::routes::{RouteTable, admin, chat, health, jobs, knowledge, memory, models, openai, system};
+use crate::routes::{
+    RouteTable, admin, chat, genome, health, hub, jobs, knowledge, library, memory, models, openai, system, web,
+};
 use crate::services::Services;
 use crate::state::{AppState, ServerOptions};
 use axum::Router;
@@ -37,6 +38,35 @@ fn base_routes(upload_body_limit: usize) -> RouteTable {
         .add("DELETE", "/api/v1/models/{id}", delete(models::remove))
         .add("POST", "/api/v1/models/{id}/load", post(models::load))
         .add("POST", "/api/v1/models/{id}/unload", post(models::unload))
+        .add("GET", "/api/v1/models/{id}/files", get(library::files))
+        .add("GET", "/api/v1/models/{id}/provenance", get(library::provenance))
+        .add("POST", "/api/v1/models/{id}/rename", post(library::rename))
+        .add("POST", "/api/v1/models/{id}/clone", post(library::clone))
+        .add("POST", "/api/v1/models/{id}/move", post(library::move_model))
+        .add("POST", "/api/v1/models/{id}/export", post(library::export))
+        .add("GET", "/api/v1/hub/sources", get(hub::sources))
+        .add("GET", "/api/v1/hub/search", get(hub::search))
+        .add("GET", "/api/v1/hub/models/{source}/{id}", get(hub::model))
+        .add("POST", "/api/v1/hub/plan", post(hub::plan))
+        .add("GET", "/api/v1/downloads", get(hub::list))
+        .add("POST", "/api/v1/downloads", post(hub::enqueue))
+        .add("GET", "/api/v1/downloads/events", get(hub::events))
+        .add("GET", "/api/v1/downloads/settings", get(hub::settings))
+        .add("POST", "/api/v1/downloads/settings", post(hub::set_settings))
+        .add("GET", "/api/v1/downloads/{id}", get(hub::get))
+        .add("DELETE", "/api/v1/downloads/{id}", delete(hub::remove))
+        .add("POST", "/api/v1/downloads/{id}/pause", post(hub::pause))
+        .add("POST", "/api/v1/downloads/{id}/resume", post(hub::resume))
+        .add("POST", "/api/v1/license/evaluate", post(library::evaluate))
+        .add("POST", "/api/v1/license/accept", post(library::accept))
+        .add("GET", "/api/v1/license/acceptances", get(library::acceptances))
+        .add("GET", "/api/v1/hardware/report", get(library::hardware_report))
+        .add("GET", "/api/v1/hardware/recommend", get(library::hardware_recommend))
+        .add("GET", "/api/v1/genome/inspect/{model}", get(genome::inspect))
+        .add("POST", "/api/v1/genome/verify/{model}", post(genome::verify))
+        .add("POST", "/api/v1/genome/convert", post(genome::convert))
+        .add("POST", "/api/v1/fusion/analyze", post(genome::analyze))
+        .add("POST", "/api/v1/fusion/merge", post(genome::merge))
         .add("GET", "/api/v1/runtimes", get(system::runtimes))
         .add("GET", "/api/v1/runtimes/status", get(system::runtime_status))
         .add("GET", "/api/v1/benchmark", get(system::bench_list))
@@ -105,10 +135,6 @@ fn cors(origins: &[String]) -> Option<CorsLayer> {
     )
 }
 
-async fn not_found(uri: axum::http::Uri) -> ApiError {
-    ApiError::new(NanoError::NotFound { kind: "route", id: uri.path().to_string() })
-}
-
 /// The API server: state + router.
 #[derive(Debug, Clone)]
 pub struct ApiServer {
@@ -138,7 +164,7 @@ impl ApiServer {
         let (router, routes) = table.into_parts();
         let st = state.clone();
         let mut router = router
-            .fallback(not_found)
+            .fallback(web::fallback)
             .layer(axum::middleware::from_fn_with_state(st.clone(), middleware::timeout))
             .layer(axum::middleware::from_fn_with_state(st.clone(), middleware::concurrency))
             .layer(axum::middleware::from_fn_with_state(st.clone(), middleware::auth_and_rate))
@@ -192,6 +218,8 @@ impl ApiServer {
         let state = self.state.clone();
         let token = state.shutdown.clone();
         let reaper = state.services.models.spawn_idle_reaper();
+        // Interrupted downloads continue (restart recovery) without waiting for a client.
+        state.services.platform.start_downloads().await;
         tokio::spawn({
             let token = token.clone();
             async move {

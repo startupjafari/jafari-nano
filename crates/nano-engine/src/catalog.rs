@@ -31,7 +31,9 @@ pub fn record_tier(rec: &ModelRecord) -> Option<NeuralTier> {
 fn usable(rec: &ModelRecord) -> bool {
     let generative =
         rec.spec.capabilities.is_empty() || rec.spec.has(Capability::Chat) || rec.spec.has(Capability::Completion);
+    // Safetensors / .jng models wait for nano-runtime: never route to them yet.
     generative
+        && !rec.spec.format.runtime_pending()
         && rec.check_license().is_ok()
         && !matches!(
             rec.state,

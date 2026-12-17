@@ -90,6 +90,11 @@ pub async fn auth_and_rate(State(state): State<AppState>, mut req: Request, next
         req.extensions_mut().insert(Caller::local());
         return next.run(req).await;
     }
+    // Files of the web interface (TD-050) are public; no route handler sees this
+    // request (only the static fallback serves non-API paths).
+    if state.web_dir.is_some() && !crate::routes::web::is_api_path(&path) {
+        return next.run(req).await;
+    }
     let ip = client_ip(&req);
     let caller = match bearer(&req) {
         Ok(Some(token)) => match state.keys.verify(token) {

@@ -5,17 +5,29 @@
 //! measured footprints per limits key. Runtime states (Loading/Loaded/Busy/Unloading)
 //! live in the Model Manager only: after a crash of the daemon nothing stale remains.
 //!
+//! Formats (ТЗ-3 §19): a GGUF file, a Hugging Face safetensors directory (`config.json` +
+//! shards + tokenizer) or a `.jng` set. Per-model extras — provenance JSON with the
+//! original license text, the license identification and the per-file SHA-256 list — live
+//! in `infer_model_extra`; license decisions in `infer_license_acceptances` (see
+//! [`crate::library`]).
+//!
 //! Safety of local imports:
-//! - the source is canonicalized (symlinks resolved) and must be a regular file with a
-//!   GGUF header; with `restrict_sources` it must lie inside an allowed directory;
-//! - copies/hardlinks/moves land in `models_dir` under a sanitized file name, never
-//!   overwrite a different file, and are written via a temp file + rename;
+//! - the source is canonicalized (symlinks resolved) and must be a GGUF file, a `.jng`
+//!   set or a model directory with valid headers; with `restrict_sources` it (and every
+//!   file of a directory) must lie inside an allowed directory;
+//! - copies/hardlinks/moves land in `models_dir` under a sanitized name (a file, or a
+//!   directory `<id>` for multi-file models), never overwrite anything, and are staged
+//!   in a temp file/directory + rename;
 //! - in-place registration is accepted only inside `models_dir` or an allowed dir, and
 //!   the containment is re-checked on every resolve (a swapped symlink is caught);
-//! - SHA-256 is computed streaming (1 MiB buffer); loading is refused on mismatch.
+//! - SHA-256 is computed streaming (1 MiB buffer); loading is refused on mismatch. A
+//!   multi-file model's `sha256` is the SHA-256 of its manifest (`<sha256>  <file>\n` per
+//!   file, sorted by name); a single file's is the file's own hash.
+//! - Nothing here writes into original weights: imports copy, link, move or reference.
 
 use crate::footprint::MeasuredFootprint;
 use crate::gguf;
+use crate::library::{self, ModelSet};
 use crate::license;
 use nano_core::config::ProviderConfig;
 use nano_core::{
@@ -57,30 +69,47 @@ pub enum InstallMode {
     Moved,
     InPlace,
     Endpoint,
+    /// Fetched by the Download Manager into its destination (Nano owns the files).
+    Downloaded,
+    /// Produced by Nano (merge, JNG conversion); Nano owns the files.
+    Derived,
 }
 
 impl InstallMode {
-    fn as_str(self) -> &'static str {
+    pub(crate) fn as_str(self) -> &'static str {
         match self {
             InstallMode::Copied => "copied",
             InstallMode::Hardlinked => "hardlinked",
             InstallMode::Moved => "moved",
             InstallMode::InPlace => "in_place",
             InstallMode::Endpoint => "endpoint",
+            InstallMode::Downloaded => "downloaded",
+            InstallMode::Derived => "derived",
         }
     }
-    fn parse(s: &str) -> InstallMode {
+    pub(crate) fn parse(s: &str) -> InstallMode {
         match s {
             "copied" => InstallMode::Copied,
             "hardlinked" => InstallMode::Hardlinked,
             "moved" => InstallMode::Moved,
             "endpoint" => InstallMode::Endpoint,
+            "downloaded" => InstallMode::Downloaded,
+            "derived" => InstallMode::Derived,
+            // Unknown values (a newer version wrote them) are treated as user-owned: Nano
+            // never deletes files it is not sure it created.
             _ => InstallMode::InPlace,
         }
     }
     /// Nano owns the file (it may delete it on `remove`).
     pub fn owns_file(self) -> bool {
-        matches!(self, InstallMode::Copied | InstallMode::Hardlinked | InstallMode::Moved)
+        matches!(
+            self,
+            InstallMode::Copied
+                | InstallMode::Hardlinked
+                | InstallMode::Moved
+                | InstallMode::Downloaded
+                | InstallMode::Derived
+        )
     }
 }
 
@@ -109,10 +138,22 @@ pub struct ImportOptions {
     pub tier: Option<NeuralTier>,
     /// Require the *source* to be inside `models_dir` or an allowed dir (API callers).
     pub restrict_sources: bool,
+    /// Expected format; `None` = detect (GGUF file, `.jng` set, safetensors directory).
+    pub format: Option<ModelFormat>,
+    /// With [`ImportMode::InPlace`]: record the files as Nano-owned with this mode
+    /// (`Downloaded`, `Derived`). Not reachable from API requests.
+    pub adopt_as: Option<InstallMode>,
+    /// Extra license signal (the hub's `license` tag of a downloaded model).
+    pub license_tag: Option<String>,
+    /// Provenance to store; `None` = "imported from this local path".
+    pub provenance: Option<nano_license::Provenance>,
+    /// SHA-256 already verified for these files (relative path → hex), e.g. by the
+    /// Download Manager a moment ago: they are not read a second time.
+    pub known_hashes: std::collections::BTreeMap<String, String>,
 }
 
 /// File identity captured when the hash was computed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct FileStat {
     pub size: u64,
     pub mtime_ns: i128,
@@ -120,7 +161,7 @@ pub struct FileStat {
 }
 
 impl FileStat {
-    fn of(path: &Path) -> NanoResult<FileStat> {
+    pub(crate) fn of(path: &Path) -> NanoResult<FileStat> {
         let md = std::fs::metadata(path)?;
         let mtime_ns =
             md.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos() as i128);
@@ -132,6 +173,19 @@ impl FileStat {
         #[cfg(not(unix))]
         let inode = 0;
         Ok(FileStat { size: md.len(), mtime_ns, inode })
+    }
+
+    /// Aggregate identity of a file set: total size, newest mtime, combined inodes. Any
+    /// replaced, resized or touched file changes it.
+    pub(crate) fn of_set(files: &[PathBuf]) -> NanoResult<FileStat> {
+        let mut agg = FileStat::default();
+        for f in files {
+            let s = FileStat::of(f)?;
+            agg.size = agg.size.saturating_add(s.size);
+            agg.mtime_ns = agg.mtime_ns.max(s.mtime_ns);
+            agg.inode = agg.inode.rotate_left(7) ^ s.inode;
+        }
+        Ok(agg)
     }
 }
 
@@ -169,20 +223,20 @@ impl ModelRecord {
 /// seconds on GB files, so async callers should use `spawn_blocking`.
 #[derive(Debug)]
 pub struct ModelRegistry {
-    conn: Mutex<Connection>,
-    models_dir: PathBuf,
-    allowed_dirs: Vec<PathBuf>,
+    pub(crate) conn: Mutex<Connection>,
+    pub(crate) models_dir: PathBuf,
+    pub(crate) allowed_dirs: Vec<PathBuf>,
 }
 
-fn now_secs() -> i64 {
+pub(crate) fn now_secs() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
-fn db_err(e: rusqlite::Error) -> NanoError {
+pub(crate) fn db_err(e: rusqlite::Error) -> NanoError {
     NanoError::Internal(format!("registry database: {e}"))
 }
 
-fn json_err(e: serde_json::Error) -> NanoError {
+pub(crate) fn json_err(e: serde_json::Error) -> NanoError {
     NanoError::Internal(format!("registry json: {e}"))
 }
 
@@ -201,7 +255,7 @@ pub fn sha256_file(path: &Path) -> NanoResult<String> {
     Ok(hex(&h.finalize()))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(crate) fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut s, b| {
         let _ = write!(s, "{b:02x}");
@@ -209,7 +263,7 @@ fn hex(bytes: &[u8]) -> String {
     })
 }
 
-fn normalize_sha(s: &str) -> NanoResult<String> {
+pub(crate) fn normalize_sha(s: &str) -> NanoResult<String> {
     let s = s.trim().to_ascii_lowercase();
     if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(NanoError::InvalidInput("sha256 must be 64 hex characters".into()));
@@ -218,7 +272,7 @@ fn normalize_sha(s: &str) -> NanoResult<String> {
 }
 
 /// Copy `src` to `dst` while hashing (single pass), fsync, return the hash.
-fn copy_hashing(src: &Path, dst: &Path) -> NanoResult<String> {
+pub(crate) fn copy_hashing(src: &Path, dst: &Path) -> NanoResult<String> {
     let mut input = File::open(src)?;
     let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(dst)?;
     let mut h = Sha256::new();
@@ -356,6 +410,20 @@ impl ModelRegistry {
                  measured_json TEXT NOT NULL,
                  measured_at INTEGER NOT NULL,
                  PRIMARY KEY (model_id, limits_key)
+             );
+             CREATE TABLE IF NOT EXISTS infer_model_extra (
+                 model_id TEXT PRIMARY KEY REFERENCES infer_models(id) ON DELETE CASCADE,
+                 extra_json TEXT NOT NULL,
+                 updated_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS infer_license_acceptances (
+                 license_hash TEXT NOT NULL,
+                 operation TEXT NOT NULL,
+                 context_json TEXT NOT NULL,
+                 model_id TEXT,
+                 accepted_at INTEGER NOT NULL,
+                 accepted_by TEXT NOT NULL,
+                 PRIMARY KEY (license_hash, operation, context_json)
              );",
         )
         .map_err(db_err)?;
@@ -385,35 +453,51 @@ impl ModelRegistry {
         &self.models_dir
     }
 
-    fn conn(&self) -> NanoResult<std::sync::MutexGuard<'_, Connection>> {
+    pub fn allowed_dirs(&self) -> &[PathBuf] {
+        &self.allowed_dirs
+    }
+
+    pub(crate) fn conn(&self) -> NanoResult<std::sync::MutexGuard<'_, Connection>> {
         self.conn.lock().map_err(|_| NanoError::Internal("registry lock poisoned".into()))
     }
 
-    fn inside_allowed(&self, canonical: &Path) -> bool {
+    /// Whether a canonical path lies inside `models_dir` or an allowed directory.
+    pub fn inside_allowed(&self, canonical: &Path) -> bool {
         canonical.starts_with(&self.models_dir) || self.allowed_dirs.iter().any(|d| canonical.starts_with(d))
     }
 
-    /// Register a local GGUF file. Hashes it (seconds on GB files).
+    /// Register a local model: a GGUF file, a `.jng` set or a safetensors directory.
+    /// Hashes every file (seconds on GB files) unless `known_hashes` covers it.
     pub fn add_local(&self, src: &Path, opts: &ImportOptions) -> NanoResult<ModelRecord> {
         let canonical = src
             .canonicalize()
             .map_err(|e| NanoError::InvalidInput(format!("cannot resolve {}: {e}", src.display())))?;
-        let md = std::fs::metadata(&canonical)?;
-        if !md.is_file() {
-            return Err(NanoError::InvalidInput(format!("{} is not a regular file", canonical.display())));
-        }
-        if (opts.restrict_sources || opts.mode == ImportMode::InPlace) && !self.inside_allowed(&canonical) {
+        let restricted = opts.restrict_sources || opts.mode == ImportMode::InPlace;
+        if restricted && !self.inside_allowed(&canonical) {
             return Err(NanoError::PermissionDenied(format!(
                 "{} is outside the models directory and the allowed directories",
                 canonical.display()
             )));
         }
-        // Validate the format before copying anything.
-        let meta = gguf::read_file(&canonical)?;
-        let summary = meta.summary();
+        if opts.adopt_as.is_some() && opts.mode != ImportMode::InPlace {
+            return Err(NanoError::Internal("adopt_as needs ImportMode::InPlace".into()));
+        }
+        // Validate the format (headers) before copying anything.
+        let set = ModelSet::detect(&canonical, opts.format)?;
+        if restricted {
+            for (_, f) in &set.files {
+                let c = f.canonicalize()?;
+                if !self.inside_allowed(&c) {
+                    return Err(NanoError::PermissionDenied(format!(
+                        "{} resolves outside the allowed directories",
+                        f.display()
+                    )));
+                }
+            }
+        }
         let id = match &opts.id {
             Some(id) => id.clone(),
-            None => ModelId::new(id_from_file_name(&canonical)),
+            None => ModelId::new(id_from_file_name(&set.main)),
         };
         validate_id(id.as_str(), false)?;
         if self.get_opt(&id)?.is_some() {
@@ -421,38 +505,34 @@ impl ModelRegistry {
         }
         let expected = opts.expected_sha256.as_deref().map(normalize_sha).transpose()?;
 
-        let (path, sha, install) = match opts.mode {
-            ImportMode::InPlace => (canonical.clone(), sha256_file(&canonical)?, InstallMode::InPlace),
-            mode => {
-                let target = self.target_path(&canonical, &id)?;
-                if target.exists() {
-                    let existing = target.canonicalize()?;
-                    if existing == canonical {
-                        (canonical.clone(), sha256_file(&canonical)?, InstallMode::InPlace)
-                    } else {
-                        return Err(NanoError::InvalidInput(format!(
-                            "{} already exists in the models directory",
-                            target.display()
-                        )));
-                    }
-                } else {
-                    let (sha, install) = self.install(&canonical, &target, mode)?;
-                    (target, sha, install)
-                }
-            }
+        let (placed, mut hashes, install) = match opts.mode {
+            ImportMode::InPlace => (set.clone(), Default::default(), opts.adopt_as.unwrap_or(InstallMode::InPlace)),
+            mode => self.place(&set, &id, mode)?,
         };
+        for (rel, path) in &placed.files {
+            if hashes.contains_key(rel) {
+                continue;
+            }
+            let sha = match opts.known_hashes.get(rel) {
+                Some(h) => normalize_sha(h)?,
+                None => sha256_file(path)?,
+            };
+            hashes.insert(rel.clone(), sha);
+        }
+        let sha = library::combined_sha(&hashes);
         if let Some(exp) = &expected
             && *exp != sha
         {
-            if install.owns_file() && install != InstallMode::Moved {
-                let _ = std::fs::remove_file(&path);
+            if install.owns_file() && install != InstallMode::Moved && opts.mode != ImportMode::InPlace {
+                library::delete_set(self, &placed);
             }
             return Err(NanoError::Integrity(format!(
                 "sha256 mismatch for {}: expected {exp}, got {sha}",
                 src.display()
             )));
         }
-        let mut spec = spec_from_gguf(id.clone(), &path, md.len(), sha.clone(), &summary);
+        let built = library::build_spec(&id, &placed, sha.clone(), opts.license_tag.as_deref())?;
+        let mut spec = built.spec;
         if let Some(n) = &opts.display_name {
             spec.display_name = n.clone();
         }
@@ -462,10 +542,27 @@ impl ModelRegistry {
         if opts.tier.is_some() {
             spec.tier = opts.tier;
         }
-        let stat = FileStat::of(&path)?;
+        let file_paths: Vec<PathBuf> = placed.files.iter().map(|(_, p)| p.clone()).collect();
+        let stat = if placed.format == ModelFormat::Gguf {
+            FileStat::of(&placed.main)?
+        } else {
+            FileStat::of_set(&file_paths)?
+        };
+        let files = library::file_list(&placed, &hashes)?;
+        let provenance = match &opts.provenance {
+            Some(p) => p.clone(),
+            None => library::local_provenance(&canonical, &files, &built.identified, built.license_text.clone()),
+        };
+        let extra = library::ModelExtra {
+            provenance: Some(provenance),
+            license: Some(built.identified),
+            license_file: built.license_file,
+            files,
+        };
         let ts = now_secs();
-        self.conn()?
-            .execute(
+        {
+            let conn = self.conn()?;
+            conn.execute(
                 "INSERT INTO infer_models (id, spec_json, state_json, sha256, path, install, file_stat_json,
                      license_accepted, last_error, added_at, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, NULL, ?8, ?8)",
@@ -474,18 +571,20 @@ impl ModelRegistry {
                     serde_json::to_string(&spec).map_err(json_err)?,
                     serde_json::to_string(&ModelState::Ready).map_err(json_err)?,
                     sha,
-                    path.display().to_string(),
+                    placed.main.display().to_string(),
                     install.as_str(),
                     serde_json::to_string(&stat).map_err(json_err)?,
                     ts
                 ],
             )
             .map_err(db_err)?;
+            library::write_extra(&conn, &id, &extra)?;
+        }
         self.get(&id)
     }
 
     /// `models_dir/<sanitized name>.gguf`, guaranteed to be a direct child of `models_dir`.
-    fn target_path(&self, src: &Path, id: &ModelId) -> NanoResult<PathBuf> {
+    pub(crate) fn target_path(&self, src: &Path, id: &ModelId) -> NanoResult<PathBuf> {
         let base = src.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let mut name: String = base
             .chars()
@@ -502,7 +601,7 @@ impl ModelRegistry {
         Ok(target)
     }
 
-    fn install(&self, src: &Path, target: &Path, mode: ImportMode) -> NanoResult<(String, InstallMode)> {
+    pub(crate) fn install(&self, src: &Path, target: &Path, mode: ImportMode) -> NanoResult<(String, InstallMode)> {
         let tmp = self.models_dir.join(format!(".partial-{}", uuid::Uuid::new_v4().simple()));
         let cleanup = |e: NanoError| {
             let _ = std::fs::remove_file(&tmp);
@@ -579,7 +678,7 @@ impl ModelRegistry {
         self.get(&id)
     }
 
-    fn get_opt(&self, id: &ModelId) -> NanoResult<Option<ModelRecord>> {
+    pub(crate) fn get_opt(&self, id: &ModelId) -> NanoResult<Option<ModelRecord>> {
         let conn = self.conn()?;
         let row = conn
             .query_row(
@@ -642,16 +741,19 @@ impl ModelRegistry {
         ids.into_iter().filter_map(|id| self.get_opt(&ModelId::new(id)).transpose()).collect()
     }
 
-    /// Remove a model. Deletes the file only when Nano installed it and `delete_file`.
+    /// Remove a model. Deletes the files only when Nano installed them and `delete_file`
+    /// (a file, a model directory or the volumes of a `.jng` set — never anything outside
+    /// the models directory and the allowed directories).
     pub fn remove(&self, id: &ModelId, delete_file: bool) -> NanoResult<()> {
         let rec = self.get(id)?;
         if delete_file
             && rec.install.owns_file()
             && let Some(p) = &rec.path
             && let Ok(c) = p.canonicalize()
-            && c.starts_with(&self.models_dir)
+            && self.inside_allowed(&c)
         {
-            std::fs::remove_file(&c)?;
+            let set = ModelSet::scan(&c, rec.spec.format)?;
+            library::delete_set_checked(self, &set)?;
         }
         self.conn()?.execute("DELETE FROM infer_models WHERE id = ?1", params![id.as_str()]).map_err(db_err)?;
         Ok(())
@@ -747,8 +849,11 @@ impl ModelRegistry {
                 c.display()
             )));
         }
-        if rec.install.owns_file() && !c.starts_with(&self.models_dir) {
-            return Err(NanoError::PermissionDenied(format!("{} left the models directory", c.display())));
+        if rec.install.owns_file() && !self.inside_allowed(&c) {
+            return Err(NanoError::PermissionDenied(format!(
+                "{} left the models directory and the allowed directories",
+                c.display()
+            )));
         }
         if rec.install == InstallMode::InPlace && !self.inside_allowed(&c) {
             return Err(NanoError::PermissionDenied(format!("{} is outside the allowed directories", c.display())));
@@ -765,11 +870,26 @@ impl ModelRegistry {
         }
         let expected = rec.spec.sha256.clone().ok_or_else(|| NanoError::Integrity(format!("`{id}` has no sha256")))?;
         let path = self.resolve_local_path(&rec)?;
-        let stat = FileStat::of(&path)?;
+        let (stat, set) = if !rec.spec.format.runtime_pending() {
+            (FileStat::of(&path)?, None)
+        } else {
+            let set = ModelSet::scan(&path, rec.spec.format)?;
+            let files: Vec<PathBuf> = set.files.iter().map(|(_, p)| p.clone()).collect();
+            (FileStat::of_set(&files)?, Some(set))
+        };
         if policy == VerifyPolicy::Stat && rec.file_stat == Some(stat) {
             return Ok(());
         }
-        let actual = sha256_file(&path)?;
+        let actual = match &set {
+            None => sha256_file(&path)?,
+            Some(set) => {
+                let mut hashes = std::collections::BTreeMap::new();
+                for (rel, p) in &set.files {
+                    hashes.insert(rel.clone(), sha256_file(p)?);
+                }
+                library::combined_sha(&hashes)
+            }
+        };
         if actual != expected {
             let msg = format!("sha256 mismatch for `{id}`: expected {expected}, got {actual}");
             let _ = self.force_state(id, &ModelState::Error(msg.clone()));

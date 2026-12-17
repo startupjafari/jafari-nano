@@ -36,7 +36,8 @@ pub fn services_with(cfg: NanoConfig, origin: Option<nano_api::admin::ConfigOrig
 /// Registry-only manager (no backend): listing and compatibility without probing llama.cpp.
 pub fn registry_manager(cfg: &NanoConfig) -> NanoResult<ModelManager> {
     let (_, limits) = cfg.effective_limits(nano_resources::detect().hardware_profile());
-    let registry = Arc::new(ModelRegistry::open(&cfg.db_path(), &cfg.models_dir(), &[])?);
+    let registry =
+        Arc::new(ModelRegistry::open(&cfg.db_path(), &cfg.models_dir(), &nano_api::services::library_dirs(cfg))?);
     Ok(ModelManager::builder(ManagerConfig::from_config(cfg, limits), registry).build())
 }
 

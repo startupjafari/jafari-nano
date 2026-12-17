@@ -17,7 +17,7 @@ use axum::response::{IntoResponse, Response};
 use nano_core::NanoError;
 use serde::{Deserialize, Serialize};
 
-fn require_admin(caller: Option<Extension<Caller>>) -> ApiResult<Caller> {
+pub(crate) fn require_admin(caller: Option<Extension<Caller>>) -> ApiResult<Caller> {
     let c = caller_of(caller);
     if c.admin {
         Ok(c)

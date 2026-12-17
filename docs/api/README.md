@@ -23,6 +23,7 @@
 | Rate limit | 120/мин на ключ (без ключа — на IP), token bucket → `429` + `Retry-After` | `api.rate_limit_per_minute` (0 = выкл.) |
 | Параллельность | 16 запросов → `503 resource_exhausted` + `Retry-After` | `api.max_concurrent_requests` |
 | Таймаут | 300 с → `504` или событие `timeout` в стриме | `api.request_timeout_secs` |
+| Web-интерфейс | выключен. Статика из `api.web_ui_dir` раздаётся без ключа, `/api/*` и `/v1/*` — по прежним правилам | `api.web_ui`, `api.web_ui_dir` |
 
 **Ключи.**
 
@@ -47,7 +48,8 @@
 | `invalid_input` | 400 (415 — неверный Content-Type, 413 — большое тело) | нет | неверные параметры |
 | `not_applicable`, `integrity_failed` | 422 | нет | маршрут не применим; файл модели не совпал с sha256 |
 | `not_found` | 404 | нет | модель, задача, документ, сессия, маршрут |
-| `permission_denied` | 401 (нет ключа / неверный), 403 (не admin) | нет | |
+| `permission_denied` | 401 (нет ключа / неверный), 403 (не admin; лицензия запрещает операцию) | нет | |
+| `license_confirmation_required` | 409 | нет | лицензия требует подтверждения: повторить с `accept_license: true`; в теле — поле `license` (вердикт nano-license) |
 | `rate_limited` | 429 + `Retry-After` | да | |
 | `resource_exhausted` | 503 + `Retry-After` | да | лимит параллельности, очередь движка, RAM |
 | `not_ready` | 503 | да | daemon останавливается, нет рантайма |
@@ -105,7 +107,7 @@
 
 ## Фоновые задачи (jobs)
 
-Долгие операции возвращают `202` и объект `Job`: регистрация и загрузка модели, добавление документов, `benchmark/run`.
+Долгие операции возвращают `202` и объект `Job`: регистрация и загрузка модели, добавление документов, `benchmark/run`, `models/{id}/clone|move|export`, `genome/verify|convert`, `fusion/merge`. Загрузки из хаба — не задачи, а записи Download Manager (`/api/v1/downloads`).
 
 - Статус: `GET /api/v1/jobs/{id}` — `queued` → `running` → `succeeded` | `failed` | `cancelled`, с `progress` и `result`.
 - Отмена: `POST /api/v1/jobs/{id}/cancel`.
@@ -129,6 +131,40 @@
 | `GET /api/v1/system`, `/hardware` | статус daemon'а, профиль, лимиты; железо | |
 | `GET/POST /api/v1/models`, `GET/DELETE /api/v1/models/{id}`, `POST .../load`, `.../unload` | реестр моделей | `POST` и `load` создают задачу |
 | `GET /api/v1/runtimes`, `/runtimes/status` | рантаймы llama.cpp, супервизор | |
+
+**Библиотека моделей (ТЗ-3)** — форматы GGUF, safetensors (каталог), `.jng`. Пути в запросах — пути **сервера** внутри `inference.models_dir`, `inference.allowed_dirs` или `downloads.dir`; иначе `403`.
+
+| Метод и путь | Что | Примечание |
+|---|---|---|
+| `GET /api/v1/models/{id}/files`, `.../provenance` | файлы с размерами и SHA-256; происхождение, лицензия с исходным текстом, операции | |
+| `POST /api/v1/models/{id}/rename` | новое отображаемое имя | admin |
+| `POST /api/v1/models/{id}/clone`, `.../move`, `.../export` | копия под новым id; перенос файлов; выгрузка в `<destination>/<id>/` (`.jng` → safetensors по `format`) | admin, задача |
+
+**Хаб и загрузки**
+
+| Метод и путь | Что | Примечание |
+|---|---|---|
+| `GET /api/v1/hub/sources` | источники и есть ли токен (сам токен — никогда) | токены только из env (`hub.*_token_env`) |
+| `GET /api/v1/hub/search?source=&q=&author=&task=&format=&sort=&limit=&cursor=` | поиск в каталоге | |
+| `GET /api/v1/hub/models/{source}/{id}?revision=` | карточка, варианты, лицензия с вердиктами | `id` URL-кодируется целиком |
+| `POST /api/v1/hub/plan` | план загрузки: файлы, размер, свободное место | |
+| `GET/POST /api/v1/downloads`, `GET/DELETE /downloads/{id}`, `POST .../pause`, `.../resume` | очередь загрузок; по завершении модель регистрируется автоматически (`registration`) | запись — admin; лицензия → `409 license_confirmation_required` |
+| `GET /api/v1/downloads/events` | SSE: `state`, `file_state`, `progress`, `removed` | |
+| `GET/POST /api/v1/downloads/settings` | лимит скорости и параллельность на время работы daemon'а | admin |
+
+**Лицензии, железо, Genome, Fusion**
+
+| Метод и путь | Что | Примечание |
+|---|---|---|
+| `POST /api/v1/license/evaluate` | вердикт для операции над одной или несколькими моделями (совместимость лицензий) | только чтение |
+| `POST /api/v1/license/accept`, `GET /license/acceptances` | записать подтверждение; список решений | admin |
+| `GET /api/v1/hardware/report?bandwidth=&disk=` | полный отчёт Hardware Analyzer | `disk` — каталог сервера |
+| `GET /api/v1/hardware/recommend?model=&context=` | помещается ли модель и с какими настройками | |
+| `GET /api/v1/genome/inspect/{model}`, `POST /genome/verify/{model}` | состав `.jng`; полная проверка целостности | verify — задача |
+| `POST /api/v1/genome/convert` | safetensors → `.jng` с одной политикой кодека | admin, задача; лицензия (`quantize` для lossy) |
+| `POST /api/v1/fusion/analyze`, `/fusion/merge` | совместимость для слияния; слияние в новую модель | merge — admin, задача; лицензии `merge` + `create_derivative` |
+
+Подробности и решения — [docs/platform/integration.md](../platform/integration.md); соответствие команд CLI — [CLI_MAP.md](CLI_MAP.md).
 
 **Движок и бенчмарк**
 
