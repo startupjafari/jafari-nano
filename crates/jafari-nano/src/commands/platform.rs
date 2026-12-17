@@ -467,6 +467,14 @@ pub fn hardware(_ctx: &Context, cmd: &HardwareCommand, cfg: &NanoConfig) -> Nano
                 .kv(&tr!(hm::CONTEXT), r["context"].to_string())
                 .kv(&tr!(hm::MAX_CONTEXT_FITS), r["max_context_that_fits"].to_string())
                 .kv(&tr!(hm::PARALLEL_REQUESTS), r["parallel_requests"].to_string());
+            if let Some(w) = r["offload_warning"].as_str() {
+                let text = crate::commands::reasons::from_code(
+                    r["offload_warning_code"].as_str().unwrap_or(""),
+                    &r["offload_warning_params"],
+                    w,
+                );
+                t.line(tr!(m::WARNING, text = text));
+            }
             for n in v["notes"].as_array().into_iter().flatten() {
                 t.line(tr!(m::NOTE, text = n.as_str().unwrap_or("")));
             }
@@ -655,6 +663,14 @@ pub fn genome(ctx: &Context, cmd: &GenomeCommand) -> NanoResult<Report> {
                 }
                 for w in v["warnings"].as_array().into_iter().flatten() {
                     t.line(tr!(m::WARNING, text = crate::commands::reasons::text(w)));
+                }
+                for sg in v["suggestions"].as_array().into_iter().flatten() {
+                    let text = crate::commands::reasons::from_code(
+                        sg["reason_code"].as_str().unwrap_or(""),
+                        &sg["reason_params"],
+                        sg["reason"].as_str().unwrap_or(""),
+                    );
+                    t.line(tr!(m::SUGGESTION, text = text));
                 }
                 Report::new(&v, t.finish())
             }

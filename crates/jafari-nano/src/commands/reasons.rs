@@ -18,24 +18,43 @@ pub fn text(reason: &Value) -> String {
 }
 
 /// `code` + `params` in the current language, `fallback` when the code is unknown (or the
-/// language is English: the server's text is the reference there).
+/// language is English: the server's text is the reference there). Same rules as Desktop
+/// `describeReason`: a missing optional param switches to `<code>.no_<param>`; values of
+/// closed sets are translated through `@<param>.<value>`; `rel_path` the template does not
+/// use prefixes the text; `error.*` codes (a whole error text in `detail`) stay as sent.
 pub fn from_code(code: &str, params: &Value, fallback: &str) -> String {
-    if lang() == Lang::En {
+    let l = lang();
+    if l == Lang::En || code.starts_with("error.") {
         return fallback.to_string();
     }
-    let Some(m) = lookup(code) else { return fallback.to_string() };
+    let Some(mut m) = lookup(code) else { return fallback.to_string() };
     let values: Vec<(String, String)> = params
         .as_object()
-        .map(|o| o.iter().map(|(k, v)| (k.clone(), v.as_str().map_or_else(|| v.to_string(), str::to_string))).collect())
+        .map(|o| {
+            o.iter()
+                .map(|(k, v)| {
+                    let v = v.as_str().map_or_else(|| v.to_string(), str::to_string);
+                    let v = lookup(&format!("@{k}.{v}")).map_or(v, |label| label.text_in(l).to_string());
+                    (k.clone(), v)
+                })
+                .collect()
+        })
         .unwrap_or_default();
-    // A template placeholder without a value would show `{name}`: use the server text.
-    let missing = crate::i18n::placeholders(m.s()).iter().any(|p| !values.iter().any(|(k, _)| k == p));
-    if missing {
-        return fallback.to_string();
+    let has = |p: &str| values.iter().any(|(k, _)| k == p);
+    if let Some(first) = crate::i18n::placeholders(m.s()).into_iter().find(|p| !has(p)) {
+        // A placeholder without a value would show `{name}`: a variant or the server text.
+        match lookup(&format!("{code}.no_{first}")) {
+            Some(v) if crate::i18n::placeholders(v.s()).iter().all(|p| has(p)) => m = v,
+            _ => return fallback.to_string(),
+        }
     }
     let args: Vec<(&str, &dyn std::fmt::Display)> =
         values.iter().map(|(k, v)| (k.as_str(), v as &dyn std::fmt::Display)).collect();
-    m.fmt(&args)
+    let text = m.fmt(&args);
+    match params["rel_path"].as_str() {
+        Some(rel) if !crate::i18n::placeholders(m.s()).contains(&"rel_path") => format!("{rel}: {text}"),
+        _ => text,
+    }
 }
 
 /// A license condition (`{kind, ...fields}`) in the current language; `other` and unknown
@@ -90,5 +109,30 @@ mod tests {
         assert_eq!(text(&serde_json::json!({ "code": "no.such.code", "message": "English" })), "English");
         let r = serde_json::json!({ "blockers": ["a"], "blocker_details": [] });
         assert_eq!(texts(&r, "blockers", "blocker_details"), vec!["a"]);
+    }
+
+    #[test]
+    fn codes_render_in_the_current_language() {
+        use crate::i18n::with_lang;
+        use serde_json::json;
+        let fit = json!({ "code": "fit.ram_unknown", "message": "RAM size is unknown on this system; set the memory budget explicitly" });
+        assert_eq!(with_lang(Lang::En, || text(&fit)), fit["message"]);
+        assert_eq!(
+            with_lang(Lang::Ru, || text(&fit)),
+            "Объём RAM в этой системе неизвестен; задайте бюджет памяти явно"
+        );
+        // `.no_<param>` variant, `@<param>.<value>` translation.
+        let unknown = |params: serde_json::Value| with_lang(Lang::Ru, || from_code("identify.unknown", &params, "EN"));
+        let with_raw = unknown(json!({ "raw": "foo", "op": "merge" }));
+        assert!(with_raw.contains("foo") && !with_raw.contains("{") && !with_raw.contains("merge"), "{with_raw}");
+        let no_raw = unknown(json!({ "op": "merge" }));
+        assert!(no_raw != "EN" && !no_raw.contains("{"), "{no_raw}");
+        assert_eq!(unknown(json!({})), "EN", "missing a required param: server text");
+        // `rel_path` prefix, `error.*` stays as sent, unknown code falls back.
+        let t =
+            with_lang(Lang::Kk, || from_code("download.changed_on_server", &json!({ "rel_path": "a/b.gguf" }), "EN"));
+        assert!(t.starts_with("a/b.gguf: ") && t.len() > 12, "{t}");
+        assert_eq!(with_lang(Lang::Kk, || from_code("error.not_found", &json!({ "detail": "x" }), "EN")), "EN");
+        assert_eq!(with_lang(Lang::Kk, || from_code("no.such", &json!({}), "EN")), "EN");
     }
 }

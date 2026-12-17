@@ -78,6 +78,7 @@ crate::messages! {
     METHODS { en: "methods", ru: "методы", kk: "әдістер" }
     BLOCKER { en: "blocker: {text}", ru: "препятствие: {text}", kk: "кедергі: {text}" }
     WARNING { en: "warning: {text}", ru: "предупреждение: {text}", kk: "ескерту: {text}" }
+    SUGGESTION { en: "suggestion: {text}", ru: "предложение: {text}", kk: "ұсыныс: {text}" }
     MERGING { en: "merging {n} models", ru: "слияние моделей: {n}", kk: "модельдерді біріктіру: {n}" }
     MERGED { en: "merged {models} → `{id}` ({size})", ru: "слиты {models} → `{id}` ({size})", kk: "біріктірілді: {models} → `{id}` ({size})" }
     RECIPE_TOO_BIG { en: "{path}: recipe larger than 1 MiB", ru: "{path}: рецепт больше 1 МиБ", kk: "{path}: рецепт 1 МиБ-тан үлкен" }
