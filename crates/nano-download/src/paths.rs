@@ -154,6 +154,22 @@ fn is_loopback(url: &reqwest::Url) -> bool {
     host.trim_start_matches('[').trim_end_matches(']').parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
+/// A URL safe for errors, logs and the job record: no userinfo, query or fragment
+/// (presigned object-store URLs and CDN redirects carry their signature in the query).
+pub fn redact_url(url: &reqwest::Url) -> String {
+    let mut u = url.clone();
+    let had_query = u.query().is_some();
+    u.set_query(None);
+    u.set_fragment(None);
+    let _ = u.set_username("");
+    let _ = u.set_password(None);
+    let mut s = u.to_string();
+    if had_query {
+        s.push_str("?…");
+    }
+    s
+}
+
 /// Normalise a hex SHA-256 to lower case; reject anything else.
 pub fn normalize_sha256(raw: &str) -> NanoResult<String> {
     let s = raw.trim();
@@ -239,6 +255,14 @@ mod tests {
         assert!(check_token_transport(&validate_url("http://127.0.0.1:9/x").unwrap()).is_ok());
         assert!(check_token_transport(&validate_url("http://[::1]:9/x").unwrap()).is_ok());
         assert!(check_token_transport(&validate_url("https://example.com/x").unwrap()).is_ok());
+    }
+
+    #[test]
+    fn redaction_drops_signatures() {
+        let u = reqwest::Url::parse("https://b.example/x.gguf?X-Amz-Signature=sig#f").unwrap();
+        assert_eq!(redact_url(&u), "https://b.example/x.gguf?…");
+        let plain = reqwest::Url::parse("https://b.example/x.gguf").unwrap();
+        assert_eq!(redact_url(&plain), "https://b.example/x.gguf");
     }
 
     #[test]

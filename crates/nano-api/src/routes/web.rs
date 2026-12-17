@@ -18,7 +18,7 @@ use std::path::{Component, Path, PathBuf};
 pub const MAX_FILE_BYTES: u64 = 64 << 20;
 
 /// The directory to serve: `api.web_ui_dir`, else `web/` next to the executable, else
-/// `desktop/dist` above the working directory or the executable (development).
+/// `desktop/dist` above the executable (or, in debug builds, the working directory).
 pub fn web_dir(cfg: &NanoConfig) -> Option<PathBuf> {
     let has_index = |d: &Path| d.join("index.html").is_file();
     if let Some(d) = &cfg.api.web_ui_dir {
@@ -30,7 +30,14 @@ pub fn web_dir(cfg: &NanoConfig) -> Option<PathBuf> {
     {
         return e.join("web").canonicalize().ok();
     }
-    let starts = [std::env::current_dir().ok(), exe_dir];
+    // The working directory is searched only in debug builds (`cargo run` with a
+    // relocated target dir). In a release daemon an ancestor of the working directory may
+    // be writable by others (`/tmp`): a planted `desktop/dist/index.html` would run its
+    // script at the daemon's origin, with the rights of the user's page (admin without
+    // keys). Releases serve `api.web_ui_dir`, `web/` next to the binary, or a build
+    // above the binary.
+    let cwd = if cfg!(debug_assertions) { std::env::current_dir().ok() } else { None };
+    let starts = [cwd, exe_dir];
     for start in starts.into_iter().flatten() {
         for a in start.ancestors().take(6) {
             let d = a.join("desktop").join("dist");
@@ -78,6 +85,8 @@ fn resolve(root: &Path, url_path: &str) -> Option<PathBuf> {
     let mut p = root.to_path_buf();
     for c in Path::new(rel).components() {
         match c {
+            // Dot files (`.env`, `.git/…`, `.vite/…`) are never part of what is served.
+            Component::Normal(n) if n.to_string_lossy().starts_with('.') => return None,
             Component::Normal(n) => p.push(n),
             Component::CurDir => {}
             _ => return None,
@@ -97,7 +106,13 @@ fn file_response(path: &Path, cache: bool) -> Response {
             r.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static(mime(path)));
             let cc = if cache { "public, max-age=31536000, immutable" } else { "no-cache" };
             r.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static(cc));
-            r.headers_mut().insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+            let h = r.headers_mut();
+            h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+            // The page acts with the caller's rights (admin on a keyless daemon): no other
+            // site may frame it (clickjacking) or learn its URLs through Referer.
+            h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+            h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("frame-ancestors 'none'"));
+            h.insert(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
             r
         }
         Err(_) => StatusCode::NOT_FOUND.into_response(),
@@ -169,6 +184,11 @@ mod tests {
         assert_eq!(resolve(&root, &percent_decode("/assets/a%20b.js")), Some(root.join("assets/a b.js")));
         assert_eq!(resolve(&root, "/../etc/passwd"), None);
         assert_eq!(resolve(&root, "/assets"), None, "directories are not files");
+        std::fs::write(root.join(".env"), "SECRET=1").unwrap();
+        std::fs::create_dir_all(root.join("assets/.git")).unwrap();
+        std::fs::write(root.join("assets/.git/config"), "x").unwrap();
+        assert_eq!(resolve(&root, "/.env"), None, "dot files are not served");
+        assert_eq!(resolve(&root, "/assets/.git/config"), None);
         assert!(is_api_path("/api/v1/models") && is_api_path("/v1/models") && is_api_path("/health"));
         assert!(!is_api_path("/") && !is_api_path("/models") && !is_api_path("/apix"));
         assert_eq!(mime(Path::new("x.JS")), "text/javascript; charset=utf-8");

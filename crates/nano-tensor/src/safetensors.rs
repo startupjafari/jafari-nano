@@ -18,6 +18,9 @@ use std::path::{Path, PathBuf};
 
 /// Headers above this size are refused (real models stay well under 10 MiB).
 pub const MAX_HEADER_BYTES: u64 = 100 * 1024 * 1024;
+/// `model.safetensors.index.json` above this size is refused (a 100k-tensor index is
+/// ~10 MiB).
+pub const MAX_INDEX_JSON_BYTES: u64 = 64 << 20;
 /// A single read request is capped (bounds allocations on hostile shapes).
 pub const MAX_READ_BYTES: u64 = 16 * 1024 * 1024 * 1024;
 
@@ -173,8 +176,13 @@ impl TensorSource for SafetensorsModel {
             .checked_add(rows)
             .filter(|&e| e <= total_rows)
             .ok_or_else(|| NanoError::InvalidInput(format!("rows {row_start}+{rows} out of {total_rows} in {name}")))?;
-        let row_bytes = cols * t.dtype.size() as u64;
-        to_f32_vec(t.dtype, &self.read_range(t, row_start * row_bytes, (end - row_start) * row_bytes)?)
+        // Checked: a zero-element tensor may declare a huge row width (`[0, 2^63]` passes the
+        // size check because its byte length is 0).
+        let overflow = || NanoError::Integrity(format!("{name}: row range of shape {:?} overflows", t.shape));
+        let row_bytes = cols.checked_mul(t.dtype.size() as u64).ok_or_else(overflow)?;
+        let offset = row_start.checked_mul(row_bytes).ok_or_else(overflow)?;
+        let len = (end - row_start).checked_mul(row_bytes).ok_or_else(overflow)?;
+        to_f32_vec(t.dtype, &self.read_range(t, offset, len)?)
     }
 }
 
@@ -183,7 +191,7 @@ fn shards_from_index(index: &Path) -> NanoResult<Vec<PathBuf>> {
     struct Index {
         weight_map: BTreeMap<String, String>,
     }
-    let text = std::fs::read_to_string(index)?;
+    let text = crate::io::read_to_string_capped(index, MAX_INDEX_JSON_BYTES)?;
     let idx: Index =
         serde_json::from_str(&text).map_err(|e| NanoError::Integrity(format!("{}: {e}", index.display())))?;
     let dir = index.parent().unwrap_or(Path::new("."));
@@ -408,6 +416,26 @@ mod tests {
         )
         .unwrap();
         assert!(SafetensorsModel::open(dir.path()).is_err());
+    }
+
+    #[test]
+    fn hostile_zero_element_shape_and_huge_index_do_not_panic() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("z.safetensors");
+        // Zero elements (valid byte length 0) but a row width of 2^63.
+        let header = br#"{"z":{"dtype":"F32","shape":[0,9223372036854775808],"data_offsets":[0,0]}}"#;
+        let mut bytes = (header.len() as u64).to_le_bytes().to_vec();
+        bytes.extend_from_slice(header);
+        std::fs::write(&p, &bytes).unwrap();
+        let m = SafetensorsModel::open(&p).unwrap();
+        assert!(matches!(m.read_rows_f32("z", 0, 0), Err(NanoError::Integrity(_))));
+
+        // An index above the cap is refused before it is read into memory.
+        let d = dir.path().join("big");
+        std::fs::create_dir_all(&d).unwrap();
+        let f = std::fs::File::create(d.join("model.safetensors.index.json")).unwrap();
+        f.set_len(MAX_INDEX_JSON_BYTES + 1).unwrap();
+        assert!(matches!(SafetensorsModel::open(&d), Err(NanoError::Integrity(_))));
     }
 
     #[test]

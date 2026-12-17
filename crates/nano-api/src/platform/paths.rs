@@ -14,7 +14,10 @@ pub fn allowed_path(registry: &ModelRegistry, path: &Path) -> NanoResult<PathBuf
     }
     let mut existing = path.to_path_buf();
     let mut rest: Vec<std::ffi::OsString> = Vec::new();
-    while !existing.exists() {
+    // `symlink_metadata`, not `exists()`: a dangling symlink "does not exist" for
+    // `exists()`, would be kept as a plain name and a later create/write would follow it
+    // out of the allowed directories. Here it is canonicalized and fails instead.
+    while std::fs::symlink_metadata(&existing).is_err() {
         let name = existing
             .file_name()
             .ok_or_else(|| NanoError::InvalidInput(format!("{} has no existing ancestor", path.display())))?
@@ -75,6 +78,11 @@ mod tests {
                 allowed_path(&reg, &models.join("escape").join("y")),
                 Err(NanoError::PermissionDenied(_))
             ));
+            // A dangling link is not a "new name": writing through it would escape.
+            std::os::unix::fs::symlink(tmp.path().join("outside-new"), models.join("dangling")).unwrap();
+            assert!(allowed_path(&reg, &models.join("dangling")).is_err());
+            assert!(allowed_path(&reg, &models.join("dangling").join("x")).is_err());
+            assert!(!tmp.path().join("outside-new").exists());
         }
         assert!(plain_name("a.b-c").is_ok());
         assert!(plain_name("../x").is_err() && plain_name(".hidden").is_err() && plain_name("").is_err());

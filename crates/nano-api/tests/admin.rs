@@ -252,3 +252,34 @@ async fn engine_stats_and_recent_decisions_respect_tenants() {
     assert_eq!(stats["by_route"]["algorithmic"], 2);
     h.shutdown().await;
 }
+
+/// The model library is shared by all tenants and `delete_file` deletes weights from the
+/// server's disk: only an admin may import or remove models (TD-042).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn importing_and_removing_models_needs_an_admin_key() {
+    let h = Harness::start(auth_on()).await;
+    let keys = KeyStore::for_config(&h.server.state().services.config);
+    let admin = keys.create_with("ops", None, true).unwrap();
+    let user = keys.create("app", Some("tenant-a")).unwrap();
+    let cu = h.client(Some(user.key.clone()));
+    let ca = h.client(Some(admin.key.clone()));
+    let models_dir = h.server.state().services.config.models_dir();
+    let path = nano_infer::testing::write_synthetic_model(&models_dir, "tiny.gguf");
+    let add = nano_client::AddModel { path: path.display().to_string(), id: Some("tiny".into()), ..Default::default() };
+
+    let e = cu.add_model(&add).await.unwrap_err();
+    assert_eq!((e.code(), e.status()), ("permission_denied", Some(403)), "{e:?}");
+    let job = ca.add_model(&add).await.unwrap();
+    let job = ca.wait_job(&job.id, Duration::from_millis(20), Some(Duration::from_secs(20))).await.unwrap();
+    assert!(job.succeeded(), "{job:?}");
+    let stored = ca.model("tiny").await.unwrap()["record"]["path"].as_str().unwrap().to_string();
+    assert!(std::path::Path::new(&stored).exists());
+
+    let e = cu.remove_model("tiny", true).await.unwrap_err();
+    assert_eq!((e.code(), e.status()), ("permission_denied", Some(403)), "{e:?}");
+    assert!(std::path::Path::new(&stored).exists(), "a non-admin key cannot delete weights");
+    assert_eq!(ca.model("tiny").await.unwrap()["record"]["spec"]["id"], "tiny");
+    ca.remove_model("tiny", true).await.unwrap();
+    assert_eq!(ca.model("tiny").await.unwrap_err().code(), "not_found");
+    h.shutdown().await;
+}

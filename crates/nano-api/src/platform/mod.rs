@@ -49,6 +49,12 @@ pub struct DownloadRef {
     pub accepted_by: Option<String>,
     #[serde(default)]
     pub commercial: bool,
+    /// The license the user saw when accepting (`None`: unidentified). The acceptance is
+    /// carried over to the registered model only when the downloaded files identify the
+    /// same license: a LICENSE file naming another license must be confirmed on its own
+    /// (an acceptance is keyed by license and applies to every model under it).
+    #[serde(default)]
+    pub accepted_license: Option<nano_license::LicenseId>,
 }
 
 impl DownloadRef {
@@ -394,7 +400,14 @@ pub fn register_download(registry: &ModelRegistry, job: &JobRecord, r: &Download
         ..ImportOptions::default()
     };
     let rec = registry.add_local(&set.main, &opts)?;
-    if r.license_accepted {
+    let same_license = registry.identified(&rec)?.license() == r.accepted_license;
+    if r.license_accepted && !same_license {
+        tracing::warn!(
+            model = %rec.spec.id,
+            "the downloaded files name another license than the one accepted; it must be confirmed before loading"
+        );
+    }
+    if r.license_accepted && same_license {
         let a = Acceptance {
             license_hash: registry.license_key(&rec)?,
             operation: Operation::LocalUse,

@@ -169,9 +169,17 @@ impl ApiServer {
             .layer(axum::middleware::from_fn_with_state(st.clone(), middleware::concurrency))
             .layer(axum::middleware::from_fn_with_state(st.clone(), middleware::auth_and_rate))
             .layer(axum::middleware::from_fn_with_state(st.clone(), middleware::metrics))
+            .layer(axum::middleware::from_fn_with_state(st.clone(), middleware::browser_guard))
             .layer(axum::middleware::from_fn(middleware::request_id))
             .layer(DefaultBodyLimit::max(state.body_limit));
-        if let Some(c) = cors(&state.services.config.api.cors_origins) {
+        let api = &state.services.config.api;
+        if !api.require_auth && api.cors_origins.iter().any(|o| o == "*") {
+            tracing::warn!(
+                "api.cors_origins contains \"*\" while api.require_auth = false: browser requests from \
+                 unlisted origins are refused (any web site would otherwise act as admin)"
+            );
+        }
+        if let Some(c) = cors(&api.cors_origins) {
             router = router.layer(c);
         }
         let router = router.with_state(st);

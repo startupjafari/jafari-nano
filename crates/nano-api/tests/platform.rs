@@ -568,3 +568,82 @@ async fn web_ui_is_served_only_when_enabled_and_api_keeps_auth() {
     assert_eq!(v["error"]["code"], "not_found");
     h.shutdown().await;
 }
+
+/// The `url` source makes the daemon fetch whatever address it is given (SSRF): only an
+/// admin may use it; other sources and keys keep working.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn url_source_is_admin_only() {
+    // An "internal" service that must not be reachable for a non-admin key.
+    let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let h2 = hits.clone();
+    let app = axum::Router::new().fallback(move || {
+        let h2 = h2.clone();
+        async move {
+            h2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            (StatusCode::INTERNAL_SERVER_ERROR, "internal-secret-body")
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let internal = format!("http://{}/admin/model.gguf", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let h = Harness::start(Setup::default().config(|c| c.api.require_auth = true)).await;
+    let keys = nano_api::KeyStore::for_config(&h.server.state().services.config);
+    let user = keys.create("user", None).unwrap().key;
+    let admin = keys.create_with("ops", None, true).unwrap().key;
+    let c = h.http();
+    let enc: String = internal.bytes().map(|b| format!("%{b:02X}")).collect();
+
+    let r = c.get(h.url(&format!("/api/v1/hub/models/url/{enc}"))).bearer_auth(&user).send().await.unwrap();
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    let body = r.text().await.unwrap();
+    assert!(!body.contains("internal-secret-body"), "{body}");
+    let r = c
+        .post(h.url("/api/v1/hub/plan"))
+        .bearer_auth(&user)
+        .json(&json!({ "source": "url", "id": internal }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0, "no request reached the internal service");
+
+    // An admin may probe a URL (the internal service is hit).
+    let r = c.get(h.url(&format!("/api/v1/hub/models/url/{enc}"))).bearer_auth(&admin).send().await.unwrap();
+    assert_ne!(r.status(), StatusCode::FORBIDDEN);
+    assert!(hits.load(std::sync::atomic::Ordering::SeqCst) > 0);
+    h.shutdown().await;
+}
+
+/// Accepting an unidentified hub license must not silently accept the license the
+/// downloaded LICENSE file turns out to name: acceptances are keyed by license and cover
+/// every model under it (here: every Llama 3.1 model).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn accepting_an_unknown_hub_license_does_not_accept_the_downloaded_one() {
+    const LLAMA31: &str = "LLAMA 3.1 COMMUNITY LICENSE AGREEMENT\nLlama 3.1 Version Release Date: July 23, 2024\n";
+    let src = tempfile::tempdir().unwrap();
+    write_model(src.path(), 3, Some(LLAMA31), 0);
+    let mut repos = HashMap::new();
+    repos.insert("test/untagged".to_string(), repo(src.path(), None));
+    let hub = start_fixture(repos, Duration::ZERO).await;
+    let h = Harness::start(hub_setup(hub, None)).await;
+
+    let body = json!({ "source": "huggingface", "id": "test/untagged", "name": "untagged", "accept_license": true });
+    let (s, d) = post(&h, "/api/v1/downloads", body).await;
+    assert_eq!(s, StatusCode::ACCEPTED, "{d}");
+    let d = wait_registered(&h, d["id"].as_str().unwrap()).await;
+    assert_eq!(d["registration"]["status"], "registered", "{d}");
+
+    let (_, m) = get(&h, "/api/v1/models/untagged").await;
+    assert_eq!(m["record"]["license_accepted"], false, "the Llama 3.1 terms were never shown: {m}");
+    let (_, p) = get(&h, "/api/v1/models/untagged/provenance").await;
+    let key = p["license_key"].as_str().unwrap().to_string();
+    let (_, acc) = get(&h, "/api/v1/license/acceptances").await;
+    assert!(
+        acc["acceptances"].as_array().unwrap().iter().all(|a| a["license_hash"] != key.as_str()),
+        "no acceptance recorded for the downloaded license: {acc}"
+    );
+    h.shutdown().await;
+}

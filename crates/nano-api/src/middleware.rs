@@ -1,5 +1,6 @@
-//! Middleware stack (outermost first): CORS → request id → metrics → auth → rate limit →
-//! concurrency limit → timeout → handler. Body size limits are enforced by the extractors
+//! Middleware stack (outermost first): CORS → request id → browser guard (keyless daemon
+//! only: Host/Origin checks) → metrics → auth → rate limit → concurrency limit → timeout →
+//! handler. Body size limits are enforced by the extractors
 //! (`DefaultBodyLimit`, see `server.rs`).
 //!
 //! `/health` and `/ready` bypass auth, rate limit and the concurrency limit so probes keep
@@ -48,6 +49,94 @@ pub async fn request_id(mut req: Request, next: Next) -> Response {
         resp.headers_mut().insert(REQUEST_ID_HEADER, v);
     }
     resp
+}
+
+/// Host names a browser can only reach on this machine: `localhost`, `*.localhost`
+/// (RFC 6761: never resolved through DNS) and loopback IPs. `host` may carry a port.
+fn is_local_host(host: &str) -> bool {
+    let host = host.trim();
+    // `[::1]:8080` / `[::1]` / `127.0.0.1:8080` / `localhost:8080` / `localhost`.
+    let name = if let Some(rest) = host.strip_prefix('[') {
+        match rest.split_once(']') {
+            Some((ip, tail)) if tail.is_empty() || tail.starts_with(':') => ip,
+            _ => return false,
+        }
+    } else {
+        match host.rsplit_once(':') {
+            Some((h, port)) if port.bytes().all(|b| b.is_ascii_digit()) => h,
+            Some(_) => return false,
+            None => host,
+        }
+    };
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    name == "localhost"
+        || name.ends_with(".localhost")
+        || name.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+/// `scheme://host[:port]` of an `Origin` header → `host[:port]` (lower-case).
+fn origin_authority(origin: &str) -> Option<String> {
+    let (_, rest) = origin.split_once("://")?;
+    let auth = rest.split('/').next()?;
+    (!auth.is_empty()).then(|| auth.to_ascii_lowercase())
+}
+
+/// Whether a browser request from `origin` may reach an API that runs without keys.
+/// `host` is the request's `Host` header (same-origin pages of the web UI).
+pub fn origin_allowed(origin: &str, host: Option<&str>, cors_origins: &[String]) -> bool {
+    if cors_origins.iter().any(|o| o != "*" && o.trim_end_matches('/').eq_ignore_ascii_case(origin)) {
+        return true;
+    }
+    match (origin_authority(origin), host) {
+        (Some(a), Some(h)) => a == h.trim().to_ascii_lowercase(),
+        _ => false,
+    }
+}
+
+/// Browser protections of a daemon that runs **without API keys** (`api.require_auth =
+/// false`, where every caller is admin — TD-042). Two attacks reach such a daemon from
+/// any web page the user opens:
+///
+/// - **DNS rebinding**: `evil.example` re-resolves to `127.0.0.1`, so the page becomes
+///   "same-origin" with the daemon and can read and write everything. The browser still
+///   sends `Host: evil.example`: only loopback host names are accepted.
+/// - **Cross-site requests** (CSRF): a page cannot read the answers without CORS, but a
+///   "simple" `POST` (e.g. `/api/v1/memory/clear`, `/api/v1/downloads/{id}/pause`) runs
+///   anyway. Browsers send `Origin` on such requests: it must be an origin listed in
+///   `api.cors_origins` or the daemon's own (the web UI). `"*"` is not honoured here —
+///   with keys off it would hand admin rights to every web site.
+///
+/// Requests without these headers (CLI, SDKs, curl) are not affected; with
+/// `require_auth = true` a page has no key, so nothing is checked.
+pub async fn browser_guard(State(state): State<AppState>, req: Request, next: Next) -> Response {
+    if state.require_auth {
+        return next.run(req).await;
+    }
+    let host = req.headers().get(header::HOST).map(|v| v.to_str().unwrap_or("\u{0}"));
+    if let Some(h) = host
+        && !is_local_host(h)
+    {
+        state.metrics.reject("host");
+        return ApiError::new(NanoError::PermissionDenied(
+            "Host header is not a loopback name (DNS rebinding protection; use 127.0.0.1 or localhost, \
+             or enable api.require_auth)"
+                .into(),
+        ))
+        .into_response();
+    }
+    if let Some(origin) = req.headers().get(header::ORIGIN) {
+        let ok = origin.to_str().is_ok_and(|o| origin_allowed(o, host, &state.services.config.api.cors_origins));
+        if !ok {
+            state.metrics.reject("origin");
+            return ApiError::new(NanoError::PermissionDenied(
+                "requests from this web origin are not allowed (add it to api.cors_origins, or enable \
+                 api.require_auth)"
+                    .into(),
+            ))
+            .into_response();
+        }
+    }
+    next.run(req).await
 }
 
 pub async fn metrics(State(state): State<AppState>, req: Request, next: Next) -> Response {
@@ -195,5 +284,37 @@ mod tests {
         assert!(!valid_request_id("a b"));
         assert!(!valid_request_id(&"x".repeat(65)));
         assert!(!valid_request_id("ünicode"));
+    }
+
+    #[test]
+    fn only_loopback_host_names_are_local() {
+        for ok in ["127.0.0.1", "127.0.0.1:8765", "localhost", "LOCALHOST:1", "app.localhost:9", "[::1]", "[::1]:8765"]
+        {
+            assert!(is_local_host(ok), "{ok}");
+        }
+        for bad in [
+            "evil.example",
+            "evil.example:8765",
+            "localhost.evil.example",
+            "127.0.0.1.nip.io",
+            "10.0.0.1:8765",
+            "[::1]x",
+            "localhost:80x",
+            "0.0.0.0:8765",
+            "",
+        ] {
+            assert!(!is_local_host(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn origins_must_be_listed_or_same_origin() {
+        let listed = vec!["tauri://localhost".to_string(), "*".to_string()];
+        assert!(origin_allowed("tauri://localhost", Some("127.0.0.1:8765"), &listed));
+        assert!(origin_allowed("http://127.0.0.1:8765", Some("127.0.0.1:8765"), &listed), "web UI");
+        assert!(!origin_allowed("http://127.0.0.1:9999", Some("127.0.0.1:8765"), &listed), "other local port");
+        assert!(!origin_allowed("https://evil.example", Some("127.0.0.1:8765"), &listed), "`*` is ignored");
+        assert!(!origin_allowed("null", Some("127.0.0.1:8765"), &listed));
+        assert!(!origin_allowed("http://127.0.0.1:8765", None, &listed));
     }
 }
