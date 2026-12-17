@@ -29,6 +29,7 @@ nano-api = { path = "crates/nano-api" }
 nano-client = { path = "crates/nano-client" }
 nano-tensor = { path = "crates/nano-tensor" }
 nano-genome = { path = "crates/nano-genome" }
+nano-download = { path = "crates/nano-download" }
 
 # Shared third-party crates (TD-019: each one is justified in TECHNICAL_DECISIONS).
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs", "process", "signal"] }
@@ -58,6 +59,9 @@ futures-util = "0.3"
 regex = "1"
 # IEEE half / bfloat16 conversions for model weights (MIT OR Apache-2.0, TD-047).
 half = { version = "2", default-features = false, features = ["std"] }
+# Free space of a volume (statvfs / GetDiskFreeSpaceExW) for nano-download (MIT OR Apache-2.0).
+# Pinned: 1.1.1 pulls a third windows-sys major; 1.1.0 reuses rustix / windows-sys 0.61 of the tree.
+fs4 = { version = "=1.1.0", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
