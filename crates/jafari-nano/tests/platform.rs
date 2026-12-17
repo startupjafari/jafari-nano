@@ -457,7 +457,8 @@ fn genome_optimize_in_process_and_through_the_daemon() {
     // No texts given and none at the default place: the error names where they go.
     let (code, e) = err(&env.run(&["genome", "optimize", "tiny", "--profile", "lossless", "--json"]));
     assert_eq!(code, 2, "{e}");
-    assert!(e["error"]["message"].as_str().unwrap().contains("optimize/texts/calibration.txt"), "{e}");
+    let msg = e["error"]["message"].as_str().unwrap().replace('\\', "/");
+    assert!(msg.contains("optimize/texts/calibration.txt"), "{e}");
     let texts = env.data_dir().join("optimize").join("texts");
     write_words(&texts.join("calibration.txt"), 1, 4000);
     write_words(&texts.join("evaluation.txt"), 2, 4000);
