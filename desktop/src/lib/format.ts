@@ -140,13 +140,3 @@ export function modelStateLabel(state: string): string {
   const key = `state.${state}` as keyof typeof formatMessages.ru;
   return key in formatMessages.ru ? t(key) : state;
 }
-
-/** @deprecated Russian-only; use an ICU plural in a `messages.ts`. Russian plural: plural(5, 'модель', 'модели', 'моделей'). */
-export function plural(n: number, one: string, few: string, many: string): string {
-  const a = Math.abs(n) % 100;
-  const b = a % 10;
-  if (a > 10 && a < 20) return many;
-  if (b > 1 && b < 5) return few;
-  if (b === 1) return one;
-  return many;
-}

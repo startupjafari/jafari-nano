@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { bytes, duration, ms, num, plural, sig } from './format';
+import { bytes, duration, ms, num, sig } from './format';
 
 /** ru-RU uses a no-break space as the group separator. */
 const n = (s: string) => s.replace(/[\u00a0\u202f]/g, ' ');
@@ -27,18 +27,10 @@ describe('format', () => {
     expect(ms(1500)).toBe('1,5 с');
   });
 
-  it('formats durations and plurals', () => {
+  it('formats durations', () => {
     expect(duration(59)).toBe('59 с');
     expect(duration(3725)).toBe('1 ч 2 мин');
     expect(duration(90061)).toBe('1 д 1 ч');
-    expect([1, 2, 5, 11, 21, 22].map((x) => plural(x, 'ядро', 'ядра', 'ядер'))).toEqual([
-      'ядро',
-      'ядра',
-      'ядер',
-      'ядер',
-      'ядро',
-      'ядра',
-    ]);
   });
 });
 
