@@ -8,6 +8,7 @@ import { ErrorState, Unavailable } from '../../components/states';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
 import { ms, num, routeLabel, us } from '../../lib/format';
+import { INTL_LOCALE, useLocale, useT } from '../../shared/lib/i18n';
 import { cn } from '../../shared/lib/utils';
 import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
@@ -26,19 +27,9 @@ import {
   TableRow,
   TableText,
 } from '../../shared/ui/table';
+import { routerMessages } from './messages';
 
-const STAGE_LABELS: Record<string, string> = {
-  detector: 'Детекторы',
-  classifier: 'Классификатор',
-  fallback: 'Запасной путь',
-  forced: 'Принудительно',
-};
-
-const timeFmt = new Intl.DateTimeFormat('ru-RU', {
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-});
+const STAGES = new Set(['detector', 'classifier', 'fallback', 'forced']);
 
 function bars(data: Record<string, number>, label: (k: string) => string) {
   return Object.entries(data).map(([key, value]) => ({ key, label: label(key), value }));
@@ -46,8 +37,9 @@ function bars(data: Record<string, number>, label: (k: string) => string) {
 
 /** Loading: the shape of the screen — four tiles and four panels. */
 function RouterSkeleton() {
+  const t = useT(routerMessages);
   return (
-    <div role="status" aria-label="Загрузка" className="flex flex-col gap-4">
+    <div role="status" aria-label={t('loading')} className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         {[Split, TrendingUp, RotateCcw, Timer].map((icon, i) => (
           <MetricTile key={i} icon={icon} label="" value={null} loading />
@@ -64,6 +56,15 @@ function RouterSkeleton() {
 
 export function RouterView() {
   const go = useUi((s) => s.go);
+  const t = useT(routerMessages);
+  const locale = useLocale();
+  const timeFmt = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const stageLabel = (k: string) =>
+    STAGES.has(k) ? t(`stage.${k}` as keyof typeof routerMessages.ru) : k;
   const ready = useConnection((s) => s.ready);
   const chat = ready?.capabilities.chat ?? false;
   const routing = chat && ready?.capabilities.router === true;
@@ -80,13 +81,11 @@ export function RouterView() {
     return (
       <Page id="router">
         <Unavailable
-          title="Маршрутизатор недоступен"
-          reason={
-            chat
-              ? `Демон отвечает закреплённой моделью без Nano Router (движок pinned-model): статистики маршрутизации нет, GET /api/v1/router/stats отвечает 501. ${ready?.notes.join(' ') ?? ''}`
-              : `Демон работает без движка: GET /api/v1/router/stats не смонтирован. ${ready?.notes.join(' ') ?? ''}`
-          }
-          endpoints={['GET /api/v1/router/stats (движок nano-engine)']}
+          title={t('unavailable')}
+          reason={t(chat ? 'pinnedReason' : 'noEngineReason', {
+            notes: ready?.notes.join(' ') ?? '',
+          })}
+          endpoints={[t('endpointEngine')]}
         />
       </Page>
     );
@@ -102,7 +101,7 @@ export function RouterView() {
       actions={
         <Button size="md" variant="outline" onClick={stats.refetch}>
           <RefreshCw aria-hidden />
-          Обновить
+          {t('refresh')}
         </Button>
       }
     >
@@ -111,86 +110,80 @@ export function RouterView() {
       ) : !stats.data ? (
         <RouterSkeleton />
       ) : !r ? (
-        <Unavailable
-          title="Неизвестный формат статистики"
-          reason="Ответ GET /api/v1/router/stats не похож ни на RouterStats, ни на EngineStats; Desktop не показывает то, чего не понимает."
-        />
+        <Unavailable title={t('unknownFormat')} reason={t('unknownFormatReason')} />
       ) : (
         <>
           {stats.error ? <ErrorState error={stats.error} onRetry={stats.refetch} compact /> : null}
           <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             <MetricTile
               icon={Split}
-              label="Решений"
+              label={t('decisions')}
               value={num(r.decisions)}
-              hint={`в истории ${r.history_len} из ${r.history_capacity}`}
+              hint={t('decisionsHint', { len: r.history_len, capacity: r.history_capacity })}
               index={0}
             />
             <MetricTile
               icon={TrendingUp}
               tone={r.escalations > 0 ? 'text-warning' : undefined}
-              label="Эскалации"
+              label={t('escalations')}
               value={num(r.escalations)}
               valueTone={r.escalations > 0 ? 'text-warning' : undefined}
-              hint="после провала валидации"
+              hint={t('escalationsHint')}
               index={1}
             />
             <MetricTile
               icon={RotateCcw}
-              label="Перепланирования"
+              label={t('replans')}
               value={num(r.replans)}
-              hint="маршрут неприменим"
+              hint={t('replansHint')}
               index={2}
             />
             <MetricTile
               icon={Timer}
-              label="Время решения"
+              label={t('decisionTime')}
               value={r.latency.n ? us(r.latency.p50_us) : null}
               hint={
                 r.latency.n
-                  ? `p99 ${us(r.latency.p99_us)} · макс ${us(r.latency.max_us)}`
-                  : 'решений ещё не было'
+                  ? t('decisionTimeHint', {
+                      p99: us(r.latency.p99_us),
+                      max: us(r.latency.max_us),
+                    })
+                  : t('noDecisions')
               }
               index={3}
             />
           </div>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <SectionPanel
-              title="Маршруты"
-              subtitle="Какой путь решения выбирался (с запуска демона)"
-            >
-              <BarList items={bars(r.by_route, routeLabel)} emptyText="Решений ещё не было" />
+            <SectionPanel title={t('routes')} subtitle={t('routesSubtitle')}>
+              <BarList items={bars(r.by_route, routeLabel)} emptyText={t('noDecisionsYet')} />
             </SectionPanel>
-            <SectionPanel title="Классы задач" subtitle="Как маршрутизатор классифицировал запросы">
-              <BarList items={bars(r.by_class, (k) => k)} emptyText="Решений ещё не было" />
+            <SectionPanel title={t('classes')} subtitle={t('classesSubtitle')}>
+              <BarList items={bars(r.by_class, (k) => k)} emptyText={t('noDecisionsYet')} />
             </SectionPanel>
             <SectionPanel
-              title="Кто решал"
-              subtitle="Стадия, принявшая решение: детектор, классификатор, запасной путь"
+              title={t('whoDecided')}
+              subtitle={t('whoDecidedSubtitle')}
               bodyClassName="flex flex-col gap-4"
             >
-              <BarList
-                items={bars(r.by_stage, (k) => STAGE_LABELS[k] ?? k)}
-                emptyText="Решений ещё не было"
-              />
+              <BarList items={bars(r.by_stage, stageLabel)} emptyText={t('noDecisionsYet')} />
               {Object.keys(r.by_detector).length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <p className="text-sm font-medium">Детекторы</p>
+                  <p className="text-sm font-medium">{t('detectors')}</p>
                   <BarList items={bars(r.by_detector, (k) => k.replace(/^detector:/, ''))} />
                 </div>
               )}
               <p className="text-xs text-muted-foreground">
-                Классификатор{' '}
+                {t('classifier', { size: num(r.classifier_bytes / 1024, 1) }).split('{id}')[0]}
                 <code className="font-mono" data-selectable>
                   {r.classifier_id}
-                </code>{' '}
-                · {num(r.classifier_bytes / 1024, 1)} КиБ
+                </code>
+                {t('classifier', { size: num(r.classifier_bytes / 1024, 1) }).split('{id}')[1]}
               </p>
             </SectionPanel>
             <SectionPanel
-              title="Движок и валидация"
-              subtitle="Итоги исполнения: ошибки, упрощения, эскалации валидации"
+              title={t('engine')}
+              subtitle={t('engineSubtitle')}
               bodyClassName="flex flex-col"
             >
               {e ? (
@@ -198,28 +191,35 @@ export function RouterView() {
                   className="grid-cols-[minmax(8rem,14rem)_1fr]"
                   items={[
                     [
-                      'Запросов',
-                      `${num(e.requests)} (успешно ${num(e.succeeded)}, ошибок ${num(e.errors)})`,
+                      t('requests'),
+                      t('requestsValue', {
+                        total: num(e.requests),
+                        ok: num(e.succeeded),
+                        errors: num(e.errors),
+                      }),
                     ],
                     [
-                      'Ошибки по кодам',
+                      t('errorsByCode'),
                       Object.entries(e.errors_by_code)
                         .map(([k, v]) => `${k}: ${v}`)
-                        .join(', ') || 'нет',
+                        .join(', ') || t('none'),
                     ],
                     [
-                      'Итоговые маршруты',
+                      t('finalRoutes'),
                       Object.entries(e.by_route)
                         .map(([k, v]) => `${routeLabel(k)}: ${v}`)
-                        .join(', ') || 'нет',
+                        .join(', ') || t('none'),
                     ],
-                    ['Эскалации / перепланирования', `${num(e.escalations)} / ${num(e.replans)}`],
-                    ['Упрощено из-за нагрузки', num(e.degraded)],
+                    [t('escalationsReplans'), `${num(e.escalations)} / ${num(e.replans)}`],
+                    [t('degraded'), num(e.degraded)],
                     [
-                      'Задержка',
+                      t('latency'),
                       e.latency.n
-                        ? `средняя ${ms(e.latency.avg_ms)}, p95 ${ms(e.latency.p95_ms)}`
-                        : 'нет данных',
+                        ? t('latencyValue', {
+                            avg: ms(e.latency.avg_ms),
+                            p95: ms(e.latency.p95_ms),
+                          })
+                        : t('noData'),
                     ],
                   ]}
                 />
@@ -227,33 +227,33 @@ export function RouterView() {
                 <EmptyState
                   className="p-6"
                   icon={<Gauge className="size-6" aria-hidden />}
-                  title="Итогов движка нет"
-                  description="API отдаёт только статистику маршрутизатора, без итогов движка (успехи, ошибки, упрощения). Ответы по отдельности видны в Playground."
+                  title={t('noEngineStats')}
+                  description={t('noEngineStatsDesc')}
                 />
               )}
             </SectionPanel>
           </div>
 
           <SectionPanel
-            title="История решений"
-            subtitle="Последние решения (до 48 символов запроса); хранится в памяти демона до перезапуска"
+            title={t('history')}
+            subtitle={t('historySubtitle')}
             bodyClassName={recent.length > 0 ? 'p-0' : 'flex flex-col gap-3'}
           >
             {recent.length === 0 ? (
               r.history_len > 0 ? (
                 <Unavailable
-                  title="Записи истории не переданы"
-                  reason={`Демон хранит ${r.history_len} решений, но ответ API не содержит самих записей.`}
-                  endpoints={['GET /api/v1/router/stats (поле recent: DecisionRecord[])']}
+                  title={t('noRecords')}
+                  reason={t('noRecordsReason', { count: r.history_len })}
+                  endpoints={[t('endpointRecent')]}
                 />
               ) : (
                 <EmptyState
                   icon={<MessageSquare className="size-6" aria-hidden />}
-                  title="Решений ещё не было"
-                  description="Задайте вопрос в Playground — решение маршрутизатора появится здесь."
+                  title={t('noDecisionsYet')}
+                  description={t('noDecisionsDesc')}
                   action={
                     <Button size="md" variant="outline" onClick={() => go('playground')}>
-                      Открыть Playground
+                      {t('openPlayground')}
                     </Button>
                   }
                 />
@@ -262,16 +262,16 @@ export function RouterView() {
               <Table fixed scrollBody cols={['10%', 'auto', '17%', '11%', '13%', '12%', '14%']}>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="truncate">Время</TableHead>
-                    <TableHead className="truncate">Запрос</TableHead>
-                    <TableHead className="truncate">Маршрут</TableHead>
-                    <TableHead className="truncate">Класс</TableHead>
+                    <TableHead className="truncate">{t('col.time')}</TableHead>
+                    <TableHead className="truncate">{t('col.request')}</TableHead>
+                    <TableHead className="truncate">{t('col.route')}</TableHead>
+                    <TableHead className="truncate">{t('col.class')}</TableHead>
                     <TableHead numeric className="truncate">
-                      Уверенность
+                      {t('col.confidence')}
                     </TableHead>
-                    <TableHead className="truncate">Решил</TableHead>
+                    <TableHead className="truncate">{t('col.decidedBy')}</TableHead>
                     <TableHead numeric className="truncate">
-                      Время решения
+                      {t('col.decisionTime')}
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -308,8 +308,7 @@ export function RouterView() {
                 recent.length > 0 && 'border-t border-border px-4 py-3',
               )}
             >
-              Модель, причины и результат валидации по каждому ответу — под ответом в Playground
-              («Почему этот маршрут»).
+              {t('footnote')}
             </p>
           </SectionPanel>
         </>

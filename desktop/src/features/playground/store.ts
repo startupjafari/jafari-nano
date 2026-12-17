@@ -52,15 +52,11 @@ const MAX_MESSAGES = 200;
  */
 export type AnswerLength = 'auto' | '1024' | '2048';
 
-export const ANSWER_LENGTHS: readonly { value: AnswerLength; label: string; short: string }[] = [
-  { value: 'auto', label: 'Авто', short: 'Авто' },
-  { value: '1024', label: 'до 1024 токенов', short: '1024' },
-  { value: '2048', label: 'до 2048 токенов', short: '2048' },
-];
+export const ANSWER_LENGTHS: readonly AnswerLength[] = ['auto', '1024', '2048'];
 
 export function readAnswerLength(): AnswerLength {
   const v = readJson<unknown>(LENGTH_KEY, 'auto');
-  return ANSWER_LENGTHS.some((l) => l.value === v) ? (v as AnswerLength) : 'auto';
+  return ANSWER_LENGTHS.includes(v as AnswerLength) ? (v as AnswerLength) : 'auto';
 }
 
 export function writeAnswerLength(v: AnswerLength): void {
@@ -116,9 +112,10 @@ function save(s: Persisted) {
   });
 }
 
+/** Title from the first message; empty = untitled (the screen shows «Новый диалог» in its language). */
 function titleOf(text: string): string {
   const t = text.replace(/\s+/g, ' ').trim();
-  return t.length > 48 ? `${t.slice(0, 47)}…` : t || 'Новый диалог';
+  return t.length > 48 ? `${t.slice(0, 47)}…` : t;
 }
 
 export const usePlayground = create<PlaygroundState>((set, get) => {
@@ -138,7 +135,7 @@ export const usePlayground = create<PlaygroundState>((set, get) => {
       const now = Date.now();
       const s: PlaySession = {
         id: uid('play'),
-        title: 'Новый диалог',
+        title: '',
         createdAt: now,
         updatedAt: now,
         messages: [],
