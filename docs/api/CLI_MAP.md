@@ -15,7 +15,7 @@
 | ТЗ-3 | Команда | API | Daemon |
 |---|---|---|---|
 | поиск в каталоге | `search [QUERY] [--source huggingface\|modelscope\|github\|url\|local] [--author] [--task] [--format gguf\|safetensors] [--sort downloads\|likes\|updated] [--limit N] [--cursor C]` | `GET /api/v1/hub/search` | любой |
-| загрузка модели | `pull [SOURCE:]ID [--variant gguf:Q4_K_M] [--revision R] [--path DIR] [--name ID] [--display-name N] [--accept-license] [--commercial] [--no-wait]` | `POST /api/v1/downloads`, `GET /downloads/{id}` | **нужен** |
+| загрузка модели | `pull [SOURCE:]ID [--variant gguf:Q4_K_M] [--revision R] [--path DIR] [--name ID] [--display-name N] [--accept-license] [--commercial] [--no-wait]` | `POST /api/v1/downloads`, затем `GET /api/v1/downloads/events` (SSE; опрос `GET /downloads/{id}` — запасной путь) | **нужен** |
 | импорт локальной модели | `import PATH [--id] [--mode copy\|hardlink\|move\|in-place] [--sha256] [--name] [--tier]` (= `models add`) | `POST /api/v1/models` | в процессе |
 | очередь загрузок | `downloads list\|pause ID\|resume ID\|cancel ID` | `/api/v1/downloads/*` | **нужен** |
 | настройки загрузок | `downloads settings [--rate-limit B/s] [--max-files N] [--max-files-per-download N]` | `GET/POST /api/v1/downloads/settings` | **нужен** |
@@ -38,6 +38,13 @@
 | слияние | `genome merge MODEL… --name ID [--method linear\|slerp\|task-arithmetic\|ties\|dare] [--weights a,b] [--t] [--lambdas] [--density] [--drop] [--recipe FILE] [--base] [--seed] [--accept-license]` | `POST /api/v1/fusion/merge` | любой |
 | оптимизация весов (Jafari Nano Optimization) | `genome optimize MODEL [--profile lossless\|maximum-quality\|balanced\|maximum-performance\|maximum-compression\|auto\|custom] [--target-bits B --max-kl K --max-ppl-ratio R [--min-top1 T] [--native-only] [--embeddings lossless\|int8\|int4]] [--calib FILE] [--eval FILE] [--calib-tokens N] [--eval-tokens N] [--name ID] [--display-name] [--out DIR] [--accept-license] [--commercial]` (код 10 — Quality Guard не пройден, ничего не зарегистрировано) | `POST /api/v1/genome/optimize` (задача `genome_optimize`) | любой |
 | автотюн рантайма | `optimize recommend\|autotune\|apply` (TD-039, без изменений) | `GET /api/v1/optimize/recommendations` | — |
+
+**Слежение за задачами.** Команды, которые создают задачу в daemon'е (`genome
+verify/convert/optimize/merge`, `models load/clone/move/export`, `benchmark run`), следят за
+ней через `GET /api/v1/jobs/{id}/events` (`NanoClient::follow_job`); если поток недоступен
+(старый daemon, лимит потоков `503`, обрыв) — опрос `GET /api/v1/jobs/{id}` с ожиданием
+`Retry-After` на `429`. Источник `bucket:` (`pull bucket:<bucket>/<prefix>`) — S3 с SigV4,
+см. [infra-wave-d.md](../platform/infra-wave-d.md).
 
 **Не сделано.**
 

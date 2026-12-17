@@ -420,12 +420,7 @@ pub async fn enqueue(
 pub async fn list(State(s): State<AppState>) -> ApiResult<axum::Json<serde_json::Value>> {
     let p = platform(&s);
     let mgr = p.downloads().await?;
-    let items: Vec<serde_json::Value> = mgr.list().iter().map(|r| download_view(&p, r)).collect();
-    let (files, per_job) = mgr.concurrency();
-    Ok(axum::Json(serde_json::json!({
-        "downloads": items,
-        "settings": { "max_concurrent_files": files, "max_files_per_download": per_job, "rate_limit_bps": mgr.rate_limit() },
-    })))
+    Ok(axum::Json(downloads_snapshot(&p, mgr)))
 }
 
 pub async fn get(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult<axum::Json<serde_json::Value>> {
@@ -532,29 +527,68 @@ pub async fn set_settings(
     settings(State(s)).await
 }
 
-/// Download events as Server-Sent Events: `state`, `file_state`, `progress`, `removed`
-/// (nano-download `DownloadEvent`, JSON with a `type` tag). A slow client may miss
-/// events (`lagged` event) and should re-read `GET /api/v1/downloads`.
-pub async fn events(State(s): State<AppState>) -> ApiResult<Response> {
-    let mgr = s.services.platform.downloads().await?;
+/// The `GET /api/v1/downloads` body: every download and the current settings.
+fn downloads_snapshot(p: &Platform, mgr: &nano_download::DownloadManager) -> serde_json::Value {
+    let items: Vec<serde_json::Value> = mgr.list().iter().map(|r| download_view(p, r)).collect();
+    let (files, per_job) = mgr.concurrency();
+    serde_json::json!({
+        "downloads": items,
+        "settings": { "max_concurrent_files": files, "max_files_per_download": per_job, "rate_limit_bps": mgr.rate_limit() },
+    })
+}
+
+/// Download events as Server-Sent Events: first a `snapshot` (the `GET /api/v1/downloads`
+/// body with `"type": "snapshot"`), then `state`, `file_state`, `progress`, `removed`
+/// (nano-download `DownloadEvent`, JSON with a `type` tag). A slow client misses events: it
+/// gets `lagged` followed by a fresh `snapshot`. Counted against the event-stream caps.
+pub async fn events(
+    State(s): State<AppState>,
+    client: Option<Extension<crate::streams::ClientKey>>,
+) -> ApiResult<Response> {
+    let p = platform(&s);
+    let mgr = p.downloads().await?;
+    let key = client.map(|c| c.0.0).unwrap_or_else(|| "local".to_string());
+    let permit = s.streams.acquire(&key)?;
+    // Subscribe first: an event published while the snapshot is built is sent after it
+    // (applying it twice is harmless: events carry absolute values).
     let rx = mgr.subscribe();
+    let first = snapshot_frame(&p, mgr);
     let shutdown = s.shutdown.clone();
-    let stream = tokio_stream_from(rx).take_until(async move { shutdown.cancelled().await });
+    let stream = download_stream(p, rx, first, permit).take_until(async move { shutdown.cancelled().await });
     let keep = KeepAlive::new().interval(s.options.sse_keep_alive);
     Ok(Sse::new(stream).keep_alive(keep).into_response())
 }
 
-fn tokio_stream_from(
+fn snapshot_frame(p: &Platform, mgr: &nano_download::DownloadManager) -> Event {
+    let mut v = downloads_snapshot(p, mgr);
+    v["type"] = "snapshot".into();
+    Event::default().data(v.to_string())
+}
+
+fn download_stream(
+    p: Arc<Platform>,
     rx: tokio::sync::broadcast::Receiver<nano_download::DownloadEvent>,
+    first: Event,
+    permit: crate::streams::StreamPermit,
 ) -> impl futures_util::Stream<Item = Result<Event, std::convert::Infallible>> {
-    futures_util::stream::unfold(rx, |mut rx| async move {
-        let data = match rx.recv().await {
-            Ok(ev) => serde_json::to_string(&ev).unwrap_or_default(),
-            Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
-                serde_json::json!({ "type": "lagged", "missed": n }).to_string()
+    let pending: std::collections::VecDeque<Event> = [first].into();
+    futures_util::stream::unfold((rx, pending, permit), move |(mut rx, mut pending, permit)| {
+        let p = p.clone();
+        async move {
+            if let Some(ev) = pending.pop_front() {
+                return Some((Ok(ev), (rx, pending, permit)));
             }
-            Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
-        };
-        Some((Ok(Event::default().data(data)), rx))
+            let data = match rx.recv().await {
+                Ok(ev) => serde_json::to_string(&ev).unwrap_or_default(),
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    if let Some(mgr) = p.downloads_if_open() {
+                        pending.push_back(snapshot_frame(&p, mgr));
+                    }
+                    serde_json::json!({ "type": "lagged", "missed": n }).to_string()
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+            };
+            Some((Ok(Event::default().data(data)), (rx, pending, permit)))
+        }
     })
 }

@@ -90,7 +90,20 @@ schemas = {
     "properties": {"record": {"type":"object"}, "state": {"type":"object","description":"`{\"state\": \"ready\"|\"loaded\"|..., \"detail\": ...}`"},
                    "loaded": nul({"type":"object"})}, "required": ["record","state"]},
  "ModelList": obj({"models": arr(ref("ModelStatus"))}, ["models"]),
- "ModelDetail": {"allOf": [ref("ModelStatus"), obj({"compatibility": nul({"type":"object"}), "compatibility_error": nul(ref("ErrorBody"))})]},
+ "ModelDetail": {"allOf": [ref("ModelStatus"), obj({"compatibility": nul(ref("CompatibilityReport")), "compatibility_error": nul(ref("ErrorBody"))})]},
+ "CompatibilityReport": obj({"model": S, "compatible": B, "backend": nul(S), "runtime": nul(S), "device": S,
+    "required_ram_bytes": I, "available_ram_bytes": I, "required_vram_bytes": I, "available_vram_bytes": I,
+    "footprint": {"type":"object","description":"weights_bytes, kv_bytes, compute_bytes, overhead_bytes, vram_bytes, confidence."},
+    "blockers": arr(S), "warnings": arr(S), "recommended": nul({"type":"object"}),
+    "runtime_plan": ref("RuntimePlan")}, ["model","compatible","device","blockers","warnings"],
+    "nano-core `CompatibilityReport` (ТЗ §5). `runtime_plan` is present only for the Jafari runtime."),
+ "RuntimePlan": obj({"weights_bytes": I, "native_tensors": I, "decoded_tensors": I, "decoded_codecs": arr(S),
+    "formats": arr(obj({"format": {"type":"string","description":"`q4gN`, `q8gN`, `bf16`, `f32`, `f32-vector`."}, "tensors": I, "bytes": I}, ["format","tensors","bytes"])),
+    "peak_load_bytes": nul(I), "kv_bytes_per_token": I, "kv_dtype": {"type":"string","description":"`f32` on the Jafari runtime."}},
+    ["weights_bytes","native_tensors","decoded_tensors","decoded_codecs","formats","kv_bytes_per_token","kv_dtype"],
+    "How the runtime holds the weights in RAM: compressed kernel formats (native) vs decoded floats, per format."),
+ "StorageDirs": obj({"dirs": arr(obj({"path": S, "kind": {"type":"string","enum":["models","downloads","allowed"]}, "exists": B,
+    "free_bytes": nul(I), "total_bytes": nul(I)}, ["path","kind","exists","free_bytes","total_bytes"]))}, ["dirs"]),
  "AddModel": obj({"path": {"type":"string","description":"Server path of a GGUF file, a `.jng` set or a safetensors model directory (`config.json` + shards), inside `inference.models_dir` or `inference.allowed_dirs`."},
     "id": nul(S), "mode": {"type":"string","enum":["copy","hardlink","move","in_place"],"default":"in_place"},
     "sha256": nul(S), "display_name": nul(S), "tier": nul({"type":"string","enum":["small","standard","deep"]})}, ["path"], extra=False),
@@ -144,7 +157,7 @@ schemas = {
  "Acceptances": obj({"acceptances": arr(obj({"license_hash": S, "operation": S, "context": {"type":"object"}, "accepted_at": I, "by": S}))}, ["acceptances"]),
  "Accepted": obj({"accepted": arr({"type":"object"})}, ["accepted"]),
  "HardwareReport": {"type":"object","description":"nano-resources `HardwareReport` (schema 1): cpu details, ISA, caches, NUMA, memory, GPUs/NPUs, storage volumes, optional memory bandwidth and disk read measurements, notes."},
- "Recommendation": obj({"model": S, "format": S, "requirements": {"type":"object"}, "recommendation": {"type":"object","description":"nano-resources `Recommendation`: fit, memory estimate, threads, context, expected speed, precision options."}, "notes": arr(S)},
+ "Recommendation": obj({"model": S, "format": S, "requirements": {"type":"object"}, "kv_dtype": {"type":"string","description":"`f32` when the Jafari runtime runs the model (weights and KV from its probe), else `f16` (llama.cpp)."}, "recommendation": {"type":"object","description":"nano-resources `Recommendation`: fit, memory estimate, threads, context, expected speed, precision options."}, "notes": arr(S)},
     ["model","requirements","recommendation","notes"]),
  "GenomeInspect": obj({"model": S, "version": S, "set_uuid": S, "set_digest": S, "writer": S, "volumes": arr(S), "total_bytes": I, "tensor_count": I,
     "logical_params": I, "effective_bits_per_param": N, "codecs": arr({"type":"object"}), "sections": arr({"type":"object"}),
@@ -300,6 +313,13 @@ schemas = {
 }
 
 ok = lambda s, d="OK": {"200": jresp(s, d)}
+JOB_EVENTS = ("Frames carry `event:` (= `type`), `id:` (daemon-wide sequence; replayed log lines have none) and `data:` JSON with `type`: "
+              "`snapshot`, `state` (`job`), `progress` (`id`, `state`, `progress`, `stage`, `message`), `log` (`id`, `seq`, `ts`, `line`), "
+              "`done` (`job`, final state), `lagged` (`missed`; a fresh `snapshot` follows). Keep-alive comments every 15 s.")
+STREAM_CAP = ("Event streams do not take a request slot; they are capped by `api.max_event_streams` (total) and "
+              "`api.max_event_streams_per_client` (per key or IP): beyond either, `503 resource_exhausted` with `Retry-After` (fall back to polling).")
+LAST_EVENT_ID = {"name": "Last-Event-ID", "in": "header", "required": False, "schema": I,
+                 "description": "Resume: kept status lines newer than this sequence number are replayed after the snapshot."}
 acc = lambda: {"202": jresp(ref("Job"), "Accepted: a job was created; poll `/api/v1/jobs/{id}`.")}
 def R(d, *codes): 
     out = dict(d)
@@ -371,7 +391,15 @@ paths = {
  "/api/v1/jobs": {"get": op("listJobs","List jobs",["jobs"], R(ok(ref("JobList")), 400, 401, 429, 500),
         params=[qp("state", {"type":"string","enum":["queued","running","succeeded","failed","cancelled"]}, "Filter."),
                 qp("limit", {"type":"integer","default":50,"minimum":1,"maximum":1000}, "Newest first.")])},
+ "/api/v1/jobs/events": {"get": op("allJobEvents","Events of all visible jobs (SSE)",["jobs"],
+        R({"200": {"description": JOB_EVENTS + " First a `snapshot` with `jobs` (newest first, at most 100); `state` is also sent for a new job; the stream stays open.",
+               "content": {"text/event-stream": {"schema": S}}}}, 401, 429, 503),
+        STREAM_CAP, params=[LAST_EVENT_ID])},
  "/api/v1/jobs/{id}": {"get": op("getJob","Job status",["jobs"], R(ok(ref("Job")), 401, 404, 429), params=[ID])},
+ "/api/v1/jobs/{id}/events": {"get": op("jobEvents","Events of one job (SSE)",["jobs"],
+        R({"200": {"description": JOB_EVENTS + " First a `snapshot` with `job` and the kept status lines (`log`, no `id`); the stream ends after `done`.",
+               "content": {"text/event-stream": {"schema": S}}}}, 401, 404, 429, 503),
+        STREAM_CAP, params=[ID, LAST_EVENT_ID])},
  "/api/v1/jobs/{id}/cancel": {"post": op("cancelJob","Cancel a job",["jobs"], R(ok(ref("Job")), 401, 404, 429), params=[ID])},
  "/api/v1/requests/{id}/cancel": {"post": op("cancelRequest","Cancel a running completion",["jobs"], R(ok(ref("Cancelled")), 401, 404, 429),
         "`id` is the request's `X-Request-Id`.", params=[ID])},
@@ -437,8 +465,8 @@ paths = {
         ADMIN + " License check (local use) and free-space check before anything is written. When all files are verified the model is registered (format detected), with its LICENSE text and provenance.",
         body=jbody(ref("EnqueueDownload")))},
  "/api/v1/downloads/events": {"get": op("downloadEvents","Download events (SSE)",["downloads"],
-        R({"200": {"description":"`data: {\"type\": \"state\"|\"file_state\"|\"progress\"|\"removed\"|\"lagged\", ...}` events.",
-               "content": {"text/event-stream": {"schema": S}}}}, *COMMON))},
+        R({"200": {"description":"`data: {\"type\": \"snapshot\"|\"state\"|\"file_state\"|\"progress\"|\"removed\"|\"lagged\", ...}` events. The first is a `snapshot` (the `GET /api/v1/downloads` body plus `type`); `lagged` is followed by a fresh `snapshot`.",
+               "content": {"text/event-stream": {"schema": S}}}}, 401, 429, 500, 503), STREAM_CAP)},
  "/api/v1/downloads/settings": {
     "get": op("downloadSettings","Download throughput and concurrency",["downloads"], R(ok(ref("DownloadSettings")), *COMMON)),
     "post": op("setDownloadSettings","Change download throughput and concurrency",["downloads"], R(ok(ref("DownloadSettings")), 400, 401, 403, 415, 429),
@@ -457,6 +485,8 @@ paths = {
  "/api/v1/hardware/report": {"get": op("hardwareReport","Detailed hardware report",["system"], R(ok(ref("HardwareReport")), 400, 401, 403, 429),
         "Measurements run only when asked and need an admin key.",
         params=[qp("bandwidth", B, "Measure memory bandwidth (~1 s)."), qp("disk", S, "Measure sequential read in this server directory (allowed dirs; writes a 256 MiB file).")])},
+ "/api/v1/storage/dirs": {"get": op("storageDirs","Directories where server paths are allowed",["system"], R(ok(ref("StorageDirs")), 401, 403, 429, 500),
+        ADMIN + " The models directory, `downloads.dir` and `inference.allowed_dirs`, with free and total space of their volume.")},
  "/api/v1/hardware/recommend": {"get": op("hardwareRecommend","Can this machine run a model, and how",["system"], R(ok(ref("Recommendation")), 400, 401, 404, 429),
         params=[qp("model", S, "Registered model id.", True), qp("context", I, "Context tokens (default: the model's).")])},
  "/api/v1/genome/inspect/{model}": {"get": op("genomeInspect","Inspect a .jng model",["genome"], R(ok(ref("GenomeInspect")), 400, 401, 404, 422, 429),

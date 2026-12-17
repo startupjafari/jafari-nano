@@ -30,6 +30,7 @@ pub mod routes;
 pub mod server;
 pub mod services;
 pub mod state;
+pub mod streams;
 
 pub use auth::{Caller, KeyStore};
 pub use engine::{Engine, PinnedModelEngine};

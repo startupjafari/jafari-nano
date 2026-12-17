@@ -408,3 +408,43 @@ pub struct TextChoice {
     pub text: String,
     pub finish_reason: Option<String>,
 }
+
+/// One event of `GET /api/v1/jobs/{id}/events` / `GET /api/v1/jobs/events` (the `type`
+/// field of the JSON payload).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum JobEvent {
+    /// The job (one-job stream) or the newest jobs (all-jobs stream) as they are now;
+    /// first, and again after `lagged`.
+    Snapshot {
+        #[serde(default)]
+        job: Option<Job>,
+        #[serde(default)]
+        jobs: Vec<Job>,
+    },
+    /// State changed (created, started, cancellation requested).
+    State {
+        job: Job,
+    },
+    Progress {
+        id: String,
+        state: String,
+        progress: Option<f32>,
+        stage: Option<JobStage>,
+        message: Option<String>,
+    },
+    Log {
+        id: String,
+        seq: u64,
+        ts: i64,
+        line: String,
+    },
+    /// Final state; a one-job stream ends after it.
+    Done {
+        job: Job,
+    },
+    /// Events were missed; a fresh snapshot follows.
+    Lagged {
+        missed: u64,
+    },
+}

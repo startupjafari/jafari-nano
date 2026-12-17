@@ -167,7 +167,7 @@ async fn remote(c: &nano_client::NanoClient, cmd: &ModelsCommand) -> NanoResult<
         }
         ModelsCommand::Load { id } => {
             let job = c.load_model(id).await.map_err(from_client)?;
-            let job = c.wait_job(&job.id, Duration::from_millis(100), None).await.map_err(from_client)?;
+            let job = c.follow_job(job, Duration::from_millis(500), |_| {}).await.map_err(from_client)?;
             if !job.succeeded() {
                 let msg = job.error.as_ref().map_or_else(|| job.state.clone(), |e| e.message.clone());
                 return Err(match job.error.as_ref().map(|e| e.code.as_str()) {

@@ -64,14 +64,25 @@ fn decode<T: DeserializeOwned>(payload: &str) -> ClientResult<Item<T>> {
 
 /// Turn a streaming response into typed events; ends at `[DONE]` or on the first error.
 pub fn json_events<T: DeserializeOwned + Send + 'static>(resp: reqwest::Response) -> EventStream<T> {
+    events(resp, true)
+}
+
+/// Typed events of a stream the server ends by closing it (job and download events): the
+/// end of the body ends the stream without an error.
+pub fn json_events_until_close<T: DeserializeOwned + Send + 'static>(resp: reqwest::Response) -> EventStream<T> {
+    events(resp, false)
+}
+
+fn events<T: DeserializeOwned + Send + 'static>(resp: reqwest::Response, needs_done: bool) -> EventStream<T> {
     struct St {
         body: futures_util::stream::BoxStream<'static, reqwest::Result<Vec<u8>>>,
         parser: SseParser,
         queue: std::collections::VecDeque<String>,
         finished: bool,
+        needs_done: bool,
     }
     let body = resp.bytes_stream().map(|r| r.map(|b| b.to_vec())).boxed();
-    let st = St { body, parser: SseParser::default(), queue: Default::default(), finished: false };
+    let st = St { body, parser: SseParser::default(), queue: Default::default(), finished: false, needs_done };
     let s = futures_util::stream::unfold(st, |mut st| async move {
         loop {
             if st.finished {
@@ -93,6 +104,7 @@ pub fn json_events<T: DeserializeOwned + Send + 'static>(resp: reqwest::Response
                     st.finished = true;
                     return Some((Err(ClientError::Transport(e.to_string())), st));
                 }
+                None if !st.needs_done => return None,
                 None => {
                     st.finished = true;
                     return Some((Err(ClientError::Decode("stream ended without [DONE]".into())), st));
