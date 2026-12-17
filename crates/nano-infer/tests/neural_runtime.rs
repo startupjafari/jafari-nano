@@ -307,6 +307,20 @@ async fn symmetric_rtn4_jng_loads_natively_and_matches_the_runtime() {
     assert!(report.compatible, "{report:?}");
     assert!(report.warnings.iter().any(|w| w.contains("natively") && w.contains("q4g32")), "{:?}", report.warnings);
     assert!(!report.warnings.iter().any(|w| w.contains("no memory saving")), "{:?}", report.warnings);
+    // The structured runtime plan agrees with the footprint and the notes.
+    let rp = report.runtime_plan.as_ref().expect("runtime plan");
+    assert_eq!(rp.weights_bytes, fp_q4.weights_bytes);
+    assert!(rp.native_tensors > 0 && rp.decoded_tensors == 0 && rp.decoded_codecs.is_empty(), "{rp:?}");
+    assert!(rp.formats.iter().any(|f| f.format == "q4g32"), "{:?}", rp.formats);
+    assert_eq!(rp.formats.iter().map(|f| f.bytes).sum::<u64>(), rp.weights_bytes);
+    assert!(rp.peak_load_bytes.is_some_and(|p| p >= rp.weights_bytes));
+    assert_eq!(rp.kv_dtype, "f32");
+    assert_eq!(rp.kv_bytes_per_token * u64::from(limits.context_tokens), fp_q4.kv_bytes);
+    let sp = b.compatibility(&src, &limits, &ResourceSnapshot::default()).runtime_plan.expect("float plan");
+    assert_eq!(sp.weights_bytes, fp_src.weights_bytes);
+    assert_eq!(sp.formats.iter().map(|f| f.bytes).sum::<u64>(), sp.weights_bytes);
+    assert!(sp.formats.iter().any(|f| f.format == "bf16" || f.format == "f32") && sp.native_tensors == 0, "{sp:?}");
+    assert_eq!(sp.kv_bytes_per_token, rp.kv_bytes_per_token, "same architecture, same f32 KV");
 
     // The runtime directly: same plan, same weights, greedy tokens.
     let opts = JngRunOptions { threads: limits.threads as usize, ..JngRunOptions::default() };

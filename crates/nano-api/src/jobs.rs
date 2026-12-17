@@ -8,6 +8,11 @@
 //! - Cancel: a queued job never starts; a running job sees its token. Steps that cannot be
 //!   interrupted (hashing one file, extracting one document) finish first; the final state
 //!   then says what really happened (`cancelled` only if the work was skipped).
+//! - Events: every change is published on a bounded broadcast channel ([`Jobs::subscribe`])
+//!   with a daemon-wide sequence number (`state`, `progress`, `log`, `done`), the source of
+//!   the SSE routes `/api/v1/jobs/events` and `/api/v1/jobs/{id}/events`. A slow subscriber
+//!   misses events (`Lagged`) and re-reads a snapshot; nothing waits for it. Status lines
+//!   are kept per job in a small ring ([`LOG_KEEP`]) so a reconnecting client can resume.
 
 use nano_core::{CancellationToken, ErrorBody, JobId, NanoError, NanoResult, TenantId};
 use serde::{Deserialize, Serialize};
@@ -15,7 +20,14 @@ use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, broadcast};
+
+/// Status lines kept per job for clients that (re)connect to its event stream.
+pub const LOG_KEEP: usize = 64;
+/// A status line longer than this is cut (characters).
+pub const LOG_LINE_MAX_CHARS: usize = 1000;
+/// Events buffered per subscriber before it lags (then it re-reads a snapshot).
+pub const EVENT_BUFFER: usize = 512;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -85,6 +97,83 @@ fn now_secs() -> i64 {
 struct Entry {
     info: JobInfo,
     cancel: CancellationToken,
+    log: VecDeque<LogLine>,
+}
+
+/// One status line of a job.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogLine {
+    /// Sequence number of the event that carried it (the SSE `id`).
+    pub seq: u64,
+    /// Unix seconds.
+    pub ts: i64,
+    pub line: String,
+}
+
+/// Progress of a running job (the fields that change often).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JobProgress {
+    pub id: JobId,
+    pub state: JobState,
+    pub progress: Option<f32>,
+    pub stage: Option<JobStage>,
+    pub message: Option<String>,
+}
+
+/// What changed.
+#[derive(Debug, Clone)]
+pub enum JobEventKind {
+    /// Created (queued), started, or cancellation requested: the whole job.
+    State(JobInfo),
+    Progress(JobProgress),
+    Log(LogLine),
+    /// Reached a final state: the whole job, with its result or error.
+    Done(JobInfo),
+}
+
+/// One published change. `seq` grows by one per event, daemon-wide.
+#[derive(Debug, Clone)]
+pub struct JobEvent {
+    pub seq: u64,
+    pub job: JobId,
+    pub tenant: Option<TenantId>,
+    pub kind: JobEventKind,
+}
+
+impl JobEvent {
+    /// Wire name of the event (`state`, `progress`, `log`, `done`).
+    pub fn name(&self) -> &'static str {
+        match self.kind {
+            JobEventKind::State(_) => "state",
+            JobEventKind::Progress(_) => "progress",
+            JobEventKind::Log(_) => "log",
+            JobEventKind::Done(_) => "done",
+        }
+    }
+
+    /// The JSON payload (`type` names the event, like the download events).
+    pub fn payload(&self) -> serde_json::Value {
+        match &self.kind {
+            JobEventKind::State(j) => serde_json::json!({ "type": "state", "job": j }),
+            JobEventKind::Done(j) => serde_json::json!({ "type": "done", "job": j }),
+            JobEventKind::Progress(p) => serde_json::json!({
+                "type": "progress", "id": p.id, "state": p.state, "progress": p.progress,
+                "stage": p.stage, "message": p.message,
+            }),
+            JobEventKind::Log(l) => serde_json::json!({
+                "type": "log", "id": self.job, "seq": l.seq, "ts": l.ts, "line": l.line,
+            }),
+        }
+    }
+}
+
+/// A job as it is now, with its kept status lines and the sequence number the snapshot
+/// corresponds to (events with a larger `seq` are newer than the snapshot).
+#[derive(Debug, Clone)]
+pub struct JobSnapshot {
+    pub info: JobInfo,
+    pub log: Vec<LogLine>,
+    pub seq: u64,
 }
 
 #[derive(Debug, Default)]
@@ -92,6 +181,16 @@ struct Inner {
     jobs: HashMap<JobId, Entry>,
     /// Creation order, for listing and eviction.
     order: VecDeque<JobId>,
+    /// Sequence number of the last published event (under the same lock as the state, so a
+    /// snapshot and the event stream agree on what is newer).
+    seq: u64,
+}
+
+fn cut_line(s: &str) -> String {
+    match s.char_indices().nth(LOG_LINE_MAX_CHARS) {
+        Some((i, _)) => format!("{}…", &s[..i]),
+        None => s.to_string(),
+    }
 }
 
 /// Handle given to a running job.
@@ -130,6 +229,11 @@ impl JobCtx {
         });
     }
 
+    /// Add a status line to the job's log without changing its `message`.
+    pub fn log(&self, line: impl Into<String>) {
+        self.jobs.log(&self.id, line.into());
+    }
+
     pub fn is_cancelled(&self) -> bool {
         self.cancel.is_cancelled()
     }
@@ -141,13 +245,64 @@ struct JobsShared {
     permits: Arc<Semaphore>,
     max_pending: usize,
     keep_finished: usize,
+    events: broadcast::Sender<JobEvent>,
 }
 
 impl JobsShared {
+    /// Publish under the registry lock (`g.seq` and the state move together). A send
+    /// without subscribers is not an error.
+    fn publish(&self, g: &mut Inner, job: &JobId, tenant: Option<TenantId>, kind: JobEventKind) -> u64 {
+        g.seq += 1;
+        let _ = self.events.send(JobEvent { seq: g.seq, job: job.clone(), tenant, kind });
+        g.seq
+    }
+
+    fn push_log(&self, g: &mut Inner, id: &JobId, line: String) {
+        let Some(tenant) = g.jobs.get(id).map(|e| e.info.tenant.clone()) else { return };
+        let seq = g.seq + 1;
+        let l = LogLine { seq, ts: now_secs(), line: cut_line(&line) };
+        if let Some(e) = g.jobs.get_mut(id) {
+            if e.log.len() == LOG_KEEP {
+                e.log.pop_front();
+            }
+            e.log.push_back(l.clone());
+        }
+        self.publish(g, id, tenant, JobEventKind::Log(l));
+    }
+
+    fn log(&self, id: &JobId, line: String) {
+        let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        self.push_log(&mut g, id, line);
+    }
+
+    /// Apply `f` and publish what changed: `done` for a final state, `state` for another
+    /// state change or a cancellation request, `progress` for progress/stage/message, and a
+    /// `log` line for a new message.
     fn update(&self, id: &JobId, f: impl FnOnce(&mut JobInfo)) {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(e) = g.jobs.get_mut(id) {
-            f(&mut e.info);
+        let Some(e) = g.jobs.get_mut(id) else { return };
+        let before = (e.info.state, e.info.cancel_requested, e.info.progress, e.info.stage.clone());
+        let old_message = e.info.message.clone();
+        f(&mut e.info);
+        let info = e.info.clone();
+        let new_message = (info.message != old_message).then(|| info.message.clone()).flatten();
+        if let Some(m) = new_message.clone() {
+            self.push_log(&mut g, id, m);
+        }
+        let tenant = info.tenant.clone();
+        if info.state != before.0 && info.state.is_final() {
+            self.publish(&mut g, id, tenant, JobEventKind::Done(info));
+        } else if info.state != before.0 || info.cancel_requested != before.1 {
+            self.publish(&mut g, id, tenant, JobEventKind::State(info));
+        } else if info.progress != before.2 || info.stage != before.3 || new_message.is_some() {
+            let p = JobProgress {
+                id: id.clone(),
+                state: info.state,
+                progress: info.progress,
+                stage: info.stage,
+                message: info.message,
+            };
+            self.publish(&mut g, id, tenant, JobEventKind::Progress(p));
         }
     }
 
@@ -188,8 +343,51 @@ impl Jobs {
                 permits: Arc::new(Semaphore::new(max_running.max(1))),
                 max_pending: max_pending.max(1),
                 keep_finished,
+                events: broadcast::channel(EVENT_BUFFER).0,
             }),
         }
+    }
+
+    /// Every published job event from now on (bounded: a subscriber that falls more than
+    /// [`EVENT_BUFFER`] events behind gets `Lagged` and should take a new snapshot).
+    pub fn subscribe(&self) -> broadcast::Receiver<JobEvent> {
+        self.shared.events.subscribe()
+    }
+
+    /// Sequence number of the last published event.
+    pub fn last_seq(&self) -> u64 {
+        self.shared.inner.lock().unwrap_or_else(|e| e.into_inner()).seq
+    }
+
+    /// The job, its kept status lines newer than `after_seq` (all with `None`), and the
+    /// sequence number this snapshot is consistent with.
+    pub fn snapshot(&self, id: &JobId, after_seq: Option<u64>) -> Option<JobSnapshot> {
+        let g = self.shared.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let e = g.jobs.get(id)?;
+        let log = e.log.iter().filter(|l| after_seq.is_none_or(|a| l.seq > a)).cloned().collect();
+        Some(JobSnapshot { info: e.info.clone(), log, seq: g.seq })
+    }
+
+    /// Newest first, with the sequence number the list is consistent with; and the kept
+    /// status lines of the listed jobs newer than `after_seq` (none without it), by `seq`.
+    pub fn list_snapshot(
+        &self,
+        visible: impl Fn(&JobInfo) -> bool,
+        limit: usize,
+        after_seq: Option<u64>,
+    ) -> (Vec<JobInfo>, Vec<(JobId, LogLine)>, u64) {
+        let g = self.shared.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let entries: Vec<&Entry> =
+            g.order.iter().rev().filter_map(|id| g.jobs.get(id)).filter(|e| visible(&e.info)).take(limit).collect();
+        let mut log: Vec<(JobId, LogLine)> = match after_seq {
+            Some(a) => entries
+                .iter()
+                .flat_map(|e| e.log.iter().filter(move |l| l.seq > a).map(|l| (e.info.id.clone(), l.clone())))
+                .collect(),
+            None => Vec::new(),
+        };
+        log.sort_by_key(|(_, l)| l.seq);
+        (entries.into_iter().map(|e| e.info.clone()).collect(), log, g.seq)
     }
 
     /// Register and start a job. `body` runs on the tokio runtime once a slot is free.
@@ -224,9 +422,11 @@ impl Jobs {
                     self.shared.max_pending
                 )));
             }
-            g.jobs.insert(id.clone(), Entry { info: info.clone(), cancel: cancel.clone() });
+            g.jobs.insert(id.clone(), Entry { info: info.clone(), cancel: cancel.clone(), log: VecDeque::new() });
             g.order.push_back(id.clone());
             self.shared.evict_finished(&mut g);
+            let tenant = info.tenant.clone();
+            self.shared.publish(&mut g, &id, tenant, JobEventKind::State(info.clone()));
         }
         let ctx = JobCtx { id: id.clone(), cancel: cancel.clone(), jobs: self.shared.clone() };
         let shared = self.shared.clone();
@@ -274,21 +474,29 @@ impl Jobs {
 
     /// Request cancellation. Returns the job as it is now (`None` if unknown).
     pub fn cancel(&self, id: &JobId) -> Option<JobInfo> {
-        let mut g = self.shared.inner.lock().unwrap_or_else(|e| e.into_inner());
-        let e = g.jobs.get_mut(id)?;
-        if !e.info.state.is_final() {
-            e.info.cancel_requested = true;
-            e.cancel.cancel();
+        let final_ = self.get(id)?.state.is_final();
+        if !final_ {
+            self.shared.update(id, |i| {
+                if !i.state.is_final() {
+                    i.cancel_requested = true;
+                }
+            });
+            let g = self.shared.inner.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(e) = g.jobs.get(id) {
+                e.cancel.cancel();
+            }
         }
-        Some(e.info.clone())
+        self.get(id)
     }
 
     /// Cancel everything (shutdown).
     pub fn cancel_all(&self) {
-        let mut g = self.shared.inner.lock().unwrap_or_else(|e| e.into_inner());
-        for e in g.jobs.values_mut().filter(|e| !e.info.state.is_final()) {
-            e.info.cancel_requested = true;
-            e.cancel.cancel();
+        let ids: Vec<JobId> = {
+            let g = self.shared.inner.lock().unwrap_or_else(|e| e.into_inner());
+            g.jobs.values().filter(|e| !e.info.state.is_final()).map(|e| e.info.id.clone()).collect()
+        };
+        for id in ids {
+            self.cancel(&id);
         }
     }
 

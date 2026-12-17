@@ -461,9 +461,11 @@ export interface DownloadRemoved {
 // paused and failed downloads (back to queued).
 
 // ---- GET /api/v1/downloads/events  (routes/hub.rs:516-537) — Server-Sent Events
-// * NO `event:` field is ever written: every frame is `data: <json>\n\n`, i.e. the SSE event
-//   name is the default "message". Discriminate on `data.type`.
-// * NO initial snapshot: subscribe, then GET /api/v1/downloads to seed state.
+// * Older daemons write no `event:` field (the SSE event name is the default "message"), newer
+//   ones write `event: <type>`; the JSON always carries `type`. Discriminate on `data.type`.
+// * Snapshot: current daemons send `{"type":"snapshot",...}` first and after every `lagged`;
+//   older ones send none (subscribe, then GET /api/v1/downloads to seed state).
+// * 503 resource_exhausted (+ Retry-After) when too many event streams are open.
 // * Keep-alive: axum KeepAlive comment frames (":" line) every `sse_keep_alive` (15 s default,
 //   nano-api/src/state.rs:40); they carry no data and fire no EventSource message.
 // * `progress` is emitted every 500 ms (DownloadConfig.progress_interval,
@@ -504,7 +506,10 @@ export type DownloadEvent =
       eta_secs: number | null;
     }
   | { type: 'removed'; job: string }
-  | { type: 'lagged'; missed: number }; // slow client missed n events: re-read GET /api/v1/downloads
+  // Sent first and after every `lagged` by daemons that support it (older ones send none):
+  // the same shape as GET /api/v1/downloads.
+  | { type: 'snapshot'; downloads: DownloadView[]; settings: DownloadSettings }
+  | { type: 'lagged'; missed: number }; // slow client missed n events (a snapshot follows on new daemons)
 
 // =====================================================================================
 // 3. Licenses: nano-license shapes, /api/v1/license/*, 409/403 bodies

@@ -198,7 +198,7 @@ fn micro_via_daemon(cfg: &nano_core::NanoConfig, args: &[OsString], json: bool) 
             })
             .await
             .map_err(from_client)?;
-        let job = c.wait_job(&job.id, Duration::from_millis(200), None).await.map_err(from_client)?;
+        let job = c.follow_job(job, Duration::from_millis(500), |_| {}).await.map_err(from_client)?;
         if !job.succeeded() {
             let msg = job.error.map_or(job.state, |e| e.message);
             return Err(NanoError::Internal(err!(m::JOB_FAILED, error = msg)));

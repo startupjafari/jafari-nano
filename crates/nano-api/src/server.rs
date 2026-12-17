@@ -62,6 +62,7 @@ fn base_routes(upload_body_limit: usize) -> RouteTable {
         .add("GET", "/api/v1/license/acceptances", get(library::acceptances))
         .add("GET", "/api/v1/hardware/report", get(library::hardware_report))
         .add("GET", "/api/v1/hardware/recommend", get(library::hardware_recommend))
+        .add("GET", "/api/v1/storage/dirs", get(library::storage_dirs))
         .add("GET", "/api/v1/genome/inspect/{model}", get(genome::inspect))
         .add("POST", "/api/v1/genome/verify/{model}", post(genome::verify))
         .add("POST", "/api/v1/genome/convert", post(genome::convert))
@@ -92,7 +93,9 @@ fn base_routes(upload_body_limit: usize) -> RouteTable {
         .add("GET", "/api/v1/config", get(admin::config))
         .add("GET", "/api/v1/optimize/recommendations", get(admin::optimize_recommendations))
         .add("GET", "/api/v1/jobs", get(jobs::list))
+        .add("GET", "/api/v1/jobs/events", get(jobs::all_events))
         .add("GET", "/api/v1/jobs/{id}", get(jobs::get))
+        .add("GET", "/api/v1/jobs/{id}/events", get(jobs::job_events))
         .add("POST", "/api/v1/jobs/{id}/cancel", post(jobs::cancel))
         .add("POST", "/api/v1/requests/{id}/cancel", post(jobs::cancel_request))
         .add("GET", "/api/v1/tools", get(agents::tools_list))
@@ -156,6 +159,8 @@ fn cors(origins: &[String]) -> Option<CorsLayer> {
                 HeaderName::from_static("x-request-id"),
                 HeaderName::from_static(crate::agents::mcp::SESSION_HEADER),
                 HeaderName::from_static(crate::agents::mcp::VERSION_HEADER),
+                // Resuming a job event stream (`/api/v1/jobs/{id}/events`).
+                HeaderName::from_static("last-event-id"),
             ])
             .expose_headers([
                 HeaderName::from_static("x-request-id"),

@@ -149,6 +149,8 @@ pub struct StateInner {
     pub limiter: RateLimiter,
     pub concurrency: Arc<Semaphore>,
     pub max_concurrent: usize,
+    /// Open event streams (SSE), capped apart from `concurrency` ([`crate::streams`]).
+    pub streams: Arc<crate::streams::EventStreams>,
     pub metrics: Metrics,
     pub jobs: Jobs,
     pub requests: Arc<InFlight>,
@@ -191,6 +193,10 @@ impl AppState {
             limiter: RateLimiter::new(api.rate_limit_per_minute),
             concurrency: Arc::new(Semaphore::new(max_concurrent)),
             max_concurrent,
+            streams: crate::streams::EventStreams::new(
+                api.max_event_streams as usize,
+                api.max_event_streams_per_client as usize,
+            ),
             metrics: Metrics::new(),
             jobs: Jobs::new(options.max_running_jobs, options.max_pending_jobs, options.keep_finished_jobs),
             requests: Arc::new(InFlight::default()),

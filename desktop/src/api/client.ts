@@ -1,4 +1,4 @@
-import { NanoApiError, isWireErrorEnvelope } from './errors';
+import { NanoApiError, isWireErrorEnvelope, parseRetryAfter } from './errors';
 import type {
   Combined,
   CloneBody,
@@ -46,6 +46,8 @@ import type {
   Health,
   HardwareReport,
   Job,
+  JobEvent,
+  JobsEvent,
   JobState,
   KnowledgeOverview,
   MemoryStats,
@@ -58,6 +60,7 @@ import type {
   RuntimeStatus,
   SearchMode,
   SearchResults,
+  StorageDirs,
   SystemInfo,
   Usage,
 } from './types';
@@ -184,6 +187,7 @@ export class NanoClient {
   /** The `NanoApiError` of a non-2xx response (envelope, license verdict, request id). */
   async errorFrom(res: Response): Promise<NanoApiError> {
     const requestId = res.headers.get('x-request-id');
+    const retryAfterMs = parseRetryAfter(res.headers.get('retry-after'));
     let body: unknown = null;
     try {
       body = await res.json();
@@ -196,11 +200,12 @@ export class NanoClient {
         'license' in body && typeof (body as { license: unknown }).license === 'object'
           ? ((body as { license: Combined }).license ?? null)
           : null;
-      return NanoApiError.fromWire(body.error, res.status, license);
+      return NanoApiError.fromWire(body.error, res.status, license, retryAfterMs);
     }
     return new NanoApiError(`http_${res.status}`, `HTTP ${res.status} ${res.statusText}`.trim(), {
       status: res.status,
       requestId,
+      retryAfterMs,
     });
   }
 
@@ -483,16 +488,67 @@ export class NanoClient {
 
   /**
    * Follow `GET /api/v1/downloads/events` until the stream ends or `signal` aborts. Read with
-   * `fetch` (not `EventSource`: it cannot send the Bearer key). The daemon sends no snapshot —
-   * call `downloads()` after `onOpen`. Resolves when the server closes the stream.
+   * `fetch` (not `EventSource`: it cannot send the Bearer key). Current daemons send a
+   * `snapshot` first and after every `lagged`; older ones send none — then call `downloads()`
+   * after `onOpen`. Resolves when the server closes the stream; `503 resource_exhausted`
+   * (too many event streams) and other HTTP errors are thrown before `onOpen`.
    */
-  async streamDownloadEvents(h: {
+  streamDownloadEvents(h: {
     onEvent: (e: DownloadEvent) => void;
     onOpen?: () => void;
     signal?: AbortSignal;
   }): Promise<void> {
-    const res = await this.raw('GET', '/api/v1/downloads/events', {
-      headers: { Accept: 'text/event-stream' },
+    return this.streamEvents<DownloadEvent>('/api/v1/downloads/events', h);
+  }
+
+  /**
+   * Follow one job: `GET /api/v1/jobs/{id}/events`. The first frame is a `snapshot`, the last
+   * one `done` (then the server closes the stream). `lastEventId` resumes after a dropped
+   * connection: buffered log lines newer than it are replayed after the snapshot. `onEvent`
+   * receives the SSE `id:` of the frame — pass the last one as `lastEventId` when reconnecting.
+   * `404 not_found` (unknown job, or a daemon without the route) and `503 resource_exhausted`
+   * are thrown before `onOpen`.
+   */
+  streamJobEvents(
+    id: string,
+    h: {
+      onEvent: (e: JobEvent, eventId: string | null) => void;
+      onOpen?: () => void;
+      signal?: AbortSignal;
+      lastEventId?: string | null;
+    },
+  ): Promise<void> {
+    return this.streamEvents<JobEvent>(
+      `/api/v1/jobs/${encodeURIComponent(id)}/events`,
+      h,
+      h.lastEventId ? { 'Last-Event-ID': h.lastEventId } : {},
+    );
+  }
+
+  /**
+   * Follow every job visible to the key: `GET /api/v1/jobs/events`. A `snapshot` of up to 100
+   * jobs comes first and after every `lagged`; the stream continues past `done` frames.
+   */
+  streamJobsEvents(h: {
+    onEvent: (e: JobsEvent, eventId: string | null) => void;
+    onOpen?: () => void;
+    signal?: AbortSignal;
+  }): Promise<void> {
+    return this.streamEvents<JobsEvent>('/api/v1/jobs/events', h);
+  }
+
+  /** Read an SSE route whose frames carry JSON with a `type` field. */
+  private async streamEvents<E>(
+    path: string,
+    h: {
+      onEvent: (e: E, eventId: string | null) => void;
+      onOpen?: () => void;
+      signal?: AbortSignal;
+    },
+    headers: Record<string, string> = {},
+  ): Promise<void> {
+    const res = await this.raw('GET', path, {
+      headers: { Accept: 'text/event-stream', ...headers },
       signal: h.signal,
       timeoutMs: 0,
     });
@@ -500,19 +556,31 @@ export class NanoClient {
     if (!res.body) throw new NanoApiError('bad_response', 'the stream has no body');
     h.onOpen?.();
     try {
-      for await (const ev of readSse(res.body)) {
+      for await (const ev of readSse(res.body, h.signal)) {
+        if (h.signal?.aborted) break;
         let data: unknown;
         try {
           data = JSON.parse(ev.data);
         } catch {
           continue; // not ours: ignore rather than break the stream
         }
-        if (data && typeof data === 'object' && 'type' in data) h.onEvent(data as DownloadEvent);
+        if (data && typeof data === 'object' && 'type' in data) h.onEvent(data as E, ev.id);
       }
     } catch (e) {
       if (h.signal?.aborted) throw new NanoApiError('aborted', 'cancelled');
       throw new NanoApiError('network', e instanceof Error ? e.message : String(e));
     }
+    if (h.signal?.aborted) throw new NanoApiError('aborted', 'cancelled');
+  }
+
+  // ------------------------------------------------------------ storage
+
+  /**
+   * Server directories where server paths are accepted (models dir, `inference.allowed_dirs`,
+   * downloads dir) with free space. Admin; `403` otherwise, `404` on older daemons.
+   */
+  storageDirs(opts?: RequestOptions) {
+    return this.get<StorageDirs>('/api/v1/storage/dirs', opts);
   }
 
   // ------------------------------------------------------------ licenses

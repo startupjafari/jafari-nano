@@ -293,6 +293,35 @@ export interface CompatibilityReport {
   blocker_details?: ReasonDetail[];
   warning_details?: ReasonDetail[];
   recommended: RuntimeLimits | null;
+  /**
+   * How the built-in runtime (`nano_runtime`) would hold the weights in RAM. Absent/`null`
+   * for llama-server and OpenAI-compatible backends (and on older daemons).
+   */
+  runtime_plan?: RuntimePlan | null;
+}
+
+/** One in-memory format of a runtime plan (`q4g32`, `q8g32`, `bf16`, `f32`, `f32-vector`). */
+export interface RuntimePlanFormat {
+  format: string;
+  tensors: number;
+  bytes: number;
+}
+
+/** The weight plan of the built-in runtime (`CompatibilityReport.runtime_plan`). */
+export interface RuntimePlan {
+  /** Weights resident in RAM after the load. */
+  weights_bytes: number;
+  /** Tensors used as stored in the file. */
+  native_tensors: number;
+  /** Tensors decoded at load time (codecs the kernels do not read directly). */
+  decoded_tensors: number;
+  /** Codecs that are decoded at load time (`vq`, …). */
+  decoded_codecs: string[];
+  formats: RuntimePlanFormat[];
+  /** Peak RAM during the load (decode buffers included), when the daemon can tell. */
+  peak_load_bytes: number | null;
+  kv_bytes_per_token: number;
+  kv_dtype: string;
 }
 
 /** nano-core ReasonDetail (nano-core/src/reason.rs): English `message` + stable `code` and
@@ -395,6 +424,74 @@ export interface Job {
 
 export function isFinalJob(j: Pick<Job, 'state'>): boolean {
   return j.state === 'succeeded' || j.state === 'failed' || j.state === 'cancelled';
+}
+
+/** A progress update of a running job (no full record: fold it into the last known one). */
+export interface JobProgressEvent {
+  type: 'progress';
+  id: string;
+  progress: number | null;
+  stage: JobStage | null;
+  message: string | null;
+}
+
+/** One status line of a job (bounded history on the server; `seq` grows per job). */
+export interface JobLogEvent {
+  type: 'log';
+  id: string;
+  seq: number;
+  /** Unix seconds. */
+  ts: number;
+  line: string;
+}
+
+/**
+ * Frames of `GET /api/v1/jobs/{id}/events` (SSE, `event:` = `type`, `id:` = sequence number).
+ * `snapshot` comes first and again after `lagged`; `done` is the last frame (the server then
+ * closes the stream).
+ */
+export type JobEvent =
+  | { type: 'snapshot'; job: Job }
+  | { type: 'state'; job: Job }
+  | JobProgressEvent
+  | JobLogEvent
+  | { type: 'done'; job: Job }
+  | { type: 'lagged'; missed: number };
+
+/**
+ * Frames of `GET /api/v1/jobs/events` (every job visible to the key). The first `snapshot`
+ * lists up to 100 jobs, newest first; `state` also announces a new job; the stream does not
+ * end on `done`.
+ */
+export type JobsEvent = { type: 'snapshot'; jobs: Job[] } | Exclude<JobEvent, { type: 'snapshot' }>;
+
+/** Fold a `progress` frame into the job it belongs to. */
+export function applyJobProgress(job: Job, e: JobProgressEvent): Job {
+  if (e.id !== job.id) return job;
+  return {
+    ...job,
+    progress: e.progress,
+    stage: e.stage ?? job.stage ?? null,
+    message: e.message ?? job.message,
+  };
+}
+
+// ---------------------------------------------------------------- storage
+
+/** Why a server directory accepts server paths. */
+export type StorageDirKind = 'models' | 'allowed' | 'downloads';
+
+/** `GET /api/v1/storage/dirs` (admin): directories where server paths are allowed. */
+export interface StorageDir {
+  path: string;
+  kind: StorageDirKind;
+  exists: boolean;
+  free_bytes: number | null;
+  total_bytes: number | null;
+}
+
+export interface StorageDirs {
+  dirs: StorageDir[];
 }
 
 // ---------------------------------------------------------------- benchmark

@@ -207,17 +207,19 @@ pub async fn auth_and_rate(State(state): State<AppState>, mut req: Request, next
             return e.into_response();
         }
     };
-    if path != "/metrics" {
-        let key = match &caller.key_id {
-            Some(id) => format!("key:{id}"),
-            None => format!("ip:{ip}"),
-        };
-        if let Err(wait) = state.limiter.check(&key) {
-            state.metrics.reject("rate_limit");
-            return ApiError::new(NanoError::RateLimited { retry_after_ms: wait.as_millis().max(1) as u64 })
-                .into_response();
-        }
+    let key = match &caller.key_id {
+        Some(id) => format!("key:{id}"),
+        None => format!("ip:{ip}"),
+    };
+    if path != "/metrics"
+        && let Err(wait) = state.limiter.check(&key)
+    {
+        state.metrics.reject("rate_limit");
+        return ApiError::new(NanoError::RateLimited { retry_after_ms: wait.as_millis().max(1) as u64 })
+            .into_response();
     }
+    // Event streams are counted per client (`crate::streams`).
+    req.extensions_mut().insert(crate::streams::ClientKey(key));
     req.extensions_mut().insert(caller);
     next.run(req).await
 }

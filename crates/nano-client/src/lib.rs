@@ -731,6 +731,89 @@ impl NanoClient {
         }
     }
 
+    /// Follow one job as Server-Sent Events (`GET /api/v1/jobs/{id}/events`): a snapshot
+    /// first, then state/progress/log events, `done` last (the stream then ends).
+    /// `last_event_id` resumes: status lines newer than it are replayed.
+    pub async fn job_events(&self, id: &str, last_event_id: Option<u64>) -> ClientResult<EventStream<JobEvent>> {
+        let mut rb = self
+            .request(Method::GET, &format!("/api/v1/jobs/{}/events", encode_segment(id)))
+            .header(reqwest::header::ACCEPT, "text/event-stream");
+        if let Some(l) = last_event_id {
+            rb = rb.header("last-event-id", l.to_string());
+        }
+        let resp = self.send(rb, true).await?;
+        Ok(sse::json_events_until_close::<JobEvent>(resp))
+    }
+
+    /// Every job visible to the key as Server-Sent Events (`GET /api/v1/jobs/events`).
+    pub async fn jobs_events(&self) -> ClientResult<EventStream<JobEvent>> {
+        let rb = self.request(Method::GET, "/api/v1/jobs/events").header(reqwest::header::ACCEPT, "text/event-stream");
+        let resp = self.send(rb, true).await?;
+        Ok(sse::json_events_until_close::<JobEvent>(resp))
+    }
+
+    /// Download events as Server-Sent Events (`GET /api/v1/downloads/events`): JSON objects
+    /// with a `type` (`snapshot` first, then `state`, `file_state`, `progress`, `removed`,
+    /// `lagged`).
+    pub async fn download_events(&self) -> ClientResult<EventStream<serde_json::Value>> {
+        let rb =
+            self.request(Method::GET, "/api/v1/downloads/events").header(reqwest::header::ACCEPT, "text/event-stream");
+        let resp = self.send(rb, true).await?;
+        Ok(sse::json_events_until_close::<serde_json::Value>(resp))
+    }
+
+    /// Follow a job until it is final: over its event stream when the daemon offers one,
+    /// else (older daemon, stream cap reached, connection lost) by polling `GET
+    /// /api/v1/jobs/{id}` every `poll`, waiting `Retry-After` when rate limited. `on_update`
+    /// sees every new state of the job.
+    pub async fn follow_job(&self, first: Job, poll: Duration, mut on_update: impl FnMut(&Job)) -> ClientResult<Job> {
+        let mut job = first;
+        on_update(&job);
+        if job.is_final() {
+            return Ok(job);
+        }
+        if let Ok(mut events) = self.job_events(&job.id, None).await {
+            while let Some(ev) = events.next().await {
+                let Ok(ev) = ev else { break };
+                match ev {
+                    JobEvent::Snapshot { job: Some(j), .. } | JobEvent::State { job: j } => job = j,
+                    JobEvent::Progress { state, progress, stage, message, .. } => {
+                        job.state = state;
+                        job.progress = progress;
+                        job.stage = stage;
+                        job.message = message;
+                    }
+                    JobEvent::Done { job: j } => {
+                        on_update(&j);
+                        return Ok(j);
+                    }
+                    _ => continue,
+                }
+                on_update(&job);
+                if job.is_final() {
+                    return Ok(job);
+                }
+            }
+        }
+        // Polling fallback.
+        loop {
+            match self.job(&job.id).await {
+                Ok(j) => {
+                    job = j;
+                    on_update(&job);
+                    if job.is_final() {
+                        return Ok(job);
+                    }
+                    tokio::time::sleep(poll).await;
+                }
+                Err(ClientError::Api { code, retry_after_secs, .. }) if code == "rate_limited" => {
+                    tokio::time::sleep(Duration::from_secs(retry_after_secs.unwrap_or(1).max(1))).await;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
     /// Cancel a running chat/completion by its request id.
     pub async fn cancel_request(&self, request_id: &str) -> ClientResult<serde_json::Value> {
         self.post(&format!("/api/v1/requests/{}/cancel", encode_segment(request_id)), &serde_json::json!({})).await

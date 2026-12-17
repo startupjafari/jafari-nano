@@ -268,3 +268,42 @@ pub async fn hardware_recommend(
     let id = ModelId::new(q.model);
     Ok(axum::Json(blocking(move || ops::recommend_for(&reg, &id, q.context)).await?))
 }
+
+/// `GET /api/v1/storage/dirs` (admin): the server directories inside which server paths
+/// (import, move, export, disk test, download destination) are accepted — the models
+/// directory, `downloads.dir` and `inference.allowed_dirs` — with free and total space of
+/// their volume (`null` when it cannot be read). A directory that does not exist yet is
+/// listed with `exists: false` (space then comes from its nearest existing ancestor).
+pub async fn storage_dirs(
+    State(s): State<AppState>,
+    caller: Option<Extension<Caller>>,
+) -> ApiResult<axum::Json<serde_json::Value>> {
+    require_admin(caller)?;
+    let reg = s.services.platform.registry().clone();
+    let downloads = s.services.config.downloads.dir.clone();
+    let dirs = blocking(move || {
+        let mut list: Vec<(PathBuf, &'static str)> = vec![(reg.models_dir().to_path_buf(), "models")];
+        if let Some(d) = downloads {
+            list.push((d, "downloads"));
+        }
+        list.extend(reg.allowed_dirs().iter().cloned().map(|d| (d, "allowed")));
+        let mut seen = std::collections::HashSet::new();
+        let out: Vec<serde_json::Value> = list
+            .into_iter()
+            .filter(|(p, _)| seen.insert(p.clone()))
+            .map(|(p, kind)| {
+                let existing = p.ancestors().find(|a| a.exists()).map(std::path::Path::to_path_buf);
+                let (free, total) = match &existing {
+                    Some(e) => (fs4::available_space(e).ok(), fs4::total_space(e).ok()),
+                    None => (None, None),
+                };
+                serde_json::json!({
+                    "path": p, "kind": kind, "exists": p.is_dir(), "free_bytes": free, "total_bytes": total,
+                })
+            })
+            .collect();
+        Ok(out)
+    })
+    .await?;
+    Ok(axum::Json(serde_json::json!({ "dirs": dirs })))
+}

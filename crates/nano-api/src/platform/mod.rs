@@ -4,8 +4,10 @@
 //! `/api/v1/fusion/*` and `/api/v1/hardware/*`, shared by the HTTP routes and the CLI's
 //! in-process mode ([`ops`]).
 //!
-//! Secrets: hub tokens come from environment variables named in `[hub]`; they live in
-//! memory only, are sent only to the host they belong to, and are never serialized.
+//! Secrets: hub tokens and the S3 credentials of `[hub.bucket]` come from environment
+//! variables named in `[hub]`; they live in memory only, are sent only to the host they
+//! belong to, and are never serialized. Downloads from an S3 bucket store the unsigned
+//! object URL; each HTTP request gets a fresh presigned URL ([`HubUrlSigner`]).
 
 pub mod ops;
 pub mod optimize;
@@ -15,8 +17,9 @@ use nano_core::config::NanoConfig;
 use nano_core::{ModelId, NanoError, NanoResult};
 use nano_download::{DownloadConfig, DownloadManager, JobRecord, OnComplete, Secret};
 use nano_hub::{
-    CacheOptions, GitHub, GitHubConfig, HttpOptions, Hub, HuggingFace, HuggingFaceConfig, LocalConfig, LocalSource,
-    ModelScope, ModelScopeConfig, Token, UrlSource, UrlSourceConfig,
+    Addressing, Bucket, BucketConfig, CacheOptions, GitHub, GitHubConfig, HttpOptions, Hub, HuggingFace,
+    HuggingFaceConfig, LocalConfig, LocalSource, ModelScope, ModelScopeConfig, S3Auth, S3Credentials, S3Signer, Token,
+    UrlSource, UrlSourceConfig,
 };
 use nano_infer::{ImportMode, ImportOptions, InstallMode, ModelRegistry};
 use nano_license::{Acceptance, LicenseRecord, Operation, Provenance, Source, UseContext};
@@ -85,6 +88,10 @@ pub struct Platform {
     tokens: BTreeMap<String, String>,
     /// Sources with a configured token (names only, for `GET /api/v1/hub/sources`).
     token_sources: Vec<&'static str>,
+    /// `[hub.bucket]` credentials from the environment (memory only).
+    bucket_auth: BucketAuth,
+    /// SigV4 signer of the bucket source (set when the catalog is built).
+    s3_signer: std::sync::OnceLock<Option<Arc<S3Signer>>>,
     downloads: tokio::sync::OnceCell<DownloadManager>,
     registrations: Arc<Mutex<HashMap<String, Registration>>>,
 }
@@ -105,6 +112,46 @@ fn env_token(name: &Option<String>) -> Option<String> {
         return None;
     }
     std::env::var(n).ok().map(|v| v.trim().to_string()).filter(|v| !v.is_empty())
+}
+
+/// Credentials of `[hub.bucket]` read from the environment.
+#[derive(Clone, Default)]
+enum BucketAuth {
+    #[default]
+    Anonymous,
+    Bearer(String),
+    SigV4(S3Credentials),
+}
+
+impl std::fmt::Debug for BucketAuth {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            BucketAuth::Anonymous => "Anonymous",
+            BucketAuth::Bearer(_) => "Bearer(***)",
+            BucketAuth::SigV4(_) => "SigV4(***)",
+        })
+    }
+}
+
+fn bucket_auth(b: &nano_core::config::BucketSourceConfig) -> BucketAuth {
+    match (env_token(&b.access_key_env), env_token(&b.secret_key_env)) {
+        (Some(id), Some(secret)) => BucketAuth::SigV4(S3Credentials {
+            access_key_id: id,
+            secret_access_key: Token::new(secret),
+            session_token: env_token(&b.session_token_env).map(Token::new),
+        }),
+        _ => env_token(&b.token_env).map_or(BucketAuth::Anonymous, BucketAuth::Bearer),
+    }
+}
+
+/// Presigns download requests to the bucket endpoint (nano-download's [`UrlSigner`]).
+#[derive(Debug)]
+pub struct HubUrlSigner(pub Arc<S3Signer>);
+
+impl nano_download::UrlSigner for HubUrlSigner {
+    fn sign(&self, url: &reqwest::Url) -> Option<reqwest::Url> {
+        self.0.presign_get(url)
+    }
 }
 
 fn host_of(url: &str) -> Option<String> {
@@ -132,6 +179,15 @@ impl Platform {
                 }
             }
         }
+        let bucket_auth = h.bucket.as_ref().map(bucket_auth).unwrap_or_default();
+        if let Some(b) = &h.bucket
+            && !matches!(bucket_auth, BucketAuth::Anonymous)
+        {
+            token_sources.push("bucket");
+            if let (BucketAuth::Bearer(t), Some(host)) = (&bucket_auth, host_of(&b.endpoint)) {
+                tokens.insert(host, t.clone());
+            }
+        }
         Ok(Platform {
             cfg,
             registry,
@@ -139,6 +195,8 @@ impl Platform {
             source_tokens,
             tokens,
             token_sources,
+            bucket_auth,
+            s3_signer: std::sync::OnceLock::new(),
             downloads: tokio::sync::OnceCell::new(),
             registrations: Arc::new(Mutex::new(HashMap::new())),
         })
@@ -190,8 +248,38 @@ impl Platform {
                 })
                 .map(|s| Arc::new(s) as Src),
             ),
-            ("url", UrlSource::new(UrlSourceConfig { tokens: url_tokens, http }).map(|s| Arc::new(s) as Src)),
+            (
+                "url",
+                UrlSource::new(UrlSourceConfig { tokens: url_tokens, http: http.clone() }).map(|s| Arc::new(s) as Src),
+            ),
         ];
+        let mut remote: Vec<(&str, NanoResult<Src>)> = remote.into();
+        if let Some(b) = &h.bucket {
+            let (token, s3) = match &self.bucket_auth {
+                BucketAuth::Anonymous => (None, None),
+                BucketAuth::Bearer(t) => (Some(Token::new(t.clone())), None),
+                BucketAuth::SigV4(c) => (
+                    None,
+                    Some(S3Auth {
+                        credentials: c.clone(),
+                        region: b.region.clone(),
+                        presign_expiry: Duration::from_secs(b.presign_expiry_secs),
+                    }),
+                ),
+            };
+            let cfg = BucketConfig {
+                endpoint: b.endpoint.clone(),
+                token,
+                s3,
+                addressing: if b.addressing == "virtual" { Addressing::VirtualHosted } else { Addressing::Path },
+                allow_plain_http: b.allow_plain_http,
+                http: http.clone(),
+            };
+            let built = Bucket::new(cfg);
+            let _ = self.s3_signer.set(built.as_ref().ok().and_then(Bucket::signer));
+            remote.push(("bucket", built.map(|s| Arc::new(s) as Src)));
+        }
+        let _ = self.s3_signer.set(None);
         for (name, src) in remote {
             match src {
                 Ok(s) => hub = hub.with_source(s),
@@ -264,10 +352,23 @@ impl Platform {
                     registry: self.registry.clone(),
                     registrations: self.registrations.clone(),
                 }));
+                // S3 downloads are presigned per request: the signer comes from the bucket
+                // source (built with the catalog).
+                if matches!(self.bucket_auth, BucketAuth::SigV4(_)) {
+                    let _ = self.hub();
+                    if let Some(Some(s)) = self.s3_signer.get() {
+                        mgr.set_url_signer(Some(Arc::new(HubUrlSigner(s.clone()))));
+                    }
+                }
                 self.resupply_tokens(&mgr);
                 Ok::<_, NanoError>(mgr)
             })
             .await
+    }
+
+    /// The Download Manager if it is already open (never opens it).
+    pub fn downloads_if_open(&self) -> Option<&DownloadManager> {
+        self.downloads.get()
     }
 
     /// Open the Download Manager at daemon start so interrupted downloads continue (only

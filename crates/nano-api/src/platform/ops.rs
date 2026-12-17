@@ -768,11 +768,22 @@ pub fn recommend_for(registry: &ModelRegistry, id: &ModelId, context: Option<u32
         return Err(NanoError::InvalidInput(format!("`{id}` has no local weights to size")));
     }
     let max_context = context.or(s.context_length).unwrap_or(4096).max(256);
+    // A model the Jafari runtime runs: weights and KV as that runtime holds them (its probe:
+    // int4/int8 repacks at kernel size, f32 KV cache), not the file size and llama.cpp's f16.
+    let runtime = (s.format.runtime_pending() && !s.runtime_pending())
+        .then_some(rec.path.as_deref())
+        .flatten()
+        .and_then(|p| nano_infer::neural::probe::Container::open(s.format, p).ok())
+        .and_then(|c| nano_infer::neural::probe::Probe::run(&c).ok());
+    let (weight_bytes, kv_bytes_per_token) = match &runtime {
+        Some(p) => (p.weights_bytes, Some(p.kv_bytes_per_token())),
+        None => (weight_bytes, s.kv_bytes_per_token),
+    };
     let req = nano_resources::ModelRequirements {
         params: s.parameters.unwrap_or(0),
         active_params: None,
         weight_bytes,
-        kv_bytes_per_token: s.kv_bytes_per_token.unwrap_or(0),
+        kv_bytes_per_token: kv_bytes_per_token.unwrap_or(0),
         max_context,
     };
     let report = hardware_report(false, None);
@@ -790,13 +801,14 @@ pub fn recommend_for(registry: &ModelRegistry, id: &ModelId, context: Option<u32
             s.format.as_str()
         ));
     }
-    if s.kv_bytes_per_token.is_none() {
+    if kv_bytes_per_token.is_none() {
         notes.push("KV cache size unknown (no config); context estimate ignores it".to_string());
     }
     Ok(serde_json::json!({
         "model": id,
         "format": s.format,
         "requirements": req,
+        "kv_dtype": if runtime.is_some() { "f32" } else { "f16" },
         "recommendation": r,
         "notes": notes,
     }))

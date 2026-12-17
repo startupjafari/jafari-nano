@@ -695,6 +695,7 @@ impl ModelManager {
             recommended: None,
             blocker_details: blockers,
             warning_details: warnings,
+            runtime_plan: None,
         }
     }
 

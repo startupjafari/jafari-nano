@@ -22,6 +22,7 @@
 | Тело запроса | 1 МиБ (загрузка документов — `knowledge.max_file_mb`) → `413` | `api.max_body_kb` |
 | Rate limit | 120/мин на ключ (без ключа — на IP), token bucket → `429` + `Retry-After` | `api.rate_limit_per_minute` (0 = выкл.) |
 | Параллельность | 16 запросов → `503 resource_exhausted` + `Retry-After` | `api.max_concurrent_requests` |
+| Потоки событий (SSE задач и загрузок) | 64 всего, 8 на ключ/IP → `503 resource_exhausted` + `Retry-After`; слот `max_concurrent_requests` не занимают | `api.max_event_streams`, `api.max_event_streams_per_client` |
 | Таймаут | 300 с → `504` или событие `timeout` в стриме | `api.request_timeout_secs` |
 | Web-интерфейс | выключен. Статика из `api.web_ui_dir` раздаётся без ключа (кроме dot-файлов, с запретом встраивания во фрейм), `/api/*` и `/v1/*` — по прежним правилам | `api.web_ui`, `api.web_ui_dir` |
 

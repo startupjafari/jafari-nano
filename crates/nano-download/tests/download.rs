@@ -4,7 +4,7 @@ mod support;
 
 use nano_download::{
     DownloadConfig, DownloadEvent, DownloadManager, DownloadRequest, FileRequest, FileState, JobId, JobRecord,
-    JobState, OnComplete, RetryPolicy, Secret,
+    JobState, OnComplete, RetryPolicy, Secret, UrlSigner,
 };
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -316,6 +316,59 @@ async fn bearer_token_is_sent_but_never_persisted() {
         .enqueue(req(&e.dest, vec![FileRequest::new("http://example.com/x", "x.bin").bearer(Secret::new("t"))]))
         .unwrap_err();
     assert_eq!(err.code(), "permission_denied");
+}
+
+/// Signs URLs of one host with a per-request counter (stands in for S3 presigning).
+#[derive(Debug)]
+struct CountingSigner {
+    host: String,
+    n: std::sync::atomic::AtomicU32,
+}
+
+impl UrlSigner for CountingSigner {
+    fn sign(&self, url: &reqwest::Url) -> Option<reqwest::Url> {
+        if url.host_str() != Some(self.host.as_str()) {
+            return None;
+        }
+        let n = self.n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let mut u = url.clone();
+        u.set_query(Some(&format!("X-Amz-Signature=SIGNED{n:04}")));
+        Some(u)
+    }
+}
+
+/// Every HTTP request of a file is signed again (also the resumed one); the signed URL
+/// never reaches the job record or the database.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn signed_urls_are_made_per_request_and_never_stored() {
+    let e = env().await;
+    let a = data(200_000, 21);
+    e.srv.put(
+        "s3",
+        ServedFile::new(a.clone()).throttle(16 * 1024, Duration::from_millis(2)).fault(Fault::DropAt(100_000)),
+    );
+    let mgr = DownloadManager::open(&e.db, cfg()).unwrap();
+    mgr.set_url_signer(Some(Arc::new(CountingSigner { host: "127.0.0.1".into(), n: Default::default() })));
+    let id =
+        mgr.enqueue(req(&e.dest, vec![FileRequest::new(e.srv.url("s3"), "s.bin").sha256(sha256_hex(&a))])).unwrap();
+    let rec = wait_state(&mgr, &id, JobState::Completed).await;
+    let seen = e.srv.seen("s3");
+    assert!(seen.len() >= 2, "dropped once, resumed: {seen:?}");
+    let sigs: Vec<&str> = seen.iter().filter_map(|s| s.query.as_deref()).collect();
+    assert_eq!(sigs.len(), seen.len(), "every request signed");
+    assert!(sigs.windows(2).all(|w| w[0] != w[1]), "a fresh signature per request: {sigs:?}");
+    assert!(seen.iter().skip(1).any(|s| s.range.is_some()), "a later request resumes: {seen:?}");
+    assert_eq!(rec.files[0].url, e.srv.url("s3"), "the record keeps the unsigned URL");
+    assert!(!rec.files[0].needs_auth);
+    mgr.shutdown().await;
+    drop(mgr);
+    for entry in std::fs::read_dir(e.db.parent().unwrap()).unwrap() {
+        let p = entry.unwrap().path();
+        if p.is_file() {
+            let bytes = std::fs::read(&p).unwrap();
+            assert!(!bytes.windows(6).any(|w| w == b"SIGNED"), "signed URL stored in {}", p.display());
+        }
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -12,7 +12,7 @@ import {
 
 import type { LicenseEvaluation, LicenseOperation, LicenseProvenance } from '../../api/platform';
 import { pairedReasons, useDescribeReason } from '../../api/reasons/describe';
-import type { ModelDetail, RuntimeLimits } from '../../api/types';
+import type { ModelDetail, RuntimeLimits, RuntimePlan } from '../../api/types';
 import { CombinedLicense, licenseOperationLabel } from '../../components/License';
 import { componentMessages } from '../../components/messages';
 import { ServerPath } from '../../components/ServerPath';
@@ -304,6 +304,7 @@ function Overview({ d }: { d: ModelDetail }) {
                 ],
               ]}
             />
+            {comp.runtime_plan && <RuntimePlanBlock plan={comp.runtime_plan} />}
             {comp.blockers.length > 0 && (
               <Alert variant="destructive">
                 <CircleX aria-hidden />
@@ -379,6 +380,75 @@ function Overview({ d }: { d: ModelDetail }) {
         </p>
       </section>
     </>
+  );
+}
+
+/**
+ * The built-in runtime's weight plan (`CompatibilityReport.runtime_plan`): what stays in RAM,
+ * which tensors are read as stored and which are decoded at load, per in-memory format.
+ */
+function RuntimePlanBlock({ plan }: { plan: RuntimePlan }) {
+  const t = useT(modelsMessages);
+  return (
+    <div
+      className="flex flex-col gap-2"
+      role="group"
+      data-runtime-plan=""
+      aria-label={t('plan.aria')}
+    >
+      <div className="flex flex-col gap-0.5">
+        <h4 className="text-sm font-medium">{t('plan.title')}</h4>
+        <p className="text-xs text-muted-foreground">{t('plan.subtitle')}</p>
+      </div>
+      <KeyValueList
+        className={KV_COLS}
+        items={[
+          [t('plan.weights'), bytes(plan.weights_bytes)],
+          [
+            t('plan.tensors'),
+            t('plan.tensorsValue', {
+              native: num(plan.native_tensors),
+              decoded: num(plan.decoded_tensors),
+            }),
+          ],
+          [
+            t('plan.codecs'),
+            plan.decoded_codecs.length > 0 ? (
+              <code key="c" className="font-mono text-xs">
+                {plan.decoded_codecs.join(', ')}
+              </code>
+            ) : (
+              t('none')
+            ),
+          ],
+          [t('plan.kv'), `${bytes(plan.kv_bytes_per_token)} · ${plan.kv_dtype}`],
+          [
+            t('plan.peak'),
+            plan.peak_load_bytes === null ? t('plan.unknown') : bytes(plan.peak_load_bytes),
+          ],
+        ]}
+      />
+      {plan.formats.length > 0 && (
+        <Table fixed cols={['40%', '25%', '35%']}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('plan.format')}</TableHead>
+              <TableHead numeric>{t('plan.count')}</TableHead>
+              <TableHead numeric>{t('plan.bytes')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {plan.formats.map((f) => (
+              <TableRow key={f.format} data-plan-format={f.format}>
+                <TableCell className="font-mono text-xs">{f.format}</TableCell>
+                <TableCell className="text-right tabular-nums">{num(f.tensors)}</TableCell>
+                <TableCell className="text-right tabular-nums">{bytes(f.bytes)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </div>
   );
 }
 

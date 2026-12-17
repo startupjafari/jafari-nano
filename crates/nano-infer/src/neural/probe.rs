@@ -11,13 +11,13 @@
 
 use super::chat::ChatFormat;
 use nano_core::model::Confidence;
-use nano_core::{Capability, Footprint, ModelFormat, NanoError, NanoResult};
+use nano_core::{Capability, Footprint, ModelFormat, NanoError, NanoResult, RuntimeFormatUsage, RuntimePlanSummary};
 use nano_jng::{JngReader, SectionKind};
 use nano_runtime::jng::{JngRunOptions, JngRunReport, TensorPlan};
 use nano_runtime::{Arch, ModelConfig};
 use nano_tensor::{DType, HfConfig, SafetensorsModel, TensorInfo, TensorSource};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -37,6 +37,9 @@ const TOKENIZER_MEMORY_FACTOR: u64 = 4;
 /// `nano_genome::raw::CODEC` (nano-genome is not a runtime dependency of this crate; a
 /// test checks the name).
 pub const RAW_CODEC: &str = "raw";
+/// The Jafari runtime keeps its KV cache in f32.
+pub const KV_ELEM_BYTES: u64 = 4;
+pub const KV_DTYPE: &str = "f32";
 /// Runtime fixed overhead: worker thread stacks in use, allocator slack, RoPE tables.
 const FIXED_OVERHEAD_BYTES: u64 = 16 << 20;
 
@@ -286,6 +289,8 @@ pub struct Probe {
     /// `.jng`: the runtime plan — per tensor, the representation in RAM (native `q4gN` /
     /// `q8gN` or decoded `bf16`/`f32`) and its bytes.
     pub jng: Option<JngRunReport>,
+    /// Float checkpoints: run-time format → (tensors, bytes) of the weights the runtime reads.
+    pub float_formats: BTreeMap<String, (u64, u64)>,
 }
 
 impl Probe {
@@ -306,7 +311,8 @@ impl Probe {
             return Err(NanoError::ResourceExhausted(format!("tokenizer.json: {tokenizer_json_bytes} bytes")));
         }
         let infos: HashMap<String, TensorInfo> = c.tensor_infos().into_iter().map(|t| (t.name.clone(), t)).collect();
-        let mut weights_bytes = runtime_weight_bytes(&cfg, &infos)?;
+        let mut float_formats = BTreeMap::new();
+        let mut weights_bytes = runtime_weight_bytes(&cfg, &infos, &mut float_formats)?;
         let largest_matrix = infos.values().filter(|t| t.shape.len() == 2).map(TensorInfo::numel).max().unwrap_or(0);
         // Row-block f32 buffer + the source bytes of that block.
         let block = largest_matrix.min(RUNTIME_READ_BLOCK_ELEMS);
@@ -335,7 +341,47 @@ impl Probe {
             decoded_codecs,
             is_jng: matches!(c, Container::Jng(_)),
             jng,
+            float_formats,
         })
+    }
+
+    /// The runtime's representation of the weights, for the compatibility report: per
+    /// format the tensors and bytes in RAM, what stays compressed (native kernel formats)
+    /// and what is decoded, and the KV cache per token (f32 on this runtime).
+    pub fn runtime_plan(&self) -> RuntimePlanSummary {
+        let usage = |m: BTreeMap<String, (u64, u64)>| -> Vec<RuntimeFormatUsage> {
+            m.into_iter().map(|(format, (tensors, bytes))| RuntimeFormatUsage { format, tensors, bytes }).collect()
+        };
+        match &self.jng {
+            Some(plan) => {
+                let mut formats: BTreeMap<String, (u64, u64)> = BTreeMap::new();
+                for t in plan.tensors.iter().filter(|t| t.runtime_bytes > 0) {
+                    let e = formats.entry(t.runtime.clone()).or_default();
+                    e.0 += 1;
+                    e.1 += t.runtime_bytes;
+                }
+                RuntimePlanSummary {
+                    weights_bytes: plan.runtime_weight_bytes,
+                    native_tensors: plan.native_tensors as u64,
+                    decoded_tensors: plan.decoded_tensors as u64,
+                    decoded_codecs: self.decoded_codecs.clone(),
+                    formats: usage(formats),
+                    peak_load_bytes: Some(plan.peak_bytes),
+                    kv_bytes_per_token: self.kv_bytes_per_token(),
+                    kv_dtype: KV_DTYPE.into(),
+                }
+            }
+            None => RuntimePlanSummary {
+                weights_bytes: self.weights_bytes,
+                native_tensors: 0,
+                decoded_tensors: 0,
+                decoded_codecs: Vec::new(),
+                formats: usage(self.float_formats.clone()),
+                peak_load_bytes: None,
+                kv_bytes_per_token: self.kv_bytes_per_token(),
+                kv_dtype: KV_DTYPE.into(),
+            },
+        }
     }
 
     /// Capabilities this model has on the Jafari runtime.
@@ -349,7 +395,7 @@ impl Probe {
 
     /// f32 KV cache bytes per token, all layers (keys and values).
     pub fn kv_bytes_per_token(&self) -> u64 {
-        2 * self.cfg.layers as u64 * self.cfg.kv_dim() as u64 * 4
+        2 * self.cfg.layers as u64 * self.cfg.kv_dim() as u64 * KV_ELEM_BYTES
     }
 
     /// Memory to run with `context` tokens of KV cache.
@@ -387,9 +433,25 @@ fn matrix_bytes(t: &TensorInfo) -> u64 {
     t.numel() * elem
 }
 
+/// Run-time format name of a float matrix (`bf16` stays `bf16`, other floats become `f32`).
+fn matrix_format(t: &TensorInfo) -> &'static str {
+    if t.dtype == DType::BF16 { "bf16" } else { "f32" }
+}
+
 /// Check every tensor the runtime will read (name, shape, float dtype) and sum their bytes
-/// in the runtime's representation — the same rules as `nano_runtime::weights`.
-fn runtime_weight_bytes(c: &ModelConfig, infos: &HashMap<String, TensorInfo>) -> NanoResult<u64> {
+/// in the runtime's representation — the same rules as `nano_runtime::weights`. `formats`
+/// gets (tensors, bytes) per run-time format.
+fn runtime_weight_bytes(
+    c: &ModelConfig,
+    infos: &HashMap<String, TensorInfo>,
+    formats: &mut BTreeMap<String, (u64, u64)>,
+) -> NanoResult<u64> {
+    let mut add = |format: &str, bytes: u64| {
+        let e = formats.entry(format.to_string()).or_default();
+        e.0 += 1;
+        e.1 += bytes;
+        bytes
+    };
     let need = |name: &str, shape: &[usize]| -> NanoResult<&TensorInfo> {
         let t = infos.get(name).ok_or_else(|| NanoError::Integrity(format!("checkpoint has no tensor {name}")))?;
         let want: Vec<u64> = shape.iter().map(|&d| d as u64).collect();
@@ -401,11 +463,12 @@ fn runtime_weight_bytes(c: &ModelConfig, infos: &HashMap<String, TensorInfo>) ->
         }
         Ok(t)
     };
-    let mut total = matrix_bytes(need("model.embed_tokens.weight", &[c.vocab, c.hidden])?);
+    let matrix = |t: &TensorInfo, add: &mut dyn FnMut(&str, u64) -> u64| add(matrix_format(t), matrix_bytes(t));
+    let mut total = matrix(need("model.embed_tokens.weight", &[c.vocab, c.hidden])?, &mut add);
     if !c.tie_embeddings {
-        total += matrix_bytes(need("lm_head.weight", &[c.vocab, c.hidden])?);
+        total += matrix(need("lm_head.weight", &[c.vocab, c.hidden])?, &mut add);
     }
-    total += 4 * need("model.norm.weight", &[c.hidden])?.numel();
+    total += add("f32-vector", 4 * need("model.norm.weight", &[c.hidden])?.numel());
     for l in 0..c.layers {
         let p = format!("model.layers.{l}.");
         for (s, out, inp) in [
@@ -417,16 +480,16 @@ fn runtime_weight_bytes(c: &ModelConfig, infos: &HashMap<String, TensorInfo>) ->
             ("mlp.up_proj", c.intermediate, c.hidden),
             ("mlp.down_proj", c.hidden, c.intermediate),
         ] {
-            total += matrix_bytes(need(&format!("{p}{s}.weight"), &[out, inp])?);
+            total += matrix(need(&format!("{p}{s}.weight"), &[out, inp])?, &mut add);
             if infos.contains_key(&format!("{p}{s}.bias")) {
-                total += 4 * need(&format!("{p}{s}.bias"), &[out])?.numel();
+                total += add("f32-vector", 4 * need(&format!("{p}{s}.bias"), &[out])?.numel());
             }
         }
-        total += 4 * need(&format!("{p}input_layernorm.weight"), &[c.hidden])?.numel();
-        total += 4 * need(&format!("{p}post_attention_layernorm.weight"), &[c.hidden])?.numel();
+        total += add("f32-vector", 4 * need(&format!("{p}input_layernorm.weight"), &[c.hidden])?.numel());
+        total += add("f32-vector", 4 * need(&format!("{p}post_attention_layernorm.weight"), &[c.hidden])?.numel());
         if c.arch == Arch::Qwen3 {
-            total += 4 * need(&format!("{p}self_attn.q_norm.weight"), &[c.head_dim])?.numel();
-            total += 4 * need(&format!("{p}self_attn.k_norm.weight"), &[c.head_dim])?.numel();
+            total += add("f32-vector", 4 * need(&format!("{p}self_attn.q_norm.weight"), &[c.head_dim])?.numel());
+            total += add("f32-vector", 4 * need(&format!("{p}self_attn.k_norm.weight"), &[c.head_dim])?.numel());
         }
     }
     Ok(total)

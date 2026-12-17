@@ -1354,6 +1354,48 @@
         ]
       }
     },
+    "/api/v1/jobs/events": {
+      "get": {
+        "operationId": "allJobEvents",
+        "summary": "Events of all visible jobs (SSE)",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "Frames carry `event:` (= `type`), `id:` (daemon-wide sequence; replayed log lines have none) and `data:` JSON with `type`: `snapshot`, `state` (`job`), `progress` (`id`, `state`, `progress`, `stage`, `message`), `log` (`id`, `seq`, `ts`, `line`), `done` (`job`, final state), `lagged` (`missed`; a fresh `snapshot` follows). Keep-alive comments every 15 s. First a `snapshot` with `jobs` (newest first, at most 100); `state` is also sent for a new job; the stream stays open.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Event streams do not take a request slot; they are capped by `api.max_event_streams` (total) and `api.max_event_streams_per_client` (per key or IP): beyond either, `503 resource_exhausted` with `Retry-After` (fall back to polling).",
+        "parameters": [
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Resume: kept status lines newer than this sequence number are replayed after the snapshot."
+          }
+        ]
+      }
+    },
     "/api/v1/jobs/{id}": {
       "get": {
         "operationId": "getJob",
@@ -1390,6 +1432,59 @@
             "schema": {
               "type": "string"
             }
+          }
+        ]
+      }
+    },
+    "/api/v1/jobs/{id}/events": {
+      "get": {
+        "operationId": "jobEvents",
+        "summary": "Events of one job (SSE)",
+        "tags": [
+          "jobs"
+        ],
+        "responses": {
+          "200": {
+            "description": "Frames carry `event:` (= `type`), `id:` (daemon-wide sequence; replayed log lines have none) and `data:` JSON with `type`: `snapshot`, `state` (`job`), `progress` (`id`, `state`, `progress`, `stage`, `message`), `log` (`id`, `seq`, `ts`, `line`), `done` (`job`, final state), `lagged` (`missed`; a fresh `snapshot` follows). Keep-alive comments every 15 s. First a `snapshot` with `job` and the kept status lines (`log`, no `id`); the stream ends after `done`.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Event streams do not take a request slot; they are capped by `api.max_event_streams` (total) and `api.max_event_streams_per_client` (per key or IP): beyond either, `503 resource_exhausted` with `Retry-After` (fall back to polling).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Resume: kept status lines newer than this sequence number are replayed after the snapshot."
           }
         ]
       }
@@ -3537,7 +3632,7 @@
         ],
         "responses": {
           "200": {
-            "description": "`data: {\"type\": \"state\"|\"file_state\"|\"progress\"|\"removed\"|\"lagged\", ...}` events.",
+            "description": "`data: {\"type\": \"snapshot\"|\"state\"|\"file_state\"|\"progress\"|\"removed\"|\"lagged\", ...}` events. The first is a `snapshot` (the `GET /api/v1/downloads` body plus `type`); `lagged` is followed by a fresh `snapshot`.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -3554,8 +3649,12 @@
           },
           "500": {
             "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "description": "Event streams do not take a request slot; they are capped by `api.max_event_streams` (total) and `api.max_event_streams_per_client` (per key or IP): beyond either, `503 resource_exhausted` with `Retry-After` (fall back to polling)."
       }
     },
     "/api/v1/downloads/settings": {
@@ -3999,6 +4098,40 @@
             "description": "Measure sequential read in this server directory (allowed dirs; writes a 256 MiB file)."
           }
         ]
+      }
+    },
+    "/api/v1/storage/dirs": {
+      "get": {
+        "operationId": "storageDirs",
+        "summary": "Directories where server paths are allowed",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorageDirs"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). The models directory, `downloads.dir` and `inference.allowed_dirs`, with free and total space of their volume."
       }
     },
     "/api/v1/hardware/recommend": {
@@ -4618,7 +4751,7 @@
       },
       "ModelCompatibility": {
         "type": "object",
-        "description": "nano-core `CompatibilityReport` (model, compatible, backend, runtime, device, RAM/VRAM figures, footprint, recommended limits). `blocker_details` / `warning_details` mirror `blockers` / `warnings` (same order, `message` = the string) with codes `compat.*`, `device.*`, `jng.*`, `error.*`.",
+        "description": "nano-core `CompatibilityReport` (model, compatible, backend, runtime, device, RAM/VRAM figures, footprint, recommended limits). `blocker_details` / `warning_details` mirror `blockers` / `warnings` (same order, `message` = the string) with codes `compat.*`, `device.*`, `jng.*`, `error.*`. `runtime_plan` (optional) only for the Jafari runtime.",
         "properties": {
           "compatible": {
             "type": "boolean"
@@ -4646,6 +4779,9 @@
             "items": {
               "$ref": "#/components/schemas/Reason"
             }
+          },
+          "runtime_plan": {
+            "$ref": "#/components/schemas/RuntimePlan"
           }
         }
       },
@@ -5003,6 +5139,121 @@
               }
             }
           }
+        ]
+      },
+      "RuntimePlan": {
+        "type": "object",
+        "properties": {
+          "weights_bytes": {
+            "type": "integer"
+          },
+          "native_tensors": {
+            "type": "integer"
+          },
+          "decoded_tensors": {
+            "type": "integer"
+          },
+          "decoded_codecs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "format": {
+                  "type": "string",
+                  "description": "`q4gN`, `q8gN`, `bf16`, `f32`, `f32-vector`."
+                },
+                "tensors": {
+                  "type": "integer"
+                },
+                "bytes": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "format",
+                "tensors",
+                "bytes"
+              ]
+            }
+          },
+          "peak_load_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "kv_bytes_per_token": {
+            "type": "integer"
+          },
+          "kv_dtype": {
+            "type": "string",
+            "description": "`f32` on the Jafari runtime."
+          }
+        },
+        "required": [
+          "weights_bytes",
+          "native_tensors",
+          "decoded_tensors",
+          "decoded_codecs",
+          "formats",
+          "kv_bytes_per_token",
+          "kv_dtype"
+        ],
+        "description": "How the runtime holds the weights in RAM: compressed kernel formats (native) vs decoded floats, per format."
+      },
+      "StorageDirs": {
+        "type": "object",
+        "properties": {
+          "dirs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "models",
+                    "downloads",
+                    "allowed"
+                  ]
+                },
+                "exists": {
+                  "type": "boolean"
+                },
+                "free_bytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "total_bytes": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "path",
+                "kind",
+                "exists",
+                "free_bytes",
+                "total_bytes"
+              ]
+            }
+          }
+        },
+        "required": [
+          "dirs"
         ]
       },
       "AddModel": {
@@ -5765,6 +6016,10 @@
           },
           "requirements": {
             "type": "object"
+          },
+          "kv_dtype": {
+            "type": "string",
+            "description": "`f32` when the Jafari runtime runs the model (weights and KV from its probe), else `f16` (llama.cpp)."
           },
           "recommendation": {
             "type": "object",

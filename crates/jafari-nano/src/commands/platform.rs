@@ -17,6 +17,7 @@ use crate::local;
 use crate::output::{Report, Text, bytes, opt_bytes};
 use crate::rt;
 use crate::{err, tr};
+use futures_util::StreamExt;
 use nano_api::platform::ops::{self, CodecPolicy, ConvertRequest, LicenseBlock, MergeRequest};
 use nano_client::{ClientError, Job, NanoClient};
 use nano_core::{CancellationToken, ModelId, NanoConfig, NanoError, NanoResult};
@@ -68,43 +69,34 @@ fn end_status(json: bool) {
 }
 
 /// Follow a daemon job, showing its progress on stderr; its result, or its error mapped
-/// like any other daemon error (same exit codes as in-process).
+/// like any other daemon error (same exit codes as in-process). The job is followed over
+/// its event stream (`/api/v1/jobs/{id}/events`); polling (with `Retry-After` on rate
+/// limits) only when the stream is unavailable.
 async fn follow(c: &NanoClient, job: Job, json: bool) -> NanoResult<Value> {
-    let mut j = job;
-    loop {
-        if !j.is_final() {
-            let pct = j.progress.map_or(String::new(), |p| format!("{:>3.0}% ", p * 100.0));
-            let stage =
-                j.stage.as_ref().map_or(String::new(), |s| format!("[{}/{} {}] ", s.index + 1, s.count, s.name));
-            status_line(json, &format!("{} {pct}{stage}{}", j.kind, j.message.as_deref().unwrap_or(&j.state)));
-            // Long jobs (optimization) are polled for minutes: stay under the daemon's
-            // request rate limit (120/min by default) and wait when it says so.
-            tokio::time::sleep(Duration::from_millis(600)).await;
-            j = match c.job(&j.id).await {
-                Ok(next) => next,
-                Err(ClientError::Api { code, retry_after_secs, .. }) if code == "rate_limited" => {
-                    tokio::time::sleep(Duration::from_secs(retry_after_secs.unwrap_or(1).max(1))).await;
-                    j
-                }
-                Err(e) => return Err(from_client(e)),
-            };
-            continue;
+    let show = |j: &Job| {
+        if j.is_final() {
+            return;
         }
-        end_status(json);
-        if j.succeeded() {
-            return Ok(j.result.unwrap_or(Value::Null));
-        }
-        let (code, message) =
-            j.error.map_or(("cancelled".to_string(), err!(m::JOB_CANCELLED)), |e| (e.code, e.message));
-        return Err(from_client(ClientError::Api {
-            status: 0,
-            code,
-            message,
-            retryable: false,
-            request_id: None,
-            retry_after_secs: None,
-        }));
+        let pct = j.progress.map_or(String::new(), |p| format!("{:>3.0}% ", p * 100.0));
+        let stage = j.stage.as_ref().map_or(String::new(), |s| format!("[{}/{} {}] ", s.index + 1, s.count, s.name));
+        status_line(json, &format!("{} {pct}{stage}{}", j.kind, j.message.as_deref().unwrap_or(&j.state)));
+    };
+    // Long jobs are polled for minutes in the fallback: 600 ms stays under the daemon's
+    // request rate limit (120/min by default).
+    let j = c.follow_job(job, Duration::from_millis(600), show).await.map_err(from_client)?;
+    end_status(json);
+    if j.succeeded() {
+        return Ok(j.result.unwrap_or(Value::Null));
     }
+    let (code, message) = j.error.map_or(("cancelled".to_string(), err!(m::JOB_CANCELLED)), |e| (e.code, e.message));
+    Err(from_client(ClientError::Api {
+        status: 0,
+        code,
+        message,
+        retryable: false,
+        request_id: None,
+        retry_after_secs: None,
+    }))
 }
 
 // ------------------------------------------------------------------ search / pull
@@ -203,6 +195,79 @@ fn download_line(d: &Value) -> String {
     )
 }
 
+/// A download is over when it failed or was cancelled, or completed with its registration
+/// result. The registration is recorded before the record turns `completed`, so a record
+/// that is still running can already show `registered`: that is not the end.
+fn download_done(d: &Value) -> bool {
+    match d["state"].as_str().unwrap_or("") {
+        "failed" | "cancelled" => true,
+        "completed" => d["registration"].is_object(),
+        _ => false,
+    }
+}
+
+/// Follow one download until it is registered, failed or cancelled: over the download
+/// event stream (progress folded into the record; the record is re-read when the state
+/// changes), polling every 500 ms when the stream is unavailable.
+async fn follow_download(c: &NanoClient, id: &str, mut d: Value, json: bool) -> NanoResult<Value> {
+    status_line(json, &download_line(&d));
+    if download_done(&d) {
+        return Ok(d);
+    }
+    if let Ok(mut events) = c.download_events().await {
+        while let Some(Ok(ev)) = events.next().await {
+            match ev["type"].as_str().unwrap_or("") {
+                "snapshot" => {
+                    if let Some(x) = ev["downloads"].as_array().and_then(|l| l.iter().find(|x| x["id"] == id)) {
+                        d = x.clone();
+                    }
+                }
+                "progress" if ev["job"] == id => {
+                    d["bytes_done"] = ev["bytes_done"].clone();
+                    d["total_bytes"] = ev["total"].clone();
+                    d["speed_bps"] = ev["speed_bps"].clone();
+                    d["eta_secs"] = ev["eta_secs"].clone();
+                }
+                // A state change (and `completed`, sent after the registration ran):
+                // read the whole record, with its registration result.
+                "state" if ev["job"] == id => {
+                    d = c.download(id).await.map_err(from_client)?;
+                    // `completed` is published after the completion hook ran: the record
+                    // now carries the registration result (or none, when it had no model).
+                    if d["state"] == "completed" {
+                        status_line(json, &download_line(&d));
+                        return Ok(d);
+                    }
+                }
+                "removed" if ev["job"] == id => return Err(NanoError::Cancelled),
+                _ => continue,
+            }
+            status_line(json, &download_line(&d));
+            if download_done(&d) {
+                return Ok(d);
+            }
+        }
+    }
+    // Polling: a `completed` record without a registration result gets a few more reads
+    // (the hook may still run), then it is what it is.
+    let mut completed_reads = 0;
+    loop {
+        if download_done(&d) || (d["state"] == "completed" && completed_reads >= 10) {
+            return Ok(d);
+        }
+        completed_reads += u32::from(d["state"] == "completed");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        match c.download(id).await {
+            Ok(x) => d = x,
+            Err(ClientError::Api { code, retry_after_secs, .. }) if code == "rate_limited" => {
+                tokio::time::sleep(Duration::from_secs(retry_after_secs.unwrap_or(1).max(1))).await;
+            }
+            Err(e) => return Err(from_client(e)),
+        }
+        status_line(json, &download_line(&d));
+    }
+}
+
 /// Download states in the current language (unknown states as they are).
 fn download_state(s: &str) -> String {
     let msg = match s {
@@ -236,15 +301,7 @@ pub fn pull(ctx: &Context, a: &PullArgs) -> NanoResult<Report> {
             return Report::new(&d, human);
         }
         let dl = d["id"].as_str().unwrap_or_default().to_string();
-        loop {
-            status_line(json, &download_line(&d));
-            let state = d["state"].as_str().unwrap_or("");
-            if d["registration"].is_object() || matches!(state, "failed" | "cancelled") {
-                break;
-            }
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            d = c.download(&dl).await.map_err(from_client)?;
-        }
+        d = follow_download(&c, &dl, d, json).await?;
         end_status(json);
         match (d["state"].as_str(), d["registration"]["status"].as_str()) {
             (Some("completed"), Some("registered")) => {

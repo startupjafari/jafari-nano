@@ -6,6 +6,14 @@ import { useConnection } from '../daemon/store';
 
 /** Reconnect delays of the event stream, ms (then the last one repeats). */
 const BACKOFF_MS = [1_000, 2_000, 5_000, 10_000];
+/**
+ * How long an open stream may stay silent before the list is read with `GET` anyway (an older
+ * daemon sends no snapshot, and an idle queue sends no events either). A current daemon writes
+ * the snapshot right after the headers.
+ */
+const SNAPSHOT_WAIT_MS = 500;
+/** The same, before the stream answered at all (a daemon slow to accept the connection). */
+const OPEN_WAIT_MS = 3_000;
 
 export interface DownloadsFeed {
   /** The queue in display order (`undefined` until the first snapshot). */
@@ -23,11 +31,14 @@ export interface DownloadsFeed {
 }
 
 /**
- * The download queue, live: a `GET /api/v1/downloads` snapshot folded with the events of
- * `GET /api/v1/downloads/events` (`api/downloads.ts`). The stream sends no snapshot, so the
- * list is re-read every time the stream (re)opens and whenever the reducer asks for it
- * (`lagged`, an unknown download, a finished one — its registration result comes only with
- * GET). A dropped stream reconnects with backoff; everything stops on unmount.
+ * The download queue, live: the events of `GET /api/v1/downloads/events` folded into a list
+ * (`api/downloads.ts`). Current daemons open the stream (and answer `lagged`) with a snapshot,
+ * so no `GET` is needed; the list is still read with `GET /api/v1/downloads` when the stream
+ * sends no snapshot (an older daemon: its first frame is not one, or it stays silent for
+ * a moment), when the stream cannot be opened (`503` — too many streams — or the
+ * daemon is unreachable: the list is then re-read on every reconnect attempt), and whenever
+ * the reducer asks for it (an unknown download, a finished one — its registration result comes
+ * only with GET). A dropped stream reconnects with backoff; everything stops on unmount.
  */
 export function useDownloads(): DownloadsFeed {
   const client = useConnection((s) => s.client);
@@ -70,34 +81,67 @@ export function useDownloads(): DownloadsFeed {
     const ctl = new AbortController();
     let attempt = 0;
     let timer: ReturnType<typeof setTimeout> | null = null;
+    let waitSnapshot: ReturnType<typeof setTimeout> | null = null;
+    const stopWaiting = () => {
+      if (waitSnapshot) clearTimeout(waitSnapshot);
+      waitSnapshot = null;
+    };
+    const waitFor = (ms: number) => {
+      stopWaiting();
+      waitSnapshot = setTimeout(() => {
+        waitSnapshot = null;
+        refetch();
+      }, ms);
+    };
     const connect = () => {
       if (ctl.signal.aborted) return;
+      let first = true;
+      waitFor(OPEN_WAIT_MS);
       client
         .streamDownloadEvents({
           signal: ctl.signal,
           onOpen: () => {
             attempt = 0;
             setLive(true);
-            refetch();
+            dispatch({ type: 'opened' });
+            if (waitSnapshot) waitFor(SNAPSHOT_WAIT_MS);
           },
-          onEvent: (event) => dispatch({ type: 'event', event }),
+          onEvent: (event) => {
+            if (event.type === 'snapshot') {
+              stopWaiting();
+              setSettings(event.settings);
+              setLoaded(true);
+              setError(null);
+            } else if (first && waitSnapshot) {
+              // An older daemon: no snapshot on this stream.
+              stopWaiting();
+              refetch();
+            }
+            first = false;
+            dispatch({ type: 'event', event });
+          },
         })
         .catch((e: unknown) => {
-          if (!ctl.signal.aborted) setError(e);
+          if (ctl.signal.aborted) return;
+          setError(e);
+          // No stream (cap reached, daemon gone): keep the list as fresh as a GET can.
+          stopWaiting();
+          refetch();
         })
         .finally(() => {
           if (ctl.signal.aborted) return;
+          stopWaiting();
           setLive(false);
           const delay = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)]!;
           attempt++;
           timer = setTimeout(connect, delay);
         });
     };
-    refetch();
     connect();
     return () => {
       ctl.abort();
       if (timer) clearTimeout(timer);
+      stopWaiting();
       setLive(false);
     };
   }, [client, refetch]);

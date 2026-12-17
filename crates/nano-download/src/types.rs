@@ -131,6 +131,15 @@ impl fmt::Debug for Secret {
     }
 }
 
+/// Signs download URLs right before each HTTP request (S3 SigV4 presigned GET): the job
+/// keeps the unsigned URL (in memory and in the database) and every attempt, including a
+/// resume after a restart, gets a fresh short-lived signature. A signed URL is never stored,
+/// logged or put into an error.
+pub trait UrlSigner: Send + Sync + fmt::Debug {
+    /// The URL to request instead of `url`, or `None` when this signer does not cover it.
+    fn sign(&self, url: &reqwest::Url) -> Option<reqwest::Url>;
+}
+
 /// One file to download.
 #[derive(Debug, Clone)]
 pub struct FileRequest {
