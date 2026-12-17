@@ -1,0 +1,166 @@
+{
+ "_id": "66eaebb25fcdca258b9576cb",
+ "id": "meta-llama/Llama-3.2-1B",
+ "private": false,
+ "pipeline_tag": "text-generation",
+ "library_name": "transformers",
+ "tags": [
+  "transformers",
+  "safetensors",
+  "llama",
+  "text-generation",
+  "facebook",
+  "meta",
+  "pytorch",
+  "llama-3",
+  "en",
+  "de",
+  "fr",
+  "it",
+  "pt",
+  "hi",
+  "es",
+  "th",
+  "arxiv:2204.05149",
+  "arxiv:2405.16406",
+  "license:llama3.2",
+  "eval-results",
+  "text-generation-inference",
+  "endpoints_compatible",
+  "deploy:sagemaker",
+  "region:us"
+ ],
+ "downloads": 534502,
+ "likes": 2867,
+ "modelId": "meta-llama/Llama-3.2-1B",
+ "author": "meta-llama",
+ "sha": "4e20de362430cd3b72f300e6b0f18e50e7166e08",
+ "lastModified": "2024-10-24T15:08:03.000Z",
+ "gated": "manual",
+ "disabled": false,
+ "config": {
+  "architectures": [
+   "LlamaForCausalLM"
+  ],
+  "model_type": "llama",
+  "tokenizer_config": {
+   "bos_token": "<|begin_of_text|>",
+   "eos_token": "<|end_of_text|>"
+  }
+ },
+ "cardData": {
+  "language": [
+   "en",
+   "de",
+   "fr",
+   "it",
+   "pt",
+   "hi",
+   "es",
+   "th"
+  ],
+  "library_name": "transformers",
+  "pipeline_tag": "text-generation",
+  "tags": [
+   "facebook",
+   "meta",
+   "pytorch",
+   "llama",
+   "llama-3"
+  ],
+  "license": "llama3.2",
+  "extra_gated_prompt": "### LLAMA 3.2 COMMUNITY LICENSE AGREEMENT\n\nLlama 3.2 Version Release Date: September 25, 2024\n\n“Agreement” means the terms and conditions for use, reproduction, distribution  and modification of the L"
+ },
+ "siblings": [
+  {
+   "rfilename": ".gitattributes",
+   "blobId": "a6344aac8c09253b3b630fb776ae94478aa0275b",
+   "size": 1519
+  },
+  {
+   "rfilename": "LICENSE.txt",
+   "blobId": "085b47c1575cb889b7024030e60b78f54f0b8c9e",
+   "size": 7712
+  },
+  {
+   "rfilename": "README.md",
+   "blobId": "68e2028211dcbb680a836ffbab628a9628ca045e",
+   "size": 41239
+  },
+  {
+   "rfilename": "USE_POLICY.md",
+   "blobId": "ac3c5f21b9779e3da0677d6d3c587778fe3a331e",
+   "size": 6021
+  },
+  {
+   "rfilename": "config.json",
+   "blobId": "83b8b2aebb1a987b3802dae75fb9470234a3aaaf",
+   "size": 843
+  },
+  {
+   "rfilename": "generation_config.json",
+   "blobId": "2d73a6863086ff9d491c28e49df9fb697cd92c2b",
+   "size": 185
+  },
+  {
+   "rfilename": "model.safetensors",
+   "blobId": "c602c13f77649fcf6a8ce88f0d3c89924a69347d",
+   "size": 2471645608,
+   "lfs": {
+    "sha256": "68a2e4be76fa709455a60272fba8e512c02d81c46e6c671cc9449e374fd6809a",
+    "size": 2471645608,
+    "pointerSize": 135
+   }
+  },
+  {
+   "rfilename": "original/consolidated.00.pth",
+   "blobId": "f15fd373f34d7e85061d8e35a5e8bb7b864f0a75",
+   "size": 2471677246,
+   "lfs": {
+    "sha256": "cfa47fb7185ebd1c3712fff5fa04fdbb0675c1e345fc72e12f6c7b65b8da6f05",
+    "size": 2471677246,
+    "pointerSize": 135
+   }
+  },
+  {
+   "rfilename": "original/params.json",
+   "blobId": "e1ea21c4ff6e1905e1f42ecf8ebe0ee10a063b98",
+   "size": 220
+  },
+  {
+   "rfilename": "original/tokenizer.model",
+   "blobId": "a097ce5a06fce0fa3d685a8cfb175cef243dfde9",
+   "size": 2183982,
+   "lfs": {
+    "sha256": "82e9d31979e92ab929cd544440f129d9ecd797b69e327f80f17e1c50d5551b55",
+    "size": 2183982,
+    "pointerSize": 132
+   }
+  },
+  {
+   "rfilename": "special_tokens_map.json",
+   "blobId": "cfabacc2620186cd3dd4b1dde9a37e057208636e",
+   "size": 301
+  },
+  {
+   "rfilename": "tokenizer.json",
+   "blobId": "5cc5f00a5b203e90a27a3bd60d1ec393b07971e8",
+   "size": 9085657
+  },
+  {
+   "rfilename": "tokenizer_config.json",
+   "blobId": "cb9ec25536e44d86778b10509d3e5bdca459a5cf",
+   "size": 50500
+  }
+ ],
+ "createdAt": "2024-09-18T15:03:14.000Z",
+ "safetensors": {
+  "parameters": {
+   "BF16": 1235814400
+  },
+  "total": 1235814400
+ },
+ "usedStorage": 5142244878,
+ "hashAlgorithm": "sha1",
+ "storageVersion": 1
+}

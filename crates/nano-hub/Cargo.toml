@@ -1,0 +1,38 @@
+[package]
+name = "nano-hub"
+description = "Jafari Model Hub (ТЗ-3 §4): one catalog over Hugging Face, ModelScope, GitHub releases, direct URLs, HTTP buckets and local/mounted folders; metadata enrichment, requirement estimates and download planning."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[features]
+default = ["tls"]
+# TLS for `https://` hubs. Same choice as nano-infer: rustls with the `ring` provider (no
+# cmake) and reqwest's platform verifier, i.e. the system CA store must be present.
+tls = ["reqwest/rustls-no-provider", "dep:rustls"]
+
+[dependencies]
+nano-core.workspace = true
+nano-tensor.workspace = true
+async-trait.workspace = true
+# `query`: URL query building for the hub search endpoints.
+reqwest = { workspace = true, features = ["query"] }
+# GGUF quantization tags in file names (Q4_K_M, IQ2_XS, …).
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+
+[dev-dependencies]
+# Local fixture server on 127.0.0.1:0 (tests never reach the internet).
+axum.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true
