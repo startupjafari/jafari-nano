@@ -200,13 +200,15 @@ pub fn resolve(
         ProfileKind::Auto => {
             // RAM decides, and what matters is the *runtime* representation, not the file:
             // natively executed encodings (`rtn`/GPTQ grids of 2–8 bits, also in a Hadamard
-            // basis) stay compressed in RAM; VQ, dense-and-sparse and lossless are decoded to
+            // basis) stay compressed in RAM; dense-and-sparse and lossless are decoded to
             // bf16 at load (measured, docs/platform/nano-pipeline.md §6,
-            // docs/platform/native-rotation.md). The model may take a quarter of the
+            // docs/platform/native-rotation.md). The runtime also executes most VQ natively,
+            // but `Spec::runtime_native` does not count VQ yet, so it is left out here. The model may take a quarter of the
             // available memory (the rest is KV cache, activations, the user's programs).
             // `maximum-quality` / `balanced` may pick decoded families, so they are sized
             // as bf16; the native profiles by their measured RAM share of bf16 (embeddings
-            // int8 included): ≈ 0.36 at 4.5 bits, ≈ 0.27 at 3 bits.
+            // int8 included; SmolLM2-135M / Qwen2.5-0.5B): 0.33–0.35 at 4.5 bits,
+            // 0.26–0.28 at 3 bits; 3/8 below keeps a margin over the 4.5-bit share.
             let avail = hw.ram_available_bytes.or(hw.ram_total_bytes).unwrap_or(0);
             let quarter = avail / 4;
             let (pick, why) = if model_bf16_bytes <= quarter / 2 {
@@ -216,7 +218,7 @@ pub fn resolve(
             } else if model_bf16_bytes.saturating_mul(3) / 8 <= quarter {
                 (
                     ProfileKind::MaximumPerformance,
-                    "natively executed ≈4.5-bit weights (≈ 0.36 of bf16) fit in 1/4 of available RAM",
+                    "natively executed ≈4.5-bit weights (≈ 0.35 of bf16) fit in 1/4 of available RAM",
                 )
             } else {
                 (
