@@ -71,7 +71,7 @@ describe('Models screen', () => {
     expect(await screen.findByText('Qwen3.5 2B Q4_K_M')).toBeInTheDocument();
   });
 
-  it('import: a path that is not a .gguf is a field error, not a request', async () => {
+  it('import: an empty or relative path is a field error, not a request', async () => {
     const posts: string[] = [];
     connectMock(
       {
@@ -85,11 +85,16 @@ describe('Models screen', () => {
     );
     renderB(<ModelsView />);
     await screen.findByText('Моделей нет');
-    fireEvent.click(screen.getAllByRole('button', { name: 'Импорт GGUF' })[0]!);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Импорт модели' })[0]!);
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Импортировать' }));
-    expect(within(dialog).getByLabelText('Путь к .gguf')).toHaveAttribute('aria-invalid', 'true');
-    expect(within(dialog).getByText('Нужен путь к файлу .gguf')).toBeInTheDocument();
+    const path = within(dialog).getByLabelText('Путь к модели на сервере');
+    expect(path).toHaveAttribute('aria-invalid', 'true');
+    expect(within(dialog).getByText('Укажите путь')).toBeInTheDocument();
+    // The daemon decides the format (GGUF file, safetensors directory, .jng set); the UI only
+    // rejects a path that can never be a server path.
+    fireEvent.change(path, { target: { value: 'models/qwen' } });
+    expect(within(dialog).getByText('Нужен абсолютный путь на сервере')).toBeInTheDocument();
     expect(posts).toEqual([]);
   });
 });
