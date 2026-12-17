@@ -18,7 +18,7 @@ use std::path::{Component, Path, PathBuf};
 pub const MAX_FILE_BYTES: u64 = 64 << 20;
 
 /// The directory to serve: `api.web_ui_dir`, else `web/` next to the executable, else
-/// `desktop/dist` above the working directory or the executable (development).
+/// `desktop/dist` above the executable (or, in debug builds, the working directory).
 pub fn web_dir(cfg: &NanoConfig) -> Option<PathBuf> {
     let has_index = |d: &Path| d.join("index.html").is_file();
     if let Some(d) = &cfg.api.web_ui_dir {
@@ -30,7 +30,14 @@ pub fn web_dir(cfg: &NanoConfig) -> Option<PathBuf> {
     {
         return e.join("web").canonicalize().ok();
     }
-    let starts = [std::env::current_dir().ok(), exe_dir];
+    // The working directory is searched only in debug builds (`cargo run` with a
+    // relocated target dir). In a release daemon an ancestor of the working directory may
+    // be writable by others (`/tmp`): a planted `desktop/dist/index.html` would run its
+    // script at the daemon's origin, with the rights of the user's page (admin without
+    // keys). Releases serve `api.web_ui_dir`, `web/` next to the binary, or a build
+    // above the binary.
+    let cwd = if cfg!(debug_assertions) { std::env::current_dir().ok() } else { None };
+    let starts = [cwd, exe_dir];
     for start in starts.into_iter().flatten() {
         for a in start.ancestors().take(6) {
             let d = a.join("desktop").join("dist");
