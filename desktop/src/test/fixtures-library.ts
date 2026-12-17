@@ -32,7 +32,8 @@ export const safetensorsModel: ModelStatus = {
       context_length: 8192,
       n_layers: 24,
       tier: 'small',
-      capabilities: ['chat'],
+      // The Jafari runtime refused it (e.g. unsupported rope_scaling): no capabilities.
+      capabilities: [],
       license: { spdx: 'apache-2.0', name: 'Apache License 2.0', requires_acceptance: false },
     },
     state: { state: 'ready' },

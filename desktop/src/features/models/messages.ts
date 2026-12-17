@@ -14,10 +14,10 @@ export const modelsMessages = defineMessages({
     paramsB: '{value}B',
     'format.remote': 'удалённая',
     'format.unknown': 'неизвестен',
-    runtimePending: 'рантайм в разработке',
+    runtimePending: 'не запускается',
     runtimePendingHint:
-      'safetensors и JNG зарегистрированы, но запустить их пока нельзя: llama.cpp работает только с GGUF, а собственный рантайм Nano ещё в разработке. Их можно конвертировать, проверять, сливать и экспортировать.',
-    'pending.title': 'Модель пока нельзя загрузить в память',
+      'Собственный рантайм Jafari не принял эту модель (поддерживаются плотные Llama, Qwen2 и Qwen3 с tokenizer.json; причина — в отчёте совместимости), а llama.cpp работает только с GGUF. Модель можно конвертировать, проверять, сливать и экспортировать.',
+    'pending.title': 'Модель нельзя загрузить в память',
     'pending.body':
       'Формат {format} обслужит собственный рантайм Nano, он ещё в разработке. Доступны операции библиотеки: копирование, перенос, экспорт, проверка, конвертация и слияние.',
     'col.model': 'Модель',
@@ -242,10 +242,10 @@ export const modelsMessages = defineMessages({
     paramsB: '{value}B',
     'format.remote': 'remote',
     'format.unknown': 'unknown',
-    runtimePending: 'runtime pending',
+    runtimePending: 'not runnable',
     runtimePendingHint:
-      'safetensors and JNG are registered but cannot run yet: llama.cpp runs GGUF only and the Nano runtime is still in development. They can be converted, verified, merged and exported.',
-    'pending.title': 'This model cannot be loaded into memory yet',
+      'The Jafari runtime did not accept this model (it supports dense Llama, Qwen2 and Qwen3 with a tokenizer.json; the reason is in the compatibility report), and llama.cpp runs GGUF only. The model can still be converted, verified, merged and exported.',
+    'pending.title': 'This model cannot be loaded into memory',
     'pending.body':
       'The {format} format will be served by the Nano runtime, which is still in development. Library operations are available: copy, move, export, verification, conversion and merging.',
     'col.model': 'Model',
@@ -470,10 +470,10 @@ export const modelsMessages = defineMessages({
     paramsB: '{value}B',
     'format.remote': 'қашықтағы',
     'format.unknown': 'белгісіз',
-    runtimePending: 'рантайм әзірленуде',
+    runtimePending: 'іске қосылмайды',
     runtimePendingHint:
-      'safetensors және JNG тіркелген, бірақ әзірге іске қосу мүмкін емес: llama.cpp тек GGUF-пен жұмыс істейді, ал Nano-ның өз рантаймы әлі әзірленуде. Оларды түрлендіруге, тексеруге, біріктіруге және экспорттауға болады.',
-    'pending.title': 'Модельді әзірге жадқа жүктеу мүмкін емес',
+      'Jafari-дің өз рантаймы бұл модельді қабылдамады (tokenizer.json бар тығыз Llama, Qwen2 және Qwen3 қолдау көрсетіледі; себебі — үйлесімділік есебінде), ал llama.cpp тек GGUF-пен жұмыс істейді. Модельді түрлендіруге, тексеруге, біріктіруге және экспорттауға болады.',
+    'pending.title': 'Модельді жадқа жүктеу мүмкін емес',
     'pending.body':
       '{format} форматына Nano-ның өз рантаймы қызмет көрсетеді, ол әлі әзірленуде. Кітапхана операциялары қолжетімді: көшіру, жылжыту, экспорт, тексеру, түрлендіру және біріктіру.',
     'col.model': 'Модель',

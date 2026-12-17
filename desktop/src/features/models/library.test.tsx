@@ -140,10 +140,11 @@ describe('My Models', () => {
     expect(row('qwen3.5-2b-q4').querySelector('[data-runtime-pending]')).toBeNull();
     expect(row('tiny-llm')).toHaveTextContent('safetensors');
     expect(row('tiny-llm').querySelector('[data-runtime-pending]')).toHaveTextContent(
-      'рантайм в разработке',
+      'не запускается',
     );
+    // A .jng the Jafari runtime accepted (capabilities set) is runnable: no badge.
     expect(row('tiny-llm-rtn-q4')).toHaveTextContent('JNG');
-    expect(row('tiny-llm-rtn-q4').querySelector('[data-runtime-pending]')).not.toBeNull();
+    expect(row('tiny-llm-rtn-q4').querySelector('[data-runtime-pending]')).toBeNull();
     expect(row('potion-8m')).toHaveTextContent('Model2Vec');
     // Load is not offered for formats the runtime cannot serve yet.
     expect(
@@ -163,10 +164,8 @@ describe('My Models', () => {
       within(row('tiny-llm-rtn-q4')).getByRole('button', { name: 'Подробнее о tiny-llm-rtn-q4' }),
     );
     const dialog = await screen.findByRole('dialog');
-    expect(
-      await within(dialog).findByText('Модель пока нельзя загрузить в память'),
-    ).toBeInTheDocument();
     expect(await within(dialog).findByText('4,64 (по составу .jng)')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Модель нельзя загрузить в память')).toBeNull();
     expect(within(dialog).getByText(/checksum mismatch in volume 0/)).toBeInTheDocument();
 
     fireEvent.mouseDown(within(dialog).getByRole('tab', { name: 'Файлы' }));

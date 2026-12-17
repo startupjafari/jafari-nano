@@ -28,7 +28,11 @@ export const FORMAT_NAMES: Record<string, string> = {
  * does not serialise).
  */
 export function isRuntimePending(m: ModelStatus): boolean {
-  return runtimePending(modelFormat(m.record.spec));
+  // Mirrors nano-core `ModelSpec::runtime_pending()`: a safetensors/.jng model the
+  // Jafari runtime accepted gets capabilities at registration and is runnable.
+  return (
+    runtimePending(modelFormat(m.record.spec)) && (m.record.spec.capabilities ?? []).length === 0
+  );
 }
 
 /** A remote endpoint (no files on the server): file operations do not apply. */
