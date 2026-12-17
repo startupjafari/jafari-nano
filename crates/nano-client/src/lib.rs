@@ -648,11 +648,67 @@ impl NanoClient {
         self.get("/api/v1/agents").await
     }
 
+    /// `GET /api/v1/agents/{id}`: the full definition (system prompt included).
+    pub async fn agent(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/agents/{}", encode_segment(id))).await
+    }
+
+    /// `POST /api/v1/agents` (admin key): `{id?, name, description?, model?, system_prompt?,
+    /// tools?, max_steps?, temperature?}`; the created agent.
+    pub async fn create_agent(&self, body: &serde_json::Value) -> ClientResult<serde_json::Value> {
+        self.post("/api/v1/agents", body).await
+    }
+
+    /// `PUT /api/v1/agents/{id}` (admin key): absent fields stay, `"model": null` = auto.
+    pub async fn update_agent(&self, id: &str, body: &serde_json::Value) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::PUT, &format!("/api/v1/agents/{}", encode_segment(id))).json(body)).await
+    }
+
+    /// `DELETE /api/v1/agents/{id}` (admin key).
+    pub async fn delete_agent(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::DELETE, &format!("/api/v1/agents/{}", encode_segment(id)))).await
+    }
+
     /// `POST /api/v1/agents/{id}/runs` with `stream: false`: the finished run.
     pub async fn run_agent(&self, id: &str, input: &str) -> ClientResult<serde_json::Value> {
         self.post(
             &format!("/api/v1/agents/{}/runs", encode_segment(id)),
             &serde_json::json!({ "input": input, "stream": false }),
+        )
+        .await
+    }
+
+    /// `POST /api/v1/agents/{id}/runs` with `stream: true`: the run's events as JSON objects
+    /// with a `type` (`run` first, then `step`, `delta`, `tool_call`, `tool_result`, and one
+    /// of `final`, `error`, `cancelled`), ended by `[DONE]`. Errors before the run starts
+    /// (unknown agent, no model) are HTTP errors. Dropping the stream closes the connection,
+    /// which cancels the run on the server; [`NanoClient::cancel_agent_run`] does it
+    /// explicitly.
+    pub async fn run_agent_stream(&self, id: &str, input: &str) -> ClientResult<EventStream<serde_json::Value>> {
+        let rb = self
+            .request(Method::POST, &format!("/api/v1/agents/{}/runs", encode_segment(id)))
+            .header(reqwest::header::ACCEPT, "text/event-stream")
+            .json(&serde_json::json!({ "input": input, "stream": true }));
+        let resp = self.send(rb, true).await?;
+        Ok(sse::raw_json_events::<serde_json::Value>(resp))
+    }
+
+    /// `GET /api/v1/agents/{id}/runs`: summaries of the recent runs (newest first, up to 50).
+    pub async fn agent_runs(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/agents/{}/runs", encode_segment(id))).await
+    }
+
+    /// `GET /api/v1/agents/{id}/runs/{run}`: one run with its transcript (`events`).
+    pub async fn agent_run(&self, id: &str, run: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/agents/{}/runs/{}", encode_segment(id), encode_segment(run))).await
+    }
+
+    /// `POST /api/v1/agents/{id}/runs/{run}/cancel`: `{"cancelled": bool}` (false when the
+    /// run already ended).
+    pub async fn cancel_agent_run(&self, id: &str, run: &str) -> ClientResult<serde_json::Value> {
+        self.post(
+            &format!("/api/v1/agents/{}/runs/{}/cancel", encode_segment(id), encode_segment(run)),
+            &serde_json::json!({}),
         )
         .await
     }
