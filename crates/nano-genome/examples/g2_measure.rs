@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! cargo run --release -p nano-genome --example g2_measure -- <model_dir> <suite> [layers] [roles]
-//!   suite  : bits2 | bits3 | bits4 | scale | shared | big
+//!   suite  : bits2 | bits3 | bits4 | scale | shared | big | imp | lut
 //!   layers : comma list, default "0,mid,last"
 //!   roles  : comma list of q,k,v,o,gate,up,down (default all seven)
 //! ```
@@ -101,7 +101,12 @@ fn load(model: &SafetensorsModel, layers: &[usize], roles: &[String]) -> Vec<Ten
         for r in roles {
             let name = format!("model.layers.{l}.{}.weight", role_name(r));
             let info = model.info(&name).unwrap_or_else(|e| panic!("{name}: {e}"));
-            v.push(Tensor { name: name.clone(), role: r.clone(), shape: info.shape, data: model.read_f32(&name).unwrap() });
+            v.push(Tensor {
+                name: name.clone(),
+                role: r.clone(),
+                shape: info.shape,
+                data: model.read_f32(&name).unwrap(),
+            });
         }
     }
     v
@@ -178,6 +183,77 @@ fn run_shared(label: &str, cfg: &VqConfig, model: &SafetensorsModel, n_layers: u
     run_vq(&format!("{label} own"), cfg, &own);
 }
 
+/// Activation-aware weighting with a **proxy** importance: the squared RMSNorm gain `γ_j²` that
+/// feeds the projection (real `E[x_j²]` needs calibration activations, which wave A lacks).
+/// Reports the γ²-weighted output error for the plain and the weighted codebook.
+fn run_importance(cfg: &VqConfig, model: &SafetensorsModel, tensors: &[Tensor]) {
+    println!(
+        "\n| tensor group | codec | rel_fro plain | rel_fro weighted | out_rel(γ²) plain | out_rel(γ²) weighted |"
+    );
+    println!("|---|---|---|---|---|---|");
+    let codec = VqCodec::new(cfg.clone());
+    let store = SharedStore::default();
+    let mut tot = [[0f64; 2]; 4]; // [se_plain, se_w, oe_plain, oe_w] × [num, den]
+    for t in tensors {
+        let norm = match t.role.as_str() {
+            "q" | "k" | "v" => "input_layernorm",
+            "gate" | "up" => "post_attention_layernorm",
+            _ => continue,
+        };
+        let layer = t.name.split('.').nth(2).unwrap();
+        let gamma = model.read_f32(&format!("model.layers.{layer}.{norm}.weight")).unwrap();
+        let imp: Vec<f32> = gamma.iter().map(|g| g * g).collect();
+        let view = TensorView::new(&t.name, &t.shape, &t.data).unwrap();
+        let ctx =
+            EncodeCtx { calibration: Calibration { importance: Some(&imp), hessian: None }, ..EncodeCtx::default() };
+        let plain = decode(&codec.encode(&view, &EncodeCtx::default()).unwrap(), &store).unwrap();
+        let weighted = decode(&codec.encode(&view, &ctx).unwrap(), &store).unwrap();
+        let cols = view.cols;
+        for (k, w_hat) in [&plain, &weighted].into_iter().enumerate() {
+            for (i, (&a, &b)) in t.data.iter().zip(w_hat).enumerate() {
+                let (a, b, s) = (f64::from(a), f64::from(b), f64::from(imp[i % cols]));
+                tot[k][0] += (a - b) * (a - b);
+                tot[k][1] += a * a;
+                tot[2 + k][0] += s * (a - b) * (a - b);
+                tot[2 + k][1] += s * a * a;
+            }
+        }
+    }
+    let r = |k: usize| (tot[k][0] / tot[k][1]).sqrt();
+    println!("| q,k,v,gate,up | `{}` | {:.4} | {:.4} | {:.4} | {:.4} |", codec.id(), r(0), r(1), r(2), r(3));
+}
+
+/// Reference LUT matvec vs dense matvec over the decoded weights (single thread, scalar).
+fn run_lut(cfg: &VqConfig, tensors: &[Tensor]) {
+    println!("\n| tensor | codec | dense f32 matvec ms | LUT matvec ms | max abs diff |");
+    println!("|---|---|---|---|---|");
+    let codec = VqCodec::new(cfg.clone());
+    let store = SharedStore::default();
+    for t in tensors {
+        let view = TensorView::new(&t.name, &t.shape, &t.data).unwrap();
+        let e = codec.encode(&view, &EncodeCtx::default()).unwrap();
+        let w_hat = decode(&e, &store).unwrap();
+        let x: Vec<f32> = (0..view.cols).map(|j| ((j * 7919) % 1000) as f32 / 500.0 - 1.0).collect();
+        let reps = 20;
+        let t0 = Instant::now();
+        let mut dense = Vec::new();
+        for _ in 0..reps {
+            dense = w_hat.chunks(view.cols).map(|r| r.iter().zip(&x).map(|(a, b)| a * b).sum::<f32>()).collect();
+        }
+        let td = t0.elapsed().as_secs_f64() * 1e3 / f64::from(reps);
+        // Parsing (unpacking codes and codebooks) happens once at load time in a runtime.
+        let m = nano_genome::vq::VqMatrix::parse(&e, &store).unwrap();
+        let t1 = Instant::now();
+        let mut y = Vec::new();
+        for _ in 0..reps {
+            y = m.lut_matvec(&x).unwrap();
+        }
+        let tl = t1.elapsed().as_secs_f64() * 1e3 / f64::from(reps);
+        let diff = dense.iter().zip(&y).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
+        println!("| {} | `{}` | {td:.2} | {tl:.2} | {diff:.2e} |", t.name, codec.id());
+    }
+}
+
 fn vq(f: Family, d: usize, k: u32) -> VqConfig {
     VqConfig::new(f, d, k)
 }
@@ -185,7 +261,7 @@ fn vq(f: Family, d: usize, k: u32) -> VqConfig {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.len() < 3 {
-        eprintln!("usage: g2_measure <model_dir> <bits2|bits3|bits4|scale|shared|big> [layers] [roles]");
+        eprintln!("usage: g2_measure <model_dir> <bits2|bits3|bits4|scale|shared|big|imp|lut> [layers] [roles]");
         std::process::exit(2);
     }
     let dir = Path::new(&args[1]);
@@ -196,12 +272,8 @@ fn main() {
         None | Some("default") => vec![0, n_layers / 2, n_layers - 1],
         Some(s) => s.split(',').map(|x| x.parse().unwrap()).collect(),
     };
-    let roles: Vec<String> = args
-        .get(4)
-        .map_or("q,k,v,o,gate,up,down", String::as_str)
-        .split(',')
-        .map(str::to_string)
-        .collect();
+    let roles: Vec<String> =
+        args.get(4).map_or("q,k,v,o,gate,up,down", String::as_str).split(',').map(str::to_string).collect();
     let model = SafetensorsModel::open(dir).unwrap();
     let tensors = load(&model, &layers, &roles);
     let numel: usize = tensors.iter().map(|t| t.data.len()).sum();
@@ -215,7 +287,8 @@ fn main() {
     println!("| codec | bits/weight | rel_fro | SQNR dB | encode s | decode s |");
     println!("|---|---|---|---|---|---|");
     let row = ScaleMode::Row;
-    let aq = |m: usize, d: usize, k: u32| VqConfig { max_train: 1 << 15, ..vq(Family::Aq { codebooks: m, beam: 4 }, d, k) };
+    let aq =
+        |m: usize, d: usize, k: u32| VqConfig { max_train: 1 << 15, ..vq(Family::Aq { codebooks: m, beam: 4 }, d, k) };
     let big = |c: VqConfig| VqConfig { max_train: 1 << 15, max_iters: 10, ..c };
     match suite {
         "bits2" => {
@@ -257,6 +330,14 @@ fn main() {
             // Larger codebooks (2^12): expensive to train, so a smaller sample and fewer iterations.
             run_vq("VQ", &big(vq(Family::Vq, 4, 12)), &tensors);
             run_vq("VQ", &big(vq(Family::Vq, 6, 12)), &tensors);
+        }
+        "imp" => {
+            run_importance(&vq(Family::Vq, 4, 8), &model, &tensors);
+            run_importance(&vq(Family::Vq, 2, 6), &model, &tensors);
+        }
+        "lut" => {
+            run_lut(&vq(Family::Vq, 4, 8), &tensors);
+            run_lut(&vq(Family::Rvq { stages: 2 }, 8, 8), &tensors);
         }
         "shared" => {
             for role in &roles {

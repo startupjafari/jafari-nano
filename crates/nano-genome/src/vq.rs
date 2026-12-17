@@ -599,24 +599,39 @@ pub fn shared_blob_bytes(blob: &SharedBlob) -> u64 {
 // Decoding
 // ---------------------------------------------------------------------------------------
 
-/// A validated, unpacked VQ representation (shared by [`decode`] and [`lut_matvec`]).
-pub(crate) struct Parsed {
-    pub d: usize,
-    pub kc: usize,
-    pub m: usize,
-    pub p: usize,
-    pub rows: usize,
-    pub cols: usize,
-    pub nb: usize,
-    pub scale: ScaleMode,
-    pub scales: Vec<f32>,
+/// A validated, unpacked VQ-family tensor: what a runtime keeps in memory to decode it or to
+/// multiply by it without expanding the weights ([`VqMatrix::lut_matvec`]).
+#[derive(Debug, Clone)]
+pub struct VqMatrix {
+    pub(crate) d: usize,
+    pub(crate) kc: usize,
+    pub(crate) m: usize,
+    pub(crate) p: usize,
+    pub(crate) rows: usize,
+    pub(crate) cols: usize,
+    pub(crate) nb: usize,
+    pub(crate) scale: ScaleMode,
+    pub(crate) scales: Vec<f32>,
     /// `P × M × K × d`.
-    pub books: Vec<f32>,
+    pub(crate) books: Vec<f32>,
     /// `rows × nb × M`.
-    pub codes: Vec<u32>,
+    pub(crate) codes: Vec<u32>,
 }
 
-impl Parsed {
+impl VqMatrix {
+    /// Validate and unpack an encoded tensor (`Integrity` error on any inconsistency).
+    pub fn parse(e: &Encoded, shared: &SharedStore) -> NanoResult<Self> {
+        parse(e, shared)
+    }
+
+    pub fn rows(&self) -> usize {
+        self.rows
+    }
+
+    pub fn cols(&self) -> usize {
+        self.cols
+    }
+
     pub(crate) fn subspace(&self, b: usize) -> usize {
         subspace_of(b, self.nb, self.p)
     }
@@ -633,7 +648,7 @@ impl Parsed {
     }
 }
 
-pub(crate) fn parse(e: &Encoded, shared: &SharedStore) -> NanoResult<Parsed> {
+fn parse(e: &Encoded, shared: &SharedStore) -> NanoResult<VqMatrix> {
     let bad = |m: String| NanoError::Integrity(format!("{}: {m}", e.codec));
     if !is_vq_codec(&e.codec) {
         return Err(bad("not a VQ codec".into()));
@@ -710,37 +725,44 @@ pub(crate) fn parse(e: &Encoded, shared: &SharedStore) -> NanoResult<Parsed> {
         }
     };
     let codes = unpack_codes(&e.payload[at..], k, n_codes);
-    Ok(Parsed { d, kc, m, p, rows, cols, nb, scale, scales, books, codes })
+    Ok(VqMatrix { d, kc, m, p, rows, cols, nb, scale, scales, books, codes })
 }
 
 /// Decode any of `vq`, `pq`, `rvq`, `aq` to row-major f32.
 pub fn decode(e: &Encoded, shared: &SharedStore) -> NanoResult<Vec<f32>> {
-    let ps = parse(e, shared)?;
-    let mut out = vec![0f32; ps.rows * ps.cols];
-    let (d, nb, m, cols) = (ps.d, ps.nb, ps.m, ps.cols);
-    par_items(&mut out, cols, |r0, chunk| {
-        for (dr, row) in chunk.chunks_mut(cols).enumerate() {
-            let r = r0 + dr;
-            for b in 0..nb {
-                let sp = ps.subspace(b);
-                let cs = &ps.codes[(r * nb + b) * m..(r * nb + b + 1) * m];
-                let lo = b * d;
-                let hi = (lo + d).min(cols);
-                for (mi, &c) in cs.iter().enumerate() {
-                    let cw = ps.codeword(sp, mi, c);
-                    for (o, &v) in row[lo..hi].iter_mut().zip(cw) {
-                        *o += v;
+    Ok(parse(e, shared)?.decode())
+}
+
+impl VqMatrix {
+    /// Expand to row-major f32 (codebook gather, then scales). Multithreaded by rows.
+    pub fn decode(&self) -> Vec<f32> {
+        let ps = self;
+        let mut out = vec![0f32; ps.rows * ps.cols];
+        let (d, nb, m, cols) = (ps.d, ps.nb, ps.m, ps.cols);
+        par_items(&mut out, cols, |r0, chunk| {
+            for (dr, row) in chunk.chunks_mut(cols).enumerate() {
+                let r = r0 + dr;
+                for b in 0..nb {
+                    let sp = ps.subspace(b);
+                    let cs = &ps.codes[(r * nb + b) * m..(r * nb + b + 1) * m];
+                    let lo = b * d;
+                    let hi = (lo + d).min(cols);
+                    for (mi, &c) in cs.iter().enumerate() {
+                        let cw = ps.codeword(sp, mi, c);
+                        for (o, &v) in row[lo..hi].iter_mut().zip(cw) {
+                            *o += v;
+                        }
+                    }
+                }
+                if ps.scale != ScaleMode::None {
+                    for (col, o) in row.iter_mut().enumerate() {
+                        *o *= ps.scale_at(r, col);
                     }
                 }
             }
-            if ps.scale != ScaleMode::None {
-                for (col, o) in row.iter_mut().enumerate() {
-                    *o *= ps.scale_at(r, col);
-                }
-            }
-        }
-    });
-    Ok(out)
+        });
+        out
+    }
 }
 
 #[cfg(test)]
