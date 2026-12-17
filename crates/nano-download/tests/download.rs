@@ -263,6 +263,25 @@ async fn errors_never_carry_url_signatures() {
     assert!(rec.files.iter().all(|f| !f.error.as_deref().unwrap_or("").contains("topsecretTCP")), "{rec:#?}");
 }
 
+/// The database stores download URLs (presigned ones are credentials): owner-only.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn database_is_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let e = env().await;
+    e.srv.put("a", ServedFile::new(data(100, 1)));
+    let mgr = DownloadManager::open(&e.db, cfg()).unwrap();
+    let id = mgr.enqueue(req(&e.dest, vec![FileRequest::new(format!("{}?sig=x", e.srv.url("a")), "a.bin")])).unwrap();
+    wait_state(&mgr, &id, JobState::Completed).await;
+    for suffix in ["", "-wal", "-shm"] {
+        let p = PathBuf::from(format!("{}{suffix}", e.db.display()));
+        if p.exists() {
+            let mode = std::fs::metadata(&p).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600, "{}", p.display());
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn bearer_token_is_sent_but_never_persisted() {
     let e = env().await;

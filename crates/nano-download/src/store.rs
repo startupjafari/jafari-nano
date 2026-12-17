@@ -27,10 +27,36 @@ pub(crate) fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// The database holds download URLs, and presigned object-store URLs are credentials
+/// until they expire: owner-only (`0600`) like `api_keys.json`. SQLite gives the `-wal`
+/// and `-shm` files the main file's mode; existing ones are tightened too.
+fn make_private(db_path: &Path) -> NanoResult<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        if db_path.as_os_str() == ":memory:" {
+            return Ok(());
+        }
+        std::fs::OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(db_path)?;
+        for suffix in ["", "-wal", "-shm"] {
+            let mut p = db_path.as_os_str().to_owned();
+            p.push(suffix);
+            let p = std::path::PathBuf::from(p);
+            if p.exists() {
+                std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600))?;
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = db_path;
+    Ok(())
+}
+
 pub(crate) fn open(db_path: &Path) -> NanoResult<Connection> {
     if let Some(parent) = db_path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
+    make_private(db_path)?;
     let conn = Connection::open(db_path).map_err(db_err)?;
     conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(db_err)?;
     // WAL is the database-wide mode of nano.db; in-memory databases ignore it.
