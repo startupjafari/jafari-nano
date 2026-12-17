@@ -42,6 +42,7 @@
 | слияние | `genome merge MODEL… --name ID [--method linear\|slerp\|task-arithmetic\|ties\|dare] [--weights a,b] [--t] [--lambdas] [--density] [--drop] [--recipe FILE] [--base] [--seed] [--accept-license]` | `POST /api/v1/fusion/merge` | любой |
 | оптимизация весов (Jafari Nano Optimization) | `genome optimize MODEL [--profile lossless\|maximum-quality\|balanced\|maximum-performance\|maximum-compression\|auto\|custom] [--target-bits B --max-kl K --max-ppl-ratio R [--min-top1 T] [--native-only] [--embeddings lossless\|int8\|int4]] [--calib FILE] [--eval FILE] [--calib-tokens N] [--eval-tokens N] [--name ID] [--display-name] [--out DIR] [--accept-license] [--commercial]` (код 10 — Quality Guard не пройден, ничего не зарегистрировано) | `POST /api/v1/genome/optimize` (задача `genome_optimize`) | любой |
 | автотюн рантайма | `optimize recommend\|autotune\|apply` (TD-039, без изменений) | `GET /api/v1/optimize/recommendations` | — |
+| MCP-сервер для AI-клиентов (§23) | `mcp` — MCP по stdin/stdout (мост к `/mcp` daemon'а; `JAFARI_NANO_URL`, `JAFARI_NANO_API_KEY`); без daemon'а — сообщение в stderr (kk/ru/en по `JAFARI_NANO_LANG`/`LANG`), код 7 | `POST/DELETE /mcp` | **нужен** |
 
 **Не сделано.**
 
