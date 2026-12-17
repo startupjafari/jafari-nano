@@ -20,7 +20,13 @@ export default defineConfig({
     host: '127.0.0.1',
   },
   envPrefix: ['VITE_'],
+  // Web UI (TD-050): the daemon serves this same build at `/` (crates/nano-api/src/routes/
+  // web.rs). Asset URLs must be absolute under `/assets/` — the daemon caches exactly that
+  // prefix as immutable and answers other unknown paths without an extension with
+  // index.html (client-side fallback; sections live in the `#/` hash anyway).
+  base: '/',
   build: {
+    assetsDir: 'assets',
     target: 'es2022',
     sourcemap: false,
     chunkSizeWarningLimit: 800,

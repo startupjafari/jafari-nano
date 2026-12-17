@@ -1,5 +1,6 @@
 import { translator } from '../shared/lib/i18n';
 import { apiMessages } from './messages';
+import type { Combined } from './platform';
 import type { WireError } from './types';
 
 /**
@@ -16,11 +17,22 @@ export class NanoApiError extends Error {
   readonly status: number | null;
   readonly retryable: boolean;
   readonly requestId: string | null;
+  /**
+   * The license verdict (nano-license `Combined`) of a `409 license_confirmation_required`
+   * or a license `403 permission_denied`. `null` for every other error — a plain 403 (not
+   * admin, path outside the allowed dirs) has no `license`.
+   */
+  readonly license: Combined | null;
 
   constructor(
     code: string,
     message: string,
-    opts: { status?: number | null; retryable?: boolean; requestId?: string | null } = {},
+    opts: {
+      status?: number | null;
+      retryable?: boolean;
+      requestId?: string | null;
+      license?: Combined | null;
+    } = {},
   ) {
     super(message);
     this.name = 'NanoApiError';
@@ -28,14 +40,26 @@ export class NanoApiError extends Error {
     this.status = opts.status ?? null;
     this.retryable = opts.retryable ?? false;
     this.requestId = opts.requestId ?? null;
+    this.license = opts.license ?? null;
   }
 
-  static fromWire(w: WireError, status: number | null): NanoApiError {
+  static fromWire(w: WireError, status: number | null, license?: Combined | null): NanoApiError {
     return new NanoApiError(w.code, w.message, {
       status,
       retryable: w.retryable ?? false,
       requestId: w.request_id ?? null,
+      license: license ?? null,
     });
+  }
+
+  /** The license asks the user to confirm: repeat with `accept_license: true` after showing it. */
+  get needsLicenseConfirmation(): boolean {
+    return this.code === 'license_confirmation_required' && this.license !== null;
+  }
+
+  /** The license forbids the operation (403 with a verdict): cannot be overridden. */
+  get licenseForbidden(): boolean {
+    return this.code === 'permission_denied' && this.license !== null;
   }
 
   /** The endpoint is not mounted on this daemon (e.g. chat without an engine). */
@@ -69,7 +93,9 @@ export function describeError(e: unknown): string {
       case 'aborted':
         return t('error.aborted');
       case 'permission_denied':
-        return e.status === 401 ? t('error.unauthorized') : t('error.forbidden', { message: e.message });
+        return e.status === 401
+          ? t('error.unauthorized')
+          : t('error.forbidden', { message: e.message });
       case 'rate_limited':
         return t('error.rateLimited');
       case 'unsupported':

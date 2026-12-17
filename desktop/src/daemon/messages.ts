@@ -43,7 +43,8 @@ export const daemonMessages = defineMessages({
     connecting: 'Connecting…',
     offline: 'No connection to the daemon',
     intro: 'The interface is a client of the {cmd} HTTP API: only the daemon loads models.',
-    introWeb: 'The interface was opened from the Jafari Nano server {host} and works with it directly.',
+    introWeb:
+      'The interface was opened from the Jafari Nano server {host} and works with it directly.',
     corsTitle: 'The daemon does not allow the Desktop origin',
     corsBody: 'It was not started by the Desktop. Add to {file} and restart the daemon:',
     start: 'Start the daemon',

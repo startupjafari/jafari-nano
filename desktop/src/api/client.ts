@@ -1,4 +1,38 @@
 import { NanoApiError, isWireErrorEnvelope } from './errors';
+import type {
+  Combined,
+  CloneBody,
+  DownloadEvent,
+  DownloadList,
+  DownloadRemoved,
+  DownloadSettings,
+  DownloadSettingsBody,
+  DownloadView,
+  EnqueueDownloadBody,
+  ExportBody,
+  FusionAnalyzeBody,
+  FusionCompatibilityReport,
+  FusionMergeBody,
+  GenomeConvertBody,
+  GenomeInspect,
+  HardwareReportParams,
+  HardwareReportV1,
+  HubModelResponse,
+  HubSearchPage,
+  HubSearchParams,
+  HubSources,
+  LicenseAccepted,
+  LicenseAcceptances,
+  LicenseBody,
+  LicenseEvaluation,
+  ModelFilesResponse,
+  ModelProvenanceResponse,
+  ModelRecordWire,
+  MoveBody,
+  PlanBody,
+  PlanResponse,
+  RecommendResponse,
+} from './platform';
 import { readSse } from './sse';
 import type {
   AddDocumentRequest,
@@ -154,7 +188,14 @@ export class NanoClient {
     } catch {
       /* not JSON */
     }
-    if (isWireErrorEnvelope(body)) return NanoApiError.fromWire(body.error, res.status);
+    if (isWireErrorEnvelope(body)) {
+      // License gate (409/403): the verdict travels next to the error (`routes/mod.rs`).
+      const license =
+        'license' in body && typeof (body as { license: unknown }).license === 'object'
+          ? ((body as { license: Combined }).license ?? null)
+          : null;
+      return NanoApiError.fromWire(body.error, res.status, license);
+    }
     return new NanoApiError(`http_${res.status}`, `HTTP ${res.status} ${res.statusText}`.trim(), {
       status: res.status,
       requestId,
@@ -332,6 +373,203 @@ export class NanoClient {
       'POST',
       `/api/v1/requests/${encodeURIComponent(id)}/cancel`,
     );
+  }
+
+  // ------------------------------------------------------------ library (ТЗ-3)
+
+  modelFiles(id: string, opts?: RequestOptions) {
+    return this.get<ModelFilesResponse>(`/api/v1/models/${encodeURIComponent(id)}/files`, opts);
+  }
+
+  modelProvenance(id: string, opts?: RequestOptions) {
+    return this.get<ModelProvenanceResponse>(
+      `/api/v1/models/${encodeURIComponent(id)}/provenance`,
+      opts,
+    );
+  }
+
+  /** Synchronous: the updated record. Admin. */
+  renameModel(id: string, displayName: string) {
+    return this.json<ModelRecordWire>('POST', `/api/v1/models/${encodeURIComponent(id)}/rename`, {
+      display_name: displayName,
+    });
+  }
+
+  /** Job `model_clone`; result: the new record (always in the models directory). Admin. */
+  cloneModel(id: string, body: CloneBody) {
+    return this.json<Job>('POST', `/api/v1/models/${encodeURIComponent(id)}/clone`, body);
+  }
+
+  /** Job `model_move` to a server directory (allowed dirs). Admin. */
+  moveModel(id: string, body: MoveBody) {
+    return this.json<Job>('POST', `/api/v1/models/${encodeURIComponent(id)}/move`, body);
+  }
+
+  /** Job `model_export` into `<destination>/<id>/` on the server. Admin. */
+  exportModel(id: string, body: ExportBody) {
+    return this.json<Job>('POST', `/api/v1/models/${encodeURIComponent(id)}/export`, body);
+  }
+
+  // ------------------------------------------------------------ hub
+
+  hubSources(opts?: RequestOptions) {
+    return this.get<HubSources>('/api/v1/hub/sources', opts);
+  }
+
+  hubSearch(params: HubSearchParams, opts?: RequestOptions) {
+    return this.get<HubSearchPage>(
+      `/api/v1/hub/search${qs({ ...params })}`,
+      // Remote catalogs can be slow; the daemon has its own HTTP timeouts.
+      { timeoutMs: 60_000, ...opts },
+    );
+  }
+
+  /** `id` is one path segment: the whole repo id (with its slash) is URL-encoded. */
+  hubModel(source: string, id: string, revision?: string | null, opts?: RequestOptions) {
+    return this.get<HubModelResponse>(
+      `/api/v1/hub/models/${encodeURIComponent(source)}/${encodeURIComponent(id)}${qs({ revision })}`,
+      { timeoutMs: 60_000, ...opts },
+    );
+  }
+
+  hubPlan(body: PlanBody, opts?: RequestOptions) {
+    return this.json<PlanResponse>('POST', '/api/v1/hub/plan', body, {
+      timeoutMs: 60_000,
+      ...opts,
+    });
+  }
+
+  // ------------------------------------------------------------ downloads
+
+  downloads(opts?: RequestOptions) {
+    return this.get<DownloadList>('/api/v1/downloads', opts);
+  }
+
+  download(id: string, opts?: RequestOptions) {
+    return this.get<DownloadView>(`/api/v1/downloads/${encodeURIComponent(id)}`, opts);
+  }
+
+  /**
+   * Plan → queue → auto-register. `409 license_confirmation_required` carries the verdict in
+   * `NanoApiError.license`; repeat with `accept_license: true` once the user agreed. Admin.
+   */
+  enqueueDownload(body: EnqueueDownloadBody) {
+    return this.json<DownloadView>('POST', '/api/v1/downloads', body, { timeoutMs: 60_000 });
+  }
+
+  pauseDownload(id: string) {
+    return this.json<DownloadView>('POST', `/api/v1/downloads/${encodeURIComponent(id)}/pause`);
+  }
+
+  resumeDownload(id: string) {
+    return this.json<DownloadView>('POST', `/api/v1/downloads/${encodeURIComponent(id)}/resume`);
+  }
+
+  /** Cancel (if unfinished) and forget; completed files stay on the server. Admin. */
+  removeDownload(id: string) {
+    return this.json<DownloadRemoved>('DELETE', `/api/v1/downloads/${encodeURIComponent(id)}`);
+  }
+
+  downloadSettings(opts?: RequestOptions) {
+    return this.get<DownloadSettings>('/api/v1/downloads/settings', opts);
+  }
+
+  /** Runtime only (until the daemon restarts). `rate_limit_bps: 0` = unlimited, `null` = keep. */
+  setDownloadSettings(body: DownloadSettingsBody) {
+    return this.json<DownloadSettings>('POST', '/api/v1/downloads/settings', body);
+  }
+
+  /**
+   * Follow `GET /api/v1/downloads/events` until the stream ends or `signal` aborts. Read with
+   * `fetch` (not `EventSource`: it cannot send the Bearer key). The daemon sends no snapshot —
+   * call `downloads()` after `onOpen`. Resolves when the server closes the stream.
+   */
+  async streamDownloadEvents(h: {
+    onEvent: (e: DownloadEvent) => void;
+    onOpen?: () => void;
+    signal?: AbortSignal;
+  }): Promise<void> {
+    const res = await this.raw('GET', '/api/v1/downloads/events', {
+      headers: { Accept: 'text/event-stream' },
+      signal: h.signal,
+      timeoutMs: 0,
+    });
+    if (!res.ok) throw await this.errorFrom(res);
+    if (!res.body) throw new NanoApiError('bad_response', 'the stream has no body');
+    h.onOpen?.();
+    try {
+      for await (const ev of readSse(res.body)) {
+        let data: unknown;
+        try {
+          data = JSON.parse(ev.data);
+        } catch {
+          continue; // not ours: ignore rather than break the stream
+        }
+        if (data && typeof data === 'object' && 'type' in data) h.onEvent(data as DownloadEvent);
+      }
+    } catch (e) {
+      if (h.signal?.aborted) throw new NanoApiError('aborted', 'cancelled');
+      throw new NanoApiError('network', e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  // ------------------------------------------------------------ licenses
+
+  licenseEvaluate(body: LicenseBody, opts?: RequestOptions) {
+    return this.json<LicenseEvaluation>('POST', '/api/v1/license/evaluate', body, opts);
+  }
+
+  licenseAccept(body: LicenseBody) {
+    return this.json<LicenseAccepted>('POST', '/api/v1/license/accept', body);
+  }
+
+  licenseAcceptances(opts?: RequestOptions) {
+    return this.get<LicenseAcceptances>('/api/v1/license/acceptances', opts);
+  }
+
+  // ------------------------------------------------------------ hardware (ТЗ-3)
+
+  /** `bandwidth` (~1 s) and `disk` (256 MiB write+read in a server dir) are admin-only. */
+  hardwareReport(params: HardwareReportParams = {}, opts?: RequestOptions) {
+    const measuring = params.bandwidth || params.disk;
+    return this.get<HardwareReportV1>(
+      `/api/v1/hardware/report${qs({ bandwidth: params.bandwidth || undefined, disk: params.disk })}`,
+      { timeoutMs: measuring ? 120_000 : undefined, ...opts },
+    );
+  }
+
+  hardwareRecommend(model: string, context?: number, opts?: RequestOptions) {
+    return this.get<RecommendResponse>(`/api/v1/hardware/recommend${qs({ model, context })}`, opts);
+  }
+
+  // ------------------------------------------------------------ genome
+
+  genomeInspect(model: string, opts?: RequestOptions) {
+    return this.get<GenomeInspect>(`/api/v1/genome/inspect/${encodeURIComponent(model)}`, opts);
+  }
+
+  /** Job `genome_verify` (reads every byte). */
+  genomeVerify(model: string) {
+    return this.json<Job>('POST', `/api/v1/genome/verify/${encodeURIComponent(model)}`);
+  }
+
+  /** Job `genome_convert` (safetensors → `.jng`, one codec policy). Admin; license gate. */
+  genomeConvert(body: GenomeConvertBody) {
+    return this.json<Job>('POST', '/api/v1/genome/convert', body, { timeoutMs: 60_000 });
+  }
+
+  // ------------------------------------------------------------ fusion
+
+  fusionAnalyze(body: FusionAnalyzeBody, opts?: RequestOptions) {
+    return this.json<FusionCompatibilityReport>('POST', '/api/v1/fusion/analyze', body, {
+      timeoutMs: 120_000,
+      ...opts,
+    });
+  }
+
+  /** Job `fusion_merge`. Admin; license gate (`merge`, then `create_derivative`). */
+  fusionMerge(body: FusionMergeBody) {
+    return this.json<Job>('POST', '/api/v1/fusion/merge', body, { timeoutMs: 60_000 });
   }
 
   // ------------------------------------------------------------ chat (SSE)

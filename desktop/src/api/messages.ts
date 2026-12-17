@@ -34,7 +34,8 @@ export const apiMessages = defineMessages({
       'No answer from the daemon: it is not running, unreachable or does not allow requests from the Desktop (CORS).',
     'error.timeout': 'The daemon did not answer in time.',
     'error.aborted': 'The request was cancelled.',
-    'error.unauthorized': 'An API key is required: the daemon requires authorization (the API section).',
+    'error.unauthorized':
+      'An API key is required: the daemon requires authorization (the API section).',
     'error.forbidden': 'Access denied: {message}',
     'error.rateLimited': 'The daemon request limit was exceeded. Try again later.',
     'error.unsupported': 'Not supported: {message}',

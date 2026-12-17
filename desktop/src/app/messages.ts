@@ -14,7 +14,8 @@ export const appMessages = defineMessages({
     'section.downloads.title': 'Загрузки',
     'section.downloads.subtitle': 'Очередь, прогресс, скорость, пауза и ограничения',
     'section.optimization.title': 'Оптимизация',
-    'section.optimization.subtitle': 'Jafari Nano Optimization: конвертация в .jng, состав, проверка',
+    'section.optimization.subtitle':
+      'Jafari Nano Optimization: конвертация в .jng, состав, проверка',
     'section.fusion.title': 'Слияние моделей',
     'section.fusion.subtitle': 'Совместимость, метод, лицензии и задача слияния',
     'section.runtimes.title': 'Рантаймы',
@@ -56,7 +57,8 @@ export const appMessages = defineMessages({
     'section.downloads.title': 'Downloads',
     'section.downloads.subtitle': 'Queue, progress, speed, pause and limits',
     'section.optimization.title': 'Optimization',
-    'section.optimization.subtitle': 'Jafari Nano Optimization: conversion to .jng, contents, verification',
+    'section.optimization.subtitle':
+      'Jafari Nano Optimization: conversion to .jng, contents, verification',
     'section.fusion.title': 'Model Fusion',
     'section.fusion.subtitle': 'Compatibility, method, licenses and the merge job',
     'section.runtimes.title': 'Runtimes',
@@ -92,13 +94,15 @@ export const appMessages = defineMessages({
     'section.playground.title': 'Playground',
     'section.playground.subtitle': 'Ағынды жауабы және маршрут түсіндірмесі бар чат',
     'section.models.title': 'Менің модельдерім',
-    'section.models.subtitle': 'Кітапхана: форматтар, файлдар, лицензиялар, операциялар, жадқа жүктеу',
+    'section.models.subtitle':
+      'Кітапхана: форматтар, файлдар, лицензиялар, операциялар, жадқа жүктеу',
     'section.hub.title': 'Модельдер каталогы',
     'section.hub.subtitle': 'Hugging Face, ModelScope, GitHub, сілтеме және сервер бойынша іздеу',
     'section.downloads.title': 'Жүктеп алулар',
     'section.downloads.subtitle': 'Кезек, барыс, жылдамдық, кідірту және шектеулер',
     'section.optimization.title': 'Оңтайландыру',
-    'section.optimization.subtitle': 'Jafari Nano Optimization: .jng-ге түрлендіру, құрамы, тексеру',
+    'section.optimization.subtitle':
+      'Jafari Nano Optimization: .jng-ге түрлендіру, құрамы, тексеру',
     'section.fusion.title': 'Модельдерді біріктіру',
     'section.fusion.subtitle': 'Үйлесімділік, әдіс, лицензиялар және біріктіру тапсырмасы',
     'section.runtimes.title': 'Рантаймдар',

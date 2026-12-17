@@ -25,7 +25,8 @@ export function BarList({
   const { palette } = useChartTheme();
   const sorted = [...items].sort((a, b) => b.value - a.value);
   const max = sorted[0]?.value ?? 0;
-  if (sorted.length === 0) return <p className="text-sm text-muted-foreground">{emptyText ?? t('noData')}</p>;
+  if (sorted.length === 0)
+    return <p className="text-sm text-muted-foreground">{emptyText ?? t('noData')}</p>;
   return (
     <ul className={cn('flex flex-col gap-2', className)}>
       {sorted.map((item) => (

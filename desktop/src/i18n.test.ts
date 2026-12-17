@@ -55,18 +55,21 @@ describe('i18n dictionaries', () => {
     expect(Object.keys(m.kk).sort()).toEqual(ru);
   });
 
-  it.each(dictionaries)('%s: every translation keeps the placeholders and is not empty', (_n, m) => {
-    const problems: string[] = [];
-    for (const [key, ru] of Object.entries(m.ru)) {
-      for (const l of LOCALES) {
-        const text = (m[l] as Dict)[key] ?? '';
-        if (text.trim() === '' && ru.trim() !== '') problems.push(`${l}.${key}: empty`);
-        if (placeholders(text).join() !== placeholders(ru).join())
-          problems.push(`${l}.${key}: {${placeholders(text)}} ≠ ru {${placeholders(ru)}}`);
+  it.each(dictionaries)(
+    '%s: every translation keeps the placeholders and is not empty',
+    (_n, m) => {
+      const problems: string[] = [];
+      for (const [key, ru] of Object.entries(m.ru)) {
+        for (const l of LOCALES) {
+          const text = (m[l] as Dict)[key] ?? '';
+          if (text.trim() === '' && ru.trim() !== '') problems.push(`${l}.${key}: empty`);
+          if (placeholders(text).join() !== placeholders(ru).join())
+            problems.push(`${l}.${key}: {${placeholders(text)}} ≠ ru {${placeholders(ru)}}`);
+        }
       }
-    }
-    expect(problems).toEqual([]);
-  });
+      expect(problems).toEqual([]);
+    },
+  );
 
   it('dictionary keys are unique across a module (no accidental shadowing in the glob)', () => {
     const names = dictionaries.map(([n]) => n);
