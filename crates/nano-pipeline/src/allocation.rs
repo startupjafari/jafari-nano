@@ -28,8 +28,11 @@ pub struct Plan {
 
 /// Candidates a profile may use for one tensor.
 pub fn allowed<'a>(m: &'a TensorMenu, families: &BTreeSet<Family>, native_only: bool) -> Vec<&'a Candidate> {
+    // `native` is re-derived from the spec: menus cached by an older build may carry the
+    // flag of a runtime that executed fewer encodings natively.
+    let native = |c: &Candidate| c.native || c.spec.runtime_native(m.tensor.cols);
     let v: Vec<&Candidate> =
-        m.candidates.iter().filter(|c| families.contains(&c.family) && (!native_only || c.native)).collect();
+        m.candidates.iter().filter(|c| families.contains(&c.family) && (!native_only || native(c))).collect();
     if v.is_empty() {
         // Nothing allowed fits this tensor (e.g. native-only and a width no kernel group
         // divides): keep it lossless rather than fail.

@@ -132,17 +132,28 @@ impl Spec {
         matches!(self, Spec::Gptq { .. })
     }
 
-    /// `true` when the runtime can repack the codes into its int4/int8 kernels for a matrix
-    /// with `cols` inputs (see `nano_runtime::jng`): symmetric 4/8-bit, unrotated, group
-    /// 32/64/128 dividing `cols`.
+    /// `true` when the runtime executes the codes without decoding them for a matrix with
+    /// `cols` inputs (see `nano_runtime::jng`): symmetric 4/8-bit with a group 32/64/128
+    /// dividing `cols` → `q4gN`/`q8gN`; every other 2–8-bit `rtn`/GPTQ grid (asymmetric,
+    /// any group that is a multiple of 8) → `qa`; the same grids in a Hadamard basis
+    /// (`hadamard-rtn`, Hadamard GPTQ) → `qa` with an FWHT of the activation. VQ,
+    /// dense-and-sparse (an additive sparse correction) and lossless are decoded.
     pub fn runtime_native(&self, cols: usize) -> bool {
-        let ok = |bits: u8, group: usize, sym: bool| {
+        let kernel = |bits: u8, group: usize, sym: bool| {
             sym && matches!(bits, 4 | 8) && matches!(group, 32 | 64 | 128) && cols.is_multiple_of(group)
         };
+        let qa = |bits: u8, group: usize, width: usize| {
+            let g = if group == 0 || group > width { width } else { group };
+            (2..=8).contains(&bits) && width > 0 && width.is_multiple_of(8) && g.is_multiple_of(8)
+        };
         match *self {
-            Spec::Rtn { bits, group, sym } => ok(bits, group, sym),
-            Spec::Gptq { bits, group, sym, rotate: false } => ok(bits, group, sym),
-            _ => false,
+            Spec::Rtn { bits, group, sym } | Spec::Gptq { bits, group, sym, rotate: false } => {
+                kernel(bits, group, sym) || qa(bits, group, cols)
+            }
+            Spec::Gptq { bits, group, rotate: true, .. } | Spec::HadamardRtn { bits, group, .. } => {
+                qa(bits, group, nano_genome::rotate::rotated_width(cols))
+            }
+            Spec::Lossless | Spec::Vq { .. } | Spec::DenseSparse { .. } => false,
         }
     }
 

@@ -33,6 +33,17 @@ pub const CODEC: &str = "hadamard-rtn";
 /// Largest odd factor handled by the Kronecker construction (larger → padding).
 pub const MAX_KRON_M: usize = 64;
 
+/// The stored width `p` of the rotation of `n` inputs (`n` itself for the Kronecker
+/// construction, the next power of two when padding), computed without building `R` — so a
+/// hostile shape cannot size it.
+pub fn rotated_width(n: usize) -> usize {
+    if n == 0 {
+        return 0;
+    }
+    let pow2 = 1usize << n.trailing_zeros();
+    if n / pow2 <= MAX_KRON_M { n } else { n.next_power_of_two() }
+}
+
 /// SplitMix64 (Steele et al.): tiny, fast and fully specified, so seeds mean the same on
 /// every platform and in every future version of this crate.
 #[derive(Debug, Clone)]
@@ -108,6 +119,14 @@ impl Rotation {
         let signs = (0..p).map(|_| if rng.next_u64() >> 63 == 0 { 1.0 } else { -1.0 }).collect();
         let q = if m > 1 { random_orthogonal(m, &mut rng) } else { Vec::new() };
         Self { n, p, scheme, pow2, m, signs, q }
+    }
+
+    /// The parameters of `R` for applying it elsewhere (the runtime rotates activations
+    /// instead of weights): Hadamard block size `2^k`, number of mixed blocks `m`
+    /// (`p = 2^k · m`), the `p` signs of `D` and the `m × m` mixing matrix `Q_m` (row-major,
+    /// empty when `m == 1`).
+    pub fn parts(&self) -> (usize, usize, &[f32], &[f32]) {
+        (self.pow2, self.m, &self.signs, &self.q)
     }
 
     /// `out = R w` (`w.len() == n`, `out.len() == p`).
@@ -303,12 +322,7 @@ pub fn decode(e: &Encoded) -> NanoResult<Vec<f32>> {
         .ok_or_else(|| NanoError::Integrity("hadamard-rtn: missing seed".into()))?;
     let p = e.params.get("p").and_then(serde_json::Value::as_u64);
     // Width check before building R: a hostile shape must not size the rotation.
-    let expect_p = if cols == 0 {
-        0
-    } else {
-        let pow2 = 1usize << cols.trailing_zeros();
-        if cols / pow2 <= MAX_KRON_M { cols } else { cols.next_power_of_two() }
-    };
+    let expect_p = rotated_width(cols);
     if p != Some(expect_p as u64) {
         return Err(NanoError::Integrity(format!("hadamard-rtn: rotated width {p:?}, expected {expect_p}")));
     }

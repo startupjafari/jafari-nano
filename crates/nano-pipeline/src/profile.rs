@@ -92,7 +92,8 @@ pub struct Targets {
     /// `None` = lossless.
     pub body_bits: Option<f64>,
     pub families: BTreeSet<Family>,
-    /// Only encodings the runtime executes natively (repacked int4/int8 kernels).
+    /// Only encodings the runtime executes natively (`q4gN`/`q8gN`/`qa` kernels, see
+    /// `Spec::runtime_native`).
     pub native_only: bool,
     pub embeddings: EmbeddingPolicy,
     pub thresholds: Thresholds,
@@ -112,6 +113,13 @@ pub struct CustomProfile {
     #[serde(default)]
     pub native_only: bool,
     pub embeddings: EmbeddingPolicy,
+}
+
+/// Families whose encodings the runtime executes without decoding (`Spec::runtime_native`
+/// still decides per tensor and grid): `rtn` and GPTQ grids → `q4gN`/`q8gN`/`qa`, their
+/// Hadamard-rotated forms → `qa` + FWHT of the activation.
+pub fn native_families() -> BTreeSet<Family> {
+    [Family::Rtn, Family::Gptq, Family::HadamardGptq, Family::HadamardRtn].into()
 }
 
 fn all_lossy() -> BTreeSet<Family> {
@@ -159,7 +167,7 @@ pub fn resolve(
         ProfileKind::MaximumPerformance => t(
             kind,
             Some(4.5),
-            [Family::Rtn, Family::Gptq].into(),
+            native_families(),
             true,
             EmbeddingPolicy::Int8,
             Thresholds { max_kl: 0.15, max_ppl_ratio: 1.15, min_top1: 0.80 },
@@ -191,24 +199,38 @@ pub fn resolve(
         }
         ProfileKind::Auto => {
             // RAM decides, and what matters is the *runtime* representation, not the file:
-            // only natively executable encodings (symmetric 4/8-bit, kernel groups) stay
-            // compressed in RAM; every other codec is decoded to bf16 at load (measured,
-            // docs/platform/nano-pipeline.md §6). The model may take a quarter of the
+            // natively executed encodings (`rtn`/GPTQ grids of 2–8 bits, also in a Hadamard
+            // basis) stay compressed in RAM; VQ, dense-and-sparse and lossless are decoded to
+            // bf16 at load (measured, docs/platform/nano-pipeline.md §6,
+            // docs/platform/native-rotation.md). The model may take a quarter of the
             // available memory (the rest is KV cache, activations, the user's programs).
+            // `maximum-quality` / `balanced` may pick decoded families, so they are sized
+            // as bf16; the native profiles by their measured RAM share of bf16 (embeddings
+            // int8 included): ≈ 0.36 at 4.5 bits, ≈ 0.27 at 3 bits.
             let avail = hw.ram_available_bytes.or(hw.ram_total_bytes).unwrap_or(0);
             let quarter = avail / 4;
             let (pick, why) = if model_bf16_bytes <= quarter / 2 {
                 (ProfileKind::MaximumQuality, "bf16-sized runtime weights ≤ 1/8 of available RAM")
             } else if model_bf16_bytes <= quarter {
                 (ProfileKind::Balanced, "bf16-sized runtime weights ≤ 1/4 of available RAM")
-            } else {
-                // Native int4/int8 weights: ≈ 0.3 of bf16 in RAM.
+            } else if model_bf16_bytes.saturating_mul(3) / 8 <= quarter {
                 (
                     ProfileKind::MaximumPerformance,
-                    "only natively executed int4/int8 weights fit in 1/4 of available RAM",
+                    "natively executed ≈4.5-bit weights (≈ 0.36 of bf16) fit in 1/4 of available RAM",
+                )
+            } else {
+                (
+                    ProfileKind::MaximumCompression,
+                    "only natively executed ≈3-bit weights fit: 3 bits, native encodings only",
                 )
             };
             let mut r = resolve(pick, None, hw, model_bf16_bytes)?;
+            if pick == ProfileKind::MaximumCompression {
+                // Compression for RAM, not for the file: VQ / dense-and-sparse would be
+                // decoded to bf16 and save nothing in memory.
+                r.native_only = true;
+                r.families = native_families();
+            }
             r.profile = ProfileKind::Auto;
             r.resolved_from = Some(format!("{} ({why}; available RAM {} MiB)", pick.name(), avail >> 20));
             r
@@ -255,7 +277,8 @@ mod tests {
         assert!(q.body_bits > bal.body_bits && bal.body_bits > c.body_bits);
         assert!(q.thresholds.max_kl < bal.thresholds.max_kl && bal.thresholds.max_kl < c.thresholds.max_kl);
         let perf = b(ProfileKind::MaximumPerformance);
-        assert!(perf.native_only && perf.families.iter().all(|f| matches!(f, Family::Rtn | Family::Gptq)));
+        assert!(perf.native_only && perf.families == native_families());
+        assert!(perf.families.contains(&Family::HadamardGptq) && !perf.families.contains(&Family::Vq));
         assert!(ProfileKind::parse("fast").is_err());
     }
 
@@ -265,8 +288,13 @@ mod tests {
         let pick = |avail_mib, model| resolve(ProfileKind::Auto, None, &hw(avail_mib), model).unwrap();
         assert_eq!(pick(16 * 1024, gib).body_bits, Some(6.0)); // 1 GiB of 16 GiB → quality
         assert_eq!(pick(6 * 1024, gib).body_bits, Some(4.25)); // balanced
-        let tight = pick(2 * 1024, gib); // native int4/int8: compressed in RAM
+        let tight = pick(2 * 1024, gib); // native ≈4.5 bits: compressed in RAM
         assert!(tight.native_only && tight.resolved_from.unwrap().starts_with("maximum-performance"));
+        // 1 GiB of bf16 weights, 1 GiB available: only native ≈3 bits fit in the quarter.
+        let tighter = pick(1024, gib);
+        assert_eq!(tighter.body_bits, Some(3.0));
+        assert!(tighter.native_only && tighter.families == native_families());
+        assert!(tighter.resolved_from.unwrap().starts_with("maximum-compression"));
     }
 
     #[test]
