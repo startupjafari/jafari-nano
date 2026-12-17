@@ -116,6 +116,11 @@ fn write_model_files(w: &mut JngWriter, dir: &Path) -> NanoResult<()> {
     Ok(())
 }
 
+/// Input width of a weight shape (`[out, in]`).
+fn m_cols(shape: &[u64]) -> usize {
+    shape.get(1).map_or(0, |&c| c as usize)
+}
+
 fn algorithm(enc: &Encoded) -> Option<String> {
     enc.params.get("alg").and_then(|v| v.as_str()).map(str::to_string)
 }
@@ -193,7 +198,7 @@ pub fn write(
             };
             let cand = menu_info.iter().find(|m| m.tensor.name == t.name).and_then(|m| m.get(id));
             out_errs.insert(t.name.clone(), cand.map(|c| c.out_err));
-            let native = cand.is_some_and(|c| c.native);
+            let native = cand.is_some_and(|c| c.native || c.spec.runtime_native(m_cols(&t.shape)));
             (enc, id.clone(), native)
         } else if !t.dtype.is_float() {
             let enc = Encoded {

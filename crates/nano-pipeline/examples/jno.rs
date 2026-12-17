@@ -105,7 +105,8 @@ enum Cmd {
         /// {"body_bits":3,"max_kl":0.2,"max_ppl_ratio":1.3,"families":["gptq","rtn"],"embeddings":"int8"}
         #[arg(long)]
         custom: Option<String>,
-        /// Candidate menu: profile (derived) | research (everything).
+        /// Candidate menu: profile (derived) | research (everything) | main (no VQ /
+        /// dense-sparse / hadamard-rtn; shares a work dir with `experiments --menu main`).
         #[arg(long, default_value = "profile")]
         menu: String,
         #[arg(long)]
@@ -128,6 +129,25 @@ enum Cmd {
         decode_tokens: usize,
         #[arg(long, default_value_t = 0)]
         threads: usize,
+        /// Decode every tensor at load instead of executing the codes natively.
+        #[arg(long)]
+        decoded: bool,
+    },
+    /// Quality of one `.jng` on the held-out text against the source, reusing the
+    /// preparation of `experiments` (give the same --work, --menu and --family-probes).
+    /// Prints one JSON line.
+    Eval {
+        #[command(flatten)]
+        common: Common,
+        #[arg(long)]
+        jng: PathBuf,
+        /// native (execute codes) | bf16 | f32 (decode every tensor at load to this format).
+        #[arg(long, default_value = "native")]
+        mode: String,
+        #[arg(long, default_value = "research")]
+        menu: String,
+        #[arg(long, value_delimiter = ',')]
+        family_probes: Vec<String>,
     },
     /// Compare uniform codecs and allocated mixes at several bit targets (ТЗ-3 §27).
     Experiments {
@@ -157,6 +177,10 @@ enum Cmd {
         /// `jng-auto-fs` configurations that use them.
         #[arg(long, value_delimiter = ',')]
         family_probes: Vec<String>,
+        /// Also evaluate every model with all tensors decoded at load (native execution
+        /// off), to check that native execution changes nothing but rounding.
+        #[arg(long)]
+        eval_decoded: bool,
     },
 }
 
@@ -192,8 +216,8 @@ fn run(cli: Cli) -> NanoResult<()> {
                         .map_err(|e| NanoError::InvalidInput(format!("--custom: {e}")))?,
                 );
             }
-            if menu == "research" {
-                let mut m = research_menu();
+            if menu == "research" || menu == "main" {
+                let mut m = menu_named(&menu)?;
                 if !m.contains(&c.probe) {
                     m.push(c.probe.clone());
                 }
@@ -217,7 +241,7 @@ fn run(cli: Cli) -> NanoResult<()> {
             }
             Ok(())
         }
-        Cmd::Bench { jng, model, text, prompt_tokens, decode_tokens, threads } => {
+        Cmd::Bench { jng, model, text, prompt_tokens, decode_tokens, threads, decoded } => {
             let t0 = Instant::now();
             let (m, tok, runtime): (Model, Tokenizer, Option<RuntimeSummary>) = match (jng, model) {
                 (Some(p), None) => {
@@ -225,7 +249,7 @@ fn run(cli: Cli) -> NanoResult<()> {
                     let tok = nano_runtime::jng::tokenizer_of(&r)?
                         .ok_or_else(|| NanoError::InvalidInput("the .jng has no tokenizer.json".into()))?;
                     drop(r);
-                    let opts = nano_runtime::jng::JngRunOptions { threads, ..Default::default() };
+                    let opts = nano_runtime::jng::JngRunOptions { threads, native: !decoded, ..Default::default() };
                     let (m, rr) = nano_runtime::jng::open(&p, &opts)?;
                     (m, tok, Some(RuntimeSummary::from(&rr)))
                 }
@@ -242,14 +266,37 @@ fn run(cli: Cli) -> NanoResult<()> {
             println!("{}", serde_json::json!({ "speed": s, "runtime": runtime }));
             Ok(())
         }
-        Cmd::Experiments { common, out_dir, targets, menu, only, bench, keep, prepare_only, family_probes } => {
-            let probes = family_probes
-                .iter()
-                .map(|id| {
-                    nano_pipeline::spec::find(id).ok_or_else(|| NanoError::InvalidInput(format!("unknown spec {id}")))
-                })
-                .collect::<NanoResult<Vec<_>>>()?;
-            experiments(&common, &out_dir, &targets, &menu, &only, bench, keep, prepare_only, &probes)
+        Cmd::Eval { common, jng, mode, menu, family_probes } => {
+            let (native, decoded) = match mode.as_str() {
+                "native" => (true, nano_runtime::WeightMode::Auto),
+                "bf16" => (false, nano_runtime::WeightMode::Auto),
+                "f32" => (false, nano_runtime::WeightMode::Uniform(nano_kernels::Format::F32)),
+                other => return Err(NanoError::InvalidInput(format!("--mode {other} (native | bf16 | f32)"))),
+            };
+            let probes = parse_probes(&family_probes)?;
+            let (c, _) = experiment_config(&common, &common.work, &menu, &probes)?;
+            let sink = progress();
+            let rep = Reporter::new(&sink, CancelToken::new());
+            let p = pipeline::prepare(&c, &rep)?;
+            let q = p.evaluate_with(&jng, &rep, native, decoded)?;
+            println!("{}", serde_json::json!({ "jng": jng, "mode": mode, "quality": q }));
+            Ok(())
+        }
+        Cmd::Experiments {
+            common,
+            out_dir,
+            targets,
+            menu,
+            only,
+            bench,
+            keep,
+            prepare_only,
+            family_probes,
+            eval_decoded,
+        } => {
+            let probes = parse_probes(&family_probes)?;
+            let flags = Flags { bench, keep, prepare_only, eval_decoded };
+            experiments(&common, &out_dir, &targets, &menu, &only, flags, &probes)
         }
     }
 }
@@ -270,6 +317,9 @@ struct Row {
     #[serde(default)]
     predicted_kl_family: Option<f64>,
     quality: Quality,
+    /// The same file with every tensor decoded at load (`--eval-decoded`).
+    #[serde(default)]
+    quality_decoded: Option<Quality>,
     runtime: Option<RuntimeSummary>,
     speed: Option<Speed>,
     build_seconds: f64,
@@ -317,27 +367,20 @@ fn uniform_for(target: f64, menu: &[Spec]) -> Vec<(String, String)> {
     v
 }
 
-#[allow(clippy::too_many_arguments)]
-fn experiments(
+/// The pipeline configuration of `experiments` (all families, no thresholds) and its menu.
+fn experiment_config(
     common: &Common,
     out_dir: &Path,
-    targets: &[f64],
     menu: &str,
-    only: &[String],
-    do_bench: bool,
-    keep: bool,
-    prepare_only: bool,
     family_probes: &[Spec],
-) -> NanoResult<()> {
-    std::fs::create_dir_all(out_dir)?;
+) -> NanoResult<(PipelineConfig, Vec<Spec>)> {
     let mut c = common.config(&out_dir.join("unused.jng"), ProfileKind::Custom);
-    let all: BTreeSet<Family> = Family::ALL.into_iter().collect();
     c.custom = Some(CustomProfile {
         body_bits: 4.0,
         max_kl: f64::INFINITY,
         max_ppl_ratio: f64::INFINITY,
         min_top1: 0.0,
-        families: all.clone(),
+        families: Family::ALL.into_iter().collect(),
         native_only: false,
         embeddings: EmbeddingPolicy::Int8,
     });
@@ -347,6 +390,36 @@ fn experiments(
     }
     c.menu = Some(m.clone());
     c.family_probes = family_probes.to_vec();
+    Ok((c, m))
+}
+
+fn parse_probes(ids: &[String]) -> NanoResult<Vec<Spec>> {
+    ids.iter()
+        .map(|id| nano_pipeline::spec::find(id).ok_or_else(|| NanoError::InvalidInput(format!("unknown spec {id}"))))
+        .collect()
+}
+
+/// Switches of `experiments`.
+#[derive(Debug, Clone, Copy)]
+struct Flags {
+    bench: bool,
+    keep: bool,
+    prepare_only: bool,
+    eval_decoded: bool,
+}
+
+fn experiments(
+    common: &Common,
+    out_dir: &Path,
+    targets: &[f64],
+    menu: &str,
+    only: &[String],
+    flags: Flags,
+    family_probes: &[Spec],
+) -> NanoResult<()> {
+    let Flags { bench: do_bench, keep, prepare_only, eval_decoded } = flags;
+    std::fs::create_dir_all(out_dir)?;
+    let (c, m) = experiment_config(common, out_dir, menu, family_probes)?;
     let sink = progress();
     let rep = Reporter::new(&sink, CancelToken::new());
     let t0 = Instant::now();
@@ -429,11 +502,18 @@ fn experiments(
                 Err(e) => eprintln!("{t}:jng-auto-fs: {e}"),
             }
         }
+        // Only natively executed encodings (q4/q8, `qa` incl. Hadamard-rotated): what
+        // `maximum-performance` and a RAM-tight `auto` allocate from.
+        let native_fams = nano_pipeline::profile::native_families();
+        let native_sens = if family_probes.is_empty() { &sens } else { &sens_fs };
+        match allocation::allocate_plan(&p.menus, native_sens, &native_fams, true, t) {
+            Ok(plan) => configs.push((format!("{t}:jng-auto-native"), Some(t), plan, EmbeddingPolicy::Int8)),
+            Err(e) => eprintln!("{t}:jng-auto-native: {e}"),
+        }
         if t >= 4.0 {
-            // Natively executable encodings start at 4.25 bits (q4 g64 sym): the
-            // maximum-performance budget.
+            // The maximum-performance budget.
             let nt = 4.5;
-            match allocation::allocate_plan(&p.menus, &sens, &fam(&[Family::Rtn, Family::Gptq]), true, nt) {
+            match allocation::allocate_plan(&p.menus, native_sens, &native_fams, true, nt) {
                 Ok(plan) => configs.push((format!("{nt}:jng-auto-native"), Some(nt), plan, EmbeddingPolicy::Int8)),
                 Err(e) => eprintln!("{nt}:jng-auto-native: {e}"),
             }
@@ -464,6 +544,11 @@ fn experiments(
         let built = p.build(&plan, emb, &file, serde_json::json!({ "experiment": name }))?;
         let build_seconds = t.elapsed().as_secs_f64();
         let quality = p.evaluate(&file, &rep)?;
+        let quality_decoded = if eval_decoded {
+            Some(p.evaluate_with(&file, &rep, false, nano_runtime::WeightMode::Auto)?)
+        } else {
+            None
+        };
         let (speed, runtime) =
             if do_bench { bench_subprocess(&file, &heldout_text, common.threads)? } else { (None, None) };
         let mut mix = BTreeMap::new();
@@ -485,6 +570,7 @@ fn experiments(
                 Some(allocation::predict(&p.menus, &plan.choice, &sens_fs)?)
             },
             quality,
+            quality_decoded,
             runtime,
             speed,
             build_seconds,
@@ -494,6 +580,12 @@ fn experiments(
             "   ppl {:.3} (×{:.4}) KL {:.4} top1 {:.4} | {:.3} file bits, {} bytes",
             quality.ppl, quality.ppl_ratio, quality.mean_kl, quality.top1_agreement, row.file_bits, row.file_bytes
         );
+        if let Some(d) = &quality_decoded {
+            eprintln!(
+                "   decoded: ppl {:.4} KL {:.5} top1 {:.4} | native: ppl {:.4} KL {:.5}",
+                d.ppl, d.mean_kl, d.top1_agreement, quality.ppl, quality.mean_kl
+            );
+        }
         rows.push(row);
         write_json(&results_p, &rows)?;
         if !keep {
@@ -572,13 +664,13 @@ fn table(p: &Prepared, rows: &[Row], source: Option<&Speed>) -> String {
     );
     let _ = writeln!(
         s,
-        "| config | body bits | file bits | MiB | ppl | ppl ratio | mean KL | pred. KL | pred. KL (family probes) | top-1 agr. | native/decoded | RAM weights MiB | decode tok/s | decode tok/CPU·s | prefill tok/s | TTFT s | peak RSS MiB |"
+        "| config | body bits | file bits | MiB | ppl | ppl ratio | mean KL | pred. KL | pred. KL (family probes) | top-1 agr. | native/decoded | RAM weights MiB | decode tok/s | decode tok/CPU·s | prefill tok/s | TTFT s | peak RSS MiB | decoded: ppl / KL |"
     );
-    let _ = writeln!(s, "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+    let _ = writeln!(s, "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|");
     if let Some(v) = source {
         let _ = writeln!(
             s,
-            "| source bf16 | 16 | 16 | {:.1} | {:.3} | 1 | 0 | — | — | 1 | — | {:.1} | {:.2} | {} | {:.1} | {:.3} | {} |",
+            "| source bf16 | 16 | 16 | {:.1} | {:.3} | 1 | 0 | — | — | 1 | — | {:.1} | {:.2} | {} | {:.1} | {:.3} | {} | — |",
             p.info.bf16_bytes as f64 / 1048576.0,
             p.reference.ppl(),
             v.weight_bytes as f64 / 1048576.0,
@@ -594,7 +686,7 @@ fn table(p: &Prepared, rows: &[Row], source: Option<&Speed>) -> String {
         let sp = r.speed.as_ref();
         let _ = writeln!(
             s,
-            "| {} | {:.3} | {:.3} | {:.1} | {:.3} | {:.4} | {:.4} | {} | {} | {:.4} | {} | {} | {} | {} | {} | {} | {} |",
+            "| {} | {:.3} | {:.3} | {:.1} | {:.3} | {:.4} | {:.4} | {} | {} | {:.4} | {} | {} | {} | {} | {} | {} | {} | {} |",
             r.name,
             if r.body_bits.is_finite() { r.body_bits } else { f64::NAN },
             r.file_bits,
@@ -612,6 +704,7 @@ fn table(p: &Prepared, rows: &[Row], source: Option<&Speed>) -> String {
             sp.map_or("—".into(), |x| format!("{:.1}", x.prefill_tokens_per_second)),
             sp.map_or("—".into(), |x| format!("{:.3}", x.ttft_seconds)),
             sp.and_then(|x| x.peak_rss_bytes).map_or("—".into(), |b| (b >> 20).to_string()),
+            r.quality_decoded.map_or("—".into(), |d| format!("{:.4} / {:.5}", d.ppl, d.mean_kl)),
         );
     }
     let _ = writeln!(s, "\n## Mixes\n");

@@ -7,7 +7,12 @@
 //! - **f32**, **bf16** (converted to f32 on the fly in the kernel — bf16 is the upper half of
 //!   an f32, so the conversion is a shift),
 //! - **int8** symmetric, or **int4** asymmetric group-quantized with **fused dequantization**
-//!   (the weights are never expanded to f32 in memory; layouts in [`matrix`]).
+//!   (the weights are never expanded to f32 in memory; layouts in [`matrix`]),
+//! - **qa**: 2–8-bit codes with f16 scales and integer zero points in any group size that
+//!   is a multiple of 8, bit-sliced at exactly the codec's bit width, optionally in a
+//!   randomized-Hadamard-rotated input basis — the run-time form of the `.jng` `rtn` /
+//!   GPTQ / `hadamard-rtn` codecs ([`qa`], [`rotation`]: the activation is rotated with a
+//!   fast Walsh–Hadamard transform instead of rotating the weights back).
 //!
 //! Activations are always f32. Each format has a scalar reference kernel ([`scalar`]
 //! internals), an AVX2+FMA+F16C path selected at run time with `is_x86_feature_detected!`,
@@ -29,6 +34,14 @@ pub mod matrix;
 #[cfg(target_arch = "aarch64")]
 #[allow(unsafe_code)]
 mod neon;
+pub mod qa;
+#[cfg(target_arch = "x86_64")]
+#[allow(unsafe_code)]
+mod qa_avx2;
+#[cfg(target_arch = "aarch64")]
+#[allow(unsafe_code)]
+mod qa_neon;
+pub mod rotation;
 mod scalar;
 pub mod vq;
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
@@ -36,6 +49,8 @@ pub mod vq;
 mod vq_simd;
 
 pub use matrix::{Format, Matrix, MatrixBuilder, Q4_BLOCK};
+pub use qa::QaMatrix;
+pub use rotation::Rotation;
 pub use vq::{VqBooks, VqFormat, VqScale};
 
 use nano_core::{NanoError, NanoResult};

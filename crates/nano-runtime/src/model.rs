@@ -378,9 +378,7 @@ impl Model {
         if let Some(o) = obs.as_deref_mut() {
             o.linear_input(exec, Some(l), &[&lw.q.name, &lw.k.name, &lw.v.name], &hn, n)?;
         }
-        let mut q = fwd(&lw.q, &hn)?;
-        let mut k = fwd(&lw.k, &hn)?;
-        let v = fwd(&lw.v, &hn)?;
+        let [mut q, mut k, v] = forward_shared([&lw.q, &lw.k, &lw.v], exec, &hn, n, patch, &fwd)?;
         if let Some(w) = &lw.q_norm {
             rms_norm_in_place(&mut q, w, c.rms_eps);
         }
@@ -402,8 +400,7 @@ impl Model {
         if let Some(o) = obs.as_deref_mut() {
             o.linear_input(exec, Some(l), &[&lw.gate.name, &lw.up.name], &hn, n)?;
         }
-        let mut g = fwd(&lw.gate, &hn)?;
-        let u = fwd(&lw.up, &hn)?;
+        let [mut g, u] = forward_shared([&lw.gate, &lw.up], exec, &hn, n, patch, &fwd)?;
         g.iter_mut().zip(&u).for_each(|(a, b)| *a = silu(*a) * b);
         if let Some(o) = obs.as_deref_mut() {
             o.linear_input(exec, Some(l), &[&lw.down.name], &g, n)?;
@@ -462,6 +459,51 @@ impl Model {
         }
         self.logits(&h[h.len() - hidden..], 1)
     }
+}
+
+/// Several linears that read the same activation `x` (q/k/v, gate/up). When all of them hold
+/// codes in the same rotated input basis (`hadamard-rtn`, `nano_kernels::qa`), `R x` is
+/// computed once and shared; otherwise each runs on its own through `fwd` (which also
+/// applies a weight patch).
+fn forward_shared<const K: usize, F>(
+    lins: [&crate::weights::Linear; K],
+    exec: &Exec,
+    x: &[f32],
+    n: usize,
+    patch: Option<LayerPatch<'_>>,
+    fwd: &F,
+) -> NanoResult<[Vec<f32>; K]>
+where
+    F: Fn(&crate::weights::Linear, &[f32]) -> NanoResult<Vec<f32>>,
+{
+    let rot = lins[0].w.input_rotation();
+    let shared = K > 1
+        && patch.is_none_or(|p| lins.iter().all(|l| l.name != p.name))
+        && rot.is_some_and(|r0| {
+            lins.iter().all(|l| l.w.input_rotation().is_some_and(|r| Arc::ptr_eq(r, r0) || **r == **r0))
+        });
+    let mut out: [Vec<f32>; K] = std::array::from_fn(|_| Vec::new());
+    match rot {
+        Some(r0) if shared => {
+            let xr = r0.apply(exec, x, n)?;
+            for (o, lin) in out.iter_mut().zip(lins) {
+                let mut y = vec![0f32; n * lin.w.rows()];
+                lin.w.matmul_rotated(exec, &xr, n, &mut y)?;
+                if let Some(b) = &lin.b {
+                    for row in y.chunks_exact_mut(b.len()) {
+                        row.iter_mut().zip(b).for_each(|(v, bi)| *v += bi);
+                    }
+                }
+                *o = y;
+            }
+        }
+        _ => {
+            for (o, lin) in out.iter_mut().zip(lins) {
+                *o = fwd(lin, x)?;
+            }
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

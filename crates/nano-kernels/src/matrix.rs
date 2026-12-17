@@ -26,6 +26,8 @@
 //! as they are and multiplies through per-block lookup tables ([`crate::vq`]); such a matrix
 //! is built only from the codec's parts ([`Matrix::from_vq_parts`]), never quantized here.
 
+use crate::qa::QaMatrix;
+use crate::rotation::Rotation;
 use crate::vq::{VqBooks, VqData, VqFormat};
 use crate::{Backend, Exec, bf16_bits_to_f32, f32_to_bf16_bits};
 use nano_core::{NanoError, NanoResult};
@@ -49,6 +51,14 @@ pub enum Format {
     },
     Q4 {
         group: usize,
+    },
+    /// `qa` codes (see [`crate::qa`]): `bits` 2..=8, groups of `group` (a multiple of 8),
+    /// `rot = Some(p)` when the codes are in a rotated basis stored `p` wide. Built only from
+    /// codec parts ([`Matrix::from_qa`]), never by quantizing f32 values.
+    Qa {
+        bits: u8,
+        group: usize,
+        rot: Option<usize>,
     },
     /// Vector-quantized, executed natively through lookup tables ([`crate::vq`]).
     Vq(VqFormat),
@@ -80,6 +90,7 @@ impl Format {
             Format::Bf16 => "bf16".into(),
             Format::Q8 { group } => format!("q8g{group}"),
             Format::Q4 { group } => format!("q4g{group}"),
+            Format::Qa { bits, group, rot } => format!("qa{bits}g{group}{}", if rot.is_some() { "-had" } else { "" }),
             Format::Vq(f) => f.name(),
         }
     }
@@ -100,6 +111,7 @@ impl Format {
                 }
                 Ok(())
             }
+            Format::Qa { bits, group, rot } => crate::qa::check_layout(cols, rot.unwrap_or(cols), bits, group),
             Format::Vq(f) => f.check(cols),
         }
     }
@@ -112,6 +124,7 @@ impl Format {
             Format::Bf16 => 2 * n,
             Format::Q8 { group } => n + 2 * (n / group),
             Format::Q4 { group } => n / 2 + 4 * (n / group),
+            Format::Qa { bits, group, rot } => crate::qa::qa_bytes(rows, rot.unwrap_or(cols), bits, group),
             Format::Vq(f) => f.bytes(rows, cols),
         }
     }
@@ -123,6 +136,7 @@ enum Data {
     Bf16(Vec<u16>),
     Q8 { group: usize, qs: Vec<i8>, scales: Vec<u16> },
     Q4 { group: usize, qs: Vec<u8>, scales: Vec<u16>, mins: Vec<u16> },
+    Qa(Box<QaMatrix>),
     Vq(Box<VqData>),
 }
 
@@ -160,6 +174,11 @@ impl MatrixBuilder {
                 scales: Vec::with_capacity(n / group),
                 mins: Vec::with_capacity(n / group),
             },
+            Format::Qa { .. } => {
+                return Err(NanoError::Unsupported(
+                    "qa matrices are built from codec parts (Matrix::from_qa), not by quantizing".into(),
+                ));
+            }
             Format::Vq(f) => {
                 return Err(NanoError::Unsupported(format!(
                     "{}: VQ matrices are built from codec parts (Matrix::from_vq_parts), not quantized from f32",
@@ -199,6 +218,7 @@ impl MatrixBuilder {
                     quantize_q4_group(chunk, qs, scales, mins)?;
                 }
             }
+            Data::Qa(_) => return Err(NanoError::Internal("qa matrices have no builder".into())),
             Data::Vq(_) => return Err(NanoError::Unsupported("VQ matrices cannot be built from f32 rows".into())),
         }
         self.filled += new_rows;
@@ -321,6 +341,19 @@ impl Matrix {
         Ok(Matrix { rows, cols, data: Data::Q4 { group, qs, scales, mins } })
     }
 
+    /// Wrap a [`QaMatrix`] (codec codes repacked without re-quantizing; see [`crate::qa`]).
+    pub fn from_qa(q: QaMatrix) -> Matrix {
+        Matrix { rows: q.rows(), cols: q.cols(), data: Data::Qa(Box::new(q)) }
+    }
+
+    /// The `qa` matrix inside, if this is one.
+    pub fn qa(&self) -> Option<&QaMatrix> {
+        match &self.data {
+            Data::Qa(q) => Some(q),
+            _ => None,
+        }
+    }
+
     /// Build a bf16 matrix from raw bf16 bit patterns (row-major), without conversion: the
     /// fast path for bf16 checkpoints. Non-finite values (exponent all ones) are refused.
     pub fn from_bf16_bits(rows: usize, cols: usize, bits: Vec<u16>) -> NanoResult<Matrix> {
@@ -357,6 +390,21 @@ impl Matrix {
         }
     }
 
+    /// The rotation this matrix expects its input to be multiplied by (`hadamard-rtn`
+    /// codes): several matrices reading the same activation with an equal rotation can share
+    /// one `R x` ([`Rotation::apply`]) through [`Self::matmul_rotated`].
+    pub fn input_rotation(&self) -> Option<&Arc<Rotation>> {
+        self.qa().and_then(QaMatrix::rotation)
+    }
+
+    /// `y = W x` given `xr = R x` (`[n, p]`) for a matrix with an [`Self::input_rotation`].
+    pub fn matmul_rotated(&self, exec: &Exec, xr: &[f32], n: usize, y: &mut [f32]) -> NanoResult<()> {
+        match self.qa() {
+            Some(q) if q.rotation().is_some() => q.matmul_stored(exec, xr, n, y),
+            _ => Err(NanoError::InvalidInput("matmul_rotated on a matrix without an input rotation".into())),
+        }
+    }
+
     /// Build from a full row-major f32 buffer.
     pub fn from_f32(rows: usize, cols: usize, values: &[f32], format: Format) -> NanoResult<Matrix> {
         if rows.checked_mul(cols) != Some(values.len()) {
@@ -381,6 +429,7 @@ impl Matrix {
             Data::Bf16(_) => Format::Bf16,
             Data::Q8 { group, .. } => Format::Q8 { group: *group },
             Data::Q4 { group, .. } => Format::Q4 { group: *group },
+            Data::Qa(q) => Format::Qa { bits: q.bits(), group: q.group(), rot: q.rotation().map(|r| r.p()) },
             Data::Vq(v) => Format::Vq(v.format()),
         }
     }
@@ -418,6 +467,7 @@ impl Matrix {
                     *o = f16_value(scales[gi]) * f32::from(crate::scalar::q4_code(row, j)) + f16_value(mins[gi]);
                 }
             }
+            Data::Qa(q) => q.row_to_f32(r, out)?,
             Data::Vq(v) => v.row_to_f32(r, out),
         }
         Ok(())
@@ -446,6 +496,9 @@ impl Matrix {
         }
         if n == 0 || self.rows == 0 {
             return Ok(());
+        }
+        if let Data::Qa(q) = &self.data {
+            return q.matmul(exec, x, n, y);
         }
         if let Data::Vq(v) = &self.data {
             v.matmul(exec, x, n, y);
@@ -540,6 +593,7 @@ impl Matrix {
                 let s = r * gpr..(r + 1) * gpr;
                 b.dot1_q4(&qs[r * c / 2..(r + 1) * c / 2], &scales[s.clone()], &mins[s], *group, x, xsum)
             }
+            Data::Qa(q) => q.dot_logical(b, r, x),
             Data::Vq(v) => v.row_dot(r, x),
         }
     }
@@ -559,6 +613,7 @@ impl Matrix {
                 let s = r * gpr..(r + 1) * gpr;
                 b.dot4_q4(&qs[r * c / 2..(r + 1) * c / 2], &scales[s.clone()], &mins[s], *group, xs, xsums)
             }
+            Data::Qa(q) => [0, 1, 2, 3].map(|i| q.dot_logical(b, r, xs[i])),
             Data::Vq(v) => xs.map(|x| v.row_dot(r, x)),
         }
     }
