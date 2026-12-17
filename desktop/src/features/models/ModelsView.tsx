@@ -125,7 +125,7 @@ function IconAction({
 function RegistryTable({ children }: { children: ReactNode }) {
   const t = useT(modelsMessages);
   return (
-    <Table fixed cols={['24%', '15%', '12%', '10%', '13%', '12%', '14%']}>
+    <Table fixed cols={['22%', '14%', '14%', '10%', '14%', '12%', '14%']}>
       <TableHeader>
         <TableRow>
           <TableHead className="truncate">{t('col.model')}</TableHead>
@@ -289,15 +289,12 @@ export function ModelsView() {
                       <TableText value={sp.quantization} />
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      <span className="block truncate">
-                        {bytes(sp.size_bytes)}
-                        {sp.parameters ? (
-                          <span className="text-xs text-muted-foreground">
-                            {' '}
-                            · {t('paramsB', { value: num(sp.parameters / 1e9, 1) })}
-                          </span>
-                        ) : null}
-                      </span>
+                      <span className="block truncate">{bytes(sp.size_bytes)}</span>
+                      {sp.parameters ? (
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {t('paramsB', { value: num(sp.parameters / 1e9, 1) })}
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell>
                       {detailText ? (
