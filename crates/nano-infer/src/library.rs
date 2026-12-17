@@ -816,6 +816,14 @@ impl ModelRegistry {
         if rec.install == InstallMode::Endpoint {
             return Err(NanoError::Unsupported(format!("`{id}` has no local files to move")));
         }
+        // Checked before anything is created: a refused move leaves no directory behind.
+        let planned = resolve_new_dir(dest_dir)?;
+        if !self.inside_allowed(&planned) {
+            return Err(NanoError::PermissionDenied(format!(
+                "{} is outside the models directory and the allowed directories (inference.allowed_dirs)",
+                planned.display()
+            )));
+        }
         std::fs::create_dir_all(dest_dir)?;
         let dest = dest_dir.canonicalize()?;
         if !self.inside_allowed(&dest) {
@@ -968,6 +976,30 @@ impl ModelRegistry {
 /// Capability list helper for callers that show what a format can do today.
 pub fn runnable_capabilities(spec: &ModelSpec) -> &[Capability] {
     if spec.format.runtime_pending() { &[] } else { &spec.capabilities }
+}
+
+/// Where a directory that may not exist yet will be: the canonical nearest existing
+/// ancestor joined with the rest. Relative paths and `..` are refused.
+fn resolve_new_dir(p: &Path) -> NanoResult<PathBuf> {
+    if !p.is_absolute() || p.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        return Err(NanoError::InvalidInput(format!("{}: give an absolute path without `..`", p.display())));
+    }
+    let mut existing = p;
+    let mut rest = Vec::new();
+    while !existing.exists() {
+        match (existing.parent(), existing.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_os_string());
+                existing = parent;
+            }
+            _ => break,
+        }
+    }
+    let mut out = existing.canonicalize()?;
+    for name in rest.into_iter().rev() {
+        out.push(name);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]

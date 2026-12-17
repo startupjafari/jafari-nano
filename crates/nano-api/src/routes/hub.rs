@@ -82,21 +82,29 @@ pub struct SearchParams {
     pub cursor: Option<String>,
 }
 
+impl SearchParams {
+    /// The source and the nano-hub query (also used by the CLI without a daemon).
+    pub fn into_query(self) -> NanoResult<(SourceKind, SearchQuery)> {
+        let kind = parse_source(self.source.as_deref().unwrap_or("huggingface"))?;
+        let query = SearchQuery {
+            text: self.q.filter(|t| !t.trim().is_empty()),
+            author: self.author,
+            task: self.task,
+            tags: Vec::new(),
+            format: self.format,
+            sort: self.sort.unwrap_or_default(),
+            limit: self.limit.unwrap_or(0),
+            cursor: self.cursor,
+        };
+        Ok((kind, query))
+    }
+}
+
 pub async fn search(
     State(s): State<AppState>,
     ApiQuery(q): ApiQuery<SearchParams>,
 ) -> ApiResult<axum::Json<nano_hub::types::SearchPage>> {
-    let kind = parse_source(q.source.as_deref().unwrap_or("huggingface"))?;
-    let query = SearchQuery {
-        text: q.q.filter(|t| !t.trim().is_empty()),
-        author: q.author,
-        task: q.task,
-        tags: Vec::new(),
-        format: q.format,
-        sort: q.sort.unwrap_or_default(),
-        limit: q.limit.unwrap_or(0),
-        cursor: q.cursor,
-    };
+    let (kind, query) = q.into_query()?;
     Ok(axum::Json(platform(&s).hub().search(kind, &query).await?))
 }
 

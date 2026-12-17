@@ -69,20 +69,23 @@ pub enum Registration {
 pub struct Platform {
     cfg: Arc<NanoConfig>,
     registry: Arc<ModelRegistry>,
-    hub: Hub,
+    /// Built on first use: every remote source owns an HTTP client with TLS roots, which
+    /// a daemon that never touches the catalog should not pay for (idle RSS, PHASE-11 §5).
+    hub: std::sync::OnceLock<(Hub, Option<String>)>,
+    /// Token per remote source (`huggingface`, `modelscope`, `github`), memory only.
+    source_tokens: [Option<String>; 3],
     /// `host[:port]` → token (memory only).
     tokens: BTreeMap<String, String>,
     /// Sources with a configured token (names only, for `GET /api/v1/hub/sources`).
     token_sources: Vec<&'static str>,
     downloads: tokio::sync::OnceCell<DownloadManager>,
     registrations: Arc<Mutex<HashMap<String, Registration>>>,
-    hub_note: Option<String>,
 }
 
 impl std::fmt::Debug for Platform {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Platform")
-            .field("sources", &self.hub.kinds())
+            .field("hub_built", &self.hub.get().is_some())
             .field("token_sources", &self.token_sources)
             .field("downloads_open", &self.downloads.initialized())
             .finish_non_exhaustive()
@@ -102,72 +105,109 @@ fn host_of(url: &str) -> Option<String> {
 }
 
 impl Platform {
-    /// Build the catalog (no network traffic) and remember tokens. The Download Manager
-    /// opens on first use or at daemon start ([`Platform::start_downloads`]).
+    /// Remember tokens; the catalog is built on first use and the Download Manager opens
+    /// on first use or at daemon start ([`Platform::start_downloads`]). No network traffic.
     pub fn new(cfg: Arc<NanoConfig>, registry: Arc<ModelRegistry>) -> NanoResult<Platform> {
         let h = &cfg.hub;
-        let http = HttpOptions { timeout: Duration::from_secs(h.timeout_secs.max(1)), ..HttpOptions::default() };
-        let hf_token = env_token(&h.huggingface_token_env);
-        let ms_token = env_token(&h.modelscope_token_env);
-        let gh_token = env_token(&h.github_token_env);
+        let source_tokens =
+            [env_token(&h.huggingface_token_env), env_token(&h.modelscope_token_env), env_token(&h.github_token_env)];
         let mut tokens = BTreeMap::new();
         let mut token_sources = Vec::new();
-        let mut url_tokens = Vec::new();
-        for (name, base, tok) in [
-            ("huggingface", &h.huggingface_url, &hf_token),
-            ("modelscope", &h.modelscope_url, &ms_token),
-            ("github", &h.github_api_url, &gh_token),
-        ] {
+        for ((name, base), tok) in
+            [("huggingface", &h.huggingface_url), ("modelscope", &h.modelscope_url), ("github", &h.github_api_url)]
+                .into_iter()
+                .zip(&source_tokens)
+        {
             if let Some(t) = tok {
                 token_sources.push(name);
                 if let Some(host) = host_of(base) {
                     tokens.insert(host, t.clone());
                 }
-                url_tokens.push(nano_hub::HostToken { base_url: base.clone(), token: Token::new(t.clone()) });
             }
-        }
-        let mut hub = Hub::new(CacheOptions::default())
-            .with_source(Arc::new(HuggingFace::new(HuggingFaceConfig {
-                base_url: h.huggingface_url.clone(),
-                token: hf_token.map(Token::new),
-                http: http.clone(),
-                ..HuggingFaceConfig::default()
-            })?))
-            .with_source(Arc::new(ModelScope::new(ModelScopeConfig {
-                base_url: h.modelscope_url.clone(),
-                token: ms_token.map(Token::new),
-                http: http.clone(),
-                ..ModelScopeConfig::default()
-            })?))
-            .with_source(Arc::new(GitHub::new(GitHubConfig {
-                api_url: h.github_api_url.clone(),
-                token: gh_token.map(Token::new),
-                http: http.clone(),
-            })?))
-            .with_source(Arc::new(UrlSource::new(UrlSourceConfig { tokens: url_tokens, http })?));
-        // Local folders: the models directory and the allowed directories (TD-050: the
-        // server never browses anything else).
-        let mut roots = vec![registry.models_dir().to_path_buf()];
-        roots.extend(registry.allowed_dirs().iter().cloned());
-        let mut hub_note = None;
-        match LocalSource::new(LocalConfig { roots, ..LocalConfig::default() }) {
-            Ok(l) => hub = hub.with_source(Arc::new(l)),
-            Err(e) => hub_note = Some(format!("local source disabled: {e}")),
         }
         Ok(Platform {
             cfg,
             registry,
-            hub,
+            hub: std::sync::OnceLock::new(),
+            source_tokens,
             tokens,
             token_sources,
             downloads: tokio::sync::OnceCell::new(),
             registrations: Arc::new(Mutex::new(HashMap::new())),
-            hub_note,
         })
     }
 
+    fn build_hub(&self) -> (Hub, Option<String>) {
+        let h = &self.cfg.hub;
+        let http = HttpOptions { timeout: Duration::from_secs(h.timeout_secs.max(1)), ..HttpOptions::default() };
+        let [hf_token, ms_token, gh_token] = self.source_tokens.clone();
+        let url_tokens: Vec<nano_hub::HostToken> = [&h.huggingface_url, &h.modelscope_url, &h.github_api_url]
+            .into_iter()
+            .zip(&self.source_tokens)
+            .filter_map(|(base, t)| {
+                t.as_ref().map(|t| nano_hub::HostToken { base_url: base.clone(), token: Token::new(t.clone()) })
+            })
+            .collect();
+        // A source whose HTTP client cannot be built (e.g. no usable TLS roots in a
+        // minimal container) is left out with a note; the rest keeps working.
+        let mut hub = Hub::new(CacheOptions::default());
+        let mut notes = Vec::new();
+        type Src = Arc<dyn nano_hub::ModelSource>;
+        let remote: [(&str, NanoResult<Src>); 4] = [
+            (
+                "huggingface",
+                HuggingFace::new(HuggingFaceConfig {
+                    base_url: h.huggingface_url.clone(),
+                    token: hf_token.map(Token::new),
+                    http: http.clone(),
+                    ..HuggingFaceConfig::default()
+                })
+                .map(|s| Arc::new(s) as Src),
+            ),
+            (
+                "modelscope",
+                ModelScope::new(ModelScopeConfig {
+                    base_url: h.modelscope_url.clone(),
+                    token: ms_token.map(Token::new),
+                    http: http.clone(),
+                    ..ModelScopeConfig::default()
+                })
+                .map(|s| Arc::new(s) as Src),
+            ),
+            (
+                "github",
+                GitHub::new(GitHubConfig {
+                    api_url: h.github_api_url.clone(),
+                    token: gh_token.map(Token::new),
+                    http: http.clone(),
+                })
+                .map(|s| Arc::new(s) as Src),
+            ),
+            ("url", UrlSource::new(UrlSourceConfig { tokens: url_tokens, http }).map(|s| Arc::new(s) as Src)),
+        ];
+        for (name, src) in remote {
+            match src {
+                Ok(s) => hub = hub.with_source(s),
+                Err(e) => {
+                    tracing::warn!(source = name, error = %e, "model source disabled");
+                    notes.push(format!("{name} source disabled: {e}"));
+                }
+            }
+        }
+        // Local folders: the models directory and the allowed directories (TD-050: the
+        // server never browses anything else).
+        let mut roots = vec![self.registry.models_dir().to_path_buf()];
+        roots.extend(self.registry.allowed_dirs().iter().cloned());
+        match LocalSource::new(LocalConfig { roots, ..LocalConfig::default() }) {
+            Ok(l) => hub = hub.with_source(Arc::new(l)),
+            Err(e) => notes.push(format!("local source disabled: {e}")),
+        }
+        (hub, (!notes.is_empty()).then(|| notes.join("; ")))
+    }
+
+    /// The catalog (built on first call).
     pub fn hub(&self) -> &Hub {
-        &self.hub
+        &self.hub.get_or_init(|| self.build_hub()).0
     }
 
     pub fn registry(&self) -> &Arc<ModelRegistry> {
@@ -183,8 +223,9 @@ impl Platform {
         &self.token_sources
     }
 
+    /// Sources left out of the catalog and why.
     pub fn hub_note(&self) -> Option<&str> {
-        self.hub_note.as_deref()
+        self.hub.get_or_init(|| self.build_hub()).1.as_deref()
     }
 
     /// The token for `url`'s host, if one is configured.
@@ -222,8 +263,12 @@ impl Platform {
             .await
     }
 
-    /// Open the Download Manager at daemon start so interrupted downloads continue.
+    /// Open the Download Manager at daemon start so interrupted downloads continue (only
+    /// when a download database exists: otherwise it opens on first use).
     pub async fn start_downloads(&self) {
+        if !self.downloads_db().exists() {
+            return;
+        }
         if let Err(e) = self.downloads().await {
             tracing::warn!("download manager unavailable: {e}");
         }
