@@ -3,6 +3,11 @@ import { cleanup } from '@testing-library/react';
 import { clearMocks } from '@tauri-apps/api/mocks';
 import { afterEach } from 'vitest';
 
+import { setLocale } from '../shared/lib/i18n';
+
+// Screen tests assert Russian texts (the source language); other locales have their own tests.
+setLocale('ru');
+
 // jsdom has <dialog> but not its modal methods.
 if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.showModal) {
   HTMLDialogElement.prototype.showModal = function showModal(this: HTMLDialogElement) {
@@ -47,5 +52,6 @@ if (!window.matchMedia) {
 
 afterEach(() => {
   cleanup();
+  setLocale('ru');
   clearMocks();
 });

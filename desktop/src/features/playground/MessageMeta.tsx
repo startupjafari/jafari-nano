@@ -1,7 +1,10 @@
 import { ChevronRight } from 'lucide-react';
 
 import { ms, num, routeLabel } from '../../lib/format';
+import { useT } from '../../shared/lib/i18n';
 import { Badge } from '../../shared/ui/badge';
+import { playgroundMessages } from './messages';
+import { withNodes } from './rich';
 import type { PlayMeta } from './store';
 
 /**
@@ -10,6 +13,7 @@ import type { PlayMeta } from './store';
  * explanation — decision reasons, alternatives, escalations, citations.
  */
 export function MessageMeta({ meta }: { meta: PlayMeta }) {
+  const t = useT(playgroundMessages);
   const n = meta.nano;
   const p = n?.provenance;
   const st = n?.stats;
@@ -20,34 +24,41 @@ export function MessageMeta({ meta }: { meta: PlayMeta }) {
         {p ? (
           <Badge data-route={p.route}>{routeLabel(p.route)}</Badge>
         ) : (
-          <Badge variant="secondary">маршрут не сообщён</Badge>
+          <Badge variant="secondary">{t('meta.noRoute')}</Badge>
         )}
-        {p?.cache_layer && <Badge variant="info">кэш: {p.cache_layer}</Badge>}
-        {p?.degraded && <Badge variant="warning">упрощено из-за нагрузки</Badge>}
+        {p?.cache_layer && (
+          <Badge variant="info">{t('meta.cache', { layer: p.cache_layer })}</Badge>
+        )}
+        {p?.degraded && <Badge variant="warning">{t('meta.degraded')}</Badge>}
         {p && p.escalations.length > 0 && (
-          <Badge variant="warning">эскалаций: {p.escalations.length}</Badge>
+          <Badge variant="warning">{t('meta.escalations', { count: p.escalations.length })}</Badge>
         )}
         <span>
           {meta.model ?? p?.model ?? '—'}
-          {p?.executor ? ` · ${p.executor}` : ''} · режим {meta.mode}
+          {p?.executor ? ` · ${p.executor}` : ''} · {t('meta.mode', { mode: meta.mode })}
         </span>
       </div>
       <div className="flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
         {st ? (
           <>
-            <span>сервер {ms(st.total_ms)}</span>
-            {st.ttft_ms != null && <span>первый токен {ms(st.ttft_ms)}</span>}
-            {st.queue_ms > 0 && <span>очередь {ms(st.queue_ms)}</span>}
-            {st.cpu_ms != null && <span>CPU {ms(st.cpu_ms)}</span>}
+            <span>{t('meta.server', { value: ms(st.total_ms) })}</span>
+            {st.ttft_ms != null && <span>{t('meta.ttft', { value: ms(st.ttft_ms) })}</span>}
+            {st.queue_ms > 0 && <span>{t('meta.queue', { value: ms(st.queue_ms) })}</span>}
+            {st.cpu_ms != null && <span>{t('meta.cpu', { value: ms(st.cpu_ms) })}</span>}
             <span>
-              токены {num(st.prompt_tokens)} → {num(st.completion_tokens)}
+              {t('meta.tokens', {
+                prompt: num(st.prompt_tokens),
+                completion: num(st.completion_tokens),
+              })}
             </span>
-            {st.decode_tokens_per_s != null && <span>{num(st.decode_tokens_per_s, 1)} ток/с</span>}
+            {st.decode_tokens_per_s != null && (
+              <span>{t('meta.tps', { value: num(st.decode_tokens_per_s, 1) })}</span>
+            )}
           </>
         ) : (
-          <span>сервер не прислал статистику</span>
+          <span>{t('meta.noStats')}</span>
         )}
-        <span>в Desktop {ms(meta.clientMs)}</span>
+        <span>{t('meta.client', { value: ms(meta.clientMs) })}</span>
       </div>
       {(d ||
         (p && p.escalations.length > 0) ||
@@ -59,15 +70,22 @@ export function MessageMeta({ meta }: { meta: PlayMeta }) {
               className="size-3.5 transition-transform group-open:rotate-90"
               aria-hidden
             />
-            Почему этот маршрут
+            {t('meta.why')}
           </summary>
           <div className="mt-1.5 flex flex-col gap-2 rounded-lg bg-muted/40 p-3 text-sm text-foreground">
             {d && (
               <div className="flex flex-col gap-1">
                 <p>
-                  Класс <span className="font-semibold">{d.class}</span> (уверенность{' '}
-                  {num(d.confidence * 100)} %, сложность {num(d.complexity, 2)}), решил{' '}
-                  <code className="font-mono text-xs">{d.decided_by}</code>.
+                  {withNodes(
+                    t('meta.decision', {
+                      confidence: num(d.confidence * 100),
+                      complexity: num(d.complexity, 2),
+                    }),
+                    {
+                      cls: <span className="font-semibold">{d.class}</span>,
+                      by: <code className="font-mono text-xs">{d.decided_by}</code>,
+                    },
+                  )}
                 </p>
                 {d.reasons.length > 0 && (
                   <ol className="list-decimal pl-5 text-xs text-muted-foreground">
@@ -78,8 +96,9 @@ export function MessageMeta({ meta }: { meta: PlayMeta }) {
                 )}
                 {d.alternatives.length > 0 && (
                   <p className="text-xs text-muted-foreground">
-                    Альтернативы:{' '}
-                    {d.alternatives.map(([c, pr]) => `${c} ${num(pr * 100)} %`).join(', ')}
+                    {t('meta.alternatives', {
+                      list: d.alternatives.map(([c, pr]) => `${c} ${num(pr * 100)} %`).join(', '),
+                    })}
                   </p>
                 )}
               </div>
@@ -87,7 +106,7 @@ export function MessageMeta({ meta }: { meta: PlayMeta }) {
             {p && p.escalations.length > 0 && (
               <div>
                 <p className="text-xs font-semibold text-foreground">
-                  Эскалации (результат валидации)
+                  {t('meta.escalationsTitle')}
                 </p>
                 <ul className="list-disc pl-5 text-xs text-muted-foreground">
                   {p.escalations.map((e, i) => (
@@ -100,7 +119,7 @@ export function MessageMeta({ meta }: { meta: PlayMeta }) {
             )}
             {n && n.citations.length > 0 && (
               <div>
-                <p className="text-xs font-semibold text-foreground">Источники</p>
+                <p className="text-xs font-semibold text-foreground">{t('meta.sources')}</p>
                 <ul className="list-disc pl-5 text-xs text-muted-foreground">
                   {n.citations.map((c) => (
                     <li key={c.chunk_id}>
@@ -112,7 +131,7 @@ export function MessageMeta({ meta }: { meta: PlayMeta }) {
             )}
             {n && n.ignored_params.length > 0 && (
               <p className="text-xs text-muted-foreground">
-                Не применены (движок выбирает сэмплинг сам): {n.ignored_params.join(', ')}
+                {t('meta.ignored', { list: n.ignored_params.join(', ') })}
               </p>
             )}
             <p className="font-mono text-xs text-muted-foreground">request_id: {meta.requestId}</p>

@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 
-import { sectionById, type SectionId } from '../app/sections';
+import { appMessages } from '../app/messages';
+import { useSectionText, type SectionId } from '../app/sections';
+import { ApiKeyPrompt } from '../daemon/ApiKeyPrompt';
+import { useT } from '../shared/lib/i18n';
 import { cn } from '../shared/lib/utils';
 import { PageHeader } from '../shared/ui/page-header';
 
@@ -39,20 +42,22 @@ export function Page({
   children: ReactNode;
   className?: string;
 }) {
-  const s = sectionById(id);
+  const s = useSectionText()(id);
+  const t = useT(appMessages);
   return (
     <div
       data-page={id}
       className={cn('flex w-full flex-1 flex-col gap-4', fill && 'min-h-0', className)}
     >
       <PageHeader
-        title={s.label}
+        title={s.title}
         subtitle={s.subtitle}
         tabs={tabs}
         actions={actions}
         onBack={onBack}
-        backLabel="Назад"
+        backLabel={t('back')}
       />
+      <ApiKeyPrompt />
       {children}
     </div>
   );

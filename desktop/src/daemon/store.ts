@@ -3,25 +3,34 @@ import { create } from 'zustand';
 import { NanoClient } from '../api/client';
 import { NanoApiError } from '../api/errors';
 import type { Health, Ready } from '../api/types';
-import { readJson, writeJson } from '../lib/storage';
+import { readJson, removeKey, writeJson } from '../lib/storage';
+import { translator } from '../shared/lib/i18n';
+import { DEFAULT_URL, isSameOrigin, pageOrigin, resolveDaemonUrl } from './address';
 import { daemonStart, daemonStatus, daemonStop, isTauri, type DaemonState } from './bridge';
+import { daemonMessages } from './messages';
 
 /**
  * Connection to the daemon. In the Tauri shell the Rust side finds a running daemon
- * (`<data_dir>/daemon.json` + `/health`) or starts `jafari-nano serve` as a sidecar; in a
- * plain browser (`vite preview`, e2e) the address comes from `VITE_NANO_URL` or the
- * default `http://127.0.0.1:8690`. Either way the UI then talks to the daemon over HTTP
- * only, through one `NanoClient`.
+ * (`<data_dir>/daemon.json` + `/health`) or starts `jafari-nano serve` as a sidecar. In a
+ * browser the address is resolved by `address.ts`: the page origin when the daemon serves
+ * this build (web mode, TD-050), otherwise the stored address, `VITE_NANO_URL` or the
+ * default. Either way the UI then talks to the daemon over HTTP only, through one
+ * `NanoClient`.
+ *
+ * Modes: `tauri` — the desktop shell (sidecar controls); `web` — the page is served by the
+ * daemon it talks to (same origin: no sidecar, no CORS, paths are server paths); `browser` —
+ * a development page pointed at some daemon.
  */
 export type Phase = 'init' | 'connecting' | 'starting' | 'connected' | 'offline';
+export type Mode = 'tauri' | 'web' | 'browser';
 
-export const DEFAULT_URL = 'http://127.0.0.1:8690';
+export { DEFAULT_URL };
 const URL_KEY = 'jafari-nano.desktop.url';
 const AUTOSTART_KEY = 'jafari-nano.desktop.autostart';
 const POLL_MS = 5_000;
 
 export interface ConnectionState {
-  mode: 'tauri' | 'browser';
+  mode: Mode;
   phase: Phase;
   /** Native daemon state (Tauri only). */
   daemon: DaemonState | null;
@@ -31,7 +40,7 @@ export interface ConnectionState {
   client: NanoClient | null;
   health: Health | null;
   ready: Ready | null;
-  /** Why the last connection attempt failed (Russian, for the offline screen). */
+  /** Why the last connection attempt failed (in the interface language at that moment). */
   error: string | null;
   /**
    * The daemon answers the Desktop shell but the webview cannot read it: it was started
@@ -46,13 +55,26 @@ export interface ConnectionState {
   stop: () => Promise<void>;
   setApiKey: (key: string | null) => void;
   setBrowserUrl: (url: string) => void;
+  /** Forget the typed address: back to the page origin (web) or the build default. */
+  resetBrowserUrl: () => void;
   setAutoStart: (on: boolean) => void;
 }
 
-function browserUrl(): string {
-  const env = import.meta.env.VITE_NANO_URL as string | undefined;
-  return readJson<string | null>(URL_KEY, null) ?? env ?? DEFAULT_URL;
+function browserUrl(stored = readJson<string | null>(URL_KEY, null)): string {
+  return resolveDaemonUrl({
+    stored,
+    env: import.meta.env.VITE_NANO_URL as string | undefined,
+    origin: pageOrigin(),
+    dev: import.meta.env.DEV,
+  });
 }
+
+function browserMode(url: string): Mode {
+  return isSameOrigin(url, pageOrigin()) ? 'web' : 'browser';
+}
+
+const tr = (key: keyof typeof daemonMessages.ru, vars?: Record<string, string | number>) =>
+  translator(daemonMessages)(key, vars);
 
 let poller: ReturnType<typeof setInterval> | null = null;
 
@@ -76,9 +98,9 @@ export const useConnection = create<ConnectionState>((set, get) => {
         phase: 'offline',
         corsBlocked: cors,
         error: cors
-          ? 'Демон работает, но не разрешает запросы из Desktop (CORS).'
+          ? tr('corsError')
           : e instanceof NanoApiError && e.code === 'network'
-            ? `Демон не отвечает по адресу ${baseUrl}.`
+            ? tr('noAnswer', { url: baseUrl })
             : e instanceof Error
               ? e.message
               : String(e),
@@ -118,11 +140,12 @@ export const useConnection = create<ConnectionState>((set, get) => {
     }, POLL_MS);
   }
 
+  const initialUrl = isTauri() ? DEFAULT_URL : browserUrl();
   return {
-    mode: isTauri() ? 'tauri' : 'browser',
+    mode: isTauri() ? 'tauri' : browserMode(initialUrl),
     phase: 'init',
     daemon: null,
-    baseUrl: isTauri() ? DEFAULT_URL : browserUrl(),
+    baseUrl: initialUrl,
     apiKey: null,
     client: null,
     health: null,
@@ -154,7 +177,7 @@ export const useConnection = create<ConnectionState>((set, get) => {
           try {
             daemon = await daemonStatus();
           } catch (e) {
-            set({ phase: 'offline', error: `Оболочка Desktop: ${String(e)}`, daemon: null });
+            set({ phase: 'offline', error: tr('shellError', { error: String(e) }), daemon: null });
             return;
           }
           set({ daemon });
@@ -165,7 +188,7 @@ export const useConnection = create<ConnectionState>((set, get) => {
               phase: 'offline',
               client: null,
               corsBlocked: false,
-              error: daemon.error ?? 'Демон не запущен.',
+              error: daemon.error ?? tr('notRunning'),
             });
           }
         } else {
@@ -188,7 +211,7 @@ export const useConnection = create<ConnectionState>((set, get) => {
           set({
             phase: 'offline',
             client: null,
-            error: daemon.error ?? 'Не удалось запустить демон.',
+            error: daemon.error ?? tr('startFailed'),
           });
         }
       } catch (e) {
@@ -209,7 +232,7 @@ export const useConnection = create<ConnectionState>((set, get) => {
           health: null,
           ready: null,
           phase: daemon.status === 'running' ? get().phase : 'offline',
-          error: daemon.error ?? (daemon.status === 'running' ? null : 'Демон остановлен.'),
+          error: daemon.error ?? (daemon.status === 'running' ? null : tr('stopped')),
         });
       } catch (e) {
         set({ error: String(e) });
@@ -231,7 +254,14 @@ export const useConnection = create<ConnectionState>((set, get) => {
     setBrowserUrl(url) {
       const u = url.trim().replace(/\/+$/, '');
       writeJson(URL_KEY, u);
-      set({ baseUrl: u });
+      set({ baseUrl: u, mode: browserMode(u) });
+      void get().connect();
+    },
+
+    resetBrowserUrl() {
+      removeKey(URL_KEY);
+      const u = browserUrl(null);
+      set({ baseUrl: u, mode: browserMode(u) });
       void get().connect();
     },
 

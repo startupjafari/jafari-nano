@@ -231,3 +231,22 @@ describe('design system', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+/* ── Three languages (DESIGN_RULES.md D5, §12 п. 12) ─────────────────────────────────────── */
+
+describe('i18n', () => {
+  it('user-visible text lives in messages.ts: no Cyrillic in code outside the dictionaries', () => {
+    // Comments (Russian, like the rest of the kit's documentation) are stripped by `code()`,
+    // JSX comments included. `shared/lib/i18n.ts` holds the kit dictionaries.
+    const dictionaries = (p: string) => p.endsWith('/messages.ts') || p === './shared/lib/i18n.ts';
+    const offenders = files
+      .filter(([p]) => !dictionaries(p))
+      .flatMap(([p, src]) =>
+        code(src.replace(/\{\/\*[\s\S]*?\*\/\}/g, ''))
+          .split('\n')
+          .filter((line) => /[А-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі]/.test(line))
+          .map((line) => `${p}: ${line.trim().slice(0, 80)}`),
+      );
+    expect(offenders).toEqual([]);
+  });
+});

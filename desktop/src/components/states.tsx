@@ -2,12 +2,14 @@ import type { ReactNode } from 'react';
 import { CircleOff, RefreshCw, TriangleAlert } from 'lucide-react';
 
 import { NanoApiError, describeError } from '../api/errors';
+import { useT } from '../shared/lib/i18n';
 import { cn } from '../shared/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '../shared/ui/alert';
 import { Button } from '../shared/ui/button';
 import { EmptyState } from '../shared/ui/empty-state';
 import { ErrorState as KitErrorState } from '../shared/ui/error-state';
 import { Skeleton } from '../shared/ui/skeleton';
+import { componentMessages } from './messages';
 
 /*
  * Асинхронная область Desktop (StudentHub DESIGN_SYSTEM §10.4) поверх кита: loading —
@@ -23,8 +25,9 @@ import { Skeleton } from '../shared/ui/skeleton';
  * скелетон этой формы сам: `Skeleton fill`, `TableSkeletonRows` (§10.4).
  */
 export function LoadingBlock({ lines = 3, className }: { lines?: number; className?: string }) {
+  const t = useT(componentMessages);
   return (
-    <div className={cn('flex flex-col gap-2', className)} role="status" aria-label="Загрузка">
+    <div className={cn('flex flex-col gap-2', className)} role="status" aria-label={t('loading')}>
       {Array.from({ length: lines }, (_, i) => (
         <Skeleton key={i} className={cn('h-4', i === lines - 1 ? 'w-2/3' : 'w-full')} />
       ))}
@@ -48,6 +51,7 @@ export function ErrorState({
   compact?: boolean;
   className?: string;
 }) {
+  const t = useT(componentMessages);
   const code = error instanceof NanoApiError ? error.code : null;
   if (compact) {
     return (
@@ -58,13 +62,13 @@ export function ErrorState({
           <AlertDescription>
             {code && (
               <span className="font-mono text-xs" data-selectable>
-                код: {code}
+                {t('code', { code })}
               </span>
             )}
             {onRetry && (
               <Button size="sm" variant="outline" onClick={onRetry}>
                 <RefreshCw aria-hidden />
-                Повторить
+                {t('retry')}
               </Button>
             )}
           </AlertDescription>
@@ -102,6 +106,7 @@ export function Unavailable({
   cli?: string;
   className?: string;
 }) {
+  const t = useT(componentMessages);
   const hasDetails = (endpoints && endpoints.length > 0) || cli;
   return (
     <div data-unavailable="" className={cn('flex min-h-0 flex-1 flex-col', className)}>
@@ -115,7 +120,7 @@ export function Unavailable({
             <div className="flex max-w-lg flex-col gap-1 text-xs text-muted-foreground">
               {endpoints && endpoints.length > 0 && (
                 <p>
-                  Нужно в API:{' '}
+                  {t('needInApi')}{' '}
                   {endpoints.map((e, i) => (
                     <span key={e}>
                       {i > 0 && ', '}
@@ -128,7 +133,7 @@ export function Unavailable({
               )}
               {cli && (
                 <p>
-                  Сейчас:{' '}
+                  {t('now')}{' '}
                   <code className="font-mono text-foreground" data-selectable>
                     {cli}
                   </code>
@@ -162,12 +167,13 @@ export function QueryView<T>({
   skeleton?: ReactNode;
   children: (data: T) => ReactNode;
 }) {
+  const t = useT(componentMessages);
   if (state.error && state.data === undefined) {
     return <ErrorState error={state.error} onRetry={state.refetch} />;
   }
   if (state.loading || state.data === undefined) {
     return skeleton ? (
-      <div role="status" aria-label="Загрузка" className="contents">
+      <div role="status" aria-label={t('loading')} className="contents">
         {skeleton}
       </div>
     ) : (

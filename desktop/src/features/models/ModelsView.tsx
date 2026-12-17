@@ -1,16 +1,32 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { Download, FolderInput, Info, Layers, Power, PowerOff, Trash2 } from 'lucide-react';
+import {
+  Copy,
+  Download,
+  FolderInput,
+  FolderOutput,
+  Info,
+  Layers,
+  MoreHorizontal,
+  MoveRight,
+  Pencil,
+  Power,
+  PowerOff,
+  Trash2,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
+import type { Job } from '../../api/types';
 import type { AddModelRequest, ModelStatus, NeuralTier } from '../../api/types';
 import { JobCard, useJobRunner } from '../../components/JobCard';
 import { Page } from '../../components/Page';
+import { ServerPathField } from '../../components/ServerPath';
 import { useApiErrorToast } from '../../components/errors';
 import { QueryView } from '../../components/states';
 import { useJobErrorToast } from '../../components/useJobErrorToast';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
 import { bytes, modelStateLabel, num } from '../../lib/format';
+import { useT, type Translate } from '../../shared/lib/i18n';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -24,7 +40,13 @@ import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
 import { Checkbox } from '../../shared/ui/checkbox';
 import { useConfirm } from '../../shared/ui/confirm-dialog';
-import { FieldError } from '../../shared/ui/field-error';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../../shared/ui/dropdown-menu';
 import { Input } from '../../shared/ui/input';
 import { Label } from '../../shared/ui/label';
 import { Modal } from '../../shared/ui/modal';
@@ -47,7 +69,19 @@ import {
   TableText,
 } from '../../shared/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
+import { FormatCell } from './FormatBadges';
+import { ModelActionDialog, type ModelAction } from './ModelActions';
 import { ModelDetailDialog } from './ModelDetailDialog';
+import {
+  isAbsoluteServerPath,
+  isEndpoint,
+  isRuntimePending,
+  ownsWeights,
+  stateDetail,
+} from './library';
+import { modelsMessages } from './messages';
+
+type T = Translate<typeof modelsMessages.ru>;
 
 function stateVariant(state: string) {
   switch (state) {
@@ -64,11 +98,6 @@ function stateVariant(state: string) {
     default:
       return 'secondary' as const;
   }
-}
-
-/** Weight files Nano copied/linked/moved itself: removing the model may delete them too. */
-function ownsWeights(m: ModelStatus): boolean {
-  return ['copied', 'hardlinked', 'moved'].includes(m.record.install);
 }
 
 /** An icon button with its name in a tooltip (DESIGN_RULES §6.1: icon button + Tooltip). */
@@ -94,20 +123,21 @@ function IconAction({
 
 /** Registry table frame: the header stays on screen while the rows load (§10.7 p. 7). */
 function RegistryTable({ children }: { children: ReactNode }) {
+  const t = useT(modelsMessages);
   return (
-    <Table fixed cols={['25%', '12%', '10%', '14%', '10%', '13%', '16%']}>
+    <Table fixed cols={['22%', '14%', '14%', '10%', '14%', '12%', '14%']}>
       <TableHeader>
         <TableRow>
-          <TableHead className="truncate">Модель</TableHead>
-          <TableHead className="truncate">Архитектура</TableHead>
-          <TableHead className="truncate">Квант.</TableHead>
+          <TableHead className="truncate">{t('col.model')}</TableHead>
+          <TableHead className="truncate">{t('col.format')}</TableHead>
+          <TableHead className="truncate">{t('col.arch')}</TableHead>
+          <TableHead className="truncate">{t('col.quant')}</TableHead>
           <TableHead numeric className="truncate">
-            Размер
+            {t('col.size')}
           </TableHead>
-          <TableHead className="truncate">Уровень</TableHead>
-          <TableHead className="truncate">Состояние</TableHead>
+          <TableHead className="truncate">{t('col.state')}</TableHead>
           <TableHead>
-            <span className="sr-only">Действия</span>
+            <span className="sr-only">{t('col.actions')}</span>
           </TableHead>
         </TableRow>
       </TableHeader>
@@ -116,7 +146,25 @@ function RegistryTable({ children }: { children: ReactNode }) {
   );
 }
 
+function jobDoneText(t: T, job: Job): string {
+  switch (job.kind) {
+    case 'model_add':
+      return t('done.add');
+    case 'model_load':
+      return t('done.load');
+    case 'model_clone':
+      return t('done.clone');
+    case 'model_move':
+      return t('done.move');
+    case 'model_export':
+      return t('done.export');
+    default:
+      return t('done.job');
+  }
+}
+
 export function ModelsView() {
+  const t = useT(modelsMessages);
   const client = useConnection((s) => s.client);
   const confirm = useConfirm();
   const { show: showUnloadError } = useApiErrorToast('model-unload');
@@ -124,14 +172,14 @@ export function ModelsView() {
   const models = useApi((c, signal) => c.models({ signal }), [], { intervalMs: 10_000 });
   const system = useApi((c, signal) => c.system({ signal }), []);
   const runner = useJobRunner((job) => {
-    if (job.state === 'succeeded')
-      toast.success(job.kind === 'model_add' ? 'Модель добавлена' : 'Модель загружена');
+    if (job.state === 'succeeded') toast.success(jobDoneText(t, job));
     models.refetch();
   });
   useJobErrorToast('models-job', runner.error);
   const [adding, setAdding] = useState(false);
   const [detail, setDetail] = useState<string | null>(null);
   const [removing, setRemoving] = useState<ModelStatus | null>(null);
+  const [action, setAction] = useState<{ kind: ModelAction; model: ModelStatus } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   async function unload(id: string) {
@@ -139,7 +187,7 @@ export function ModelsView() {
     setBusyId(id);
     try {
       await client.unloadModel(id);
-      toast.success(`Модель ${id} выгружена`);
+      toast.success(t('unloaded', { id }));
       models.refetch();
     } catch (e) {
       showUnloadError(e);
@@ -153,7 +201,9 @@ export function ModelsView() {
     if (!client) return false;
     try {
       const r = await client.removeModel(id, deleteFile);
-      toast.success(`Модель ${r.removed} удалена${r.was_loaded ? ' (была загружена)' : ''}`);
+      toast.success(
+        r.was_loaded ? t('removedLoaded', { id: r.removed }) : t('removed', { id: r.removed }),
+      );
       models.refetch();
       return true;
     } catch (e) {
@@ -168,10 +218,9 @@ export function ModelsView() {
     if (ownsWeights(m)) return setRemoving(m);
     const id = m.record.spec.id;
     const ok = await confirm({
-      title: `Удалить модель ${id}?`,
-      description:
-        'Демон выгрузит её (если загружена) и уберёт из реестра. Файл весов останется на месте.',
-      confirmLabel: 'Удалить',
+      title: t('remove.title', { id }),
+      description: t('remove.keepFile'),
+      confirmLabel: t('remove.ok'),
       destructive: true,
     });
     if (ok) await remove(id, false);
@@ -179,21 +228,19 @@ export function ModelsView() {
 
   // The table reaches the panel's edges; the empty and error states keep the panel padding.
   const bare = models.data ? models.data.length > 0 : !models.error;
+  const importButton = (variant: 'default' | 'outline') => (
+    <Button size="md" variant={variant} onClick={() => setAdding(true)} disabled={!client}>
+      <FolderInput aria-hidden />
+      {t('import.button')}
+    </Button>
+  );
 
   return (
-    <Page
-      id="models"
-      actions={
-        <Button size="md" onClick={() => setAdding(true)} disabled={!client}>
-          <FolderInput aria-hidden />
-          Импорт GGUF
-        </Button>
-      }
-    >
+    <Page id="models" actions={importButton('default')}>
       {runner.job && <JobCard job={runner.job} onCancel={() => void runner.cancel()} />}
       <SectionPanel
-        title="Реестр моделей"
-        subtitle="Модели, известные демону. Загружает в память только демон; Desktop лишь просит его об этом."
+        title={t('registry.title')}
+        subtitle={t('registry.subtitle')}
         bodyClassName={bare ? 'p-0' : 'flex flex-col'}
       >
         <QueryView
@@ -206,15 +253,9 @@ export function ModelsView() {
           }
           empty={{
             icon: <Layers className="size-6" aria-hidden />,
-            title: 'Моделей нет',
-            description:
-              'Импортируйте GGUF из каталога моделей демона или выполните в терминале: jafari-nano models add <путь>.',
-            action: (
-              <Button size="md" variant="outline" onClick={() => setAdding(true)}>
-                <FolderInput aria-hidden />
-                Импорт GGUF
-              </Button>
-            ),
+            title: t('empty.title'),
+            description: t('empty.description', { cmd: 'jafari-nano models add <path>' }),
+            action: importButton('outline'),
           }}
         >
           {(list) => (
@@ -223,10 +264,12 @@ export function ModelsView() {
                 const sp = m.record.spec;
                 const st = m.state.state;
                 const loaded = st === 'loaded' || st === 'busy';
-                const stateDetail = typeof m.state.detail === 'string' ? m.state.detail : null;
+                const detailText = stateDetail(m.state);
                 const badge = <Badge variant={stateVariant(st)}>{modelStateLabel(st)}</Badge>;
+                const pending = isRuntimePending(m);
+                const files = !isEndpoint(m);
                 return (
-                  <TableRow key={sp.id}>
+                  <TableRow key={sp.id} data-model={sp.id}>
                     <TableCell data-selectable>
                       <TableText value={sp.id} className="font-medium" />
                       {sp.display_name && sp.display_name !== sp.id && (
@@ -237,27 +280,24 @@ export function ModelsView() {
                       )}
                     </TableCell>
                     <TableCell>
+                      <FormatCell m={m} />
+                    </TableCell>
+                    <TableCell>
                       <TableText value={sp.architecture} />
                     </TableCell>
                     <TableCell>
                       <TableText value={sp.quantization} />
                     </TableCell>
                     <TableCell className="text-right tabular-nums">
-                      <span className="block truncate">
-                        {bytes(sp.size_bytes)}
-                        {sp.parameters ? (
-                          <span className="text-xs text-muted-foreground">
-                            {' '}
-                            · {num(sp.parameters / 1e9, 1)}B
-                          </span>
-                        ) : null}
-                      </span>
+                      <span className="block truncate">{bytes(sp.size_bytes)}</span>
+                      {sp.parameters ? (
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {t('paramsB', { value: num(sp.parameters / 1e9, 1) })}
+                        </span>
+                      ) : null}
                     </TableCell>
                     <TableCell>
-                      <TableText value={sp.tier} />
-                    </TableCell>
-                    <TableCell>
-                      {stateDetail ? (
+                      {detailText ? (
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <span
@@ -267,7 +307,7 @@ export function ModelsView() {
                               {badge}
                             </span>
                           </TooltipTrigger>
-                          <TooltipContent>{stateDetail}</TooltipContent>
+                          <TooltipContent>{detailText}</TooltipContent>
                         </Tooltip>
                       ) : (
                         badge
@@ -275,29 +315,87 @@ export function ModelsView() {
                     </TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">
-                        <IconAction label={`Подробнее о ${sp.id}`} onClick={() => setDetail(sp.id)}>
+                        <IconAction
+                          label={t('action.details', { id: sp.id })}
+                          onClick={() => setDetail(sp.id)}
+                        >
                           <Info aria-hidden />
                         </IconAction>
                         {loaded ? (
                           <IconAction
-                            label={`Выгрузить ${sp.id}`}
+                            label={t('action.unload', { id: sp.id })}
                             loading={busyId === sp.id}
                             onClick={() => void unload(sp.id)}
                           >
                             <PowerOff aria-hidden />
                           </IconAction>
-                        ) : (
+                        ) : pending ? null : (
                           <IconAction
-                            label={`Загрузить ${sp.id}`}
+                            label={t('action.load', { id: sp.id })}
                             disabled={runner.active}
                             onClick={() => client && void runner.run(() => client.loadModel(sp.id))}
                           >
                             <Power aria-hidden />
                           </IconAction>
                         )}
-                        <IconAction label={`Удалить ${sp.id}`} onClick={() => void askRemove(m)}>
-                          <Trash2 aria-hidden />
-                        </IconAction>
+                        <DropdownMenu>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <DropdownMenuTrigger asChild>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  icon
+                                  aria-label={t('action.more', { id: sp.id })}
+                                >
+                                  <MoreHorizontal aria-hidden />
+                                </Button>
+                              </DropdownMenuTrigger>
+                            </TooltipTrigger>
+                            <TooltipContent>{t('action.more', { id: sp.id })}</TooltipContent>
+                          </Tooltip>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onSelect={() => setAction({ kind: 'rename', model: m })}
+                            >
+                              <Pencil aria-hidden />
+                              {t('rename.menu')}
+                            </DropdownMenuItem>
+                            {files && (
+                              <>
+                                <DropdownMenuItem
+                                  disabled={runner.active}
+                                  onSelect={() => setAction({ kind: 'clone', model: m })}
+                                >
+                                  <Copy aria-hidden />
+                                  {t('clone.menu')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  disabled={runner.active}
+                                  onSelect={() => setAction({ kind: 'move', model: m })}
+                                >
+                                  <MoveRight aria-hidden />
+                                  {t('move.menu')}
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  disabled={runner.active}
+                                  onSelect={() => setAction({ kind: 'export', model: m })}
+                                >
+                                  <FolderOutput aria-hidden />
+                                  {t('export.menu')}
+                                </DropdownMenuItem>
+                              </>
+                            )}
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onSelect={() => void askRemove(m)}
+                            >
+                              <Trash2 aria-hidden />
+                              {t('remove.menu')}
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
                     </TableCell>
                   </TableRow>
@@ -320,6 +418,22 @@ export function ModelsView() {
         />
       )}
       {detail !== null && <ModelDetailDialog id={detail} onClose={() => setDetail(null)} />}
+      {action && (
+        <ModelActionDialog
+          kind={action.kind}
+          model={action.model}
+          busy={runner.active}
+          onClose={() => setAction(null)}
+          onRenamed={() => {
+            setAction(null);
+            models.refetch();
+          }}
+          onStart={(start) => {
+            setAction(null);
+            void runner.run(start);
+          }}
+        />
+      )}
       {removing && (
         <RemoveModelDialog
           id={removing.record.spec.id}
@@ -333,12 +447,7 @@ export function ModelsView() {
   );
 }
 
-const TIERS: { value: NeuralTier | 'none'; label: string }[] = [
-  { value: 'none', label: 'по метаданным' },
-  { value: 'small', label: 'small (≤ 0.8B, Fast)' },
-  { value: 'standard', label: 'standard (0.8–2B)' },
-  { value: 'deep', label: 'deep (крупнейшая, Deep)' },
-];
+const TIERS: (NeuralTier | 'none')[] = ['none', 'small', 'standard', 'deep'];
 
 function AddModelDialog({
   onClose,
@@ -352,6 +461,7 @@ function AddModelDialog({
   /** Another daemon job of this screen is still running. */
   busy: boolean;
 }) {
+  const t = useT(modelsMessages);
   const [path, setPath] = useState('');
   const [id, setId] = useState('');
   const [name, setName] = useState('');
@@ -359,11 +469,17 @@ function AddModelDialog({
   const [mode, setMode] = useState<NonNullable<AddModelRequest['mode']>>('in_place');
   const [tier, setTier] = useState<NeuralTier | 'none'>('none');
   const [submitted, setSubmitted] = useState(false);
-  const pathError = path.trim().toLowerCase().endsWith('.gguf') ? null : 'Нужен путь к файлу .gguf';
+  // The daemon detects the format (`ModelSet::detect`: GGUF file, safetensors directory,
+  // `.jng` set) and checks the allowed directories; the UI only rejects what never works.
+  const pathError = !path.trim()
+    ? t('import.pathRequired')
+    : !isAbsoluteServerPath(path)
+      ? t('import.pathAbsolute')
+      : null;
   const showPathError = submitted ? pathError : null;
 
   return (
-    <Modal size="lg" title="Импорт локальной GGUF-модели" onClose={onClose}>
+    <Modal size="lg" title={t('import.title')} onClose={onClose}>
       <form
         className="flex flex-col gap-4"
         noValidate
@@ -382,81 +498,64 @@ function AddModelDialog({
         }}
       >
         <p className="text-sm text-muted-foreground">
-          Путь на машине демона внутри каталога моделей
-          {dataDir ? (
-            <>
-              {' '}
-              (по умолчанию{' '}
-              <code className="font-mono text-xs" data-selectable>
-                {dataDir}/models
-              </code>
-              )
-            </>
-          ) : null}
-          . Файлы вне него API не принимает: их импортирует CLI —{' '}
-          <code className="font-mono text-xs" data-selectable>
-            jafari-nano models add &lt;путь&gt;
-          </code>
-          . Хэширование крупного файла занимает секунды — это задача с прогрессом.
+          {dataDir ? t('import.introDir', { dir: `${dataDir}/models` }) : t('import.intro')}{' '}
+          {t('import.cli', { cmd: 'jafari-nano models add <path>' })}
         </p>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="m-path">Путь к .gguf</Label>
-          <Input
-            id="m-path"
-            value={path}
-            onChange={(e) => setPath(e.target.value)}
-            spellCheck={false}
-            placeholder="/…/models/qwen.gguf"
-            aria-invalid={showPathError ? true : undefined}
-          />
-          <FieldError>{showPathError}</FieldError>
-        </div>
+        <ServerPathField
+          id="m-path"
+          label={t('import.path')}
+          value={path}
+          onChange={setPath}
+          placeholder="/srv/nano/models/qwen.gguf"
+          error={showPathError}
+          hint={t('import.pathHint')}
+        />
         <div className="grid grid-cols-2 gap-4">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="m-id">Идентификатор</Label>
+            <Label htmlFor="m-id">{t('import.id')}</Label>
             <Input
               id="m-id"
               value={id}
               onChange={(e) => setId(e.target.value)}
-              placeholder="из имени файла"
+              placeholder={t('import.idPlaceholder')}
               spellCheck={false}
             />
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="m-name">Название</Label>
+            <Label htmlFor="m-name">{t('import.name')}</Label>
             <Input
               id="m-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="необязательно"
+              placeholder={t('optional')}
             />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-4">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="m-mode">Способ</Label>
+            <Label htmlFor="m-mode">{t('import.mode')}</Label>
             <Select value={mode} onValueChange={(v) => setMode(v as typeof mode)}>
               <SelectTrigger id="m-mode">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="in_place">на месте</SelectItem>
-                <SelectItem value="copy">копировать</SelectItem>
-                <SelectItem value="hardlink">жёсткая ссылка</SelectItem>
-                <SelectItem value="move">переместить</SelectItem>
+                <SelectItem value="in_place">{t('import.mode.in_place')}</SelectItem>
+                <SelectItem value="copy">{t('import.mode.copy')}</SelectItem>
+                <SelectItem value="hardlink">{t('import.mode.hardlink')}</SelectItem>
+                <SelectItem value="move">{t('import.mode.move')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="m-tier">Уровень</Label>
+            <Label htmlFor="m-tier">{t('import.tier')}</Label>
             <Select value={tier} onValueChange={(v) => setTier(v as typeof tier)}>
               <SelectTrigger id="m-tier">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {TIERS.map((t) => (
-                  <SelectItem key={t.value} value={t.value}>
-                    {t.label}
+                {TIERS.map((v) => (
+                  <SelectItem key={v} value={v}>
+                    {t(`import.tier.${v}`)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -464,28 +563,24 @@ function AddModelDialog({
           </div>
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="m-sha">SHA-256 (проверка)</Label>
+          <Label htmlFor="m-sha">{t('import.sha')}</Label>
           <Input
             id="m-sha"
             value={sha}
             onChange={(e) => setSha(e.target.value)}
-            placeholder="необязательно"
+            placeholder={t('optional')}
             spellCheck={false}
             className="font-mono"
           />
         </div>
-        {busy && (
-          <p className="text-xs text-muted-foreground">
-            Идёт другая задача этого раздела — импорт станет доступен, когда она завершится.
-          </p>
-        )}
+        {busy && <p className="text-xs text-muted-foreground">{t('import.busy')}</p>}
         <div className="flex items-center justify-between gap-2">
           <Button type="button" variant="outline" onClick={onClose}>
-            Отмена
+            {t('cancel')}
           </Button>
           <Button type="submit" disabled={busy}>
             <Download aria-hidden />
-            Импортировать
+            {t('import.submit')}
           </Button>
         </div>
       </form>
@@ -494,8 +589,8 @@ function AddModelDialog({
 }
 
 /**
- * Removing a model whose weight file Nano owns: the confirmation carries a control (delete
- * the file too?), which `useConfirm` cannot hold — the kit `AlertDialog`.
+ * Removing a model whose weight files Nano owns: the confirmation carries a control (delete
+ * the files too?), which `useConfirm` cannot hold — the kit `AlertDialog`.
  */
 function RemoveModelDialog({
   id,
@@ -506,17 +601,15 @@ function RemoveModelDialog({
   onClose: () => void;
   onConfirm: (deleteFile: boolean) => Promise<void>;
 }) {
+  const t = useT(modelsMessages);
   const [deleteFile, setDeleteFile] = useState(false);
   const [busy, setBusy] = useState(false);
   return (
     <AlertDialog open onOpenChange={(o) => !o && onClose()}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Удалить модель {id}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Демон выгрузит её (если загружена) и уберёт из реестра. Файл весов принадлежит Nano и
-            может быть удалён.
-          </AlertDialogDescription>
+          <AlertDialogTitle>{t('remove.title', { id })}</AlertDialogTitle>
+          <AlertDialogDescription>{t('remove.owned')}</AlertDialogDescription>
         </AlertDialogHeader>
         <div className="flex items-center gap-2">
           <Checkbox
@@ -524,10 +617,10 @@ function RemoveModelDialog({
             checked={deleteFile}
             onCheckedChange={(v) => setDeleteFile(v === true)}
           />
-          <Label htmlFor="m-delete-file">Удалить и файл весов</Label>
+          <Label htmlFor="m-delete-file">{t('remove.deleteFile')}</Label>
         </div>
         <AlertDialogFooter>
-          <AlertDialogCancel>Отмена</AlertDialogCancel>
+          <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
           <Button
             variant="destructive"
             loading={busy}
@@ -540,7 +633,7 @@ function RemoveModelDialog({
               }
             }}
           >
-            Удалить
+            {t('remove.ok')}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

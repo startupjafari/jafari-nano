@@ -1,5 +1,7 @@
+import { translator } from '../shared/lib/i18n';
 import type { NanoClient } from './client';
 import { NanoApiError } from './errors';
+import { apiMessages } from './messages';
 import { isFinalJob, type Job } from './types';
 
 /**
@@ -30,25 +32,15 @@ export async function waitForJob(
   return job;
 }
 
-const KIND_LABELS: Record<string, string> = {
-  benchmark_run: 'Бенчмарк',
-  knowledge_ingest: 'Индексация документов',
-  model_add: 'Импорт модели',
-  model_load: 'Загрузка модели',
-};
+const t = translator;
 
+/** Human name of a job kind; an unknown kind is shown as is. */
 export function jobKindLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? kind;
+  const key = `job.${kind}` as keyof typeof apiMessages.ru;
+  return key in apiMessages.ru ? t(apiMessages)(key) : kind;
 }
 
-const STATE_LABELS: Record<string, string> = {
-  queued: 'в очереди',
-  running: 'выполняется',
-  succeeded: 'готово',
-  failed: 'ошибка',
-  cancelled: 'отменено',
-};
-
 export function jobStateLabel(state: string): string {
-  return STATE_LABELS[state] ?? state;
+  const key = `state.${state}` as keyof typeof apiMessages.ru;
+  return key in apiMessages.ru ? t(apiMessages)(key) : state;
 }
