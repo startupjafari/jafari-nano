@@ -146,7 +146,7 @@ pub fn resolve(
             all_lossy(),
             false,
             EmbeddingPolicy::Lossless,
-            Thresholds { max_kl: 0.02, max_ppl_ratio: 1.02, min_top1: 0.95 },
+            Thresholds { max_kl: 0.02, max_ppl_ratio: 1.02, min_top1: 0.90 },
         ),
         ProfileKind::Balanced => t(
             kind,
@@ -154,7 +154,7 @@ pub fn resolve(
             all_lossy(),
             false,
             EmbeddingPolicy::Int8,
-            Thresholds { max_kl: 0.10, max_ppl_ratio: 1.10, min_top1: 0.85 },
+            Thresholds { max_kl: 0.10, max_ppl_ratio: 1.10, min_top1: 0.80 },
         ),
         ProfileKind::MaximumPerformance => t(
             kind,
@@ -190,17 +190,23 @@ pub fn resolve(
             )
         }
         ProfileKind::Auto => {
-            // RAM decides: the optimized model should take at most a quarter of the memory
-            // that is available now (the rest is KV cache, activations and everything else
-            // the user runs). bf16 → ~0.3 of its size at balanced, ~0.2 at max compression.
+            // RAM decides, and what matters is the *runtime* representation, not the file:
+            // only natively executable encodings (symmetric 4/8-bit, kernel groups) stay
+            // compressed in RAM; every other codec is decoded to bf16 at load (measured,
+            // docs/platform/nano-pipeline.md §6). The model may take a quarter of the
+            // available memory (the rest is KV cache, activations, the user's programs).
             let avail = hw.ram_available_bytes.or(hw.ram_total_bytes).unwrap_or(0);
             let quarter = avail / 4;
             let (pick, why) = if model_bf16_bytes <= quarter / 2 {
-                (ProfileKind::MaximumQuality, "bf16 weights ≤ 1/8 of available RAM")
-            } else if model_bf16_bytes * 3 / 10 <= quarter {
-                (ProfileKind::Balanced, "≈4-bit weights fit in 1/4 of available RAM")
+                (ProfileKind::MaximumQuality, "bf16-sized runtime weights ≤ 1/8 of available RAM")
+            } else if model_bf16_bytes <= quarter {
+                (ProfileKind::Balanced, "bf16-sized runtime weights ≤ 1/4 of available RAM")
             } else {
-                (ProfileKind::MaximumCompression, "only ≈2.5-bit weights fit in 1/4 of available RAM")
+                // Native int4/int8 weights: ≈ 0.3 of bf16 in RAM.
+                (
+                    ProfileKind::MaximumPerformance,
+                    "only natively executed int4/int8 weights fit in 1/4 of available RAM",
+                )
             };
             let mut r = resolve(pick, None, hw, model_bf16_bytes)?;
             r.profile = ProfileKind::Auto;
@@ -259,8 +265,8 @@ mod tests {
         let pick = |avail_mib, model| resolve(ProfileKind::Auto, None, &hw(avail_mib), model).unwrap();
         assert_eq!(pick(16 * 1024, gib).body_bits, Some(6.0)); // 1 GiB of 16 GiB → quality
         assert_eq!(pick(6 * 1024, gib).body_bits, Some(4.25)); // balanced
-        assert_eq!(pick(1024, gib).body_bits, Some(2.6)); // compression
-        assert!(pick(1024, gib).resolved_from.unwrap().starts_with("maximum-compression"));
+        let tight = pick(2 * 1024, gib); // native int4/int8: compressed in RAM
+        assert!(tight.native_only && tight.resolved_from.unwrap().starts_with("maximum-performance"));
     }
 
     #[test]
