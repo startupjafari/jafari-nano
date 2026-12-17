@@ -87,7 +87,13 @@ impl LocalSource {
             let size = std::fs::metadata(&canon)?.len();
             (parent, vec![(name, size)])
         };
-        if !canon.is_dir() {
+        if canon.is_dir() {
+            // The id is an OS path; `ModelDetails::new` splits on '/', which on Windows
+            // (`\\?\C:\…\model`) would leave the whole path as the name.
+            if let Some(n) = canon.file_name() {
+                d.name = n.to_string_lossy().into_owned();
+            }
+        } else {
             d.name = entries[0].0.clone();
         }
         let mut newest: Option<SystemTime> = None;
