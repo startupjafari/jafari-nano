@@ -5,11 +5,13 @@
 //! Streamable HTTP endpoint (`POST /mcp`) through nano-client, so tools run in the daemon
 //! with its configuration, its loaded models and its API-key rules (`JAFARI_NANO_URL`,
 //! `JAFARI_NANO_API_KEY` as for every client command). stdout carries only protocol
-//! messages; diagnostics go to stderr. When the daemon restarts, the bridge opens a new
-//! session with the client's original `initialize` and retries once.
+//! messages; diagnostics go to stderr in the user's language (`i18n::catalog::mcp`).
+//! When the daemon restarts, the bridge opens a new session with the client's original
+//! `initialize` and retries once.
 
 use crate::context::Context;
 use crate::daemon;
+use crate::i18n::catalog::mcp as m;
 use crate::output::Report;
 use async_trait::async_trait;
 use nano_client::NanoClient;
@@ -19,52 +21,6 @@ use nano_mcp::jsonrpc::{self, RpcError};
 use nano_mcp::stdio::{self, Upstream};
 use serde_json::{Value, json};
 use std::io::Write;
-
-/// Diagnostics on stderr in the user's language (`JAFARI_NANO_LANG`, else `LANG`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Lang {
-    Kk,
-    Ru,
-    En,
-}
-
-fn lang() -> Lang {
-    let v = std::env::var("JAFARI_NANO_LANG").or_else(|_| std::env::var("LANG")).unwrap_or_default().to_lowercase();
-    if v.starts_with("kk") {
-        Lang::Kk
-    } else if v.starts_with("ru") {
-        Lang::Ru
-    } else {
-        Lang::En
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-enum Msg {
-    NoDaemon,
-    Serving,
-    Ended,
-}
-
-fn text(m: Msg, l: Lang) -> &'static str {
-    match (m, l) {
-        (Msg::NoDaemon, Lang::Kk) => {
-            "Jafari Nano демоны іске қосылмаған. Алдымен `jafari-nano serve` іске қосыңыз (немесе JAFARI_NANO_URL орнатыңыз)."
-        }
-        (Msg::NoDaemon, Lang::Ru) => {
-            "Демон Jafari Nano не запущен. Сначала запустите `jafari-nano serve` (или задайте JAFARI_NANO_URL)."
-        }
-        (Msg::NoDaemon, Lang::En) => {
-            "The Jafari Nano daemon is not running. Start `jafari-nano serve` first (or set JAFARI_NANO_URL)."
-        }
-        (Msg::Serving, Lang::Kk) => "MCP stdio арқылы жұмыс істейді, демон:",
-        (Msg::Serving, Lang::Ru) => "MCP работает через stdio, демон:",
-        (Msg::Serving, Lang::En) => "MCP over stdio, daemon:",
-        (Msg::Ended, Lang::Kk) => "MCP сеансы аяқталды",
-        (Msg::Ended, Lang::Ru) => "Сеанс MCP завершён",
-        (Msg::Ended, Lang::En) => "MCP session ended",
-    }
-}
 
 fn eprint(line: &str) {
     let _ = writeln!(std::io::stderr().lock(), "jafari-nano mcp: {line}");
@@ -161,26 +117,25 @@ impl Upstream for Bridge {
 
 pub fn run(ctx: &Context) -> NanoResult<Report> {
     let cfg = ctx.config()?.config.clone();
-    let l = lang();
     crate::rt::block_on(async move {
         let client = match daemon::connect(&cfg).await {
             Ok(Some((c, _))) => c,
             Ok(None) => {
-                eprint(text(Msg::NoDaemon, l));
+                eprint(&crate::tr!(m::NO_DAEMON));
                 return Ok(Report::empty().with_exit_code(7));
             }
             Err(e) => {
-                eprint(&format!("{} ({e})", text(Msg::NoDaemon, l)));
+                eprint(&crate::tr!(m::NO_DAEMON_DETAIL, error = e));
                 return Ok(Report::empty().with_exit_code(e.exit_code()));
             }
         };
-        eprint(&format!("{} {}", text(Msg::Serving, l), client.base_url()));
+        eprint(&crate::tr!(m::SERVING, address = client.base_url()));
         let mut bridge = Bridge { client, session: None, protocol: None, init: None };
         let res = stdio::serve(tokio::io::stdin(), tokio::io::stdout(), &mut bridge).await;
         if let Some(sid) = bridge.session.take() {
             let _ = bridge.client.mcp_delete(&sid).await;
         }
-        eprint(text(Msg::Ended, l));
+        eprint(&crate::tr!(m::ENDED));
         res.map(|_| Report::empty()).map_err(nano_core::NanoError::from)
     })?
 }
@@ -207,10 +162,5 @@ mod tests {
         assert_eq!(r["error"]["message"], "missing API key");
         let accepted = nano_client::McpReply { status: 202, session_id: None, body: None };
         assert!(as_response(None, &accepted).is_none());
-        for l in [Lang::Kk, Lang::Ru, Lang::En] {
-            for m in [Msg::NoDaemon, Msg::Serving, Msg::Ended] {
-                assert!(!text(m, l).is_empty());
-            }
-        }
     }
 }

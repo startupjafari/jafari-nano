@@ -183,6 +183,11 @@ help! {
         ru: "Работает ли демон для этого каталога данных? Адрес, время работы, загруженные модели",
         kk: "Осы деректер каталогы үшін демон жұмыс істеп тұр ма? Мекенжай, жұмыс уақыты, жадқа жүктелген модельдер",
     }
+    "mcp" {
+        en: "MCP server on stdin/stdout for AI clients (Claude Desktop, Claude Code, Cursor): a bridge to the running daemon's tools, model cards and agents",
+        ru: "MCP-сервер на stdin/stdout для ИИ-клиентов (Claude Desktop, Claude Code, Cursor): мост к инструментам, карточкам моделей и агентам запущенного демона",
+        kk: "ЖИ клиенттеріне арналған stdin/stdout арқылы MCP сервері (Claude Desktop, Claude Code, Cursor): іске қосылған демонның құралдарына, модель карточкаларына және агенттеріне көпір",
+    }
     "models" {
         en: "Model library: list, add, remove, inspect, load, unload, move, rename, clone, export",
         ru: "Библиотека моделей: список, добавление, удаление, просмотр, загрузка, выгрузка, перенос, переименование, копирование, экспорт",

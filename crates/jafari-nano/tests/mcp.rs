@@ -159,5 +159,5 @@ fn no_daemon_is_a_clear_error_on_stderr() {
     assert_eq!(out.status.code(), Some(7));
     assert!(out.stdout.is_empty(), "stdout is reserved for the protocol");
     let err = String::from_utf8_lossy(&out.stderr);
-    assert!(err.contains("jafari-nano serve") && err.contains("Демон"), "{err}");
+    assert!(err.contains("jafari-nano serve") && err.contains("демон Jafari Nano не запущен"), "{err}");
 }
