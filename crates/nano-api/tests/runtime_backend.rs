@@ -99,3 +99,34 @@ async fn safetensors_model_loads_chats_streams_and_unloads() {
     assert_eq!(detail["state"]["state"], "ready", "{detail}");
     h.shutdown().await;
 }
+
+/// A base model (no chat template, like SmolLM2-135M) answers `/v1/completions` through the
+/// engine: the runtime gets the raw prompt instead of chat messages it cannot render.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn base_model_without_chat_template_completes_through_the_engine() {
+    let h = Harness::start(Setup { orchestrator: true, ..Setup::default() }).await;
+    let c = h.client(None);
+    let models_dir = h.server.state().services.config.models_dir();
+    let dir = nano_infer::testing::tiny_runtime_model(
+        &models_dir.join("TinyBase"),
+        nano_infer::testing::TinyFamily::Llama,
+        9,
+    );
+    let tc = dir.join("tokenizer_config.json");
+    let mut cfg: Value = serde_json::from_slice(&std::fs::read(&tc).unwrap()).unwrap();
+    cfg.as_object_mut().unwrap().remove("chat_template");
+    std::fs::write(&tc, serde_json::to_vec(&cfg).unwrap()).unwrap();
+    let add =
+        nano_client::AddModel { path: dir.display().to_string(), id: Some("tiny-base".into()), ..Default::default() };
+    let j = c.add_model(&add).await.unwrap();
+    assert!(c.wait_job(&j.id, Duration::from_millis(20), Some(Duration::from_secs(30))).await.unwrap().succeeded());
+    let detail = c.model("tiny-base").await.unwrap();
+    assert_eq!(detail["record"]["spec"]["capabilities"], json!(["completion", "streaming", "tokenize"]), "{detail}");
+
+    let body = json!({ "model": "tiny-base", "prompt": "Once upon a time", "max_tokens": 6, "temperature": 0 });
+    let (s, r) = json_of(h.http().post(h.url("/v1/completions")).json(&body).send().await.unwrap()).await;
+    assert_eq!(s, 200, "{r}");
+    assert!(!r["choices"][0]["text"].as_str().unwrap().is_empty(), "{r}");
+    assert_eq!(r["nano"]["provenance"]["model"], "tiny-base", "{r}");
+    h.shutdown().await;
+}
