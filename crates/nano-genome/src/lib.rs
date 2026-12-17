@@ -33,6 +33,7 @@ pub mod rotate;
 pub mod scalar;
 pub mod sparse;
 pub mod spectral;
+pub mod vq;
 
 use nano_core::{NanoError, NanoResult};
 use serde::{Deserialize, Serialize};
@@ -175,6 +176,7 @@ pub fn decode(e: &Encoded, shared: &SharedStore) -> NanoResult<Vec<f32>> {
         lowrank::CODEC => lowrank::decode(e, shared)?,
         sparse::CODEC => sparse::decode(e)?,
         spectral::CODEC => spectral::decode(e)?,
+        vq::CODEC_VQ | vq::CODEC_PQ | vq::CODEC_RVQ | vq::CODEC_AQ => vq::decode(e, shared)?,
         other => return Err(NanoError::Unsupported(format!("JNG codec {other:?}"))),
     };
     if let Some(c) = &e.correction {
