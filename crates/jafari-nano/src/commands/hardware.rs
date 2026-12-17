@@ -20,6 +20,10 @@ struct Hardware<'a> {
 }
 
 pub fn run(ctx: &Context, args: &HardwareArgs) -> NanoResult<Report> {
+    if let Some(cmd) = &args.command {
+        let cfg = ctx.config()?.config.clone();
+        return super::platform::hardware(ctx, cmd, &cfg);
+    }
     if let Some(secs) = args.watch {
         return watch(ctx, Duration::from_secs(secs), args.count);
     }

@@ -26,7 +26,7 @@ fn render_list(models: &Value) -> String {
     let empty = Vec::new();
     let list = models["models"].as_array().unwrap_or(&empty);
     if list.is_empty() {
-        return "no models registered (jafari-nano models add <file.gguf>)".into();
+        return "no models registered (jafari-nano import <file.gguf | dir> or jafari-nano pull <model>)".into();
     }
     let mut out = format!("{:<32} {:<10} {:>10} {:<9} {}\n", "ID", "STATE", "SIZE", "TIER", "QUANT");
     for m in list {
@@ -102,6 +102,7 @@ fn add(ctx: &Context, a: &ModelsAddArgs) -> NanoResult<Report> {
         license: None,
         tier: a.tier.map(tier),
         restrict_sources: false,
+        ..Default::default()
     };
     let rec = mgr.registry().add_local(&a.path, &opts)?;
     let mut human = format!(
@@ -116,10 +117,21 @@ fn add(ctx: &Context, a: &ModelsAddArgs) -> NanoResult<Report> {
     Report::new(&rec, human)
 }
 
+/// `models add` / `import`.
+pub fn add_cmd(ctx: &Context, a: &ModelsAddArgs) -> NanoResult<Report> {
+    add(ctx, a)
+}
+
 pub fn run(ctx: &Context, cmd: &ModelsCommand) -> NanoResult<Report> {
     let cfg = ctx.config()?.config.clone();
     match cmd {
         ModelsCommand::Add(a) => add(ctx, a),
+        ModelsCommand::Files { .. }
+        | ModelsCommand::Provenance { .. }
+        | ModelsCommand::Rename { .. }
+        | ModelsCommand::Clone { .. }
+        | ModelsCommand::Move { .. }
+        | ModelsCommand::Export { .. } => super::platform::models(ctx, cmd),
         ModelsCommand::AcceptLicense { id } => {
             let mgr = local::registry_manager(&cfg)?;
             let id = ModelId::new(id.clone());
@@ -177,7 +189,7 @@ async fn remote(c: &nano_client::NanoClient, cmd: &ModelsCommand) -> NanoResult<
             let v = c.unload_model(id).await.map_err(from_client)?;
             Report::new(&v, format!("unloaded `{id}`"))
         }
-        ModelsCommand::Add(_) | ModelsCommand::AcceptLicense { .. } => unreachable_cmd(),
+        _ => unreachable_cmd(),
     }
 }
 
@@ -218,7 +230,7 @@ fn local_cmd(cfg: &nano_core::NanoConfig, cmd: &ModelsCommand) -> NanoResult<Rep
              would be unloaded when the command exits; `run`/`chat` load models on demand)"
                 .into(),
         )),
-        ModelsCommand::Add(_) | ModelsCommand::AcceptLicense { .. } => unreachable_cmd(),
+        _ => unreachable_cmd(),
     }
 }
 

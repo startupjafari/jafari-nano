@@ -10,6 +10,7 @@ pub mod hardware;
 pub mod info;
 pub mod knowledge;
 pub mod models;
+pub mod platform;
 pub mod serve;
 pub mod version;
 
@@ -29,6 +30,12 @@ pub fn run(ctx: &Context, command: &Command) -> NanoResult<Report> {
         Command::Stop(args) => serve::stop(ctx, args),
         Command::Status => serve::status(ctx),
         Command::Models(cmd) => models::run(ctx, cmd),
+        Command::Search(args) => platform::search(ctx, args),
+        Command::Pull(args) => platform::pull(ctx, args),
+        Command::Import(args) => models::add_cmd(ctx, args),
+        Command::Downloads(cmd) => platform::downloads(ctx, cmd),
+        Command::License(cmd) => platform::license(ctx, cmd),
+        Command::Genome(cmd) => platform::genome(ctx, cmd),
         Command::Runtimes(cmd) => models::runtimes(ctx, cmd),
         Command::Chat(args) => chat::chat(ctx, args),
         Command::Run(args) => chat::run(ctx, args),
