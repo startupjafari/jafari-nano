@@ -10,10 +10,10 @@ use nano_core::{
 };
 use nano_infer::contract::{ContractCase, run_backend_contract};
 use nano_infer::neural::{BACKEND_ID, NeuralRuntimeBackend, model_capabilities};
-use nano_infer::testing::{TinyFamily, test_limits, tiny_runtime_model};
+use nano_infer::testing::{TINY_VOCAB, TinyFamily, test_limits, tiny_runtime_model};
 use nano_infer::{FixedSnapshot, ImportOptions, ManagerConfig, ModelManager, ModelRegistry};
 use nano_jng::{ConvertOptions, safetensors_to_jng};
-use nano_tensor::{DType, SafetensorsModel, TensorInfo};
+use nano_tensor::{DType, SafetensorsModel, TensorInfo, TensorSource};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -246,6 +246,20 @@ async fn jng_sets_run_and_lossless_ones_match_the_source() {
     }
     let jng = tmp.path().join("rtn4.jng");
     convert(&dir, &jng, "rtn");
+    // Row blocks of a decoded codec come from one decode per tensor and equal the reader's.
+    let reader = std::sync::Arc::new(nano_jng::JngReader::open(&jng).unwrap());
+    let rows = nano_infer::neural::probe::JngRows::new(reader.clone());
+    let name = "model.embed_tokens.weight";
+    let full = reader.read_f32(name).unwrap();
+    let cols = full.len() / TINY_VOCAB;
+    let mut got = Vec::new();
+    for start in (0..TINY_VOCAB as u64).step_by(100) {
+        let n = (TINY_VOCAB as u64 - start).min(100);
+        got.extend(rows.read_rows_f32(name, start, n).unwrap());
+        assert_eq!(rows.holds_decoded(), start + n < TINY_VOCAB as u64, "released after the last block");
+    }
+    assert_eq!((got.len(), got == full), (TINY_VOCAB * cols, true));
+    assert!(rows.read_rows_f32(name, TINY_VOCAB as u64, 1).is_err());
     let s = spec(&jng, ModelFormat::Jng, "rtn4");
     let report = b.compatibility(&s, &test_limits(256), &ResourceSnapshot::default());
     assert!(report.warnings.iter().any(|w| w.contains("no memory saving")), "{:?}", report.warnings);

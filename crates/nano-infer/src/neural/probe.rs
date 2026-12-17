@@ -160,6 +160,11 @@ impl JngRows {
         Self { reader, last: std::sync::Mutex::new(None) }
     }
 
+    /// Whether a decoded tensor is held (it is released after its last row block).
+    pub fn holds_decoded(&self) -> bool {
+        self.last.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
+
     fn decoded(&self, name: &str) -> NanoResult<Arc<Vec<f32>>> {
         let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((n, v)) = last.as_ref()
@@ -197,7 +202,17 @@ impl TensorSource for JngRows {
         if b > v.len() as u64 || a > b {
             return Err(NanoError::InvalidInput(format!("rows {row_start}+{rows} out of range in {name}")));
         }
-        Ok(v[a as usize..b as usize].to_vec())
+        let out = v[a as usize..b as usize].to_vec();
+        if b == v.len() as u64 {
+            // The runtime reads a tensor's row blocks in order: after the last one the decoded
+            // copy is not needed (the model keeps its source for its whole life).
+            drop(v);
+            let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+            if last.as_ref().is_some_and(|(n, _)| n == name) {
+                *last = None;
+            }
+        }
+        Ok(out)
     }
 }
 

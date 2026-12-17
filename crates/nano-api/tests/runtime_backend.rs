@@ -63,7 +63,7 @@ async fn safetensors_model_loads_chats_streams_and_unloads() {
     assert_eq!(r["nano"]["provenance"]["model"], "tiny-chat", "{r}");
     assert!(r["usage"]["completion_tokens"].as_u64().unwrap() <= 12, "{r}");
 
-    // The same request streamed: SSE chunks concatenate to the same greedy answer.
+    // The same request streamed: SSE chunks concatenate to the same answer.
     let mut sbody = body.clone();
     sbody["stream"] = json!(true);
     let resp = h.http().post(h.url("/v1/chat/completions")).json(&sbody).send().await.unwrap();
@@ -81,7 +81,7 @@ async fn safetensors_model_loads_chats_streams_and_unloads() {
         }
     }
     assert!(chunks >= 2, "{payloads:?}");
-    assert_eq!(streamed, text, "stream = non-stream answer (greedy)");
+    assert_eq!(streamed, text, "stream = non-stream answer (the engine's chat sampling is seeded)");
 
     // Raw completion on the same instance.
     let body = json!({ "model": "tiny-chat", "prompt": "Once upon a time", "max_tokens": 6, "temperature": 0 });
