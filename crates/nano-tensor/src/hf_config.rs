@@ -45,9 +45,13 @@ pub struct HfConfig {
     pub raw: serde_json::Value,
 }
 
+/// `config.json` files above this size are refused (real ones are a few KiB; the
+/// largest multimodal configs stay under 1 MiB).
+pub const MAX_CONFIG_BYTES: u64 = 16 << 20;
+
 impl HfConfig {
     pub fn from_file(path: &Path) -> NanoResult<Self> {
-        let text = std::fs::read_to_string(path)?;
+        let text = crate::io::read_to_string_capped(path, MAX_CONFIG_BYTES)?;
         Self::from_json(&text).map_err(|e| NanoError::Integrity(format!("{}: {e}", path.display())))
     }
 
