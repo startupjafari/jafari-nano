@@ -641,6 +641,46 @@ impl VqMatrix {
         &self.books[at..at + self.d]
     }
 
+    /// Sub-vector dimension `d`.
+    pub fn dim(&self) -> usize {
+        self.d
+    }
+
+    /// Bits per index `k`.
+    pub fn bits(&self) -> u32 {
+        self.kc.trailing_zeros()
+    }
+
+    /// Codewords summed per vector `M`.
+    pub fn stages(&self) -> usize {
+        self.m
+    }
+
+    /// Column sub-spaces `P`.
+    pub fn subspaces(&self) -> usize {
+        self.p
+    }
+
+    pub fn scale_mode(&self) -> ScaleMode {
+        self.scale
+    }
+
+    /// Scales, row-major `rows × groups` (empty for [`ScaleMode::None`]); f32 values of the
+    /// stored f16.
+    pub fn scales(&self) -> &[f32] {
+        &self.scales
+    }
+
+    /// Codebooks, `P × M × 2^k × d`; f32 values of the stored f16.
+    pub fn books(&self) -> &[f32] {
+        &self.books
+    }
+
+    /// Codes, row-major `rows × blocks × M`.
+    pub fn codes(&self) -> &[u32] {
+        &self.codes
+    }
+
     /// Scale of element `(r, col)`.
     pub(crate) fn scale_at(&self, r: usize, col: usize) -> f32 {
         let ng = groups_per_row(self.scale, self.cols);

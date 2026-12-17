@@ -169,8 +169,25 @@ impl TensorSource for SafetensorsModel {
         to_f32_vec(t.dtype, &self.read_range(t, 0, t.byte_len)?)
     }
 
+    fn read_rows_bf16(&self, name: &str, row_start: u64, rows: u64) -> NanoResult<Option<Vec<u16>>> {
+        let t = self.require(name)?;
+        if t.dtype != DType::BF16 {
+            return Ok(None);
+        }
+        let bytes = self.read_rows_bytes(t, row_start, rows)?;
+        Ok(Some(bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect()))
+    }
+
     fn read_rows_f32(&self, name: &str, row_start: u64, rows: u64) -> NanoResult<Vec<f32>> {
         let t = self.require(name)?;
+        to_f32_vec(t.dtype, &self.read_rows_bytes(t, row_start, rows)?)
+    }
+}
+
+impl SafetensorsModel {
+    /// Raw bytes of rows `[row_start, row_start + rows)` of `t` viewed as `[shape[0], rest]`.
+    fn read_rows_bytes(&self, t: &TensorInfo, row_start: u64, rows: u64) -> NanoResult<Vec<u8>> {
+        let name = &t.name;
         let (total_rows, cols) = t.rows_cols();
         let end = row_start
             .checked_add(rows)
@@ -182,7 +199,7 @@ impl TensorSource for SafetensorsModel {
         let row_bytes = cols.checked_mul(t.dtype.size() as u64).ok_or_else(overflow)?;
         let offset = row_start.checked_mul(row_bytes).ok_or_else(overflow)?;
         let len = (end - row_start).checked_mul(row_bytes).ok_or_else(overflow)?;
-        to_f32_vec(t.dtype, &self.read_range(t, offset, len)?)
+        self.read_range(t, offset, len)
     }
 }
 
