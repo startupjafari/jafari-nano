@@ -10,6 +10,7 @@ import { daemonLog } from '../../daemon/bridge';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
 import { duration, num } from '../../lib/format';
+import { useT } from '../../shared/lib/i18n';
 import { cn } from '../../shared/lib/utils';
 import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
@@ -29,6 +30,7 @@ import {
   TableSkeletonRows,
   TableText,
 } from '../../shared/ui/table';
+import { apiViewMessages } from './messages';
 
 interface RouteTraffic {
   route: string;
@@ -63,6 +65,7 @@ function trafficByRoute(text: string): {
 
 export function ApiView() {
   const conn = useConnection();
+  const t = useT(apiViewMessages);
   const system = useApi((c, signal) => c.system({ signal }), [], { intervalMs: 10_000 });
   const traffic = useApi(async (c, signal) => trafficByRoute(await c.metricsText({ signal })), [], {
     intervalMs: 10_000,
@@ -80,8 +83,8 @@ export function ApiView() {
       <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
         <MetricTile
           icon={Server}
-          label="Сервер"
-          value={conn.phase === 'connected' ? 'Работает' : 'Нет связи'}
+          label={t('tile.server')}
+          value={conn.phase === 'connected' ? t('running') : t('offline')}
           valueTone={conn.phase === 'connected' ? 'text-success' : 'text-destructive'}
           hint={
             conn.health
@@ -92,48 +95,50 @@ export function ApiView() {
         />
         <MetricTile
           icon={Globe}
-          label="Адрес"
+          label={t('tile.address')}
           // Host in the value, port in the hint: «127.0.0.1:18690» does not fit a quarter tile.
           value={address.host}
           hint={
             sys
-              ? `порт ${address.port} · bind ${sys.api.bind}:${sys.api.port}`
-              : `порт ${address.port} · адрес подключения Desktop`
+              ? t('portBind', { port: address.port, bind: `${sys.api.bind}:${sys.api.port}` })
+              : conn.mode === 'web'
+                ? t('portWeb', { port: address.port })
+                : t('portDesktop', { port: address.port })
           }
           index={1}
         />
         <MetricTile
           icon={KeyRound}
-          label="Авторизация"
-          value={authRequired ? 'по ключу' : 'нет'}
+          label={t('tile.auth')}
+          value={authRequired ? t('byKey') : t('none')}
           valueTone={authRequired && !conn.apiKey ? 'text-warning' : undefined}
           hint={
-            authRequired
-              ? conn.apiKey
-                ? 'ключ введён (только в памяти)'
-                : 'нужен ключ — введите ниже'
-              : 'только localhost (127.0.0.1)'
+            authRequired ? (conn.apiKey ? t('keyEntered') : t('keyNeeded')) : t('localhostOnly')
           }
           index={2}
         />
         <MetricTile
           icon={AppWindow}
-          label="Демон запущен"
+          label={t('tile.started')}
           value={
             conn.mode === 'browser'
-              ? 'вне Desktop'
-              : conn.daemon?.owner === 'sidecar'
-                ? 'Desktop'
-                : conn.daemon?.owner === 'external'
-                  ? 'отдельно'
-                  : null
+              ? t('outsideDesktop')
+              : conn.mode === 'web'
+                ? t('thisServer')
+                : conn.daemon?.owner === 'sidecar'
+                  ? 'Desktop'
+                  : conn.daemon?.owner === 'external'
+                    ? t('startedSeparately')
+                    : null
           }
           hint={
             conn.mode === 'browser'
-              ? 'браузерный режим: управление процессом недоступно'
-              : isSidecar
-                ? 'sidecar: остановится при выходе из Desktop'
-                : 'Desktop его не остановит'
+              ? t('browserHint')
+              : conn.mode === 'web'
+                ? t('webHint')
+                : isSidecar
+                  ? t('sidecarHint')
+                  : t('externalHint')
           }
           index={3}
         />
@@ -141,22 +146,28 @@ export function ApiView() {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <SectionPanel
-          title="Подключение"
-          subtitle="Desktop находит демон по daemon.json или запускает jafari-nano serve сам"
+          title={t('connTitle')}
+          subtitle={
+            conn.mode === 'web'
+              ? t('connSubtitleWeb')
+              : conn.mode === 'browser'
+                ? t('connSubtitleBrowser')
+                : t('connSubtitle', { cmd: 'jafari-nano serve' })
+          }
         >
           <div className="flex flex-col gap-4">
             <KeyValueList
               items={[
                 ['URL', tech(conn.baseUrl)],
                 ['PID', tech(conn.daemon?.pid ?? sys?.pid)],
-                ['Каталог данных', tech(conn.daemon?.dataDir ?? sys?.data_dir)],
+                [t('dataDir'), tech(conn.daemon?.dataDir ?? sys?.data_dir)],
                 [
-                  'Бинарник',
+                  t('binary'),
                   conn.daemon?.binary
                     ? tech(conn.daemon.binary)
-                    : conn.mode === 'browser'
-                      ? 'не применяется'
-                      : 'не найден',
+                    : conn.mode !== 'tauri'
+                      ? t('notApplicable')
+                      : t('notFound'),
                 ],
               ]}
             />
@@ -170,7 +181,7 @@ export function ApiView() {
                     disabled={conn.busy}
                   >
                     <Play aria-hidden />
-                    Запустить
+                    {t('start')}
                   </Button>
                 )}
                 {isSidecar && conn.daemon?.status === 'running' && (
@@ -181,7 +192,7 @@ export function ApiView() {
                     disabled={conn.busy}
                   >
                     <Square aria-hidden />
-                    Остановить sidecar
+                    {t('stopSidecar')}
                   </Button>
                 )}
                 <Button
@@ -191,7 +202,7 @@ export function ApiView() {
                   disabled={conn.busy}
                 >
                   <RefreshCw aria-hidden />
-                  Переподключиться
+                  {t('reconnect')}
                 </Button>
               </div>
             )}
@@ -201,43 +212,40 @@ export function ApiView() {
                 e.preventDefault();
                 conn.setApiKey(key);
                 setKey('');
-                toast.success(key.trim() ? 'Ключ применён' : 'Ключ убран');
+                toast.success(key.trim() ? t('keyApplied') : t('keyRemoved'));
               }}
             >
-              <Label htmlFor="api-key">API-ключ</Label>
+              <Label htmlFor="api-key">{t('apiKey')}</Label>
               <div className="flex items-center gap-2">
                 <Input
                   id="api-key"
                   type="password"
                   autoComplete="off"
                   size="md"
-                  placeholder={conn.apiKey ? '•••••••• (введён)' : 'Если демон требует ключ'}
+                  placeholder={conn.apiKey ? t('keyPlaceholderSet') : t('keyPlaceholder')}
                   value={key}
                   onChange={(e) => setKey(e.target.value)}
                   className="min-w-0 flex-1"
                 />
                 <Button size="md" variant="outline" type="submit">
                   <KeyRound aria-hidden />
-                  {key.trim() ? 'Применить' : conn.apiKey ? 'Убрать ключ' : 'Применить'}
+                  {key.trim() ? t('apply') : conn.apiKey ? t('removeKey') : t('apply')}
                 </Button>
               </div>
             </form>
           </div>
         </SectionPanel>
 
-        <SectionPanel
-          title="Лимиты"
-          subtitle="Защита демона: размер тела, частота, параллельность, тайм-ауты"
-        >
+        <SectionPanel title={t('limitsTitle')} subtitle={t('limitsSubtitle')}>
           <QueryView state={system} lines={5}>
             {(d) => (
               <KeyValueList
                 items={[
-                  ['Размер тела', `${num(d.api.max_body_kb)} КиБ`],
-                  ['Частота', `${num(d.api.rate_limit_per_minute)} запросов в минуту на клиента`],
-                  ['Параллельных запросов', num(d.api.max_concurrent_requests)],
-                  ['Тайм-аут запроса', `${num(d.api.request_timeout_secs)} с`],
-                  ['Всего HTTP-запросов', `${num(d.http_requests_total)} (включая опросы Desktop)`],
+                  [t('bodySize'), t('bodySizeValue', { kb: num(d.api.max_body_kb) })],
+                  [t('rate'), t('rateValue', { n: num(d.api.rate_limit_per_minute) })],
+                  [t('concurrent'), num(d.api.max_concurrent_requests)],
+                  [t('timeout'), t('timeoutValue', { n: num(d.api.request_timeout_secs) })],
+                  [t('httpTotal'), t('httpTotalValue', { n: num(d.http_requests_total) })],
                 ]}
               />
             )}
@@ -248,21 +256,21 @@ export function ApiView() {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="flex flex-col gap-4">
           <Unavailable
-            title="API-ключи"
-            reason="Ключи создаются и отзываются только в CLI: секрет показывается один раз и хранится хэшем. API управления ключами нет."
+            title={t('unavail.keys.title')}
+            reason={t('unavail.keys.reason')}
             endpoints={['GET /api/v1/keys', 'POST /api/v1/keys', 'DELETE /api/v1/keys/{id}']}
             cli="jafari-nano api-keys create · api-keys list · api-keys revoke <id>"
           />
           <Unavailable
-            title="Журнал демона"
-            reason="API не отдаёт логи. Демон пишет их в <data_dir>/logs/jafari-nano.log (если включён logging.to_file)."
+            title={t('unavail.logs.title')}
+            reason={t('unavail.logs.reason', { file: '<data_dir>/logs/jafari-nano.log' })}
             endpoints={['GET /api/v1/logs']}
             cli="jafari-nano logs"
           />
           {isSidecar && (
             <SectionPanel
-              title="Вывод sidecar"
-              subtitle="Последние строки stderr процесса, запущенного Desktop"
+              title={t('sidecarOutTitle')}
+              subtitle={t('sidecarOutSubtitle')}
               actions={
                 <Button
                   size="sm"
@@ -270,14 +278,14 @@ export function ApiView() {
                   onClick={async () => setLog(await daemonLog().catch(() => []))}
                 >
                   <RefreshCw aria-hidden />
-                  Показать
+                  {t('show')}
                 </Button>
               }
             >
               {log === null ? (
-                <p className="text-sm text-muted-foreground">Нажмите «Показать».</p>
+                <p className="text-sm text-muted-foreground">{t('pressShow')}</p>
               ) : log.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Вывода нет.</p>
+                <p className="text-sm text-muted-foreground">{t('noOutput')}</p>
               ) : (
                 <CodeBlock className="max-h-72">{log.join('\n')}</CodeBlock>
               )}
@@ -286,8 +294,8 @@ export function ApiView() {
         </div>
 
         <SectionPanel
-          title="Трафик"
-          subtitle="Запросы по маршрутам с запуска демона (GET /metrics)"
+          title={t('trafficTitle')}
+          subtitle={t('trafficSubtitle')}
           className="self-start"
           bodyClassName="flex flex-col p-0"
         >
@@ -295,8 +303,8 @@ export function ApiView() {
             state={traffic}
             isEmpty={(d) => d.routes.length === 0}
             empty={{
-              title: 'Запросов не было',
-              description: 'Маршруты появятся здесь после первых запросов к демону.',
+              title: t('noRequestsTitle'),
+              description: t('noRequestsDesc'),
             }}
             skeleton={
               <Table fixed cols={ROUTE_COLS}>
@@ -332,7 +340,7 @@ export function ApiView() {
                 </Table>
                 {Object.keys(d.rejected).length > 0 && (
                   <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-                    Отклонено охраной:{' '}
+                    {t('rejected')}{' '}
                     {Object.entries(d.rejected)
                       .map(([k, v]) => `${k} ${num(v)}`)
                       .join(', ')}
@@ -345,8 +353,8 @@ export function ApiView() {
       </div>
 
       <SectionPanel
-        title="Документация"
-        subtitle="Спецификация OpenAPI, которую отдаёт сам демон (GET /openapi.json)"
+        title={t('docsTitle')}
+        subtitle={t('docsSubtitle')}
         bodyClassName="flex flex-col p-0"
         actions={
           <Button
@@ -355,14 +363,14 @@ export function ApiView() {
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(`${conn.baseUrl}/openapi.json`);
-                toast.success('Адрес скопирован');
+                toast.success(t('addressCopied'));
               } catch {
-                toast.error('Буфер обмена недоступен');
+                toast.error(t('clipboardUnavailable'));
               }
             }}
           >
             <Copy aria-hidden />
-            Адрес спецификации
+            {t('specAddress')}
           </Button>
         }
       >
@@ -370,9 +378,8 @@ export function ApiView() {
           state={spec}
           isEmpty={(d) => Object.keys(d.paths ?? {}).length === 0}
           empty={{
-            title: 'Спецификация пока пустая',
-            description:
-              'Демон отдаёт OpenAPI-документ без путей: docs/api/openapi.json ещё не заполнен (Phase 11).',
+            title: t('specEmptyTitle'),
+            description: t('specEmptyDesc'),
           }}
           skeleton={
             <Table fixed cols={DOC_COLS}>
@@ -434,12 +441,13 @@ function tech(v: string | number | null | undefined) {
 }
 
 function TrafficHead() {
+  const t = useT(apiViewMessages);
   return (
     <TableHeader>
       <TableRow>
-        <TableHead>Маршрут</TableHead>
-        <TableHead numeric>Запросов</TableHead>
-        <TableHead numeric>Не 2xx</TableHead>
+        <TableHead>{t('col.route')}</TableHead>
+        <TableHead numeric>{t('col.requests')}</TableHead>
+        <TableHead numeric>{t('col.non2xx')}</TableHead>
       </TableRow>
     </TableHeader>
   );
@@ -449,12 +457,13 @@ const ROUTE_COLS = ['50%', '25%', '25%'] as const;
 const DOC_COLS = ['10%', '40%', '50%'] as const;
 
 function DocsHead() {
+  const t = useT(apiViewMessages);
   return (
     <TableHeader>
       <TableRow>
-        <TableHead>Метод</TableHead>
-        <TableHead>Путь</TableHead>
-        <TableHead>Описание</TableHead>
+        <TableHead>{t('col.method')}</TableHead>
+        <TableHead>{t('col.path')}</TableHead>
+        <TableHead>{t('col.description')}</TableHead>
       </TableRow>
     </TableHeader>
   );

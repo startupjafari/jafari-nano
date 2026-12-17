@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from 'react';
 import { Monitor, Moon, Plug, Sun, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -6,8 +7,8 @@ import { Page } from '../../components/Page';
 import { QueryView, Unavailable } from '../../components/states';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
-import { bytes, mib, num, plural, resourceProfileLabel } from '../../lib/format';
-import { LOCALES, LOCALE_NAMES, useT } from '../../shared/lib/i18n';
+import { bytes, mib, num, resourceProfileLabel } from '../../lib/format';
+import { LOCALES, LOCALE_NAMES, useT, type Translate } from '../../shared/lib/i18n';
 import { Button } from '../../shared/ui/button';
 import { useConfirm } from '../../shared/ui/confirm-dialog';
 import { EmptyState } from '../../shared/ui/empty-state';
@@ -19,21 +20,36 @@ import { ToggleSwitch } from '../../shared/ui/toggle-switch';
 import { usePlayground } from '../playground/store';
 import { settingsMessages } from './messages';
 
-const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
-  { value: 'system', label: 'Как в системе', icon: Monitor },
-  { value: 'light', label: 'Светлая', icon: Sun },
-  { value: 'dark', label: 'Тёмная', icon: Moon },
+const THEMES: { value: ThemeChoice; icon: typeof Sun }[] = [
+  { value: 'system', icon: Monitor },
+  { value: 'light', icon: Sun },
+  { value: 'dark', icon: Moon },
 ];
 
-const READ_ONLY_HINT = (
-  <>
-    Только чтение: API не принимает правки конфигурации. Меняйте{' '}
-    <code className="font-mono text-xs">config.toml</code>, проверяйте{' '}
-    <code className="font-mono text-xs">jafari-nano config validate</code>, источники значений —{' '}
-    <code className="font-mono text-xs">jafari-nano config show --sources</code>, затем
-    перезапустите демон.
-  </>
-);
+type SettingsT = Translate<typeof settingsMessages.ru>;
+
+/**
+ * A translated sentence whose variables are technical values (file, command, variable):
+ * each is rendered as code (DESIGN_RULES D8) where the translation puts it, so the word
+ * order stays the translator's.
+ */
+function withCode(
+  t: SettingsT,
+  key: keyof typeof settingsMessages.ru,
+  codes: Record<string, string>,
+): ReactNode {
+  const mark = (name: string) => `\u0000${name}\u0000`;
+  const text = t(key, Object.fromEntries(Object.keys(codes).map((k) => [k, mark(k)])));
+  return text.split('\u0000').map((part, i) =>
+    i % 2 === 1 && part in codes ? (
+      <code key={i} className="font-mono text-xs">
+        {codes[part]}
+      </code>
+    ) : (
+      <Fragment key={i}>{part}</Fragment>
+    ),
+  );
+}
 
 /** A technical value (path, address): mono, read character by character (DESIGN_RULES D8). */
 function tech(v: string | null | undefined) {
@@ -60,30 +76,26 @@ export function SettingsView() {
 
   async function clearHistory() {
     const ok = await confirm({
-      title: 'Очистить историю Playground?',
-      description: `${sessions} ${plural(sessions, 'диалог', 'диалога', 'диалогов')} и все их сообщения будут удалены с этого устройства.`,
-      confirmLabel: 'Очистить',
+      title: t('clearTitle'),
+      description: t('clearDesc', { count: sessions }),
+      confirmLabel: t('clear'),
       destructive: true,
     });
     if (!ok) return;
     clearPlayground();
-    toast.success('История очищена');
+    toast.success(t('cleared'));
   }
 
   return (
     <Page id="settings">
       <div className="grid gap-4 lg:grid-cols-2">
-        <SectionPanel
-          title="Desktop"
-          subtitle="Настройки этого приложения; хранятся на этом устройстве"
-          bodyClassName="py-0"
-        >
-          <SettingRow title="Тема">
+        <SectionPanel title="Desktop" subtitle={t('desktopSubtitle')} bodyClassName="py-0">
+          <SettingRow title={t('theme')}>
             <SegmentedTabs
-              items={THEMES}
+              items={THEMES.map((th) => ({ ...th, label: t(`theme.${th.value}`) }))}
               value={theme}
               onChange={setTheme}
-              aria-label="Тема"
+              aria-label={t('theme')}
               compact
             />
           </SettingRow>
@@ -98,27 +110,20 @@ export function SettingsView() {
           </SettingRow>
           {conn.mode === 'tauri' && (
             <SettingRow
-              title="Запускать демон при старте"
+              title={t('autostart')}
               htmlFor="autostart"
-              desc={
-                <>
-                  Если демон не найден, Desktop запустит{' '}
-                  <code className="font-mono text-xs">jafari-nano serve</code> и остановит его при
-                  выходе.
-                </>
-              }
+              desc={withCode(t, 'autostartDesc', { cmd: 'jafari-nano serve' })}
             >
               <ToggleSwitch id="autostart" checked={conn.autoStart} onChange={conn.setAutoStart} />
             </SettingRow>
           )}
-          {conn.mode === 'browser' && (
+          {conn.mode !== 'tauri' && (
             <SettingRow
-              title="Адрес демона"
+              title={t('address')}
               desc={
-                <>
-                  Браузерный режим: меняется на экране подключения или переменной{' '}
-                  <code className="font-mono text-xs">VITE_NANO_URL</code>.
-                </>
+                conn.mode === 'web'
+                  ? t('addressWeb')
+                  : withCode(t, 'addressBrowser', { var: 'VITE_NANO_URL' })
               }
             >
               <code className="font-mono text-xs" data-selectable>
@@ -126,10 +131,7 @@ export function SettingsView() {
               </code>
             </SettingRow>
           )}
-          <SettingRow
-            title="История Playground"
-            desc={`${sessions} ${plural(sessions, 'диалог', 'диалога', 'диалогов')} на этом устройстве`}
-          >
+          <SettingRow title={t('history')} desc={t('historyDesc', { count: sessions })}>
             <Button
               size="md"
               variant="destructive"
@@ -137,17 +139,17 @@ export function SettingsView() {
               onClick={() => void clearHistory()}
             >
               <Trash2 aria-hidden />
-              Очистить
+              {t('clear')}
             </Button>
           </SettingRow>
         </SectionPanel>
 
-        <SectionPanel title="Общие" subtitle="Действующие значения демона (GET /api/v1/system)">
+        <SectionPanel title={t('generalTitle')} subtitle={t('generalSubtitle')}>
           {!connected ? (
             <EmptyState
               icon={<Plug className="size-6" aria-hidden />}
-              title="Демон не подключён"
-              description="Нет связи с демоном. Значения появятся, когда Desktop к нему подключится: адрес и запуск — в разделе «API»."
+              title={t('notConnectedTitle')}
+              description={t('notConnectedDesc')}
             />
           ) : (
             <QueryView state={system} lines={4}>
@@ -155,16 +157,25 @@ export function SettingsView() {
                 <div className="flex flex-col gap-3">
                   <KeyValueList
                     items={[
-                      ['Версия', d.version],
+                      [t('version'), d.version],
                       [
-                        'Платформа',
+                        t('platform'),
                         `${d.platform.distro ?? d.platform.os} · ${d.platform.arch}${d.platform.wsl ? ' · WSL' : ''}`,
                       ],
-                      ['Каталог данных', tech(d.data_dir)],
-                      ['Движок', d.engine_attached ? (d.engine ?? 'подключён') : 'не подключён'],
+                      [t('dataDir'), tech(d.data_dir)],
+                      [
+                        t('engine'),
+                        d.engine_attached ? (d.engine ?? t('attached')) : t('notAttached'),
+                      ],
                     ]}
                   />
-                  <p className="text-xs text-muted-foreground">{READ_ONLY_HINT}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {withCode(t, 'readOnly', {
+                      file: 'config.toml',
+                      validate: 'jafari-nano config validate',
+                      sources: 'jafari-nano config show --sources',
+                    })}
+                  </p>
                 </div>
               )}
             </QueryView>
@@ -173,84 +184,79 @@ export function SettingsView() {
 
         {connected && sys && (
           <>
-            <SectionPanel
-              title="Ресурсный профиль и лимиты CPU / RAM / GPU"
-              subtitle="engine.resource_profile × класс устройства (TD-024); GPU выбирается в [inference]"
-            >
+            <SectionPanel title={t('profileTitle')} subtitle={t('profileSubtitle')}>
               <KeyValueList
                 items={[
-                  ['Класс устройства', sys.hardware_profile],
-                  ['Ресурсный профиль', resourceProfileLabel(sys.resource_profile)],
-                  ['Бюджет RAM', mib(sys.limits.ram_budget_mb)],
-                  ['Параллельный инференс', num(sys.limits.max_parallel_inference)],
-                  ['Моделей в памяти', num(sys.limits.max_loaded_models)],
-                  ['Контекст', `${num(sys.limits.max_context_tokens)} токенов`],
-                  ['Макс. уровень модели', sys.limits.max_neural_tier],
+                  [t('deviceClass'), sys.hardware_profile],
+                  [t('resourceProfile'), resourceProfileLabel(sys.resource_profile)],
+                  [t('ramBudget'), mib(sys.limits.ram_budget_mb)],
+                  [t('parallel'), num(sys.limits.max_parallel_inference)],
+                  [t('loadedModels'), num(sys.limits.max_loaded_models)],
+                  [t('context'), t('contextValue', { count: sys.limits.max_context_tokens })],
+                  [t('maxTier'), sys.limits.max_neural_tier],
                   [
                     'GPU',
                     <span key="gpu" className="text-muted-foreground">
-                      API не отдаёт · <code className="font-mono text-xs">auto | cpu | gpu:N</code>
+                      {withCode(t, 'gpuNotInApi', { values: 'auto | cpu | gpu:N' })}
                     </span>,
                   ],
                 ]}
               />
             </SectionPanel>
 
-            <SectionPanel
-              title="Рантайм и хранилище"
-              subtitle="Где демон берёт сборки и хранит данные"
-            >
+            <SectionPanel title={t('runtimeTitle')} subtitle={t('runtimeSubtitle')}>
               <KeyValueList
                 items={[
-                  ['Рантайм', sys.runtime ?? 'нет'],
-                  ['Каталог рантаймов', tech(runtimes.data?.runtime_dir)],
-                  ['Модели (по умолчанию)', tech(`${sys.data_dir}/models`)],
-                  ['Результаты бенчмарков', tech(bench.data?.results_dir)],
-                  ['База', tech(`${sys.data_dir}/nano.db`)],
-                  ['Кэш промпта рантайма', mib(sys.limits.runtime_cache_ram_mb)],
+                  [t('runtime'), sys.runtime ?? t('none')],
+                  [t('runtimeDir'), tech(runtimes.data?.runtime_dir)],
+                  [t('modelsDir'), tech(`${sys.data_dir}/models`)],
+                  [t('benchDir'), tech(bench.data?.results_dir)],
+                  [t('database'), tech(`${sys.data_dir}/nano.db`)],
+                  [t('promptCache'), mib(sys.limits.runtime_cache_ram_mb)],
                 ]}
               />
             </SectionPanel>
 
-            <SectionPanel title="Кэш и память" subtitle="Включённые слои кэша и лимит памяти">
+            <SectionPanel title={t('cacheTitle')} subtitle={t('cacheSubtitle')}>
               <KeyValueList
                 items={[
                   [
-                    'Слои кэша',
+                    t('cacheLayers'),
                     cache.data
                       ? cache.data.layers
-                          .map((l) => `${l.layer}: ${l.enabled ? 'вкл.' : 'выкл.'}`)
+                          .map((l) => `${l.layer}: ${l.enabled ? t('on') : t('off')}`)
                           .join(', ')
                       : null,
                   ],
                   [
-                    'Память',
+                    t('memory'),
                     memory.data
                       ? memory.data.enabled
-                        ? 'включена'
-                        : 'выключена'
+                        ? t('memoryOn')
+                        : t('memoryOff')
                       : memory.error
-                        ? 'недоступна'
+                        ? t('memoryUnavailable')
                         : null,
                   ],
-                  ['Лимит памяти', memory.data?.max_bytes ? bytes(memory.data.max_bytes) : null],
+                  [t('memoryLimit'), memory.data?.max_bytes ? bytes(memory.data.max_bytes) : null],
                 ]}
               />
             </SectionPanel>
 
-            <SectionPanel title="Безопасность" subtitle="Как демон принимает запросы">
+            <SectionPanel title={t('securityTitle')} subtitle={t('securitySubtitle')}>
               <KeyValueList
                 items={[
-                  ['Адрес', tech(`${sys.api.bind}:${sys.api.port}`)],
-                  ['Авторизация', sys.api.auth_required ? 'Bearer-ключ' : 'нет (только localhost)'],
+                  [t('addressShort'), tech(`${sys.api.bind}:${sys.api.port}`)],
+                  [t('auth'), sys.api.auth_required ? t('bearer') : t('noAuth')],
                   [
-                    'Лимиты',
-                    `${num(sys.api.rate_limit_per_minute)}/мин · ${num(sys.api.max_body_kb)} КиБ · ${num(sys.api.request_timeout_secs)} с`,
+                    t('limits'),
+                    t('limitsValue', {
+                      rate: num(sys.api.rate_limit_per_minute),
+                      body: num(sys.api.max_body_kb),
+                      timeout: num(sys.api.request_timeout_secs),
+                    }),
                   ],
-                  [
-                    'Удалённые провайдеры',
-                    'выключены по умолчанию (inference.allow_remote, TD-023)',
-                  ],
+                  [t('remote'), t('remoteValue')],
                 ]}
               />
             </SectionPanel>
@@ -258,15 +264,12 @@ export function SettingsView() {
         )}
 
         <Unavailable
-          title="Логирование, полный конфиг, правка настроек"
-          reason="API не отдаёт действующую конфигурацию целиком (logging, router, knowledge, cache TTL) и не принимает изменения."
+          title={t('unavail.config.title')}
+          reason={t('unavail.config.reason')}
           endpoints={['GET /api/v1/config', 'PATCH /api/v1/config']}
           cli="jafari-nano config show --sources"
         />
-        <Unavailable
-          title="Обновления"
-          reason="Механизм обновлений относится к Phase 14 (упаковка и релиз) и пока не реализован."
-        />
+        <Unavailable title={t('unavail.updates.title')} reason={t('unavail.updates.reason')} />
       </div>
     </Page>
   );
