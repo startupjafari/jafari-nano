@@ -29,6 +29,7 @@ nano-api = { path = "crates/nano-api" }
 nano-client = { path = "crates/nano-client" }
 nano-tensor = { path = "crates/nano-tensor" }
 nano-genome = { path = "crates/nano-genome" }
+nano-jng = { path = "crates/nano-jng" }
 
 # Shared third-party crates (TD-019: each one is justified in TECHNICAL_DECISIONS).
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs", "process", "signal"] }
@@ -58,6 +59,9 @@ futures-util = "0.3"
 regex = "1"
 # IEEE half / bfloat16 conversions for model weights (MIT OR Apache-2.0, TD-047).
 half = { version = "2", default-features = false, features = ["std"] }
+# CRC-32C (Castagnoli) with SSE4.2/ARMv8 hardware paths for per-blob checksums in .jng
+# (MIT OR Apache-2.0, no runtime deps; TD-048).
+crc32c = "0.6"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

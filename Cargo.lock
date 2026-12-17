@@ -381,6 +381,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crc32c"
+version = "0.6.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f132a176423ee852e8f0a35d43088d1850966b50745be818a88b76f64b1c6cb"
+dependencies = [
+ "rustc_version",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1330,6 +1339,21 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "nano-jng"
+version = "0.1.0"
+dependencies = [
+ "crc32c",
+ "nano-core",
+ "nano-genome",
+ "nano-tensor",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
  "uuid",
 ]
 
