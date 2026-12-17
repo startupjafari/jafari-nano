@@ -27,6 +27,8 @@ nano-engine = { path = "crates/nano-engine" }
 nano-optimize = { path = "crates/nano-optimize" }
 nano-api = { path = "crates/nano-api" }
 nano-client = { path = "crates/nano-client" }
+nano-tensor = { path = "crates/nano-tensor" }
+nano-genome = { path = "crates/nano-genome" }
 
 # Shared third-party crates (TD-019: each one is justified in TECHNICAL_DECISIONS).
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs", "process", "signal"] }
@@ -54,6 +56,8 @@ tower-http = "0.6"
 futures-util = "0.3"
 # Unicode-aware regex (regex-lite `\w`/`\b` are ASCII-only and break Cyrillic).
 regex = "1"
+# IEEE half / bfloat16 conversions for model weights (MIT OR Apache-2.0, TD-047).
+half = { version = "2", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"
