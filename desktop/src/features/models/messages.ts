@@ -242,6 +242,28 @@ export const modelsMessages = defineMessages({
     'lic.commercial': 'Коммерческое использование',
     'lic.distribute': 'С распространением',
     'lic.checkButton': 'Проверить',
+    'lic.accepted': 'принята',
+    'lic.notAccepted': 'не принята',
+    'lic.badge': 'Лицензия не принята',
+    'lic.badgeHint':
+      'Пока лицензия не принята, модель не загружается в память и не получает запросов. Нажмите, чтобы открыть лицензию.',
+    'lic.gate.title': 'Лицензия не принята',
+    'lic.gate.body':
+      'Модель {id} распространяется под лицензией «{license}», которая требует явного согласия. Пока вы её не примете, модель не загружается в память и маршрутизатор не отправляет ей запросы.',
+    'lic.gate.open': 'Открыть лицензию',
+    'lic.accept.title': 'Принять лицензию для локального использования',
+    'lic.accept.intro':
+      'Прочитайте, что вы принимаете. Решение записывается на сервере и снимает блокировку только для локального использования; другие операции (квантование, распространение и т. д.) проверяются отдельно.',
+    'lic.accept.unknown':
+      'Лицензию не удалось распознать: в файлах модели нет сведений о ней. Принимая её, вы подтверждаете, что сами проверили условия использования этих весов.',
+    'lic.accept.text': 'Текст лицензии',
+    'lic.accept.noText': 'Текста лицензии рядом с весами нет.',
+    'lic.accept.link': 'Условия лицензии',
+    'lic.accept.verdict': 'Проверка локального использования',
+    'lic.accept.check': 'Я прочитал(а) условия и принимаю лицензию для локального использования',
+    'lic.accept.button': 'Принять лицензию для локального использования',
+    'lic.accept.forbidden': 'Лицензия запрещает локальное использование — принять её нельзя.',
+    'lic.accept.done': 'Лицензия принята: модель {id} можно загружать в память',
   },
   en: {
     cancel: 'Cancel',
@@ -483,6 +505,28 @@ export const modelsMessages = defineMessages({
     'lic.commercial': 'Commercial use',
     'lic.distribute': 'With distribution',
     'lic.checkButton': 'Check',
+    'lic.accepted': 'accepted',
+    'lic.notAccepted': 'not accepted',
+    'lic.badge': 'License not accepted',
+    'lic.badgeHint':
+      'Until the license is accepted, the model is not loaded into memory and gets no requests. Click to open the license.',
+    'lic.gate.title': 'License not accepted',
+    'lic.gate.body':
+      'Model {id} is distributed under “{license}”, which requires explicit acceptance. Until you accept it, the model is not loaded into memory and the router sends it no requests.',
+    'lic.gate.open': 'Open the license',
+    'lic.accept.title': 'Accept the license for local use',
+    'lic.accept.intro':
+      'Read what you are accepting. The decision is recorded on the server and lifts the block for local use only; other operations (quantization, redistribution and so on) are checked separately.',
+    'lic.accept.unknown':
+      'The license could not be identified: the model files say nothing about it. By accepting it you confirm that you have checked the terms of use of these weights yourself.',
+    'lic.accept.text': 'License text',
+    'lic.accept.noText': 'There is no license text next to the weights.',
+    'lic.accept.link': 'License terms',
+    'lic.accept.verdict': 'Local use check',
+    'lic.accept.check': 'I have read the terms and accept the license for local use',
+    'lic.accept.button': 'Accept the license for local use',
+    'lic.accept.forbidden': 'The license forbids local use, so it cannot be accepted.',
+    'lic.accept.done': 'License accepted: model {id} can be loaded into memory',
   },
   kk: {
     cancel: 'Бас тарту',
@@ -723,5 +767,28 @@ export const modelsMessages = defineMessages({
     'lic.commercial': 'Коммерциялық пайдалану',
     'lic.distribute': 'Таратумен',
     'lic.checkButton': 'Тексеру',
+    'lic.accepted': 'қабылданған',
+    'lic.notAccepted': 'қабылданбаған',
+    'lic.badge': 'Лицензия қабылданбаған',
+    'lic.badgeHint':
+      'Лицензия қабылданбайынша модель жадқа жүктелмейді және сұраулар алмайды. Лицензияны ашу үшін басыңыз.',
+    'lic.gate.title': 'Лицензия қабылданбаған',
+    'lic.gate.body':
+      '{id} моделі айқын келісімді талап ететін «{license}» лицензиясымен таратылады. Сіз оны қабылдамайынша модель жадқа жүктелмейді және маршрутизатор оған сұраулар жібермейді.',
+    'lic.gate.open': 'Лицензияны ашу',
+    'lic.accept.title': 'Лицензияны жергілікті пайдалану үшін қабылдау',
+    'lic.accept.intro':
+      'Нені қабылдайтыныңызды оқыңыз. Шешім серверде жазылады және тек жергілікті пайдалануға қойылған шектеуді алып тастайды; басқа операциялар (кванттау, тарату және т.б.) бөлек тексеріледі.',
+    'lic.accept.unknown':
+      'Лицензияны анықтау мүмкін болмады: модель файлдарында ол туралы мәлімет жоқ. Оны қабылдай отырып, осы салмақтарды пайдалану шарттарын өзіңіз тексергеніңізді растайсыз.',
+    'lic.accept.text': 'Лицензия мәтіні',
+    'lic.accept.noText': 'Салмақтардың жанында лицензия мәтіні жоқ.',
+    'lic.accept.link': 'Лицензия шарттары',
+    'lic.accept.verdict': 'Жергілікті пайдалануды тексеру',
+    'lic.accept.check': 'Шарттарды оқыдым және лицензияны жергілікті пайдалану үшін қабылдаймын',
+    'lic.accept.button': 'Лицензияны жергілікті пайдалану үшін қабылдау',
+    'lic.accept.forbidden':
+      'Лицензия жергілікті пайдалануға тыйым салады, сондықтан оны қабылдау мүмкін емес.',
+    'lic.accept.done': 'Лицензия қабылданды: {id} моделін жадқа жүктеуге болады',
   },
 });

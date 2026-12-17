@@ -1,5 +1,5 @@
 import { runtimePending } from '../../api/platform';
-import type { ModelSpec, ModelStatus } from '../../api/types';
+import type { ModelRecord, ModelSpec, ModelStatus } from '../../api/types';
 
 /**
  * Library facts derived from a registry record. Pure helpers (tested) shared by the list and
@@ -63,4 +63,13 @@ export function isAbsoluteServerPath(p: string): boolean {
 /** A registry id the daemon can accept: no spaces or path separators, not starting with a dot. */
 export function isPlainId(id: string): boolean {
   return /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/.test(id.trim());
+}
+
+/**
+ * The model's license needs an explicit decision before local use and none is recorded:
+ * mirrors the registry gate (`ModelRecord::check_license`, TD-004): until accepted the
+ * router does not route to the model and loading it is refused.
+ */
+export function needsLicenseAcceptance(record: Pick<ModelRecord, 'spec' | 'license_accepted'>) {
+  return Boolean(record.spec.license?.requires_acceptance) && !record.license_accepted;
 }

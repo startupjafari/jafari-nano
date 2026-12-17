@@ -71,11 +71,13 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
 import { FormatCell } from './FormatBadges';
 import { ModelActionDialog, type ModelAction } from './ModelActions';
-import { ModelDetailDialog } from './ModelDetailDialog';
+import { LicensePendingBadge } from './LicenseAccept';
+import { ModelDetailDialog, type DetailTab } from './ModelDetailDialog';
 import {
   isAbsoluteServerPath,
   isEndpoint,
   isRuntimePending,
+  needsLicenseAcceptance,
   ownsWeights,
   stateDetail,
 } from './library';
@@ -177,7 +179,7 @@ export function ModelsView() {
   });
   useJobErrorToast('models-job', runner.error);
   const [adding, setAdding] = useState(false);
-  const [detail, setDetail] = useState<string | null>(null);
+  const [detail, setDetail] = useState<{ id: string; tab: DetailTab } | null>(null);
   const [removing, setRemoving] = useState<ModelStatus | null>(null);
   const [action, setAction] = useState<{ kind: ModelAction; model: ModelStatus } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -278,6 +280,13 @@ export function ModelsView() {
                           className="text-xs text-muted-foreground"
                         />
                       )}
+                      {needsLicenseAcceptance(m.record) && (
+                        <div className="mt-1 -ml-1">
+                          <LicensePendingBadge
+                            onOpen={() => setDetail({ id: sp.id, tab: 'license' })}
+                          />
+                        </div>
+                      )}
                     </TableCell>
                     <TableCell>
                       <FormatCell m={m} />
@@ -317,7 +326,7 @@ export function ModelsView() {
                       <div className="flex justify-end gap-1">
                         <IconAction
                           label={t('action.details', { id: sp.id })}
-                          onClick={() => setDetail(sp.id)}
+                          onClick={() => setDetail({ id: sp.id, tab: 'overview' })}
                         >
                           <Info aria-hidden />
                         </IconAction>
@@ -417,7 +426,14 @@ export function ModelsView() {
           }}
         />
       )}
-      {detail !== null && <ModelDetailDialog id={detail} onClose={() => setDetail(null)} />}
+      {detail !== null && (
+        <ModelDetailDialog
+          id={detail.id}
+          initialTab={detail.tab}
+          onClose={() => setDetail(null)}
+          onChanged={models.refetch}
+        />
+      )}
       {action && (
         <ModelActionDialog
           kind={action.kind}
