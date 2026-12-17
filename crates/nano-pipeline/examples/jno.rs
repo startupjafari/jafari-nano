@@ -388,7 +388,7 @@ fn experiments(
         }
         let fam = |f: &[Family]| f.iter().copied().collect::<BTreeSet<Family>>();
         let menu_fams: BTreeSet<Family> = m.iter().map(Spec::family).collect();
-        let mut allocs = vec![
+        let allocs = vec![
             ("alloc:rtn", fam(&[Family::Rtn]), false),
             ("alloc:gptq", fam(&[Family::Gptq]), false),
             ("alloc:hadamard-gptq", fam(&[Family::HadamardGptq]), false),
