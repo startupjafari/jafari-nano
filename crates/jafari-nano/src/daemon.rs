@@ -10,6 +10,8 @@
 //! never loaded twice), otherwise they run in-process. `JAFARI_NANO_URL` points at a
 //! specific (possibly remote) daemon instead; `JAFARI_NANO_API_KEY` is sent as the bearer key.
 
+use crate::err;
+use crate::i18n::catalog::daemon as m;
 use nano_client::{ClientError, DaemonInfo, NanoClient};
 use nano_core::{NanoConfig, NanoError, NanoResult};
 use std::fs::{File, OpenOptions, TryLockError};
@@ -58,10 +60,7 @@ impl DaemonLock {
                     .flatten()
                     .map(|i| format!(" (pid {}, {})", i.pid, i.address))
                     .unwrap_or_default();
-                Err(NanoError::ResourceExhausted(format!(
-                    "a daemon is already running for {}{who}; one daemon per data directory",
-                    data_dir.display()
-                )))
+                Err(NanoError::ResourceExhausted(err!(m::ALREADY_RUNNING, dir = data_dir.display(), who = who)))
             }
             Err(TryLockError::Error(e)) => Err(NanoError::Io(e)),
         }
@@ -147,9 +146,11 @@ pub async fn connect(cfg: &NanoConfig) -> NanoResult<Option<(NanoClient, Option<
     };
     let c = NanoClient::from_daemon(&info, api_key()).map_err(from_client)?;
     health(&c).await.map_err(|e| {
-        NanoError::NotReady(format!(
-            "the daemon (pid {}, {}) holds the data directory but does not answer: {e}",
-            info.pid, info.address
+        NanoError::NotReady(err!(
+            m::NO_ANSWER_HOLDS_DIR,
+            pid = info.pid,
+            address = info.address,
+            error = crate::output::human_error(&e)
         ))
     })?;
     Ok(Some((c, Some(info))))
@@ -161,7 +162,7 @@ pub async fn connect(cfg: &NanoConfig) -> NanoResult<Option<(NanoClient, Option<
 async fn health(c: &NanoClient) -> NanoResult<()> {
     match tokio::time::timeout(Duration::from_secs(2), c.health()).await {
         Ok(r) => r.map(|_| ()).map_err(from_client),
-        Err(_) => Err(NanoError::NotReady(format!("{} did not answer /health within 2 s", c.base_url()))),
+        Err(_) => Err(NanoError::NotReady(err!(m::NO_HEALTH, url = c.base_url()))),
     }
 }
 
@@ -198,20 +199,19 @@ pub fn from_client(e: ClientError) -> NanoError {
             // A license decision, not an access problem: the message already says what to do.
             "license_confirmation_required" => NanoError::PermissionDenied(message),
             "permission_denied" if message.starts_with("license ") => NanoError::PermissionDenied(message),
-            "permission_denied" => NanoError::PermissionDenied(format!(
-                "{} (set {KEY_ENV} to an API key from `jafari-nano api-keys create`)",
-                strip(&message, "permission denied: ")
+            "permission_denied" => NanoError::PermissionDenied(err!(
+                m::SET_KEY_HINT,
+                detail = strip(&message, "permission denied: "),
+                env = KEY_ENV
             )),
             "rate_limited" => NanoError::RateLimited { retry_after_ms: retry_after_secs.unwrap_or(1) * 1000 },
             "not_ready" => NanoError::NotReady(strip(&message, "not ready: ").to_string()),
             _ => NanoError::Internal(message),
         },
-        ClientError::Connect { url, message } => {
-            NanoError::NotReady(format!("cannot reach the daemon at {url}: {message}"))
-        }
+        ClientError::Connect { url, message } => NanoError::NotReady(err!(m::CANNOT_REACH, url = url, error = message)),
         ClientError::Timeout => NanoError::Timeout(0),
         ClientError::Transport(m) => NanoError::backend("http", m),
-        ClientError::Decode(m) => NanoError::Internal(format!("unexpected daemon response: {m}")),
+        ClientError::Decode(e) => NanoError::Internal(err!(m::BAD_RESPONSE, error = e)),
         ClientError::Config(m) => NanoError::InvalidInput(m),
     }
 }

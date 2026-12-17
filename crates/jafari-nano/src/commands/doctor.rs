@@ -5,8 +5,11 @@
 //! one check failed. Warnings never change the exit code.
 
 use crate::context::{Context, ProfileSummary, effective_threads, profile_label, resource_profile_label};
+use crate::i18n::catalog::{doctor as m, ui};
+use crate::i18n::{Args, Msg};
 use crate::logging::validate_filter;
 use crate::output::{Report, Text, bytes, opt_bytes};
+use crate::{tr, tr_both};
 use nano_core::{DevicePreference, NanoConfig, NanoResult};
 use nano_resources::{ResourceReport, field};
 use serde::Serialize;
@@ -28,6 +31,7 @@ pub enum Status {
     Fail,
 }
 
+/// `summary`/`hint` are English (JSON); `*_local` are the same texts in the current language.
 #[derive(Debug, Serialize)]
 struct Check {
     id: &'static str,
@@ -35,6 +39,22 @@ struct Check {
     summary: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     hint: Option<String>,
+    #[serde(skip)]
+    summary_local: String,
+    #[serde(skip)]
+    hint_local: Option<String>,
+}
+
+/// `(English, current language)`.
+type Bi = (String, String);
+
+/// `msg` in English and in the current language, where `{summary}` is itself a pair.
+fn wrap(msg: &Msg, summary: &Bi, extra: &Args<'_>) -> Bi {
+    let mut en: Vec<(&str, &dyn std::fmt::Display)> = vec![("summary", &summary.0)];
+    en.extend_from_slice(extra);
+    let mut local: Vec<(&str, &dyn std::fmt::Display)> = vec![("summary", &summary.1)];
+    local.extend_from_slice(extra);
+    (msg.en(&en), msg.fmt(&local))
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -73,14 +93,15 @@ struct Doctor<'a> {
 struct Checks(Vec<Check>);
 
 impl Checks {
-    fn add(&mut self, id: &'static str, status: Status, summary: impl Into<String>) -> &mut Self {
-        self.0.push(Check { id, status, summary: summary.into(), hint: None });
+    fn add(&mut self, id: &'static str, status: Status, (summary, summary_local): Bi) -> &mut Self {
+        self.0.push(Check { id, status, summary, hint: None, summary_local, hint_local: None });
         self
     }
 
-    fn hint(&mut self, hint: impl Into<String>) {
+    fn hint(&mut self, (hint, hint_local): Bi) {
         if let Some(last) = self.0.last_mut() {
-            last.hint = Some(hint.into());
+            last.hint = Some(hint);
+            last.hint_local = Some(hint_local);
         }
     }
 }
@@ -97,21 +118,34 @@ pub fn run(ctx: &Context) -> NanoResult<Report> {
     let mut c = Checks(Vec::new());
 
     // Platform.
-    let platform = crate::commands::info::platform_line(&res.os);
+    let line = || crate::commands::info::platform_line(&res.os);
+    let platform = (crate::i18n::with_lang(crate::i18n::Lang::En, line), line());
     if res.os.os == "linux" {
         c.add("platform", Status::Ok, platform);
     } else {
-        c.add("platform", Status::Warn, format!("{platform}: resource detection is complete on Linux only"));
+        c.add(
+            "platform",
+            Status::Warn,
+            (m::PLATFORM_PARTIAL.en(&[("platform", &platform.0)]), tr!(m::PLATFORM_PARTIAL, platform = platform.1)),
+        );
     }
 
     // Config.
     let env_overrides = loaded.sources.values().filter(|v| matches!(v, nano_core::config::ValueSource::Env(_))).count();
-    let file = loaded.file.as_ref().map_or_else(|| "built-in defaults".to_string(), |p| p.display().to_string());
+    let (file_en, file_local) = match &loaded.file {
+        Some(p) => (p.display().to_string(), p.display().to_string()),
+        None => tr_both!(ui::BUILTIN_DEFAULTS),
+    };
     match validate_filter(&cfg.logging.level) {
-        Ok(()) => c.add("config", Status::Ok, format!("valid ({file}, {env_overrides} env override(s))")),
-        Err(e) => {
-            c.add("config", Status::Fail, format!("logging.level `{}` is not a valid filter: {e}", cfg.logging.level))
-        }
+        Ok(()) => c.add(
+            "config",
+            Status::Ok,
+            (
+                m::CONFIG_VALID.en(&[("file", &file_en), ("n", &env_overrides)]),
+                tr!(m::CONFIG_VALID, file = file_local, n = env_overrides),
+            ),
+        ),
+        Err(e) => c.add("config", Status::Fail, tr_both!(m::CONFIG_BAD_FILTER, level = cfg.logging.level, error = e)),
     };
 
     check_simd(&mut c, res);
@@ -125,11 +159,12 @@ pub fn run(ctx: &Context) -> NanoResult<Report> {
     check_data_dir(&mut c, &cfg.data_dir());
     check_runtime(&mut c, &runtime_dir, &runtimes);
     if !res.unknown.is_empty() {
-        c.add("detection", Status::Warn, format!("not detected on this platform: {}", res.unknown.join(", ")))
-            .hint("set engine.hardware_profile and resources.threads explicitly");
+        c.add("detection", Status::Warn, tr_both!(m::NOT_DETECTED_PLATFORM, list = res.unknown.join(", ")))
+            .hint(tr_both!(m::HINT_SET_PROFILE_THREADS));
     }
     if !res.notes.is_empty() {
-        c.add("detection.notes", Status::Info, res.notes.join("; "));
+        let notes = res.notes.join("; ");
+        c.add("detection.notes", Status::Info, (notes.clone(), notes));
     }
 
     let checks = c.0;
@@ -166,18 +201,18 @@ fn render(d: &Doctor<'_>) -> String {
     t.line(format!("jafari-nano doctor ({})", d.version));
     for ch in &d.checks {
         let tag = match ch.status {
-            Status::Ok => "[ ok ]",
-            Status::Info => "[info]",
-            Status::Warn => "[warn]",
-            Status::Fail => "[FAIL]",
+            Status::Ok => tr!(m::TAG_OK),
+            Status::Info => tr!(m::TAG_INFO),
+            Status::Warn => tr!(m::TAG_WARN),
+            Status::Fail => tr!(m::TAG_FAIL),
         };
-        t.line(format!("{tag} {:<16} {}", ch.id, ch.summary));
-        if let Some(h) = &ch.hint {
-            t.line(format!("       {:<16} hint: {h}", ""));
+        t.line(format!("{tag} {:<16} {}", ch.id, ch.summary_local));
+        if let Some(h) = &ch.hint_local {
+            t.line(format!("       {:<16} {}", "", tr!(m::HINT, hint = h)));
         }
     }
     let s = &d.summary;
-    t.line("").line(format!("{} ok, {} info, {} warnings, {} failed", s.ok, s.info, s.warn, s.fail));
+    t.line("").line(tr!(m::SUMMARY, ok = s.ok, info = s.info, warn = s.warn, fail = s.fail));
     t.finish()
 }
 
@@ -186,29 +221,34 @@ fn check_simd(c: &mut Checks, res: &ResourceReport) {
     let has = |n: &str| f.iter().any(|x| x == n);
     let list = if f.is_empty() { "none".to_string() } else { f.join(" ") };
     match res.snapshot.cpu.arch.as_str() {
-        "x86_64" if has("avx2") && has("fma") => c.add("cpu.simd", Status::Ok, format!("AVX2+FMA available ({list})")),
-        "x86_64" => {
-            c.add("cpu.simd", Status::Warn, format!("no AVX2/FMA ({list}): llama.cpp falls back to slower kernels"))
+        "x86_64" if has("avx2") && has("fma") => c.add("cpu.simd", Status::Ok, tr_both!(m::SIMD_AVX2, list = list)),
+        "x86_64" => c.add("cpu.simd", Status::Warn, tr_both!(m::SIMD_NO_AVX2, list = list)),
+        "aarch64" if has("dotprod") => c.add("cpu.simd", Status::Ok, tr_both!(m::SIMD_DOTPROD, list = list)),
+        "aarch64" => c.add("cpu.simd", Status::Warn, tr_both!(m::SIMD_NO_DOTPROD, list = list)),
+        arch => {
+            let line = format!("{arch}: {list}");
+            c.add("cpu.simd", Status::Info, (line.clone(), line))
         }
-        "aarch64" if has("dotprod") => c.add("cpu.simd", Status::Ok, format!("NEON + dotprod available ({list})")),
-        "aarch64" => c.add("cpu.simd", Status::Warn, format!("no dotprod ({list}): slower int8 matmul")),
-        arch => c.add("cpu.simd", Status::Info, format!("{arch}: {list}")),
     };
 }
 
 fn check_cores(c: &mut Checks, res: &ResourceReport) {
     let s = &res.snapshot;
-    let summary = format!(
-        "{} physical core(s) in {} allowed CPU(s) ({} on host), quota {}, usable {}",
-        s.physical_cores,
-        s.affinity_cores,
-        s.logical_cores,
-        s.cpu_quota_cores.map_or_else(|| "none".to_string(), |q| format!("{q} cores")),
-        s.usable_cores()
+    let quota = s.cpu_quota_cores.map_or_else(|| tr_both!(ui::NONE), |q| tr_both!(ui::CORES, n = q));
+    let usable = s.usable_cores();
+    let summary = wrap(
+        &m::CORES_SUMMARY,
+        &quota,
+        &[
+            ("physical", &s.physical_cores),
+            ("allowed", &s.affinity_cores),
+            ("host", &s.logical_cores),
+            ("usable", &usable),
+        ],
     );
     if res.topology.method == "assumed_no_smt" || res.is_unknown(field::PHYSICAL_CORES) {
-        c.add("cpu.cores", Status::Warn, format!("{summary}; physical cores could not be determined"))
-            .hint("set resources.threads to the number of physical cores");
+        c.add("cpu.cores", Status::Warn, wrap(&m::CORES_UNKNOWN, &summary, &[]))
+            .hint(tr_both!(m::HINT_THREADS_PHYSICAL));
     } else {
         c.add("cpu.cores", Status::Ok, summary);
     }
@@ -217,53 +257,63 @@ fn check_cores(c: &mut Checks, res: &ResourceReport) {
 /// TD-014: inference threads = physical cores in the affinity set, never all logical CPUs.
 fn check_threads(c: &mut Checks, res: &ResourceReport, threads: u32, configured: bool) {
     let s = &res.snapshot;
-    let origin = if configured { "resources.threads" } else { "default" };
+    let origin = if configured {
+        ("resources.threads".to_string(), "resources.threads".to_string())
+    } else {
+        tr_both!(m::ORIGIN_DEFAULT)
+    };
     let shape = format!("{}C/{}T", s.physical_cores, s.affinity_cores);
     if threads as f32 > s.usable_cores() {
+        let usable = s.usable_cores();
         c.add(
             "cpu.threads",
             Status::Warn,
-            format!(
-                "{threads} threads ({origin}) exceed {} usable cores: threads will be descheduled",
-                s.usable_cores()
-            ),
+            wrap_origin(&m::THREADS_EXCEED, &origin, &[("threads", &threads), ("usable", &usable)]),
         )
-        .hint(format!("use resources.threads = {}", s.default_threads()));
+        .hint(tr_both!(m::HINT_USE_THREADS, n = s.default_threads()));
     } else if threads > s.physical_cores && s.affinity_cores > s.physical_cores {
-        let worst = threads >= s.affinity_cores;
+        let msg = if threads >= s.affinity_cores { &m::THREADS_SMT_WORST } else { &m::THREADS_SMT };
+        c.add("cpu.threads", Status::Warn, wrap_origin(msg, &origin, &[("threads", &threads), ("shape", &shape)]))
+            .hint(tr_both!(m::HINT_USE_PHYSICAL, n = s.physical_cores));
+    } else {
         c.add(
             "cpu.threads",
-            Status::Warn,
-            format!(
-                "{threads} threads ({origin}) on {shape}{}: in Phase 0 all-logical-CPU runs were the slowest on \
-                 every model (decode about 2x lower than the best), TD-014",
-                if worst { " is the worst configuration" } else { " uses SMT siblings" }
-            ),
-        )
-        .hint(format!("use resources.threads = {} (physical cores)", s.physical_cores));
-    } else {
-        c.add("cpu.threads", Status::Ok, format!("{threads} inference thread(s) ({origin}) on {shape} (TD-014)"));
+            Status::Ok,
+            wrap_origin(&m::THREADS_OK, &origin, &[("threads", &threads), ("shape", &shape)]),
+        );
     }
+}
+
+/// [`wrap`] for messages with an `{origin}` pair.
+fn wrap_origin(msg: &Msg, origin: &Bi, extra: &Args<'_>) -> Bi {
+    let mut en: Vec<(&str, &dyn std::fmt::Display)> = vec![("origin", &origin.0)];
+    en.extend_from_slice(extra);
+    let mut local: Vec<(&str, &dyn std::fmt::Display)> = vec![("origin", &origin.1)];
+    local.extend_from_slice(extra);
+    (msg.en(&en), msg.fmt(&local))
 }
 
 fn check_memory(c: &mut Checks, cfg: &NanoConfig, res: &ResourceReport) {
     let s = &res.snapshot;
     if res.is_unknown(field::HOST_RAM_TOTAL) && s.ram_limit_bytes.is_none() {
-        c.add("memory", Status::Warn, "RAM could not be detected");
+        c.add("memory", Status::Warn, tr_both!(m::RAM_UNKNOWN));
         return;
     }
-    let summary = format!(
-        "available {} (host {}, cgroup limit {})",
-        bytes(s.ram_available_bytes),
-        bytes(s.host_ram_total_bytes),
-        opt_bytes(s.ram_limit_bytes, "none")
+    // Sizes in English units for JSON, localized units for the terminal.
+    let en = crate::i18n::with_lang(crate::i18n::Lang::En, || {
+        (bytes(s.ram_available_bytes), bytes(s.host_ram_total_bytes), opt_bytes(s.ram_limit_bytes, "none"))
+    });
+    let summary = (
+        m::MEMORY_SUMMARY.en(&[("available", &en.0), ("host", &en.1), ("limit", &en.2)]),
+        tr!(
+            m::MEMORY_SUMMARY,
+            available = bytes(s.ram_available_bytes),
+            host = bytes(s.host_ram_total_bytes),
+            limit = opt_bytes(s.ram_limit_bytes, &tr!(ui::NONE))
+        ),
     );
     if s.ram_available_bytes < cfg.resources.min_free_ram_mb * MIB {
-        c.add(
-            "memory",
-            Status::Warn,
-            format!("{summary}: below resources.min_free_ram_mb = {} MB", cfg.resources.min_free_ram_mb),
-        );
+        c.add("memory", Status::Warn, wrap(&m::MEMORY_LOW, &summary, &[("min", &cfg.resources.min_free_ram_mb)]));
     } else {
         c.add("memory", Status::Ok, summary);
     }
@@ -272,52 +322,56 @@ fn check_memory(c: &mut Checks, cfg: &NanoConfig, res: &ResourceReport) {
 fn check_cgroup(c: &mut Checks, res: &ResourceReport) {
     match (&res.cgroup, res.os.os.as_str()) {
         (Some(cg), _) => {
-            let peak = cg.memory_peak_bytes.map_or_else(|| "n/a".to_string(), bytes);
-            c.add(
-                "cgroup",
-                Status::Ok,
+            let line = || {
+                let na = tr!(ui::NOT_AVAILABLE);
                 format!(
                     "v{} {}: memory.max {}, memory.current {}, memory.peak {}, cpu.max {}",
                     cg.version,
                     cg.path,
                     opt_bytes(cg.memory_max_bytes, "max"),
-                    opt_bytes(cg.memory_current_bytes, "n/a"),
-                    peak,
-                    cg.cpu_quota_cores.map_or_else(|| "max".to_string(), |q| format!("{q} cores")),
-                ),
-            );
+                    opt_bytes(cg.memory_current_bytes, &na),
+                    opt_bytes(cg.memory_peak_bytes, &na),
+                    cg.cpu_quota_cores.map_or_else(|| "max".to_string(), |q| tr!(ui::CORES, n = q)),
+                )
+            };
+            let en = crate::i18n::with_lang(crate::i18n::Lang::En, line);
+            c.add("cgroup", Status::Ok, (en, line()));
         }
         (None, "linux") => {
-            c.add("cgroup", Status::Warn, "no cgroup hierarchy detected: container limits may be invisible");
+            c.add("cgroup", Status::Warn, tr_both!(m::CGROUP_NONE));
         }
         (None, os) => {
-            c.add("cgroup", Status::Info, format!("not applicable on {os}"));
+            c.add("cgroup", Status::Info, tr_both!(m::NOT_APPLICABLE_ON, os = os));
         }
     }
 }
 
 fn check_profile(c: &mut Checks, p: &ProfileSummary) {
-    let basis = p.classified_ram_bytes.map_or_else(|| "unknown RAM".to_string(), bytes);
-    let summary = format!(
-        "detected {} from {basis} and {} usable cores; effective {}, policy {}, RAM budget {} MB, context {} tokens",
-        profile_label(p.detected),
-        p.usable_cores,
-        profile_label(p.effective),
-        resource_profile_label(p.resource_profile),
-        p.limits.ram_budget_mb,
-        p.limits.max_context_tokens,
+    let basis = p.classified_ram_bytes.map_or_else(
+        || tr_both!(m::UNKNOWN_RAM),
+        |b| (crate::i18n::with_lang(crate::i18n::Lang::En, || bytes(b)), bytes(b)),
     );
+    let mut en: Vec<(&str, &dyn std::fmt::Display)> = vec![("basis", &basis.0)];
+    let mut local: Vec<(&str, &dyn std::fmt::Display)> = vec![("basis", &basis.1)];
+    let (detected, effective) = (profile_label(p.detected), profile_label(p.effective));
+    let policy = resource_profile_label(p.resource_profile);
+    let rest: [(&str, &dyn std::fmt::Display); 6] = [
+        ("detected", &detected),
+        ("usable", &p.usable_cores),
+        ("effective", &effective),
+        ("policy", &policy),
+        ("budget", &p.limits.ram_budget_mb),
+        ("context", &p.limits.max_context_tokens),
+    ];
+    en.extend_from_slice(&rest);
+    local.extend_from_slice(&rest);
+    let summary = (m::PROFILE_SUMMARY.en(&en), m::PROFILE_SUMMARY.fmt(&local));
     if p.ram_unknown {
-        c.add("profile", Status::Warn, format!("{summary} (conservative fallback)"))
-            .hint("set engine.hardware_profile explicitly");
+        c.add("profile", Status::Warn, wrap(&m::PROFILE_FALLBACK, &summary, &[])).hint(tr_both!(m::HINT_SET_PROFILE));
     } else if p.configured.is_some_and(|cfg| cfg > p.detected) {
-        c.add(
-            "profile",
-            Status::Warn,
-            format!("{summary}: engine.hardware_profile is larger than this machine ({})", profile_label(p.detected)),
-        );
+        c.add("profile", Status::Warn, wrap(&m::PROFILE_TOO_LARGE, &summary, &[("detected", &detected)]));
     } else if p.classified_ram_bytes.is_some_and(|ram| p.limits.ram_budget_mb * MIB > ram) {
-        c.add("profile", Status::Warn, format!("{summary}: the RAM budget exceeds the memory of this process"));
+        c.add("profile", Status::Warn, wrap(&m::PROFILE_BUDGET_EXCEEDS, &summary, &[]));
     } else {
         c.add("profile", Status::Ok, summary);
     }
@@ -326,93 +380,88 @@ fn check_profile(c: &mut Checks, p: &ProfileSummary) {
 fn check_load(c: &mut Checks, res: &ResourceReport) {
     let s = &res.snapshot;
     // /proc/loadavg is not namespaced: inside a container it is the host's load.
-    let scope = if res.os.container.is_some() { " (host-wide)" } else { "" };
+    let scope = if res.os.container.is_some() { tr_both!(m::HOST_WIDE) } else { (String::new(), String::new()) };
+    let with_scope = |msg: &Msg, load: &dyn std::fmt::Display, usable: &dyn std::fmt::Display| -> Bi {
+        (
+            msg.en(&[("load", load), ("scope", &scope.0), ("usable", usable)]),
+            msg.fmt(&[("load", load), ("scope", &scope.1), ("usable", usable)]),
+        )
+    };
     match s.load_avg_1m {
-        Some(load) if load > s.usable_cores() * NOISY_LOAD_FRACTION => c.add(
-            "load",
-            Status::Warn,
-            format!(
-                "1-minute load {load:.2}{scope} vs {} usable cores: latency and benchmark numbers will be noisy",
-                s.usable_cores()
-            ),
-        ),
-        Some(load) => c.add("load", Status::Ok, format!("1-minute load {load:.2}{scope}")),
-        None => c.add("load", Status::Info, "load average not available"),
+        Some(load) if load > s.usable_cores() * NOISY_LOAD_FRACTION => {
+            c.add("load", Status::Warn, with_scope(&m::LOAD_NOISY, &format!("{load:.2}"), &s.usable_cores()))
+        }
+        Some(load) => c.add("load", Status::Ok, with_scope(&m::LOAD_OK, &format!("{load:.2}"), &"")),
+        None => c.add("load", Status::Info, tr_both!(m::LOAD_NA)),
     };
 }
 
 fn check_gpu(c: &mut Checks, cfg: &NanoConfig, res: &ResourceReport) {
     let gpus = &res.snapshot.gpus;
-    let list = gpus
-        .iter()
-        .map(|g| {
-            let apis: Vec<String> = g.apis.iter().map(|a| format!("{a:?}").to_lowercase()).collect();
-            format!(
-                "#{} {} [{}]",
-                g.index,
-                g.name,
-                if apis.is_empty() { "no compute API found".into() } else { apis.join(",") }
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("; ");
+    let list = |en: bool| {
+        gpus.iter()
+            .map(|g| {
+                let apis: Vec<String> = g.apis.iter().map(|a| format!("{a:?}").to_lowercase()).collect();
+                let none = if en { m::GPU_NO_API.en.to_string() } else { tr!(m::GPU_NO_API) };
+                format!("#{} {} [{}]", g.index, g.name, if apis.is_empty() { none } else { apis.join(",") })
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let list = (list(true), list(false));
     match cfg.resources.device {
         DevicePreference::Gpu(i) => match gpus.iter().find(|g| g.index == i) {
             None => {
-                c.add("gpu", Status::Fail, format!("resources.device = gpu {i}, but no such GPU is detected"))
-                    .hint("use resources.device = { kind = \"auto\" } or \"cpu\"");
+                c.add("gpu", Status::Fail, tr_both!(m::GPU_MISSING, index = i)).hint(tr_both!(m::HINT_DEVICE_AUTO));
             }
             Some(g) if g.apis.is_empty() => {
-                c.add("gpu", Status::Warn, format!("resources.device = gpu {i} ({}): no compute API found", g.name));
+                c.add("gpu", Status::Warn, tr_both!(m::GPU_DEVICE_NO_API, index = i, name = g.name));
             }
             Some(_) => {
-                c.add(
-                    "gpu",
-                    Status::Info,
-                    format!("resources.device = gpu {i}: {list} (detection, not a support claim)"),
+                let (en, local) = (
+                    m::GPU_DEVICE.en(&[("index", &i), ("list", &list.0)]),
+                    m::GPU_DEVICE.fmt(&[("index", &i), ("list", &list.1)]),
                 );
+                c.add("gpu", Status::Info, (en, local));
             }
         },
         _ if gpus.is_empty() => {
-            c.add("gpu", Status::Info, "no GPU detected: CPU inference");
+            c.add("gpu", Status::Info, tr_both!(m::GPU_NONE));
         }
         _ => {
-            c.add("gpu", Status::Info, format!("{list} (detection, not a support claim)"));
+            let (en, local) = (m::GPU_LIST.en(&[("list", &list.0)]), m::GPU_LIST.fmt(&[("list", &list.1)]));
+            c.add("gpu", Status::Info, (en, local));
         }
     }
 }
 
 fn check_data_dir(c: &mut Checks, dir: &Path) {
+    let d = dir.display();
     if dir.is_relative() {
-        c.add("data_dir", Status::Warn, format!("{} is relative to the working directory", dir.display()))
-            .hint("set engine.data_dir to an absolute path");
+        c.add("data_dir", Status::Warn, tr_both!(m::DIR_RELATIVE, dir = d)).hint(tr_both!(m::HINT_ABSOLUTE_DATA_DIR));
         return;
     }
     if dir.is_dir() {
         match probe_writable(dir) {
-            Ok(()) => c.add("data_dir", Status::Ok, format!("{} is writable", dir.display())),
-            Err(e) => c.add("data_dir", Status::Fail, format!("{} is not writable: {e}", dir.display())),
+            Ok(()) => c.add("data_dir", Status::Ok, tr_both!(m::DIR_WRITABLE, dir = d)),
+            Err(e) => c.add("data_dir", Status::Fail, tr_both!(m::DIR_NOT_WRITABLE, dir = d, error = e)),
         };
         return;
     }
     if dir.exists() {
-        c.add("data_dir", Status::Fail, format!("{} exists but is not a directory", dir.display()));
+        c.add("data_dir", Status::Fail, tr_both!(m::DIR_NOT_DIR, dir = d));
         return;
     }
     match dir.ancestors().skip(1).find(|a| a.is_dir()) {
         Some(parent) => match probe_writable(parent) {
-            Ok(()) => c.add(
-                "data_dir",
-                Status::Info,
-                format!("{} does not exist yet; it will be created ({} is writable)", dir.display(), parent.display()),
-            ),
+            Ok(()) => c.add("data_dir", Status::Info, tr_both!(m::DIR_WILL_CREATE, dir = d, parent = parent.display())),
             Err(e) => c.add(
                 "data_dir",
                 Status::Fail,
-                format!("{} cannot be created: {} is not writable ({e})", dir.display(), parent.display()),
+                tr_both!(m::DIR_CANNOT_CREATE, dir = d, parent = parent.display(), error = e),
             ),
         },
-        None => c.add("data_dir", Status::Fail, format!("{} has no existing parent directory", dir.display())),
+        None => c.add("data_dir", Status::Fail, tr_both!(m::DIR_NO_PARENT, dir = d)),
     };
 }
 
@@ -425,17 +474,16 @@ fn probe_writable(dir: &Path) -> std::io::Result<()> {
 
 fn check_runtime(c: &mut Checks, dir: &Path, found: &[PathBuf]) {
     if found.is_empty() {
-        let state = if dir.is_dir() { "contains no llama-server" } else { "does not exist" };
-        c.add("runtime", Status::Warn, format!("{} {state}", dir.display()))
-            .hint("run `./deploy.sh runtime`, unpack llama.cpp b12859 here or set inference.runtime_dir");
+        let msg = if dir.is_dir() { &m::RUNTIME_NO_SERVER } else { &m::RUNTIME_NO_DIR };
+        c.add("runtime", Status::Warn, tr_both!(msg, dir = dir.display())).hint(tr_both!(m::HINT_RUNTIME));
         return;
     }
     let not_exec: Vec<&PathBuf> = found.iter().filter(|p| !is_executable(p)).collect();
     let list = found.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ");
     if not_exec.len() == found.len() {
-        c.add("runtime", Status::Warn, format!("llama-server found but not executable: {list}"));
+        c.add("runtime", Status::Warn, tr_both!(m::RUNTIME_NOT_EXEC, list = list));
     } else {
-        c.add("runtime", Status::Ok, format!("llama-server found: {list}"));
+        c.add("runtime", Status::Ok, tr_both!(m::RUNTIME_FOUND, list = list));
     }
 }
 
