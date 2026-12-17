@@ -168,46 +168,54 @@ fn bad(msg: &str) -> NanoError {
 
 fn encode_chunk(symbols: &[u8], t: &Table) -> Vec<u8> {
     let mut out = Vec::with_capacity(symbols.len() / 2 + 8);
-    let mut x = RANS_L;
+    // All quantities fit u32: x < 2^32 always, and x_max ≤ 2^(31) for scale_bits ≤ 15.
+    let mut x = RANS_L as u32;
     let sb = t.scale_bits;
+    let base = ((RANS_L >> sb) << 8) as u32;
     for &s in symbols.iter().rev() {
-        let f = u64::from(t.freq[s as usize]);
-        let x_max = ((RANS_L >> sb) << 8) * f;
+        let f = t.freq[s as usize];
+        let x_max = base * f;
         while x >= x_max {
             out.push(x as u8);
             x >>= 8;
         }
-        x = ((x / f) << sb) + (x % f) + u64::from(t.start[s as usize]);
+        x = ((x / f) << sb) + (x % f) + t.start[s as usize];
     }
-    for shift in [24, 16, 8, 0] {
-        out.push((x >> shift) as u8);
-    }
+    out.extend_from_slice(&x.to_be_bytes());
     out.reverse();
     out
 }
 
-fn decode_chunk(bytes: &[u8], n: usize, t: &Table, lut: &[u8], out: &mut [u8]) -> NanoResult<()> {
-    debug_assert_eq!(out.len(), n);
-    if bytes.len() < 4 {
+/// Decoder table entry for one slot of the `2^scale_bits` range.
+#[derive(Debug, Clone, Copy, Default)]
+struct Slot {
+    /// Symbol frequency (≤ 2^15, fits u16).
+    freq: u16,
+    /// `slot − start(symbol)`.
+    bias: u16,
+    sym: u8,
+}
+
+fn decode_chunk(bytes: &[u8], t: &Table, slots: &[Slot], out: &mut [u8]) -> NanoResult<()> {
+    let Some((state, rest)) = bytes.split_first_chunk::<4>() else {
         return Err(bad("chunk shorter than its state"));
-    }
-    let mut x = u64::from(u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
-    let mut pos = 4;
+    };
+    let mut x = u32::from_le_bytes(*state);
+    let mut it = rest.iter();
     let sb = t.scale_bits;
-    let mask = (1u64 << sb) - 1;
+    let mask = (1u32 << sb) - 1;
     for o in out.iter_mut() {
-        let slot = x & mask;
-        let s = lut[slot as usize];
-        *o = s;
-        // x < 2^32 and freq ≤ 2^sb keep this below 2^32 even for corrupt states.
-        x = u64::from(t.freq[s as usize]) * (x >> sb) + slot - u64::from(t.start[s as usize]);
-        while x < RANS_L {
-            let b = *bytes.get(pos).ok_or_else(|| bad("chunk ended early"))?;
-            pos += 1;
-            x = (x << 8) | u64::from(b);
+        let e = slots[(x & mask) as usize];
+        *o = e.sym;
+        // freq·(x >> sb) + bias < freq·((x >> sb) + 1) ≤ 2^sb · 2^(32−sb): no overflow even
+        // for a corrupt state; wrapping ops only make that explicit.
+        x = u32::from(e.freq).wrapping_mul(x >> sb).wrapping_add(u32::from(e.bias));
+        while x < RANS_L as u32 {
+            let b = *it.next().ok_or_else(|| bad("chunk ended early"))?;
+            x = (x << 8) | u32::from(b);
         }
     }
-    if x != RANS_L || pos != bytes.len() {
+    if u64::from(x) != RANS_L || it.next().is_some() {
         return Err(bad("chunk does not end in the initial state"));
     }
     Ok(())
@@ -270,10 +278,12 @@ pub fn decode(buf: &[u8], max_symbols: usize) -> NanoResult<Vec<u8>> {
     if pos.checked_add(total) != Some(buf.len()) {
         return Err(bad("chunk lengths do not match the stream size"));
     }
-    let mut lut = vec![0u8; 1 << table.scale_bits];
+    let mut lut = vec![Slot::default(); 1 << table.scale_bits];
     for s in 0..256 {
         let (a, f) = (table.start[s] as usize, table.freq[s] as usize);
-        lut[a..a + f].fill(s as u8);
+        for (k, e) in lut[a..a + f].iter_mut().enumerate() {
+            *e = Slot { freq: f as u16, bias: k as u16, sym: s as u8 };
+        }
     }
     let mut out = vec![0u8; n];
     let mut jobs = Vec::with_capacity(nchunks);
@@ -295,8 +305,7 @@ pub fn decode(buf: &[u8], max_symbols: usize) -> NanoResult<Vec<u8>> {
             .map(|group| {
                 sc.spawn(move || {
                     for (bytes, dst) in group.iter_mut() {
-                        let n = dst.len();
-                        decode_chunk(bytes, n, table, lut, dst)?;
+                        decode_chunk(bytes, table, lut, dst)?;
                     }
                     Ok::<(), NanoError>(())
                 })

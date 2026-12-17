@@ -125,8 +125,8 @@ pub fn encode_bits(bits: &[u16], kind: Half, shape: &[u64]) -> NanoResult<Encode
     let mut f = [0u8; 3];
     for &b in bits {
         kind.split(b, &mut f);
-        for (s, &v) in streams.iter_mut().zip(&f) {
-            s.push(v);
+        for (k, s) in streams.iter_mut().enumerate() {
+            s.push(f[k]);
         }
     }
     let mut payload = Vec::new();
@@ -156,15 +156,13 @@ pub fn decode_bits(e: &Encoded) -> NanoResult<Vec<u16>> {
     if pos != e.payload.len() {
         return Err(bad("trailing bytes"));
     }
-    Ok((0..n)
-        .map(|i| {
-            let mut f = [0u8; 3];
-            for (k, s) in fields.iter().enumerate() {
-                f[k] = s[i];
-            }
-            kind.join(f)
-        })
-        .collect())
+    // Specialized joins: this loop runs once per weight of the model.
+    Ok(match kind {
+        Half::Bf16 => fields[0].iter().zip(&fields[1]).map(|(&a, &b)| kind.join([a, b, 0])).collect(),
+        Half::F16 => {
+            fields[0].iter().zip(&fields[1]).zip(&fields[2]).map(|((&a, &b), &c)| kind.join([a, b, c])).collect()
+        }
+    })
 }
 
 /// Decoder of both lossless codecs (to f32; exact, as every bf16/f16 value is an f32).
