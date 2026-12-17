@@ -1,7 +1,7 @@
 //! Real-model measurements for docs/platform/nano-fusion.md.
 //!
 //! ```text
-//! cargo run --release -p nano-fusion --example fusion_real -- <mode> [models_dir] [out_dir]
+//! cargo run -j 2 --release -p nano-fusion --example fusion_real -- <mode> [models_dir] [out_dir]
 //! modes: analyze | layers | refuse | linear | slerp | task_arithmetic | ta_identity |
 //!        ties | dare | dare_ties | passthrough
 //! ```
