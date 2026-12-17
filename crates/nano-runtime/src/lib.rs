@@ -18,6 +18,7 @@
 pub mod config;
 pub mod eval;
 pub mod generate;
+pub mod jng;
 pub mod mem;
 pub mod model;
 pub mod tokenizer;
@@ -25,6 +26,6 @@ pub mod weights;
 
 pub use config::{Arch, ModelConfig};
 pub use generate::{GenOutput, GenParams, Sampler, SamplingParams, Session, StopReason};
-pub use model::{KvCache, Model, Observer};
+pub use model::{KvCache, LayerPatch, Model, Observer};
 pub use tokenizer::{TextStream, Tokenizer};
-pub use weights::{LoadOptions, MemStats, WeightMode};
+pub use weights::{LoadOptions, MemStats, NativeWeights, WeightMode};
