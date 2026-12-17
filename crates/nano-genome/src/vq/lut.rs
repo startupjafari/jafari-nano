@@ -19,6 +19,9 @@ use super::{ScaleMode, VqMatrix};
 use crate::{Encoded, SharedStore};
 use nano_core::{NanoError, NanoResult};
 
+/// Largest whole-matrix table (floats) built at once: 16 MiB.
+const FULL_TABLE_MAX: usize = 1 << 22;
+
 /// `y = W x` for an encoded VQ-family tensor without decoding `W` (parses it first; a
 /// runtime parses once and calls [`VqMatrix::lut_matvec`] per token).
 pub fn lut_matvec(e: &Encoded, shared: &SharedStore, x: &[f32]) -> NanoResult<Vec<f32>> {
@@ -28,6 +31,11 @@ pub fn lut_matvec(e: &Encoded, shared: &SharedStore, x: &[f32]) -> NanoResult<Ve
 impl VqMatrix {
     /// `y = W x` through per-block lookup tables of codeword·x products. `x` has `cols` values.
     pub fn lut_matvec(&self, x: &[f32]) -> NanoResult<Vec<f32>> {
+        self.lut_matvec_with(x, FULL_TABLE_MAX)
+    }
+
+    /// `full_max`: largest whole-matrix table; above it the per-block path is used.
+    pub(crate) fn lut_matvec_with(&self, x: &[f32], full_max: usize) -> NanoResult<Vec<f32>> {
         let ps = self;
         if x.len() != ps.cols {
             return Err(NanoError::InvalidInput(format!("lut_matvec: x has {} values, cols {}", x.len(), ps.cols)));
@@ -39,29 +47,59 @@ impl VqMatrix {
         }
         let (d, m, kc, nb) = (ps.d, ps.m, ps.kc, ps.nb);
         let per_vector_scale = matches!(ps.scale, ScaleMode::Group(_));
-        let mut y = vec![0f64; ps.rows];
-        let mut lut = vec![0f32; m * kc];
-        let mut xb = vec![0f32; d];
-        for b in 0..nb {
-            // Zero-padded input block (padded weights are never used, padded x is 0).
+        // Zero-padded input block (padded weights are never used, padded x is 0).
+        let block = |b: usize, xb: &mut [f32]| {
             xb.iter_mut().for_each(|v| *v = 0.0);
             let hi = ((b + 1) * d).min(ps.cols);
             xb[..hi - b * d].copy_from_slice(&x[b * d..hi]);
+        };
+        let fill = |b: usize, xb: &[f32], tab: &mut [f32]| {
             let sp = ps.subspace(b);
             for mi in 0..m {
                 for c in 0..kc {
                     let cw = ps.codeword(sp, mi, c as u32);
-                    lut[mi * kc + c] = cw.iter().zip(&xb).map(|(a, b)| a * b).sum();
+                    tab[mi * kc + c] = cw.iter().zip(xb).map(|(a, b)| a * b).sum();
                 }
             }
+        };
+        let mut xb = vec![0f32; d];
+        let mut y = vec![0f64; ps.rows];
+        if nb * m * kc <= full_max {
+            // Whole table first (entry order = code order: block → stage → codeword), then
+            // every row is one sequential pass over its codes.
+            let mut tab = vec![0f32; nb * m * kc];
+            for b in 0..nb {
+                block(b, &mut xb);
+                fill(b, &xb, &mut tab[b * m * kc..(b + 1) * m * kc]);
+            }
             for (r, acc) in y.iter_mut().enumerate() {
-                let cs = &ps.codes[(r * nb + b) * m..(r * nb + b + 1) * m];
-                let mut part = 0f32;
-                for (mi, &c) in cs.iter().enumerate() {
-                    part += lut[mi * kc + c as usize];
+                let codes = &ps.codes[r * nb * m..(r + 1) * nb * m];
+                if per_vector_scale {
+                    for b in 0..nb {
+                        let mut part = 0f32;
+                        for mi in 0..m {
+                            let t = b * m + mi;
+                            part += tab[t * kc + codes[t] as usize];
+                        }
+                        *acc += f64::from(ps.scale_at(r, b * d) * part);
+                    }
+                } else {
+                    let sum: f32 = codes.iter().enumerate().map(|(t, &c)| tab[t * kc + c as usize]).sum();
+                    *acc = f64::from(sum);
                 }
-                let s = if per_vector_scale { ps.scale_at(r, b * d) } else { 1.0 };
-                *acc += f64::from(s * part);
+            }
+        } else {
+            // Huge codebooks: one block's table at a time (bounded memory, strided codes).
+            let mut tab = vec![0f32; m * kc];
+            for b in 0..nb {
+                block(b, &mut xb);
+                fill(b, &xb, &mut tab);
+                for (r, acc) in y.iter_mut().enumerate() {
+                    let cs = &ps.codes[(r * nb + b) * m..(r * nb + b + 1) * m];
+                    let part: f32 = cs.iter().enumerate().map(|(mi, &c)| tab[mi * kc + c as usize]).sum();
+                    let s = if per_vector_scale { ps.scale_at(r, b * d) } else { 1.0 };
+                    *acc += f64::from(s * part);
+                }
             }
         }
         Ok(y.into_iter()

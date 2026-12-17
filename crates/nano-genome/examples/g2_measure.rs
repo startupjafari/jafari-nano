@@ -174,13 +174,13 @@ fn run_shared(label: &str, cfg: &VqConfig, model: &SafetensorsModel, n_layers: u
         agg.add(&t.data, &w_hat, view.cols, e.stored_bytes(), enc, t2.elapsed().as_secs_f64());
     }
     eprintln!("  shared {label}: training on {n_layers} layers took {train:.1}s, blob {blob_bytes} B");
-    agg.row(&format!("{label} shared×{n_layers} `{}` (train {train:.1}s)", codec.id()), blob_bytes, role_numel);
+    agg.row(&format!("{role}: {label} shared×{n_layers} `{}` (train {train:.1}s)", codec.id()), blob_bytes, role_numel);
     let own: Vec<Tensor> = tensors
         .iter()
         .filter(|t| t.role == role)
         .map(|t| Tensor { name: t.name.clone(), role: t.role.clone(), shape: t.shape.clone(), data: t.data.clone() })
         .collect();
-    run_vq(&format!("{label} own"), cfg, &own);
+    run_vq(&format!("{role}: {label} own"), cfg, &own);
 }
 
 /// Activation-aware weighting with a **proxy** importance: the squared RMSNorm gain `γ_j²` that
@@ -344,6 +344,7 @@ fn main() {
                 run_shared("VQ", &vq(Family::Vq, 4, 8), &model, n_layers, role, &tensors);
                 run_shared("VQ", &big(vq(Family::Vq, 4, 12)), &model, n_layers, role, &tensors);
                 run_shared("RVQ", &vq(Family::Rvq { stages: 2 }, 8, 8), &model, n_layers, role, &tensors);
+                run_shared("VQ", &big(vq(Family::Vq, 6, 12)), &model, n_layers, role, &tensors);
             }
         }
         other => {

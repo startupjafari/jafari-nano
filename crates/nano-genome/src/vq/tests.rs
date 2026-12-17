@@ -217,6 +217,11 @@ fn lut_matvec_matches_dense() {
     for cfg in cases {
         let (e, _, w_hat) = roundtrip(small(cfg), rows, cols, &EncodeCtx::default());
         let y = lut_matvec(&e, &SharedStore::default(), &x).unwrap();
+        // The bounded-memory per-block path must agree with the whole-table path.
+        let y_block = VqMatrix::parse(&e, &SharedStore::default()).unwrap().lut_matvec_with(&x, 0).unwrap();
+        for (a, b) in y.iter().zip(&y_block) {
+            assert!((a - b).abs() <= 1e-5 * (1.0 + a.abs()), "{}: {a} vs {b}", e.codec);
+        }
         for r in 0..rows {
             let dense: f64 = (0..cols).map(|j| f64::from(w_hat[r * cols + j]) * f64::from(x[j])).sum();
             let tol = 1e-4 * (1.0 + dense.abs());
