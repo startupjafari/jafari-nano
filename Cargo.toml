@@ -69,6 +69,9 @@ crc32c = "0.6"
 # Free space of a volume (statvfs / GetDiskFreeSpaceExW) for nano-download (MIT OR Apache-2.0).
 # Pinned: 1.1.1 pulls a third windows-sys major; 1.1.0 reuses rustix / windows-sys 0.61 of the tree.
 fs4 = { version = "=1.1.0", default-features = false }
+# Safe `statvfs` / `posix_fadvise` / `F_NOCACHE` for the hardware analyzer (already in the
+# lockfile through tempfile; Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT).
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

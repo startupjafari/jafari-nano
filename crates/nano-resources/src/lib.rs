@@ -25,12 +25,36 @@
 //! - Windows and others: `std` only. RAM and physical cores are **not** detected yet
 //!   (listed in [`ResourceReport::unknown`]); Phase 14 decides how (see `docs/phases/PHASE-1.md`).
 //!
-//! No unsafe code: everything is read from files, `std` or short-lived commands.
+//! No unsafe code: everything is read from files, `std` or short-lived commands
+//! (`statvfs` / `posix_fadvise` through `rustix`'s safe API).
+//!
+//! ## Hardware Analyzer (ТЗ-3 §16)
+//! - [`detect_hardware`] → [`HardwareReport`]: CPU details (vendor, clocks, caches, ISA),
+//!   NUMA, memory, volumes with device type, GPUs/NPUs; optionally a measured memory
+//!   bandwidth ([`measure_memory_bandwidth`]) and storage read speed
+//!   ([`measure_sequential_read`]).
+//! - [`recommend()`] (module [`recommend`](mod@recommend)): pure function from [`HardwareFacts`] +
+//!   [`ModelRequirements`] to a [`Recommendation`] — fit, threads, context, precision,
+//!   parallel requests, optimization profile, memory and *estimated* decode speed. Values
+//!   only: callers show them and let the user override each one.
 
+mod accel;
 mod cpu;
+mod cpu_details;
+mod exec;
 mod gpu;
+mod hardware;
+mod membw;
 mod monitor;
+mod numa;
 mod parse;
+pub mod recommend;
+mod storage;
+
+#[cfg(any(windows, test))]
+mod cim;
+#[cfg(all(test, target_os = "linux"))]
+mod testutil;
 
 #[cfg(target_os = "linux")]
 mod cgroup;
@@ -43,8 +67,23 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 
+pub use accel::{NpuDetection, NpuInfo};
+pub use cpu_details::{CacheInfo, CacheKind, CpuDetails, CpuFrequency, ISA_FLAGS, IsaSummary, VectorClass};
+pub use hardware::{
+    Accelerators, HARDWARE_REPORT_SCHEMA, HardwareOptions, HardwareReport, MemoryReport, detect_hardware,
+};
+pub use membw::{BandwidthMeasurement, BandwidthOptions, KernelResult, measure_memory_bandwidth};
 pub use monitor::{ProcessMonitor, ProcessSample};
 pub use nano_core::{CpuInfo, GpuApi, GpuInfo, GpuVendor, HardwareProfile, ResourceSnapshot};
+pub use numa::{NumaInfo, NumaNode};
+pub use recommend::{
+    Estimate, Fit, HardwareFacts, KernelSupport, MemoryEstimate, ModelRequirements, OptimizationProfile, Precision,
+    PrecisionOption, Rate, RateSource, RecommendOptions, Recommendation, StorageFacts, kv_bytes_per_token, recommend,
+    weight_bytes,
+};
+pub use storage::{
+    CacheHandling, ReadSpeedMeasurement, ReadTestOptions, StorageKind, Volume, measure_sequential_read, volume_for_path,
+};
 
 use serde::{Deserialize, Serialize};
 
