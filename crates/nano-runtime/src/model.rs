@@ -35,6 +35,15 @@ pub trait Observer {
     }
 }
 
+/// Replaces one linear weight of one layer during [`Model::run_layers`] — used to measure
+/// how sensitive the model output is to a perturbation of a single tensor without
+/// reloading the model. `name` is the full checkpoint weight name; the bias (if any) is kept.
+#[derive(Debug, Clone, Copy)]
+pub struct LayerPatch<'a> {
+    pub name: &'a str,
+    pub w: &'a nano_kernels::Matrix,
+}
+
 /// Per-layer f32 key/value cache. `len` positions are valid in every layer.
 #[derive(Debug, Clone)]
 pub struct KvCache {
@@ -247,6 +256,70 @@ impl Model {
         }
     }
 
+    /// Embedding rows of `tokens` (`[n, hidden]`): the residual stream before layer 0.
+    pub fn embed(&self, tokens: &[u32]) -> NanoResult<Vec<f32>> {
+        let h = self.cfg.hidden;
+        if let Some(&bad) = tokens.iter().find(|&&t| t as usize >= self.cfg.vocab) {
+            return Err(NanoError::InvalidInput(format!("token id {bad} ≥ vocabulary {}", self.cfg.vocab)));
+        }
+        let mut x = vec![0f32; tokens.len() * h];
+        for (row, &t) in x.chunks_exact_mut(h).zip(tokens) {
+            self.resident.embed.row_to_f32(t as usize, row)?;
+        }
+        Ok(x)
+    }
+
+    /// Run decoder layers `layers` on the residual stream `x` (`[n, hidden]`, positions
+    /// `0..n` of a fresh window) in place. The window's keys/values live in a temporary
+    /// cache. With `patch`, the named linear weight is replaced by `patch.w` (same shape).
+    ///
+    /// This is the building block of layer-streamed work: calibration that captures the
+    /// Hessians of one layer at a time over all windows (so they never all sit in RAM),
+    /// and sensitivity probes that restart from a cached residual at the patched layer.
+    pub fn run_layers(
+        &self,
+        x: &mut [f32],
+        n: usize,
+        layers: std::ops::Range<usize>,
+        mut obs: Option<&mut dyn Observer>,
+        patch: Option<LayerPatch<'_>>,
+    ) -> NanoResult<()> {
+        let c = &self.cfg;
+        if x.len() != n * c.hidden || n == 0 {
+            return Err(NanoError::InvalidInput(format!("run_layers: {} values for {n} rows", x.len())));
+        }
+        if layers.end > c.layers || layers.start > layers.end {
+            return Err(NanoError::InvalidInput(format!("run_layers: layers {layers:?} of {}", c.layers)));
+        }
+        if n > c.max_positions {
+            return Err(NanoError::InvalidInput(format!("run_layers: {n} positions > {}", c.max_positions)));
+        }
+        let mut cache = self.new_cache(n)?;
+        let (cos, sin) = self.rope.tables(0, n);
+        for l in layers {
+            let lw = self.store.layer(l)?;
+            if let Some(p) = patch {
+                let lin =
+                    [&lw.q, &lw.k, &lw.v, &lw.o, &lw.gate, &lw.up, &lw.down].into_iter().find(|q| q.name == p.name);
+                if let Some(lin) = lin
+                    && (lin.w.rows() != p.w.rows() || lin.w.cols() != p.w.cols())
+                {
+                    return Err(NanoError::InvalidInput(format!("patch {}: shape mismatch", p.name)));
+                }
+            }
+            self.layer_forward(l, &lw, x, n, &mut cache, &cos, &sin, &mut obs, patch)?;
+            if let Some(o) = obs.as_deref_mut() {
+                o.hidden_state(l, x, n)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Apply the final RMSNorm to residual rows in place (what `lm_head` consumes).
+    pub fn final_norm(&self, x: &mut [f32]) {
+        rms_norm_in_place(x, &self.resident.final_norm, self.cfg.rms_eps);
+    }
+
     fn forward_inner(
         &self,
         tokens: &[u32],
@@ -264,7 +337,7 @@ impl Model {
         let (cos, sin) = self.rope.tables(p0, n);
         for l in 0..c.layers {
             let lw = self.store.layer(l)?;
-            self.layer_forward(l, &lw, &mut x, n, cache, &cos, &sin, &mut obs)?;
+            self.layer_forward(l, &lw, &mut x, n, cache, &cos, &sin, &mut obs, None)?;
             if let Some(o) = obs.as_deref_mut() {
                 o.hidden_state(l, &x, n)?;
             }
@@ -287,16 +360,21 @@ impl Model {
         cos: &[f32],
         sin: &[f32],
         obs: &mut Option<&mut dyn Observer>,
+        patch: Option<LayerPatch<'_>>,
     ) -> NanoResult<()> {
         let c = &self.cfg;
         let exec = &self.exec;
+        let fwd = |lin: &crate::weights::Linear, x: &[f32]| match patch {
+            Some(p) if p.name == lin.name => lin.forward_with(p.w, exec, x, n),
+            _ => lin.forward(exec, x, n),
+        };
         let hn = rms_norm(x, &lw.input_norm, c.rms_eps);
         if let Some(o) = obs.as_deref_mut() {
             o.linear_input(exec, Some(l), &[&lw.q.name, &lw.k.name, &lw.v.name], &hn, n)?;
         }
-        let mut q = lw.q.forward(exec, &hn, n)?;
-        let mut k = lw.k.forward(exec, &hn, n)?;
-        let v = lw.v.forward(exec, &hn, n)?;
+        let mut q = fwd(&lw.q, &hn)?;
+        let mut k = fwd(&lw.k, &hn)?;
+        let v = fwd(&lw.v, &hn)?;
         if let Some(w) = &lw.q_norm {
             rms_norm_in_place(&mut q, w, c.rms_eps);
         }
@@ -311,20 +389,20 @@ impl Model {
         if let Some(o) = obs.as_deref_mut() {
             o.linear_input(exec, Some(l), &[&lw.o.name], &attn, n)?;
         }
-        let o = lw.o.forward(exec, &attn, n)?;
+        let o = fwd(&lw.o, &attn)?;
         x.iter_mut().zip(&o).for_each(|(a, b)| *a += b);
 
         let hn = rms_norm(x, &lw.post_attention_norm, c.rms_eps);
         if let Some(o) = obs.as_deref_mut() {
             o.linear_input(exec, Some(l), &[&lw.gate.name, &lw.up.name], &hn, n)?;
         }
-        let mut g = lw.gate.forward(exec, &hn, n)?;
-        let u = lw.up.forward(exec, &hn, n)?;
+        let mut g = fwd(&lw.gate, &hn)?;
+        let u = fwd(&lw.up, &hn)?;
         g.iter_mut().zip(&u).for_each(|(a, b)| *a = silu(*a) * b);
         if let Some(o) = obs.as_deref_mut() {
             o.linear_input(exec, Some(l), &[&lw.down.name], &g, n)?;
         }
-        let d = lw.down.forward(exec, &g, n)?;
+        let d = fwd(&lw.down, &g)?;
         x.iter_mut().zip(&d).for_each(|(a, b)| *a += b);
         Ok(())
     }

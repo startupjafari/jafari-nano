@@ -58,6 +58,7 @@ impl RunOpts {
             layer_budget_bytes: self.budget_mb.map(|m| m * 1024 * 1024),
             threads: self.threads,
             isa: Some(nano_kernels::Isa::parse(&self.isa)?),
+            native: None,
         };
         let t = Instant::now();
         let m = Model::open_dir(dir, &opts)?;

@@ -233,6 +233,70 @@ fn quantize_q4_group(w: &[f32], qs: &mut Vec<u8>, scales: &mut Vec<u16>, mins: &
 }
 
 impl Matrix {
+    /// Build an int8 matrix directly from codes and f16 scales (`w = d · q`), without
+    /// re-quantizing: an encoder that already chose codes on this grid (e.g. the `.jng`
+    /// `rtn` symmetric 8-bit codec) is repacked bit-exactly. `qs` is `rows × cols`
+    /// row-major, `scales` is `rows × cols/group` row-major f16 bits; codes may use the
+    /// whole i8 range (`-128` included — the kernels widen i8 to f32).
+    pub fn from_q8_parts(rows: usize, cols: usize, group: usize, qs: Vec<i8>, scales: Vec<u16>) -> NanoResult<Matrix> {
+        let format = Format::Q8 { group };
+        format.check_cols(cols)?;
+        let n =
+            rows.checked_mul(cols).ok_or_else(|| NanoError::InvalidInput(format!("matrix {rows}×{cols} overflows")))?;
+        if qs.len() != n || scales.len() != n / group {
+            return Err(NanoError::InvalidInput(format!(
+                "q8 parts: {} codes / {} scales for {rows}×{cols} g{group}",
+                qs.len(),
+                scales.len()
+            )));
+        }
+        if let Some(bad) = scales.iter().find(|&&s| !half::f16::from_bits(s).is_finite()) {
+            return Err(NanoError::InvalidInput(format!("q8 parts: non-finite scale bits {bad:#06x}")));
+        }
+        Ok(Matrix { rows, cols, data: Data::Q8 { group, qs, scales } })
+    }
+
+    /// Build an int4 matrix directly from codes `0..=15` (`rows × cols`, one per byte,
+    /// row-major), f16 scales `d` and f16 offsets `m` (`w = d · q + m`, one pair per group),
+    /// packing the codes into the kernel layout. Used for bit-exact repacking of `.jng`
+    /// codecs whose grid is expressible this way (symmetric 4-bit `rtn`: `d = s`,
+    /// `m = −8 s`, exact in f16).
+    pub fn from_q4_parts(
+        rows: usize,
+        cols: usize,
+        group: usize,
+        codes: &[u8],
+        scales: Vec<u16>,
+        mins: Vec<u16>,
+    ) -> NanoResult<Matrix> {
+        let format = Format::Q4 { group };
+        format.check_cols(cols)?;
+        let n =
+            rows.checked_mul(cols).ok_or_else(|| NanoError::InvalidInput(format!("matrix {rows}×{cols} overflows")))?;
+        if codes.len() != n || scales.len() != n / group || mins.len() != n / group {
+            return Err(NanoError::InvalidInput(format!(
+                "q4 parts: {} codes / {} scales / {} mins for {rows}×{cols} g{group}",
+                codes.len(),
+                scales.len(),
+                mins.len()
+            )));
+        }
+        if let Some(&c) = codes.iter().find(|&&c| c > 15) {
+            return Err(NanoError::InvalidInput(format!("q4 parts: code {c} > 15")));
+        }
+        if let Some(bad) = scales.iter().chain(&mins).find(|&&s| !half::f16::from_bits(s).is_finite()) {
+            return Err(NanoError::InvalidInput(format!("q4 parts: non-finite f16 bits {bad:#06x}")));
+        }
+        let half_block = Q4_BLOCK / 2;
+        let mut qs = Vec::with_capacity(n / 2);
+        for block in codes.as_chunks::<Q4_BLOCK>().0 {
+            for i in 0..half_block {
+                qs.push(block[i] | (block[i + half_block] << 4));
+            }
+        }
+        Ok(Matrix { rows, cols, data: Data::Q4 { group, qs, scales, mins } })
+    }
+
     /// Build from a full row-major f32 buffer.
     pub fn from_f32(rows: usize, cols: usize, values: &[f32], format: Format) -> NanoResult<Matrix> {
         if rows.checked_mul(cols) != Some(values.len()) {
@@ -556,6 +620,40 @@ mod tests {
             assert_eq!(b >> 4, ((i + 16) % 16) as u8);
         }
         assert_eq!(m.to_f32(), w);
+    }
+
+    #[test]
+    fn parts_constructors_match_the_quantizing_builder() {
+        let mut rng = Rng(21);
+        let (rows, cols) = (5, 128);
+        let w = rng.vec(rows * cols);
+        for g in [32usize, 64, 128] {
+            let m = Matrix::from_f32(rows, cols, &w, Format::Q4 { group: g }).unwrap();
+            let Data::Q4 { qs, scales, mins, .. } = &m.data else { panic!() };
+            let codes: Vec<u8> =
+                (0..rows * cols).map(|i| crate::scalar::q4_code(&qs[(i / cols) * cols / 2..], i % cols)).collect();
+            let back = Matrix::from_q4_parts(rows, cols, g, &codes, scales.clone(), mins.clone()).unwrap();
+            assert_eq!(back.to_f32(), m.to_f32());
+            let m8 = Matrix::from_f32(rows, cols, &w, Format::Q8 { group: g }).unwrap();
+            let Data::Q8 { qs, scales, .. } = &m8.data else { panic!() };
+            let back = Matrix::from_q8_parts(rows, cols, g, qs.clone(), scales.clone()).unwrap();
+            assert_eq!(back.to_f32(), m8.to_f32());
+        }
+        // -128 is a valid i8 code and is widened correctly by every kernel.
+        let qs = vec![-128i8; 64];
+        let one = half::f16::from_f32(0.5).to_bits();
+        let m = Matrix::from_q8_parts(1, 64, 32, qs, vec![one; 2]).unwrap();
+        let x = vec![1.0f32; 64];
+        for isa in [Isa::Scalar, Isa::Avx2, Isa::Neon].into_iter().filter(|i| i.available()) {
+            let mut y = [0f32];
+            m.matvec(&Exec::with_isa(1, isa).unwrap(), &x, &mut y).unwrap();
+            assert_eq!(y[0], -64.0 * 64.0);
+        }
+        assert!(Matrix::from_q4_parts(1, 32, 32, &[16; 32], vec![one], vec![one]).is_err());
+        assert!(Matrix::from_q4_parts(1, 32, 32, &[0; 31], vec![one], vec![one]).is_err());
+        assert!(Matrix::from_q8_parts(1, 48, 32, vec![0; 48], vec![one]).is_err());
+        let inf = half::f16::INFINITY.to_bits();
+        assert!(Matrix::from_q8_parts(1, 32, 32, vec![0; 32], vec![inf]).is_err());
     }
 
     #[test]

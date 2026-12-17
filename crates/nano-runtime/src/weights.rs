@@ -51,6 +51,18 @@ impl WeightMode {
     }
 }
 
+/// Supplies matrices already in a kernel layout, bypassing "decode to f32, then convert".
+///
+/// The `.jng` loader ([`crate::jng`]) implements it to repack compressed tensors whose
+/// codes the kernels can execute directly (symmetric 4/8-bit `rtn` with a kernel group
+/// size) bit-exactly, so they stay compressed in RAM and use the fused int4/int8 kernels.
+pub trait NativeWeights: Send + Sync + std::fmt::Debug {
+    /// `Some(matrix)` to use as is for `name` (`[rows, cols]`), `None` to decode normally.
+    fn matrix(&self, name: &str, rows: usize, cols: usize) -> NanoResult<Option<Matrix>>;
+    /// Storage format `matrix` would return for `name` (metadata only, for planning).
+    fn planned_format(&self, name: &str) -> Option<Format>;
+}
+
 /// Options for [`crate::Model::load`].
 #[derive(Debug, Clone)]
 pub struct LoadOptions {
@@ -66,11 +78,21 @@ pub struct LoadOptions {
     pub threads: usize,
     /// Kernel path (`None` = best available).
     pub isa: Option<nano_kernels::Isa>,
+    /// Matrices supplied in a kernel layout (e.g. repacked from `.jng`); they take
+    /// precedence over `weights` / `embeddings` for the tensors they cover.
+    pub native: Option<Arc<dyn NativeWeights>>,
 }
 
 impl Default for LoadOptions {
     fn default() -> Self {
-        Self { weights: WeightMode::Auto, embeddings: None, layer_budget_bytes: None, threads: 0, isa: None }
+        Self {
+            weights: WeightMode::Auto,
+            embeddings: None,
+            layer_budget_bytes: None,
+            threads: 0,
+            isa: None,
+            native: None,
+        }
     }
 }
 
@@ -85,8 +107,13 @@ pub struct Linear {
 impl Linear {
     /// `[n, in] → [n, out]`.
     pub fn forward(&self, exec: &Exec, x: &[f32], n: usize) -> NanoResult<Vec<f32>> {
-        let mut y = vec![0f32; n * self.w.rows()];
-        self.w.matmul(exec, x, n, &mut y)?;
+        self.forward_with(&self.w, exec, x, n)
+    }
+
+    /// Like [`Self::forward`] with another weight matrix of the same shape (a patch).
+    pub fn forward_with(&self, w: &Matrix, exec: &Exec, x: &[f32], n: usize) -> NanoResult<Vec<f32>> {
+        let mut y = vec![0f32; n * w.rows()];
+        w.matmul(exec, x, n, &mut y)?;
         if let Some(b) = &self.b {
             for row in y.chunks_exact_mut(b.len()) {
                 row.iter_mut().zip(b).for_each(|(v, bi)| *v += bi);
@@ -180,6 +207,7 @@ pub struct WeightStore {
     cfg: ModelConfig,
     mode: WeightMode,
     budget: Option<u64>,
+    native: Option<Arc<dyn NativeWeights>>,
     slots: Mutex<Slots>,
 }
 
@@ -205,6 +233,7 @@ impl WeightStore {
             cfg: cfg.clone(),
             mode: opts.weights,
             budget: opts.layer_budget_bytes,
+            native: opts.native.clone(),
             slots: Mutex::new(Slots {
                 layers: (0..cfg.layers).map(|_| None).collect(),
                 last_use: vec![0; cfg.layers],
@@ -284,6 +313,14 @@ impl WeightStore {
     /// Decode `name` (`[rows, cols]`) into a matrix, reading row blocks.
     fn matrix(&self, name: &str, rows: usize, cols: usize, mode: WeightMode) -> NanoResult<Matrix> {
         let info = self.check_shape(name, &[rows, cols])?;
+        if let Some(native) = &self.native
+            && let Some(m) = native.matrix(name, rows, cols)?
+        {
+            if m.rows() != rows || m.cols() != cols {
+                return Err(NanoError::Integrity(format!("{name}: native matrix {}×{}", m.rows(), m.cols())));
+            }
+            return Ok(m);
+        }
         let format = mode.format_for(info.dtype);
         let mut b = MatrixBuilder::new(rows, cols, format).map_err(|e| match e {
             NanoError::Unsupported(m) => NanoError::Unsupported(format!("{name}: {m}")),
@@ -343,8 +380,13 @@ impl WeightStore {
         let c = &self.cfg;
         let mut total = 4 * 2 * c.hidden as u64;
         for (suffix, out, inp) in self.projections() {
-            let info = self.check_shape(&format!("{p}{suffix}.weight"), &[out, inp])?;
-            let f = self.mode.format_for(info.dtype);
+            let name = format!("{p}{suffix}.weight");
+            let info = self.check_shape(&name, &[out, inp])?;
+            let f = self
+                .native
+                .as_ref()
+                .and_then(|n| n.planned_format(&name))
+                .unwrap_or_else(|| self.mode.format_for(info.dtype));
             f.check_cols(inp).map_err(|e| NanoError::Unsupported(format!("{p}{suffix}: {e}")))?;
             total += f.bytes(out, inp) as u64;
             if self.infos.contains_key(&format!("{p}{suffix}.bias")) {

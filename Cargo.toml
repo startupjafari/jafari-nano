@@ -36,6 +36,7 @@ nano-fusion = { path = "crates/nano-fusion" }
 nano-download = { path = "crates/nano-download" }
 nano-kernels = { path = "crates/nano-kernels" }
 nano-runtime = { path = "crates/nano-runtime" }
+nano-pipeline = { path = "crates/nano-pipeline" }
 
 # Shared third-party crates (TD-019: each one is justified in TECHNICAL_DECISIONS).
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs", "process", "signal"] }

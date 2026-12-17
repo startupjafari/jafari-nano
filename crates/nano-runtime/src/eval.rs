@@ -317,6 +317,8 @@ pub fn compare(
 #[derive(Debug)]
 struct InputStats {
     names: Vec<String>,
+    /// Decoder layer of this input (`None` for `lm_head`).
+    layer: Option<usize>,
     cols: usize,
     sumsq: Vec<f64>,
     hessian: Option<Vec<f64>>,
@@ -339,6 +341,41 @@ impl Calibrator {
 
     pub fn tokens(&self) -> u64 {
         self.tokens
+    }
+
+    /// Override the token count used to normalize statistics. Tokens are counted on layer
+    /// 0's q/k/v input; streamed calibration that captures a later layer with a fresh
+    /// calibrator (e.g. when resuming) sets the count of tokens it ran instead.
+    pub fn set_tokens(&mut self, tokens: u64) {
+        self.tokens = tokens;
+    }
+
+    /// Change which layers get a full Hessian from now on. With [`Model::run_layers`] this
+    /// streams Hessians one layer at a time: capture layer `l` over every window, drain it
+    /// with [`Self::take_hessians`], move on — peak memory is one layer's Hessians, not the
+    /// model's (Qwen2.5-0.5B: 24 × 189 MB f64 for `down_proj` alone).
+    pub fn set_hessian_layers(&mut self, layers: impl IntoIterator<Item = usize>) {
+        self.hessian_layers = layers.into_iter().collect();
+    }
+
+    /// Remove and return the Hessians (`XᵀX / n`, f32, row-major `cols × cols`) captured
+    /// for decoder layer `layer`: one entry per distinct input, with every weight name
+    /// that shares it. The `importance` statistics stay.
+    pub fn take_hessians(&mut self, layer: usize) -> Vec<(Vec<String>, usize, Vec<f32>)> {
+        let n = self.tokens.max(1) as f64;
+        let mut out = Vec::new();
+        for s in self.stats.values_mut().filter(|s| s.layer == Some(layer)) {
+            if let Some(h) = s.hessian.take() {
+                out.push((s.names.clone(), s.cols, h.iter().map(|v| (v / n) as f32).collect()));
+            }
+        }
+        out
+    }
+
+    /// Every captured importance vector: `(weight names sharing the input, E[x_j²])`.
+    pub fn importances(&self) -> Vec<(Vec<String>, Vec<f32>)> {
+        let n = self.tokens.max(1) as f64;
+        self.stats.values().map(|s| (s.names.clone(), s.sumsq.iter().map(|v| (v / n) as f32).collect())).collect()
     }
 
     /// `E[x_j²]` per input column of `weight_name`.
@@ -401,12 +438,19 @@ impl Observer for Calibrator {
         let with_hessian = layer.is_some_and(|l| self.hessian_layers.contains(&l));
         let s = self.stats.entry(key).or_insert_with(|| InputStats {
             names: names.iter().map(|s| s.to_string()).collect(),
+            layer,
             cols,
             sumsq: vec![0.0; cols],
             hessian: with_hessian.then(|| vec![0.0; cols * cols]),
         });
         if s.cols != cols {
             return Err(NanoError::Internal(format!("{}: input width changed", s.names[0])));
+        }
+        if with_hessian && s.hessian.is_none() {
+            // A layer added to the Hessian set after its importance was already captured
+            // (streamed calibration): start its Hessian now. The caller must then run the
+            // same tokens through it, which `take_hessians` normalizes by `tokens`.
+            s.hessian = Some(vec![0.0; cols * cols]);
         }
         for row in x.chunks_exact(cols) {
             for (acc, &v) in s.sumsq.iter_mut().zip(row) {

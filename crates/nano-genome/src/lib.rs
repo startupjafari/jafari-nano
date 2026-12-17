@@ -166,8 +166,55 @@ pub trait TensorCodec: Send + Sync {
     fn encode(&self, t: &TensorView<'_>, ctx: &EncodeCtx<'_>) -> NanoResult<Encoded>;
 }
 
-/// Decoder entry point: dispatch on [`Encoded::codec`], then add the correction, if any.
+/// Decoder entry point with the crate-wide bound ([`linalg::MAX_DECODE_NUMEL`]).
+///
+/// Several codecs expand a tiny payload into a large tensor (low-rank of rank 0, spectral
+/// with nothing kept, VQ with a shared book): the payload size does not bound the output.
+/// Callers that decode untrusted files should use [`decode_bounded`] with the size they
+/// expect (from the model configuration) instead.
 pub fn decode(e: &Encoded, shared: &SharedStore) -> NanoResult<Vec<f32>> {
+    decode_bounded(e, shared, linalg::MAX_DECODE_NUMEL)
+}
+
+/// Decode `e` only if its logical size — and the size of every correction in its chain —
+/// is at most `max_numel` elements; the check happens before anything is allocated.
+/// Corrections must have exactly the tensor's shape. Child encodings inside a codec
+/// (low-rank factors) are bounded by the codec against the parent shape.
+pub fn decode_bounded(e: &Encoded, shared: &SharedStore, max_numel: u64) -> NanoResult<Vec<f32>> {
+    check_bounded(e, max_numel)?;
+    decode_unchecked(e, shared)
+}
+
+/// The pre-allocation checks of [`decode_bounded`]: shape overflow, `max_numel`, and the
+/// correction chain (same shape, bounded depth).
+pub fn check_bounded(e: &Encoded, max_numel: u64) -> NanoResult<()> {
+    const MAX_CORRECTIONS: usize = 8;
+    let numel = checked_numel(&e.shape)?;
+    if numel > max_numel.min(linalg::MAX_DECODE_NUMEL) {
+        return Err(NanoError::Integrity(format!(
+            "{}: shape {:?} ({numel} elements) exceeds the decode limit of {max_numel}",
+            e.codec, e.shape
+        )));
+    }
+    let (mut c, mut depth) = (e.correction.as_deref(), 0);
+    while let Some(x) = c {
+        depth += 1;
+        if depth > MAX_CORRECTIONS || x.shape != e.shape {
+            return Err(NanoError::Integrity(format!("{}: correction {depth} has shape {:?}", e.codec, x.shape)));
+        }
+        c = x.correction.as_deref();
+    }
+    Ok(())
+}
+
+fn checked_numel(shape: &[u64]) -> NanoResult<u64> {
+    shape
+        .iter()
+        .try_fold(1u64, |a, &d| a.checked_mul(d))
+        .ok_or_else(|| NanoError::Integrity(format!("shape {shape:?} overflows")))
+}
+
+fn decode_unchecked(e: &Encoded, shared: &SharedStore) -> NanoResult<Vec<f32>> {
     let mut out = match e.codec.as_str() {
         raw::CODEC => raw::decode(e)?,
         scalar::CODEC => scalar::decode(e)?,
@@ -180,7 +227,7 @@ pub fn decode(e: &Encoded, shared: &SharedStore) -> NanoResult<Vec<f32>> {
         other => return Err(NanoError::Unsupported(format!("JNG codec {other:?}"))),
     };
     if let Some(c) = &e.correction {
-        let delta = decode(c, shared)?;
+        let delta = decode_unchecked(c, shared)?; // shape checked by `check_bounded`
         if delta.len() != out.len() {
             return Err(NanoError::Integrity(format!("correction has {} values, tensor {}", delta.len(), out.len())));
         }

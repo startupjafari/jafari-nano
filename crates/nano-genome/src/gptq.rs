@@ -62,45 +62,154 @@ pub struct Prepared {
     pub lambda: f64,
 }
 
-/// Left-looking lower Cholesky: row `i` uses rows `< i`, which are final.
-fn cholesky(a: &[f64], n: usize) -> Option<Vec<f64>> {
-    let mut l = vec![0f64; n * n];
-    for i in 0..n {
-        for j in 0..=i {
-            let (ri, rj) = (&l[i * n..i * n + j], &l[j * n..j * n + j]);
-            let dot: f64 = ri.iter().zip(rj).map(|(x, y)| x * y).sum();
-            let v = a[i * n + j] - dot;
-            if i == j {
-                if !(v > 0.0 && v.is_finite()) {
-                    return None;
+/// Block size of the factorizations (a 64-wide f64 row slice is 512 B, so the panel rows a
+/// thread touches stay in L1/L2).
+const BLOCK: usize = 64;
+
+/// Worker threads for the factorizations (the machine's logical CPUs, at most 8).
+fn workers() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 8)
+}
+
+/// Run `f(item)` for every item, handing items to threads dynamically (work sizes differ:
+/// triangular loops). Items are taken in order, so the result does not depend on timing.
+fn par_each<T: Send>(items: Vec<T>, f: impl Fn(T) + Sync) {
+    let threads = workers().min(items.len());
+    if threads <= 1 {
+        items.into_iter().for_each(f);
+        return;
+    }
+    let queue = std::sync::Mutex::new(items.into_iter());
+    std::thread::scope(|sc| {
+        for _ in 0..threads {
+            sc.spawn(|| {
+                loop {
+                    let next = queue.lock().unwrap_or_else(|e| e.into_inner()).next();
+                    match next {
+                        Some(item) => f(item),
+                        None => break,
+                    }
                 }
-                l[i * n + i] = v.sqrt();
-            } else {
-                l[i * n + j] = v / l[j * n + j];
+            });
+        }
+    });
+}
+
+/// `Σ a_i b_i` with four independent accumulators (vectorizable, fixed summation order).
+#[inline]
+fn dot(a: &[f64], b: &[f64]) -> f64 {
+    let mut acc = [0f64; 4];
+    let (ca, ra) = a.as_chunks::<4>();
+    let (cb, rb) = b[..a.len()].as_chunks::<4>();
+    for (x, y) in ca.iter().zip(cb) {
+        for k in 0..4 {
+            acc[k] += x[k] * y[k];
+        }
+    }
+    let tail: f64 = ra.iter().zip(rb).map(|(x, y)| x * y).sum();
+    (acc[0] + acc[1]) + (acc[2] + acc[3]) + tail
+}
+
+/// Lower Cholesky factor of the symmetric positive definite `a` (row-major `n × n`; only
+/// the lower triangle is read), or `None` if a pivot is not positive.
+///
+/// Right-looking blocked algorithm: factor the diagonal block, solve the panel below it,
+/// then subtract `L21 L21ᵀ` from the trailing lower triangle. The panel is copied into a
+/// contiguous buffer so the trailing rows can be updated in parallel (one thread per row
+/// chunk) without aliasing. ~n³/6 multiply-adds, almost all in the parallel update.
+fn cholesky(a: &[f64], n: usize) -> Option<Vec<f64>> {
+    let mut l = a.to_vec();
+    // Only the lower triangle is meaningful; clear the rest so the result is exactly L.
+    for i in 0..n {
+        l[i * n + i + 1..(i + 1) * n].fill(0.0);
+    }
+    for k0 in (0..n).step_by(BLOCK) {
+        let k1 = (k0 + BLOCK).min(n);
+        let b = k1 - k0;
+        // 1. Diagonal block (columns < k0 already subtracted by earlier trailing updates).
+        for i in k0..k1 {
+            for j in k0..=i {
+                let v = l[i * n + j] - dot(&l[i * n + k0..i * n + j], &l[j * n + k0..j * n + j]);
+                if i == j {
+                    if !(v > 0.0 && v.is_finite()) {
+                        return None;
+                    }
+                    l[i * n + i] = v.sqrt();
+                } else {
+                    l[i * n + j] = v / l[j * n + j];
+                }
             }
         }
+        if k1 == n {
+            break;
+        }
+        let diag: Vec<f64> = (k0..k1).flat_map(|i| l[i * n + k0..i * n + k1].to_vec()).collect();
+        // 2. Panel: rows below solve x L_kkᵀ = a (row by row, independent).
+        let (_, below) = l.split_at_mut(k1 * n);
+        par_each(below.chunks_mut(n * 8).collect(), |rows| {
+            for row in rows.chunks_mut(n) {
+                for j in 0..b {
+                    let v = row[k0 + j] - dot(&row[k0..k0 + j], &diag[j * b..j * b + j]);
+                    row[k0 + j] = v / diag[j * b + j];
+                }
+            }
+        });
+        // 3. Trailing update of the lower triangle with the panel (copied, read-only).
+        let panel: Vec<f64> = (k1..n).flat_map(|i| l[i * n + k0..i * n + k1].to_vec()).collect();
+        let (_, below) = l.split_at_mut(k1 * n);
+        let chunks: Vec<(usize, &mut [f64])> =
+            below.chunks_mut(n * 4).enumerate().map(|(c, rows)| (k1 + 4 * c, rows)).collect();
+        par_each(chunks, |(i0, rows)| {
+            for (r, row) in rows.chunks_mut(n).enumerate() {
+                let i = i0 + r;
+                let pi = &panel[(i - k1) * b..(i - k1 + 1) * b];
+                for j in k1..=i {
+                    row[j] -= dot(pi, &panel[(j - k1) * b..(j - k1 + 1) * b]);
+                }
+            }
+        });
     }
     Some(l)
 }
 
-/// Inverse of a lower-triangular matrix (row-major), row by row.
+/// Inverse of a lower-triangular matrix (row-major).
+///
+/// Column blocks are independent: block `J` solves `L X = E_J` by blocked forward
+/// substitution, `X_I = L_II⁻¹ (E_IJ − Σ_{K<I} L_IK X_K)`, accumulated as row `axpy`s
+/// (vectorizable, no reductions). Blocks run in parallel; ~n³/6 multiply-adds.
 fn lower_inverse(l: &[f64], n: usize) -> Vec<f64> {
-    let mut m = vec![0f64; n * n];
-    let mut row = vec![0f64; n];
-    for i in 0..n {
-        row.fill(0.0);
-        row[i] = 1.0;
-        for k in 0..i {
-            let c = l[i * n + k];
-            if c != 0.0 {
-                for (r, &v) in row[..=k].iter_mut().zip(&m[k * n..k * n + k + 1]) {
-                    *r -= c * v;
+    let blocks: Vec<usize> = (0..n).step_by(BLOCK).collect();
+    let results = std::sync::Mutex::new(Vec::with_capacity(blocks.len()));
+    par_each(blocks, |j0| {
+        let j1 = (j0 + BLOCK).min(n);
+        let b = j1 - j0;
+        // X: rows j0..n of columns j0..j1 (rows above j0 are zero).
+        let mut x = vec![0f64; (n - j0) * b];
+        for i in j0..n {
+            let (done, cur) = x.split_at_mut((i - j0) * b);
+            let acc = &mut cur[..b];
+            if i < j1 {
+                acc[i - j0] = 1.0;
+            }
+            let lrow = &l[i * n..i * n + i];
+            for (k, &c) in lrow.iter().enumerate().skip(j0) {
+                if c != 0.0 {
+                    let xk = &done[(k - j0) * b..(k - j0 + 1) * b];
+                    for (a, &v) in acc.iter_mut().zip(xk) {
+                        *a -= c * v;
+                    }
                 }
             }
+            let d = l[i * n + i];
+            acc.iter_mut().for_each(|a| *a /= d);
         }
-        let d = l[i * n + i];
-        for (dst, &r) in m[i * n..i * n + i + 1].iter_mut().zip(&row[..=i]) {
-            *dst = r / d;
+        results.lock().unwrap_or_else(|e| e.into_inner()).push((j0, x));
+    });
+    let mut m = vec![0f64; n * n];
+    for (j0, x) in results.into_inner().unwrap_or_else(|e| e.into_inner()) {
+        let b = (j0 + BLOCK).min(n) - j0;
+        for i in j0..n {
+            m[i * n + j0..i * n + j0 + b].copy_from_slice(&x[(i - j0) * b..(i - j0 + 1) * b]);
         }
     }
     m
@@ -137,23 +246,29 @@ pub fn prepare(h: &[f64], n: usize, damp: f64) -> NanoResult<Prepared> {
     Err(NanoError::InvalidInput("gptq: Hessian is not positive definite even after damping".into()))
 }
 
-/// Quantize `[rows, cols]` weights with GPTQ against Hessian `h` (`cols × cols`).
-pub fn quantize(
-    cfg: &RtnConfig,
-    data: &[f32],
-    rows: usize,
-    cols: usize,
-    h: &[f32],
-    act_order: bool,
-    damp: f64,
-) -> NanoResult<QMatrix> {
-    cfg.validate()?;
-    let n = cols;
-    if rows.checked_mul(cols) != Some(data.len()) || h.len() != n * n {
-        return Err(NanoError::InvalidInput(format!("gptq: [{rows}, {cols}] weights, Hessian of {} values", h.len())));
+/// The data-independent part of GPTQ for one Hessian: dead inputs, column order and the
+/// factor `U`. Computing it is `O(cols³)`; quantizing with it is `O(rows · cols²)`, so one
+/// factor serves every bit width / group size / symmetry quantized against the same `H`
+/// (the pipeline encodes several candidates per tensor, and q/k/v and gate/up share `H`).
+#[derive(Debug, Clone)]
+pub struct Factor {
+    pub n: usize,
+    pub act_order: bool,
+    pub dead: Vec<bool>,
+    /// `diag(H)` after dead inputs are set to 1 (clipping-search weights).
+    pub diag: Vec<f32>,
+    /// Column order (identity without act-order).
+    pub perm: Vec<usize>,
+    pub prep: Prepared,
+}
+
+/// Factor `h` (`n × n`) for [`quantize_with`].
+pub fn factor(h: &[f32], n: usize, act_order: bool, damp: f64) -> NanoResult<Factor> {
+    if h.len() != n * n {
+        return Err(NanoError::InvalidInput(format!("gptq: Hessian of {} values for {n} inputs", h.len())));
     }
-    if data.iter().chain(h).any(|v| !v.is_finite()) {
-        return Err(NanoError::InvalidInput("gptq: non-finite weights or Hessian".into()));
+    if h.iter().any(|v| !v.is_finite()) {
+        return Err(NanoError::InvalidInput("gptq: non-finite Hessian".into()));
     }
     let mut hd: Vec<f64> = h.iter().map(|&v| f64::from(v)).collect();
     let dead: Vec<bool> = (0..n).map(|j| hd[j * n + j] <= 0.0).collect();
@@ -165,13 +280,50 @@ pub fn quantize(
     if act_order {
         perm.sort_by(|&a, &b| diag[b].total_cmp(&diag[a]).then(a.cmp(&b)));
     }
-    let mut hp = vec![0f64; n * n];
-    for a in 0..n {
-        for b in 0..n {
-            hp[a * n + b] = hd[perm[a] * n + perm[b]];
+    let hp = if act_order {
+        let mut hp = vec![0f64; n * n];
+        for a in 0..n {
+            for b in 0..n {
+                hp[a * n + b] = hd[perm[a] * n + perm[b]];
+            }
         }
-    }
+        hp
+    } else {
+        hd
+    };
     let prep = prepare(&hp, n, damp)?;
+    Ok(Factor { n, act_order, dead, diag, perm, prep })
+}
+
+/// Quantize `[rows, cols]` weights with GPTQ against Hessian `h` (`cols × cols`).
+pub fn quantize(
+    cfg: &RtnConfig,
+    data: &[f32],
+    rows: usize,
+    cols: usize,
+    h: &[f32],
+    act_order: bool,
+    damp: f64,
+) -> NanoResult<QMatrix> {
+    cfg.validate()?;
+    if rows.checked_mul(cols) != Some(data.len()) || h.len() != cols * cols {
+        return Err(NanoError::InvalidInput(format!("gptq: [{rows}, {cols}] weights, Hessian of {} values", h.len())));
+    }
+    let f = factor(h, cols, act_order, damp)?;
+    quantize_with(cfg, data, rows, cols, &f)
+}
+
+/// GPTQ with a precomputed [`Factor`] of the Hessian.
+pub fn quantize_with(cfg: &RtnConfig, data: &[f32], rows: usize, cols: usize, f: &Factor) -> NanoResult<QMatrix> {
+    cfg.validate()?;
+    let n = cols;
+    if rows.checked_mul(cols) != Some(data.len()) || f.n != n {
+        return Err(NanoError::InvalidInput(format!("gptq: [{rows}, {cols}] weights, factor for {} inputs", f.n)));
+    }
+    if data.iter().any(|v| !v.is_finite()) {
+        return Err(NanoError::InvalidInput("gptq: non-finite weights".into()));
+    }
+    let (dead, diag, perm, prep, act_order) = (&f.dead, &f.diag, &f.perm, &f.prep, f.act_order);
     let imp = (cfg.search > 0).then_some(diag.as_slice());
     let gl = cfg.group_len(cols);
     let gpr = cols.div_ceil(gl);
@@ -336,6 +488,60 @@ mod tests {
             }
         }
         c
+    }
+
+    /// The textbook unblocked versions, as references for the blocked parallel ones.
+    fn naive_cholesky(a: &[f64], n: usize) -> Vec<f64> {
+        let mut l = vec![0f64; n * n];
+        for i in 0..n {
+            for j in 0..=i {
+                let s: f64 = (0..j).map(|k| l[i * n + k] * l[j * n + k]).sum();
+                let v = a[i * n + j] - s;
+                l[i * n + j] = if i == j { v.sqrt() } else { v / l[j * n + j] };
+            }
+        }
+        l
+    }
+
+    #[test]
+    fn blocked_factorizations_match_the_textbook_ones() {
+        for n in [1usize, 5, 64, 65, 130, 200] {
+            let h: Vec<f64> = correlated_hessian(n, n + 20, n as u64).iter().map(|&v| f64::from(v)).collect();
+            let mut a = h.clone();
+            (0..n).for_each(|j| a[j * n + j] += 0.01);
+            let l = cholesky(&a, n).unwrap();
+            let want = naive_cholesky(&a, n);
+            let scale = want.iter().fold(0f64, |m, v| m.max(v.abs()));
+            for (x, y) in l.iter().zip(&want) {
+                assert!((x - y).abs() <= 1e-10 * scale, "chol n={n}: {x} vs {y}");
+            }
+            let m = lower_inverse(&l, n);
+            let prod = matmul(&l, &m, n);
+            for i in 0..n {
+                for j in 0..n {
+                    assert!((prod[i * n + j] - f64::from(u8::from(i == j))).abs() < 1e-8, "inv n={n} ({i},{j})");
+                    if j > i {
+                        assert_eq!(m[i * n + j], 0.0);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_factor_serves_every_bit_width() {
+        let (rows, cols) = (20, 70);
+        let h = correlated_hessian(cols, 200, 3);
+        let w = gauss_matrix(rows, cols, 4);
+        for act_order in [false, true] {
+            let f = factor(&h, cols, act_order, 0.01).unwrap();
+            for bits in [2u8, 4] {
+                let cfg = RtnConfig::new(bits, 32, bits == 4);
+                let a = quantize(&cfg, &w, rows, cols, &h, act_order, 0.01).unwrap();
+                let b = quantize_with(&cfg, &w, rows, cols, &f).unwrap();
+                assert_eq!(a.codes, b.codes);
+            }
+        }
     }
 
     #[test]
