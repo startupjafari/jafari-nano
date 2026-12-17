@@ -20,7 +20,11 @@
 //!    seed) instead of rotating the weights back. Asymmetric 4-bit `rtn` does not go to
 //!    `q4gN`: its offset `−s·z` is generally not an f16 number, the int4 kernel keeps it in
 //!    f16, `qa` keeps `z` as an integer.
-//! 2. **Everything else is decoded** (VQ, sparse corrections, lossless, 1-bit grids, …) and
+//!
+//!    VQ-family tensors (`vq`/`pq`/`rvq`/`aq`, `k ≤ 12` bits per index) are likewise kept
+//!    compressed and executed natively through lookup tables ([`crate::jng_vq`]), unless
+//!    [`JngRunOptions::native_vq`] is off.
+//! 2. **Everything else is decoded** (sparse corrections, lossless, 1-bit grids, …) and
 //!    stored in the decoded format chosen by [`JngRunOptions::decoded`] — by default bf16 for
 //!    tensors whose source dtype was bf16.
 //!
@@ -59,11 +63,17 @@ use std::time::Instant;
 pub struct JngRunOptions {
     /// Repack kernel-executable codecs (otherwise every tensor is decoded).
     pub native: bool,
+    /// With `native`: execute VQ-family tensors through the lookup-table kernel instead of
+    /// decoding them (default `true`; `false` reproduces the decode-to-bf16 behaviour).
+    pub native_vq: bool,
     /// Format of decoded tensors: `Auto` = bf16 when the source tensor was bf16, else f32.
     pub decoded: WeightMode,
     pub threads: usize,
     pub isa: Option<nano_kernels::Isa>,
     pub layer_budget_bytes: Option<u64>,
+    /// Residency policy and prefetch window under the layer budget (see [`crate::vtm`]).
+    pub layer_policy: crate::vtm::LayerPolicy,
+    pub prefetch_layers: usize,
     /// Refuse to load when the planned peak weight memory (see [`JngRunReport::peak_bytes`])
     /// is above this. `None`: the memory available now ([`available_memory_bytes`]); when
     /// that is unknown (not Linux) only the per-tensor shape checks apply.
@@ -77,10 +87,13 @@ impl Default for JngRunOptions {
     fn default() -> Self {
         Self {
             native: true,
+            native_vq: true,
             decoded: WeightMode::Auto,
             threads: 0,
             isa: None,
             layer_budget_bytes: None,
+            layer_policy: crate::vtm::LayerPolicy::PinnedStream,
+            prefetch_layers: 1,
             max_memory_bytes: None,
             cancel: None,
         }
@@ -457,6 +470,8 @@ struct Repacker {
     plans: HashMap<String, Format>,
     cancel: Option<Arc<AtomicBool>>,
     rotations: Rotations,
+    /// Shared VQ codebooks, converted once.
+    vq_books: crate::jng_vq::BookCache,
 }
 
 impl NativeWeights for Repacker {
@@ -468,6 +483,15 @@ impl NativeWeights for Repacker {
         let enc = self.reader.read_encoded(name)?;
         if enc.shape != [rows as u64, cols as u64] {
             return Err(NanoError::Integrity(format!("{name}: shape {:?}", enc.shape)));
+        }
+        if let Some(Format::Vq(f)) = self.plans.get(name) {
+            nano_genome::check_bounded(&enc, (rows * cols) as u64)?;
+            let shared = if all_refs_empty(&enc) {
+                Arc::new(nano_genome::SharedStore::default())
+            } else {
+                self.reader.shared_store()?
+            };
+            return crate::jng_vq::vq_matrix(&enc, *f, &shared, &self.vq_books).map(Some);
         }
         repack_with(&enc, &self.rotations)
     }
@@ -515,6 +539,7 @@ pub fn plan_reader(reader: &JngReader, opts: &JngRunOptions) -> NanoResult<(Hash
     // The largest f32 buffer one decode needs (decoded tensors are converted after it).
     let mut largest_decode = 0u64;
     let mut resident = 0u64; // embeddings, head, final norm: in RAM even with a layer budget
+    let mut shared_books: HashMap<String, u64> = HashMap::new(); // VQ codebook sets, counted once
     for meta in reader.tensors() {
         check_cancel(&opts.cancel)?;
         let Some(want) = expected.get(&meta.name) else {
@@ -542,10 +567,30 @@ pub fn plan_reader(reader: &JngReader, opts: &JngRunOptions) -> NanoResult<(Hash
             ("f32-vector".to_string(), false, None, 4 * nano_tensor::numel(&meta.shape))
         } else {
             let (rows, cols) = (meta.shape[0] as usize, meta.shape[1] as usize);
-            match opts.native.then(|| native_format(&meta)) {
+            let planned = |meta: &TensorMeta| {
+                if nano_genome::vq::is_vq_codec(&meta.codec) {
+                    if opts.native_vq {
+                        crate::jng_vq::vq_native_format(meta)
+                    } else {
+                        Err("native VQ execution disabled".to_string())
+                    }
+                } else {
+                    native_format(meta)
+                }
+            };
+            match opts.native.then(|| planned(&meta)) {
                 Some(Ok(f)) => {
                     if !tied_copy {
                         plans.insert(meta.name.clone(), f);
+                        if let Format::Vq(vf) = f {
+                            // The unpacked codes of the encoding live next to the matrix while
+                            // it is converted.
+                            let t = crate::jng_vq::conversion_bytes(vf, rows as u64, cols as u64);
+                            largest_decode = largest_decode.max(t);
+                            if let Some(id) = crate::jng_vq::shared_book_id(&meta) {
+                                shared_books.insert(id.to_string(), crate::jng_vq::book_bytes(vf));
+                            }
+                        }
                     }
                     (f.name(), true, None, f.bytes(rows, cols) as u64)
                 }
@@ -585,10 +630,26 @@ pub fn plan_reader(reader: &JngReader, opts: &JngRunOptions) -> NanoResult<(Hash
             runtime_bytes: if skipped { 0 } else { bytes },
         });
     }
+    let mut ids: Vec<(String, u64)> = shared_books.into_iter().collect();
+    ids.sort();
+    for (id, bytes) in ids {
+        resident = resident.saturating_add(bytes);
+        tensors.push(TensorPlan {
+            name: format!("shared:{id}"),
+            codec: nano_genome::vq::SHARED_KIND.into(),
+            file_bits: 0.0,
+            runtime: "f32-vq-codebook".into(),
+            native: false,
+            decoded_because: None,
+            runtime_bytes: bytes,
+        });
+    }
     let report_tensors = tensors;
     let native_tensors = report_tensors.iter().filter(|t| t.native).count();
-    let decoded_tensors =
-        report_tensors.iter().filter(|t| !t.native && t.runtime_bytes > 0 && t.runtime != "f32-vector").count();
+    let decoded_tensors = report_tensors
+        .iter()
+        .filter(|t| !t.native && t.runtime_bytes > 0 && t.runtime != "f32-vector" && !t.name.starts_with("shared:"))
+        .count();
     let runtime_weight_bytes: u64 = report_tensors.iter().map(|t| t.runtime_bytes).fold(0, u64::saturating_add);
     let kept = match opts.layer_budget_bytes {
         Some(b) => runtime_weight_bytes.min(resident.saturating_add(b)),
@@ -636,11 +697,14 @@ pub fn open_reader(reader: Arc<JngReader>, opts: &JngRunOptions) -> NanoResult<(
         plans,
         cancel: opts.cancel.clone(),
         rotations: Rotations::default(),
+        vq_books: Default::default(),
     });
     let load = LoadOptions {
         weights: opts.decoded,
         embeddings: Some(opts.decoded),
         layer_budget_bytes: opts.layer_budget_bytes,
+        layer_policy: opts.layer_policy,
+        prefetch_layers: opts.prefetch_layers,
         threads: opts.threads,
         isa: opts.isa,
         native: Some(native),

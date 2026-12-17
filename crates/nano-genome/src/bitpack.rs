@@ -54,6 +54,18 @@ pub fn unpack(bytes: &[u8], bits: u8, n: usize) -> NanoResult<Vec<u8>> {
     if bits == 8 {
         return Ok(bytes.to_vec());
     }
+    if bits == 4 {
+        // Fast path (the runtime's int4 repack): two codes per byte, low nibble first.
+        let mut out = vec![0u8; n];
+        let (pairs, rest) = out.as_chunks_mut::<2>();
+        for (p, &b) in pairs.iter_mut().zip(bytes) {
+            *p = [b & 0x0f, b >> 4];
+        }
+        if let (Some(r), Some(&b)) = (rest.first_mut(), bytes.last()) {
+            *r = b & 0x0f;
+        }
+        return Ok(out);
+    }
     let mask = (1u32 << bits) - 1;
     let mut out = Vec::with_capacity(n);
     let (mut acc, mut nacc) = (0u32, 0u32);

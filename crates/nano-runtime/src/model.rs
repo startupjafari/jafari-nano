@@ -204,6 +204,12 @@ impl Model {
         Ok(())
     }
 
+    /// Decoder layer `i`'s weights, loading it if needed (inspection: formats, shared
+    /// codebooks, sizes).
+    pub fn layer_weights(&self, i: usize) -> NanoResult<Arc<LayerWeights>> {
+        self.store.layer(i)
+    }
+
     /// An empty cache for up to `capacity` positions (≤ `max_position_embeddings`).
     pub fn new_cache(&self, capacity: usize) -> NanoResult<KvCache> {
         if capacity == 0 || capacity > self.cfg.max_positions {

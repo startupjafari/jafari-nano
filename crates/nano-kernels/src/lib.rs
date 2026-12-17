@@ -43,10 +43,15 @@ mod qa_avx2;
 mod qa_neon;
 pub mod rotation;
 mod scalar;
+pub mod vq;
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[allow(unsafe_code)]
+mod vq_simd;
 
 pub use matrix::{Format, Matrix, MatrixBuilder, Q4_BLOCK};
 pub use qa::QaMatrix;
 pub use rotation::Rotation;
+pub use vq::{VqBooks, VqFormat, VqScale};
 
 use nano_core::{NanoError, NanoResult};
 use rayon::prelude::*;

@@ -20,9 +20,15 @@
 //!
 //! The fused int4 kernel uses `Σ (d q + m) x = d Σ q x + m Σ x`, with `Σ x` per group
 //! computed once per call and shared by every row.
+//!
+//! ## Vector-quantized matrices
+//! [`Format::Vq`] holds the codes, codebooks and scales of a `nano-genome` VQ-family codec
+//! as they are and multiplies through per-block lookup tables ([`crate::vq`]); such a matrix
+//! is built only from the codec's parts ([`Matrix::from_vq_parts`]), never quantized here.
 
 use crate::qa::QaMatrix;
 use crate::rotation::Rotation;
+use crate::vq::{VqBooks, VqData, VqFormat};
 use crate::{Backend, Exec, bf16_bits_to_f32, f32_to_bf16_bits};
 use nano_core::{NanoError, NanoResult};
 use std::sync::Arc;
@@ -54,6 +60,8 @@ pub enum Format {
         group: usize,
         rot: Option<usize>,
     },
+    /// Vector-quantized, executed natively through lookup tables ([`crate::vq`]).
+    Vq(VqFormat),
 }
 
 impl Format {
@@ -83,6 +91,7 @@ impl Format {
             Format::Q8 { group } => format!("q8g{group}"),
             Format::Q4 { group } => format!("q4g{group}"),
             Format::Qa { bits, group, rot } => format!("qa{bits}g{group}{}", if rot.is_some() { "-had" } else { "" }),
+            Format::Vq(f) => f.name(),
         }
     }
 
@@ -103,6 +112,7 @@ impl Format {
                 Ok(())
             }
             Format::Qa { bits, group, rot } => crate::qa::check_layout(cols, rot.unwrap_or(cols), bits, group),
+            Format::Vq(f) => f.check(cols),
         }
     }
 
@@ -115,6 +125,7 @@ impl Format {
             Format::Q8 { group } => n + 2 * (n / group),
             Format::Q4 { group } => n / 2 + 4 * (n / group),
             Format::Qa { bits, group, rot } => crate::qa::qa_bytes(rows, rot.unwrap_or(cols), bits, group),
+            Format::Vq(f) => f.bytes(rows, cols),
         }
     }
 }
@@ -126,6 +137,7 @@ enum Data {
     Q8 { group: usize, qs: Vec<i8>, scales: Vec<u16> },
     Q4 { group: usize, qs: Vec<u8>, scales: Vec<u16>, mins: Vec<u16> },
     Qa(Box<QaMatrix>),
+    Vq(Box<VqData>),
 }
 
 /// A weight matrix in one of the [`Format`]s.
@@ -167,6 +179,12 @@ impl MatrixBuilder {
                     "qa matrices are built from codec parts (Matrix::from_qa), not by quantizing".into(),
                 ));
             }
+            Format::Vq(f) => {
+                return Err(NanoError::Unsupported(format!(
+                    "{}: VQ matrices are built from codec parts (Matrix::from_vq_parts), not quantized from f32",
+                    f.name()
+                )));
+            }
         };
         Ok(Self { rows, cols, filled: 0, data })
     }
@@ -201,6 +219,7 @@ impl MatrixBuilder {
                 }
             }
             Data::Qa(_) => return Err(NanoError::Internal("qa matrices have no builder".into())),
+            Data::Vq(_) => return Err(NanoError::Unsupported("VQ matrices cannot be built from f32 rows".into())),
         }
         self.filled += new_rows;
         Ok(())
@@ -335,6 +354,42 @@ impl Matrix {
         }
     }
 
+    /// Build a bf16 matrix from raw bf16 bit patterns (row-major), without conversion: the
+    /// fast path for bf16 checkpoints. Non-finite values (exponent all ones) are refused.
+    pub fn from_bf16_bits(rows: usize, cols: usize, bits: Vec<u16>) -> NanoResult<Matrix> {
+        if rows.checked_mul(cols) != Some(bits.len()) {
+            return Err(NanoError::InvalidInput(format!("{} bf16 values for a {rows}×{cols} matrix", bits.len())));
+        }
+        if bits.iter().any(|&b| b & 0x7f80 == 0x7f80) {
+            return Err(NanoError::InvalidInput("non-finite bf16 weight".into()));
+        }
+        Ok(Matrix { rows, cols, data: Data::Bf16(bits) })
+    }
+
+    /// Build a vector-quantized matrix from a VQ-family codec's parts, bit-exactly:
+    /// `books` (shared between matrices through the `Arc`), `scales` row-major
+    /// `rows × groups` (empty for [`crate::VqScale::None`]) and `codes` row-major
+    /// `rows × blocks × stages`, every code `< 2^bits` — the layout `nano-genome` unpacks.
+    pub fn from_vq_parts(
+        rows: usize,
+        cols: usize,
+        format: VqFormat,
+        books: Arc<VqBooks>,
+        scales: &[f32],
+        codes: &[u32],
+    ) -> NanoResult<Matrix> {
+        let data = VqData::new(rows, cols, format, books, scales, codes)?;
+        Ok(Matrix { rows, cols, data: Data::Vq(Box::new(data)) })
+    }
+
+    /// The codebooks of a VQ matrix (to share or account them), `None` for other formats.
+    pub fn vq_books(&self) -> Option<&Arc<VqBooks>> {
+        match &self.data {
+            Data::Vq(v) => Some(v.books()),
+            _ => None,
+        }
+    }
+
     /// The rotation this matrix expects its input to be multiplied by (`hadamard-rtn`
     /// codes): several matrices reading the same activation with an equal rotation can share
     /// one `R x` ([`Rotation::apply`]) through [`Self::matmul_rotated`].
@@ -375,6 +430,7 @@ impl Matrix {
             Data::Q8 { group, .. } => Format::Q8 { group: *group },
             Data::Q4 { group, .. } => Format::Q4 { group: *group },
             Data::Qa(q) => Format::Qa { bits: q.bits(), group: q.group(), rot: q.rotation().map(|r| r.p()) },
+            Data::Vq(v) => Format::Vq(v.format()),
         }
     }
 
@@ -412,6 +468,7 @@ impl Matrix {
                 }
             }
             Data::Qa(q) => q.row_to_f32(r, out)?,
+            Data::Vq(v) => v.row_to_f32(r, out),
         }
         Ok(())
     }
@@ -442,6 +499,10 @@ impl Matrix {
         }
         if let Data::Qa(q) = &self.data {
             return q.matmul(exec, x, n, y);
+        }
+        if let Data::Vq(v) = &self.data {
+            v.matmul(exec, x, n, y);
+            return Ok(());
         }
         // Per-token group sums for the int4 offset term.
         let xsum = match &self.data {
@@ -533,6 +594,7 @@ impl Matrix {
                 b.dot1_q4(&qs[r * c / 2..(r + 1) * c / 2], &scales[s.clone()], &mins[s], *group, x, xsum)
             }
             Data::Qa(q) => q.dot_logical(b, r, x),
+            Data::Vq(v) => v.row_dot(r, x),
         }
     }
 
@@ -552,6 +614,7 @@ impl Matrix {
                 b.dot4_q4(&qs[r * c / 2..(r + 1) * c / 2], &scales[s.clone()], &mins[s], *group, xs, xsums)
             }
             Data::Qa(q) => [0, 1, 2, 3].map(|i| q.dot_logical(b, r, xs[i])),
+            Data::Vq(v) => xs.map(|x| v.row_dot(r, x)),
         }
     }
 }
@@ -620,6 +683,22 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn bf16_bits_match_the_converting_builder_and_refuse_bad_input() {
+        let mut rng = Rng(11);
+        let (rows, cols) = (5, 33);
+        let w = rng.vec(rows * cols);
+        let via_f32 = Matrix::from_f32(rows, cols, &w, Format::Bf16).unwrap();
+        let bits: Vec<u16> = w.iter().map(|v| crate::f32_to_bf16_bits(*v)).collect();
+        let direct = Matrix::from_bf16_bits(rows, cols, bits.clone()).unwrap();
+        assert_eq!(direct.format(), Format::Bf16);
+        assert_eq!(direct.to_f32(), via_f32.to_f32());
+        assert!(Matrix::from_bf16_bits(rows, cols, bits[1..].to_vec()).is_err());
+        let mut inf = bits;
+        inf[7] = 0x7f80;
+        assert!(Matrix::from_bf16_bits(rows, cols, inf).is_err());
     }
 
     #[test]

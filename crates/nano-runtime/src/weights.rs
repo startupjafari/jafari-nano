@@ -1,24 +1,22 @@
 //! Weights: loading by name from any [`TensorSource`], decoding into the kernels' layouts,
-//! and the first version of Virtual Tensor Memory (ТЗ-3 §15): decoder layers are decoded
-//! lazily on first use and, under a byte budget, evicted least-recently-used and decoded
-//! again on demand.
+//! and Virtual Tensor Memory (ТЗ-3 §15): decoder layers are decoded lazily on first use
+//! and, under a byte budget, kept by a policy and prefetched by a background worker
+//! ([`crate::vtm`]: a pinned set + streaming window by default, LRU on request).
 //!
 //! Embeddings, the final norm and `lm_head` are *resident* (loaded at open, never evicted);
 //! the budget applies to decoder layers, which hold almost all parameters of a deep model.
-//! A forward pass walks layers 0..L in order, so with a budget below the full model LRU
-//! evicts every layer once per pass (the cyclic worst case of LRU): the budget trades
-//! decode time for memory, and the stats below make that cost visible.
+//! The budget trades decode time for memory; the stats below make that cost visible.
 
 use crate::config::{Arch, ModelConfig};
+use crate::vtm::{LayerCache, LayerDecoder, LayerPolicy};
 use nano_core::{NanoError, NanoResult};
 use nano_kernels::{Exec, Format, Matrix, MatrixBuilder};
 use nano_tensor::{DType, TensorInfo, TensorSource};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::sync::Arc;
 
 /// Rows read from the source per block while decoding (bounds the transient f32 buffer).
-const READ_BLOCK_ELEMS: usize = 4 << 20;
+const READ_BLOCK_ELEMS: usize = 256 << 10;
 
 /// How weights are stored in memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,8 +70,14 @@ pub struct LoadOptions {
     /// `Auto` when `weights` is quantized (embeddings are looked up row by row and the
     /// output head is quality-sensitive, so they are not quantized unless asked).
     pub embeddings: Option<WeightMode>,
-    /// Byte budget for decoder layers (`None` = keep every layer once loaded).
+    /// Byte budget for decoder layers (`None` = keep every layer once loaded). It covers
+    /// resident layers and decodes in flight (prefetch included).
     pub layer_budget_bytes: Option<u64>,
+    /// Which layers stay resident under the budget.
+    pub layer_policy: LayerPolicy,
+    /// Streaming slots beyond the layer in use, filled ahead of time by a background worker
+    /// (0 = no worker: layers are decoded when requested). Only used with a budget.
+    pub prefetch_layers: usize,
     /// Worker threads (0 = physical cores, `nano_kernels::default_threads`).
     pub threads: usize,
     /// Kernel path (`None` = best available).
@@ -89,6 +93,8 @@ impl Default for LoadOptions {
             weights: WeightMode::Auto,
             embeddings: None,
             layer_budget_bytes: None,
+            layer_policy: LayerPolicy::PinnedStream,
+            prefetch_layers: 1,
             threads: 0,
             isa: None,
             native: None,
@@ -188,32 +194,52 @@ pub struct MemStats {
     pub all_layers_bytes: u64,
     pub layer_loads: u64,
     pub layer_evictions: u64,
-    /// Wall time spent reading and decoding layers.
+    /// Wall time requests spent reading and decoding layers themselves.
     pub decode_seconds: f64,
+    /// Layers pinned by the policy (never evicted).
+    pub pinned_layers: u64,
+    /// Streaming slots filled ahead by the prefetch worker (0 = no prefetch).
+    pub prefetch_window: u64,
+    /// Layers the worker decoded / of them found ready by a request / requests that waited
+    /// for a decode in flight / failed prefetches (the request then decodes itself).
+    pub prefetch_loads: u64,
+    pub prefetch_hits: u64,
+    pub prefetch_waits: u64,
+    pub prefetch_errors: u64,
+    /// Worker time spent decoding (overlapped with compute) and request time spent waiting.
+    pub prefetch_seconds: f64,
+    pub wait_seconds: f64,
 }
 
-#[derive(Debug)]
-struct Slots {
-    layers: Vec<Option<Arc<LayerWeights>>>,
-    last_use: Vec<u64>,
-    tick: u64,
-    stats: MemStats,
-}
-
-/// Decoder layers, loaded lazily and evicted LRU under a budget.
+/// Decoder layers, loaded lazily and kept under a budget by [`crate::vtm`].
 pub struct WeightStore {
+    loader: Arc<Loader>,
+    budget: Option<u64>,
+    cache: LayerCache,
+}
+
+/// What decoding needs: shared with the prefetch worker.
+struct Loader {
     source: Arc<dyn TensorSource>,
     infos: HashMap<String, TensorInfo>,
     cfg: ModelConfig,
     mode: WeightMode,
-    budget: Option<u64>,
     native: Option<Arc<dyn NativeWeights>>,
-    slots: Mutex<Slots>,
 }
 
 impl std::fmt::Debug for WeightStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WeightStore").field("mode", &self.mode).field("budget", &self.budget).finish_non_exhaustive()
+        f.debug_struct("WeightStore")
+            .field("mode", &self.loader.mode)
+            .field("budget", &self.budget)
+            .field("cache", &self.cache)
+            .finish_non_exhaustive()
+    }
+}
+
+impl LayerDecoder for Loader {
+    fn decode(&self, i: usize) -> NanoResult<LayerWeights> {
+        self.decode_layer(i)
     }
 }
 
@@ -227,28 +253,13 @@ impl WeightStore {
     pub fn open(source: Arc<dyn TensorSource>, cfg: &ModelConfig, opts: &LoadOptions) -> NanoResult<(Self, Resident)> {
         let infos: HashMap<String, TensorInfo> =
             source.tensor_infos().into_iter().map(|t| (t.name.clone(), t)).collect();
-        let store = Self {
-            source,
-            infos,
-            cfg: cfg.clone(),
-            mode: opts.weights,
-            budget: opts.layer_budget_bytes,
-            native: opts.native.clone(),
-            slots: Mutex::new(Slots {
-                layers: (0..cfg.layers).map(|_| None).collect(),
-                last_use: vec![0; cfg.layers],
-                tick: 0,
-                stats: MemStats::default(),
-            }),
-        };
-        let mut all = 0u64;
-        let mut largest = 0u64;
-        for i in 0..cfg.layers {
-            let b = store.layer_bytes_planned(i)?;
-            all += b;
-            largest = largest.max(b);
-        }
-        if let Some(budget) = store.budget
+        let loader =
+            Arc::new(Loader { source, infos, cfg: cfg.clone(), mode: opts.weights, native: opts.native.clone() });
+        let sizes = (0..cfg.layers).map(|i| loader.layer_bytes_planned(i)).collect::<NanoResult<Vec<u64>>>()?;
+        let all: u64 = sizes.iter().sum();
+        let largest = sizes.iter().copied().max().unwrap_or(0);
+        let budget = opts.layer_budget_bytes;
+        if let Some(budget) = budget
             && budget < largest
         {
             return Err(NanoError::ResourceExhausted(format!(
@@ -260,6 +271,7 @@ impl WeightStore {
             m => m,
         });
         let embed_name = "model.embed_tokens.weight";
+        let store = &*loader;
         let embed = Arc::new(store.matrix(embed_name, cfg.vocab, cfg.hidden, emb_mode)?);
         // Tied embeddings follow HF semantics (the head *is* the embedding table), even when
         // the checkpoint also stores a copy as `lm_head.weight` (Qwen3-0.6B does: 297 MiB).
@@ -272,28 +284,35 @@ impl WeightStore {
         };
         let resident =
             Resident { embed, lm_head, lm_head_name, final_norm: store.vector("model.norm.weight", cfg.hidden)? };
-        {
-            let mut s = store.lock();
-            s.stats.resident_bytes = resident.bytes() as u64;
-            s.stats.all_layers_bytes = all;
-        }
-        Ok((store, resident))
-    }
-
-    fn lock(&self) -> std::sync::MutexGuard<'_, Slots> {
-        // A panic while holding the lock cannot leave the slots inconsistent (each update is
-        // a single assignment), so a poisoned lock is still usable.
-        self.slots.lock().unwrap_or_else(|e| e.into_inner())
+        let prefetch = if budget.is_some() { opts.prefetch_layers } else { 0 };
+        let decoder: Arc<dyn LayerDecoder> = loader.clone();
+        let cache = LayerCache::new(sizes, budget, opts.layer_policy, prefetch, decoder)?;
+        cache.set_totals(resident.bytes() as u64, all);
+        Ok((Self { loader, budget, cache }, resident))
     }
 
     pub fn stats(&self) -> MemStats {
-        self.lock().stats
+        let mut st = self.cache.stats();
+        let (pinned, window) = self.cache.shape();
+        st.pinned_layers = pinned as u64;
+        st.prefetch_window = window as u64;
+        st
     }
 
     pub fn source(&self) -> &Arc<dyn TensorSource> {
-        &self.source
+        &self.loader.source
     }
 
+    /// Layer `i`, decoding it (and evicting others over the budget) if needed.
+    pub fn layer(&self, i: usize) -> NanoResult<Arc<LayerWeights>> {
+        if i >= self.loader.cfg.layers {
+            return Err(NanoError::InvalidInput(format!("layer {i} of {}", self.loader.cfg.layers)));
+        }
+        self.cache.get(i)
+    }
+}
+
+impl Loader {
     fn info(&self, name: &str) -> NanoResult<&TensorInfo> {
         self.infos.get(name).ok_or_else(|| NanoError::Integrity(format!("checkpoint has no tensor {name}")))
     }
@@ -322,6 +341,12 @@ impl WeightStore {
             return Ok(m);
         }
         let format = mode.format_for(info.dtype);
+        if format == Format::Bf16
+            && info.dtype == DType::BF16
+            && let Some(m) = self.bf16_direct(name, rows, cols)?
+        {
+            return Ok(m);
+        }
         let mut b = MatrixBuilder::new(rows, cols, format).map_err(|e| match e {
             NanoError::Unsupported(m) => NanoError::Unsupported(format!("{name}: {m}")),
             other => other,
@@ -338,6 +363,27 @@ impl WeightStore {
             r += take;
         }
         b.finish()
+    }
+
+    /// A bf16 tensor kept as bf16: raw bit patterns straight from the source (no f32 round
+    /// trip — a third of the load time of a layer), `None` if the source cannot provide them.
+    fn bf16_direct(&self, name: &str, rows: usize, cols: usize) -> NanoResult<Option<Matrix>> {
+        let block = (READ_BLOCK_ELEMS / cols.max(1)).max(1);
+        let mut bits: Vec<u16> = Vec::new();
+        let mut r = 0;
+        while r < rows {
+            let take = block.min(rows - r);
+            let Some(part) = self.source.read_rows_bf16(name, r as u64, take as u64)? else { return Ok(None) };
+            if part.len() != take * cols {
+                return Err(NanoError::Integrity(format!("{name}: source returned {} values", part.len())));
+            }
+            if bits.is_empty() {
+                bits.reserve_exact(rows * cols);
+            }
+            bits.extend_from_slice(&part);
+            r += take;
+        }
+        Matrix::from_bf16_bits(rows, cols, bits).map(Some).map_err(|e| NanoError::Integrity(format!("{name}: {e}")))
     }
 
     fn vector(&self, name: &str, len: usize) -> NanoResult<Vec<f32>> {
@@ -428,38 +474,5 @@ impl WeightStore {
             up: self.linear(&up.0, up.1, up.2)?,
             down: self.linear(&down.0, down.1, down.2)?,
         })
-    }
-
-    /// Layer `i`, decoding it (and evicting LRU layers over the budget) if needed.
-    pub fn layer(&self, i: usize) -> NanoResult<Arc<LayerWeights>> {
-        if i >= self.cfg.layers {
-            return Err(NanoError::InvalidInput(format!("layer {i} of {}", self.cfg.layers)));
-        }
-        let mut s = self.lock();
-        s.tick += 1;
-        let tick = s.tick;
-        s.last_use[i] = tick;
-        if let Some(l) = &s.layers[i] {
-            return Ok(l.clone());
-        }
-        let started = Instant::now();
-        let layer = Arc::new(self.decode_layer(i)?);
-        s.stats.decode_seconds += started.elapsed().as_secs_f64();
-        s.stats.layer_loads += 1;
-        s.stats.layer_bytes += layer.bytes() as u64;
-        s.layers[i] = Some(layer.clone());
-        if let Some(budget) = self.budget {
-            while s.stats.layer_bytes > budget {
-                let victim =
-                    (0..s.layers.len()).filter(|&j| j != i && s.layers[j].is_some()).min_by_key(|&j| s.last_use[j]);
-                let Some(j) = victim else { break };
-                if let Some(old) = s.layers[j].take() {
-                    s.stats.layer_bytes -= old.bytes() as u64;
-                    s.stats.layer_evictions += 1;
-                }
-            }
-        }
-        s.stats.peak_layer_bytes = s.stats.peak_layer_bytes.max(s.stats.layer_bytes);
-        Ok(layer)
     }
 }
