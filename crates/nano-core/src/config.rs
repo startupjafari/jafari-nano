@@ -30,6 +30,10 @@ pub struct NanoConfig {
     pub api: ApiConfig,
     pub logging: LoggingConfig,
     pub bench: BenchConfig,
+    /// Model Hub sources (ТЗ-3 §4). Added in the platform wave: absent in old files.
+    pub hub: HubConfig,
+    /// Download Manager (ТЗ-3 §6).
+    pub downloads: DownloadsConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -107,6 +111,10 @@ pub struct InferenceConfig {
     pub runtime_dir: Option<PathBuf>,
     /// `None` = `<data_dir>/models`.
     pub models_dir: Option<PathBuf>,
+    /// More directories (other drives, network shares) the library may use: in-place
+    /// imports, download destinations, `models move` targets and local hub roots. Paths
+    /// given by API clients must lie inside `models_dir` or one of these.
+    pub allowed_dirs: Vec<PathBuf>,
     pub default_model: Option<String>,
     /// Model per task class, e.g. `summarize = "qwen3.5-2b-q4_k_m"`.
     pub models_by_class: BTreeMap<TaskClass, String>,
@@ -144,6 +152,7 @@ impl Default for InferenceConfig {
         InferenceConfig {
             runtime_dir: None,
             models_dir: None,
+            allowed_dirs: Vec::new(),
             default_model: None,
             models_by_class: BTreeMap::new(),
             models_by_tier: BTreeMap::new(),
@@ -341,6 +350,11 @@ pub struct ApiConfig {
     pub max_concurrent_requests: u32,
     pub request_timeout_secs: u64,
     pub cors_origins: Vec<String>,
+    /// Serve the Web interface (the Desktop React build) at `/` (TD-050). Off by default.
+    pub web_ui: bool,
+    /// Directory with `index.html`; `None` = a `web` directory next to the executable, or
+    /// `desktop/dist` of the source tree in development builds.
+    pub web_ui_dir: Option<PathBuf>,
 }
 
 impl Default for ApiConfig {
@@ -356,6 +370,69 @@ impl Default for ApiConfig {
             max_concurrent_requests: 16,
             request_timeout_secs: 300,
             cors_origins: Vec::new(),
+            web_ui: false,
+            web_ui_dir: None,
+        }
+    }
+}
+
+/// Model Hub sources. Tokens are never stored here: only the *names* of environment
+/// variables that hold them, read by the daemon at start and never returned by the API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct HubConfig {
+    /// Hugging Face or a mirror (`https://hf-mirror.com`).
+    pub huggingface_url: String,
+    pub huggingface_token_env: Option<String>,
+    pub modelscope_url: String,
+    pub modelscope_token_env: Option<String>,
+    /// GitHub REST API root (GitHub Enterprise: `https://host/api/v3`).
+    pub github_api_url: String,
+    pub github_token_env: Option<String>,
+    /// Timeout of one catalog API call (not of downloads).
+    pub timeout_secs: u64,
+}
+
+impl Default for HubConfig {
+    fn default() -> Self {
+        HubConfig {
+            huggingface_url: "https://huggingface.co".to_string(),
+            huggingface_token_env: Some("HF_TOKEN".to_string()),
+            modelscope_url: "https://modelscope.cn".to_string(),
+            modelscope_token_env: Some("MODELSCOPE_API_TOKEN".to_string()),
+            github_api_url: "https://api.github.com".to_string(),
+            github_token_env: Some("GITHUB_TOKEN".to_string()),
+            timeout_secs: 30,
+        }
+    }
+}
+
+/// Download Manager settings (changeable at runtime through the API; these are the
+/// values a daemon starts with).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct DownloadsConfig {
+    /// Default destination root; a download goes to `<dir>/<model id>`. `None` = the
+    /// models directory.
+    pub dir: Option<PathBuf>,
+    /// Files downloaded at once across all downloads.
+    pub max_concurrent_files: u32,
+    /// Files downloaded at once within one download.
+    pub max_files_per_download: u32,
+    /// Global throughput cap in KiB/s; `None` = unlimited.
+    pub rate_limit_kib: Option<u64>,
+    /// After a restart interrupted downloads continue on their own (else they wait paused).
+    pub auto_resume: bool,
+}
+
+impl Default for DownloadsConfig {
+    fn default() -> Self {
+        DownloadsConfig {
+            dir: None,
+            max_concurrent_files: 3,
+            max_files_per_download: 2,
+            rate_limit_kib: None,
+            auto_resume: true,
         }
     }
 }
@@ -609,6 +686,33 @@ impl NanoConfig {
             return Err(NanoError::config("cache.semantic.threshold", "below 0.85 is unsafe (false hits)"));
         }
 
+        let h = &self.hub;
+        for (field, url) in [
+            ("hub.huggingface_url", &h.huggingface_url),
+            ("hub.modelscope_url", &h.modelscope_url),
+            ("hub.github_api_url", &h.github_api_url),
+        ] {
+            if !(url.starts_with("http://") || url.starts_with("https://")) {
+                return Err(NanoError::config(field, "must start with http:// or https://"));
+            }
+        }
+        positive("hub.timeout_secs", h.timeout_secs)?;
+        let d = &self.downloads;
+        if !(1..=64).contains(&d.max_concurrent_files) {
+            return Err(NanoError::config("downloads.max_concurrent_files", "must be 1..=64"));
+        }
+        if !(1..=64).contains(&d.max_files_per_download) {
+            return Err(NanoError::config("downloads.max_files_per_download", "must be 1..=64"));
+        }
+        if let Some(r) = d.rate_limit_kib {
+            positive("downloads.rate_limit_kib", r)?;
+        }
+        for (i, dir) in self.inference.allowed_dirs.iter().enumerate() {
+            if !dir.is_absolute() {
+                return Err(NanoError::config(format!("inference.allowed_dirs[{i}]"), "must be an absolute path"));
+            }
+        }
+
         if self.logging.level.trim().is_empty() {
             return Err(NanoError::config("logging.level", "must not be empty"));
         }
@@ -635,6 +739,11 @@ impl NanoConfig {
 
     pub fn db_path(&self) -> PathBuf {
         self.data_dir().join("nano.db")
+    }
+
+    /// Default root of download destinations.
+    pub fn downloads_dir(&self) -> PathBuf {
+        self.downloads.dir.clone().unwrap_or_else(|| self.models_dir())
     }
 }
 

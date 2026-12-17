@@ -596,6 +596,9 @@ impl ModelManager {
     pub fn compatibility(&self, id: &ModelId) -> NanoResult<CompatibilityReport> {
         let rec = self.inner.registry.get(id)?;
         let spec = self.resolved_spec(&rec)?;
+        if spec.format.runtime_pending() {
+            return Ok(self.pending_runtime_report(&rec, &spec));
+        }
         let entry = self.entry_for(&spec)?;
         let snap = self.inner.snapshots.snapshot();
         let limits = match self.plan_limits(&spec, &entry, &snap) {
@@ -629,6 +632,36 @@ impl ModelManager {
         }
         report.compatible = report.blockers.is_empty();
         Ok(report)
+    }
+
+    /// Safetensors and `.jng` models: stored, inspected, merged and converted, but no
+    /// backend here executes them yet (Jafari Neural Runtime is wave C). The report says
+    /// so instead of guessing a footprint for a runtime that does not exist.
+    fn pending_runtime_report(&self, rec: &ModelRecord, spec: &ModelSpec) -> CompatibilityReport {
+        let snap = self.inner.snapshots.snapshot();
+        let mut blockers = vec![format!(
+            "{} models are not executable yet: they run on nano-runtime (pending); llama-server needs GGUF",
+            spec.format.as_str()
+        )];
+        if let Err(e) = rec.check_license() {
+            blockers.push(e.to_string());
+        }
+        let weights = spec.size_bytes.unwrap_or(0);
+        CompatibilityReport {
+            model: spec.id.clone(),
+            compatible: false,
+            backend: None,
+            runtime: Some("nano-runtime (pending)".into()),
+            device: "cpu".into(),
+            required_ram_bytes: weights,
+            available_ram_bytes: snap.ram_available_bytes,
+            required_vram_bytes: 0,
+            available_vram_bytes: 0,
+            footprint: Footprint { weights_bytes: weights, ..Footprint::default() },
+            blockers,
+            warnings: vec!["memory estimate is the size of the stored weights only".into()],
+            recommended: None,
+        }
     }
 
     fn fallback_limits(&self, spec: &ModelSpec, snap: &ResourceSnapshot) -> RuntimeLimits {
@@ -705,6 +738,13 @@ impl ModelManager {
             other => return Err(NanoError::NotReady(format!("`{id}` is {other:?}"))),
         }
         rec.check_license()?;
+        if rec.spec.format.runtime_pending() {
+            return Err(NanoError::Unsupported(format!(
+                "`{id}` is a {} model: it runs on nano-runtime (pending), not on llama-server; \
+                 convert it to GGUF or wait for the Neural Runtime",
+                rec.spec.format.as_str()
+            )));
+        }
         let spec = self.resolved_spec(&rec)?;
         let entry = self.entry_for(&spec)?;
         let caps = entry.backend.capabilities();
