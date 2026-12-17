@@ -145,7 +145,7 @@ export const playgroundMessages = defineMessages({
     deleteTitle: 'Диалогты жою керек пе?',
     deleteDesc: '«{title}» және оның барлық хабарламалары осы құрылғыдан жойылады.',
     delete: 'Жою',
-    deleteAria: '«{title}» жою',
+    deleteAria: '«{title}» диалогын жою',
     newDialog: 'Жаңа диалог',
     history: 'Диалогтар тарихы',
     historyHint: 'Осы құрылғыдағы тарих',

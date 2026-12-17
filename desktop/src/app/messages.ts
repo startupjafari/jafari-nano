@@ -105,7 +105,7 @@ export const appMessages = defineMessages({
       'Jafari Nano Optimization: .jng-ге түрлендіру, құрамы, тексеру',
     'section.fusion.title': 'Модельдерді біріктіру',
     'section.fusion.subtitle': 'Үйлесімділік, әдіс, лицензиялар және біріктіру тапсырмасы',
-    'section.runtimes.title': 'Рантаймдар',
+    'section.runtimes.title': 'Орындау орталары',
     'section.runtimes.subtitle': 'llama.cpp жинақтары, супервизор, кезек',
     'section.hardware.title': 'Жабдық',
     'section.hardware.subtitle': 'CPU, жад, дискілер, үдеткіштер және модельдер бойынша ұсыныстар',
