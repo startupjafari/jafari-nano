@@ -18,7 +18,9 @@ pub fn check_derivative_name(name: &str, verdict: &Verdict) -> Result<(), Reason
             return Err(Reason::new(
                 "notice.name_prefix",
                 format!("The model name \"{name}\" must begin with \"{prefix}\"."),
-            ));
+            )
+            .with("name", name)
+            .with("prefix", prefix));
         }
     }
     Ok(())
