@@ -35,7 +35,7 @@ struct RunOpts {
     /// Weight storage: auto (bf16 stays bf16, f32 stays f32) | f32 | bf16 | q8[gN] | q4[gN].
     #[arg(long, default_value = "auto")]
     weights: String,
-    /// Worker threads (0 = all logical CPUs).
+    /// Worker threads (0 = physical cores, `nano_kernels::default_threads`).
     #[arg(long, default_value_t = 0)]
     threads: usize,
     /// Kernel path: auto | avx2 | neon | scalar.
@@ -83,6 +83,9 @@ struct TextOpts {
     /// Use only the first N tokens of the text.
     #[arg(long)]
     max_tokens: Option<usize>,
+    /// Use only the first N bytes of the text (same text for models with different tokenizers).
+    #[arg(long)]
+    max_bytes: Option<usize>,
     #[arg(long, default_value_t = 512)]
     ctx: usize,
     /// Window stride (default: ctx = disjoint windows).
@@ -195,7 +198,14 @@ fn read_tokens(tok: &Tokenizer, t: &TextOpts) -> NanoResult<Vec<u32>> {
     if len > MAX_TEXT_BYTES {
         return Err(NanoError::ResourceExhausted(format!("{}: {len} bytes", t.text.display())));
     }
-    let text = std::fs::read_to_string(&t.text)?;
+    let mut text = std::fs::read_to_string(&t.text)?;
+    if let Some(b) = t.max_bytes {
+        let mut cut = b.min(text.len());
+        while !text.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        text.truncate(cut);
+    }
     // Tokenize a generous prefix first (≈ 4 bytes per token for English) to keep runs short.
     let mut ids = match t.max_tokens {
         Some(n) => {
@@ -251,6 +261,12 @@ fn run(cli: Cli) -> NanoResult<()> {
             let m = run.load(&model)?;
             let r = perplexity(&m, &ids, text.ctx, text.stride.unwrap_or(text.ctx), &mut progress("ppl"))?;
             let rss = mem::rss();
+            // Tokenizer-independent view: bits per UTF-8 byte of the scored text. The bytes of
+            // unscored tokens (first token of each window) are excluded proportionally.
+            let bytes = tok.decode(&ids, false)?.len() as f64;
+            let scored_bytes = bytes * r.tokens_evaluated as f64 / ids.len() as f64;
+            let bpb = r.nll_sum / std::f64::consts::LN_2 / scored_bytes;
+            eprintln!("bits per byte {bpb:.4} ({bytes} bytes, {:.3} bytes/token)", bytes / ids.len() as f64);
             eprintln!(
                 "ppl {:.4}  (mean NLL {:.5} over {} tokens, ctx {} stride {}, {:.1} tok/s, {:.1}s, peak RSS {} MiB)",
                 r.ppl,
@@ -308,6 +324,8 @@ fn run(cli: Cli) -> NanoResult<()> {
         Cmd::Generate { model, prompt, max_new, temperature, top_k, top_p, seed, context, run, json: j } => {
             let tok = Tokenizer::from_path(&model)?;
             let m = run.load(&model)?;
+            // Decode all layers before timing, so prefill speed excludes first-use loading.
+            m.preload()?;
             let ids = tok.encode(&prompt, true)?;
             let mut stop = m.config().eos.clone();
             for s in ["<|endoftext|>", "<|im_end|>", "<|end_of_text|>"] {
@@ -398,9 +416,11 @@ fn run(cli: Cli) -> NanoResult<()> {
             let vocab = m.config().vocab as u64;
             let ids: Vec<u32> = (0..prefill as u64).map(|i| ((i * 7919 + 13) % vocab) as u32).collect();
             let mut cache = m.new_cache(prefill + decode + 1)?;
+            let cpu0 = mem::cpu_seconds();
             let t = Instant::now();
             let mut logits = m.next_logits(&ids, &mut cache)?;
             let prefill_s = t.elapsed().as_secs_f64();
+            let cpu1 = mem::cpu_seconds();
             let mut sampler = nano_runtime::Sampler::new(SamplingParams::default())?;
             let t = Instant::now();
             for _ in 0..decode {
@@ -408,10 +428,18 @@ fn run(cli: Cli) -> NanoResult<()> {
                 logits = m.next_logits(&[next], &mut cache)?;
             }
             let decode_s = t.elapsed().as_secs_f64();
+            let cpu2 = mem::cpu_seconds();
+            let per_cpu = |a: Option<f64>, b: Option<f64>, n: usize| match (a, b) {
+                (Some(a), Some(b)) if b > a => Some(n as f64 / (b - a)),
+                _ => None,
+            };
+            let (p_cpu, d_cpu) = (per_cpu(cpu0, cpu1, prefill), per_cpu(cpu1, cpu2, decode));
             let st = m.mem_stats();
             let (ptps, dtps) = (prefill as f64 / prefill_s, decode as f64 / decode_s.max(1e-9));
             eprintln!(
-                "prefill {prefill} tok: {ptps:.1} tok/s | decode {decode} tok: {dtps:.2} tok/s | weights {} MiB resident + {} MiB layers (decode {:.2}s, {} loads, {} evictions) | peak RSS {} MiB",
+                "prefill {prefill} tok: {ptps:.1} tok/s ({:.1} tok/CPU·s) | decode {decode} tok: {dtps:.2} tok/s ({:.2} tok/CPU·s) | weights {} MiB resident + {} MiB layers (decode {:.2}s, {} loads, {} evictions) | peak RSS {} MiB",
+                p_cpu.unwrap_or(f64::NAN),
+                d_cpu.unwrap_or(f64::NAN),
                 st.resident_bytes >> 20,
                 st.all_layers_bytes >> 20,
                 st.decode_seconds,
@@ -423,7 +451,8 @@ fn run(cli: Cli) -> NanoResult<()> {
                 j,
                 json!({"model": model, "weights": run.weights, "threads": m.exec().threads(), "isa": m.exec().isa().name(),
                 "prefill_tokens": prefill, "prefill_tokens_per_second": ptps, "decode_tokens": decode,
-                "decode_tokens_per_second": dtps, "preload_seconds": load_s, "mem": json!(m.mem_stats()), "rss": rss_json()}),
+                "decode_tokens_per_second": dtps, "prefill_tokens_per_cpu_second": p_cpu,
+                "decode_tokens_per_cpu_second": d_cpu, "load_average": std::fs::read_to_string("/proc/loadavg").ok(), "preload_seconds": load_s, "mem": json!(m.mem_stats()), "rss": rss_json()}),
             );
         }
     }

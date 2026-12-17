@@ -100,7 +100,8 @@ def main():
         u = lin(p + "mlp.up_proj", h)
         x = x + lin(p + "mlp.down_proj", g / (1 + np.exp(-g)) * u)
     x = rms(x[-1:], get("model.norm.weight"))
-    head = "lm_head.weight" if "lm_head.weight" in header else "model.embed_tokens.weight"
+    tied = cfg.get("tie_word_embeddings", False) or "lm_head.weight" not in header
+    head = "model.embed_tokens.weight" if tied else "lm_head.weight"
     want = (x @ get(head).T)[0]
     diff = np.abs(got - want)
     top_w, top_g = np.argsort(-want)[:5], np.argsort(-got)[:5]

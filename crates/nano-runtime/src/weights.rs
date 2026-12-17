@@ -62,7 +62,7 @@ pub struct LoadOptions {
     pub embeddings: Option<WeightMode>,
     /// Byte budget for decoder layers (`None` = keep every layer once loaded).
     pub layer_budget_bytes: Option<u64>,
-    /// Worker threads (0 = all logical CPUs).
+    /// Worker threads (0 = physical cores, `nano_kernels::default_threads`).
     pub threads: usize,
     /// Kernel path (`None` = best available).
     pub isa: Option<nano_kernels::Isa>,
@@ -232,10 +232,12 @@ impl WeightStore {
         });
         let embed_name = "model.embed_tokens.weight";
         let embed = Arc::new(store.matrix(embed_name, cfg.vocab, cfg.hidden, emb_mode)?);
-        let (lm_head, lm_head_name) = if store.infos.contains_key("lm_head.weight") {
-            (Arc::new(store.matrix("lm_head.weight", cfg.vocab, cfg.hidden, emb_mode)?), "lm_head.weight".to_string())
-        } else if cfg.tie_embeddings {
+        // Tied embeddings follow HF semantics (the head *is* the embedding table), even when
+        // the checkpoint also stores a copy as `lm_head.weight` (Qwen3-0.6B does: 297 MiB).
+        let (lm_head, lm_head_name) = if cfg.tie_embeddings {
             (embed.clone(), embed_name.to_string())
+        } else if store.infos.contains_key("lm_head.weight") {
+            (Arc::new(store.matrix("lm_head.weight", cfg.vocab, cfg.hidden, emb_mode)?), "lm_head.weight".to_string())
         } else {
             return Err(NanoError::Integrity("lm_head.weight is missing and embeddings are not tied".into()));
         };

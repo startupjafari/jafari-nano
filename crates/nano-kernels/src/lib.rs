@@ -266,6 +266,34 @@ impl Backend {
     }
 }
 
+/// Default worker count: physical cores, not logical CPUs. The kernels are FMA-bound in
+/// prefill and bandwidth-bound in decode; a hyper-thread sibling shares both with its core,
+/// so it adds synchronization at every one of the ~200 join points per token without adding
+/// throughput (measured on the dev machine: 2 cores × 2 threads, see docs/platform/nano-runtime.md).
+pub fn default_threads() -> usize {
+    let logical = std::thread::available_parallelism().map_or(1, |n| n.get());
+    physical_cores().map_or(logical, |p| p.clamp(1, logical))
+}
+
+/// Distinct physical cores from Linux sysfs topology (`None` elsewhere or if unreadable).
+pub fn physical_cores() -> Option<usize> {
+    let dir = std::fs::read_dir("/sys/devices/system/cpu").ok()?;
+    let mut cores = std::collections::BTreeSet::new();
+    for e in dir.flatten() {
+        let name = e.file_name();
+        let name = name.to_string_lossy();
+        if !name.strip_prefix("cpu").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+            continue;
+        }
+        let topo = e.path().join("topology");
+        let siblings = std::fs::read_to_string(topo.join("core_cpus_list"))
+            .or_else(|_| std::fs::read_to_string(topo.join("thread_siblings_list")))
+            .ok()?;
+        cores.insert(siblings.trim().to_string());
+    }
+    (!cores.is_empty()).then_some(cores.len())
+}
+
 /// Panics unless `count` rows of `width` at `stride` fit in `base_len` (a caller bug).
 pub(crate) fn check_strided(width: usize, base_len: usize, stride: usize, count: usize) {
     assert!(count == 0 || (count - 1) * stride + width <= base_len, "strided rows out of bounds");
@@ -280,7 +308,7 @@ pub struct Exec {
 }
 
 impl Exec {
-    /// `threads` workers (0 = all logical CPUs) with the best kernel path.
+    /// `threads` workers (0 = [`default_threads`]) with the best kernel path.
     pub fn new(threads: usize) -> NanoResult<Self> {
         Self::build(threads, Backend::detect_best())
     }
@@ -293,7 +321,7 @@ impl Exec {
     }
 
     fn build(threads: usize, backend: Backend) -> NanoResult<Self> {
-        let threads = if threads == 0 { std::thread::available_parallelism().map_or(1, |n| n.get()) } else { threads };
+        let threads = if threads == 0 { default_threads() } else { threads };
         let pool = if threads > 1 {
             Some(
                 rayon::ThreadPoolBuilder::new()
@@ -445,6 +473,12 @@ mod tests {
         assert!(Isa::parse("sse9").is_err());
         #[cfg(target_arch = "x86_64")]
         assert!(Exec::with_isa(1, Isa::Neon).is_err());
+    }
+
+    #[test]
+    fn default_threads_is_within_the_logical_cpus() {
+        let logical = std::thread::available_parallelism().map_or(1, |n| n.get());
+        assert!((1..=logical).contains(&default_threads()));
     }
 
     #[test]
