@@ -396,3 +396,35 @@ fn pull_and_convert_through_the_daemon() {
     let l = ok(&env.run(&["license", "list", "--json"]));
     assert!(l["acceptances"].as_array().unwrap().iter().any(|a| a["operation"] == "local_use"), "{l}");
 }
+
+/// ТЗ-3 §30 steps 6 and 13 from the CLI: a safetensors model and its rtn 4-bit `.jng` run
+/// on the Jafari runtime in-process (`run --model`) and through the daemon
+/// (`models load` / `run` / `models unload`).
+#[test]
+fn safetensors_and_jng_run_on_the_jafari_runtime() {
+    let env = Env::new();
+    let src =
+        nano_infer::testing::tiny_runtime_model(&env.path("src/TinyChat"), nano_infer::testing::TinyFamily::Llama, 5);
+    let m = ok(&env.run(&["models", "add", src.to_str().unwrap(), "--id", "tiny", "--json"]));
+    assert_eq!(m["spec"]["capabilities"], serde_json::json!(["chat", "completion", "streaming", "tokenize"]), "{m}");
+
+    let r = ok(&env.run(&["run", "--model", "tiny", "--max-tokens", "8", "Hello!", "--json"]));
+    assert_eq!(r["provenance"]["executor"], "jafari-runtime:tiny", "{r}");
+    assert_eq!(r["stats"]["completion_tokens"], 8, "{r}");
+    assert!(!r["text"].as_str().unwrap().is_empty(), "{r}");
+
+    let conv =
+        ok(&env.run(&["genome", "convert", "tiny", "--codec", "rtn", "--group", "32", "--name", "tiny-q4", "--json"]));
+    assert!(conv.to_string().contains("tiny-q4"), "{conv}");
+    let q = ok(&env.run(&["run", "--model", "tiny-q4", "--max-tokens", "8", "Hello!", "--json"]));
+    assert_eq!(q["provenance"]["executor"], "jafari-runtime:tiny-q4", "{q}");
+
+    let _d = env.serve();
+    let l = ok(&env.run(&["models", "load", "tiny", "--json"]));
+    assert!(l.to_string().contains("jafari-runtime"), "{l}");
+    let r2 = ok(&env.run(&["run", "--model", "tiny", "--max-tokens", "8", "Hello!", "--json"]));
+    assert_eq!(r2["provenance"]["executor"], "jafari-runtime:tiny", "{r2}");
+    assert!(r2["via"].as_str().unwrap().starts_with("daemon"), "{r2}");
+    assert_eq!(r2["text"], r["text"], "seeded sampling: same answer in-process and through the daemon");
+    ok(&env.run(&["models", "unload", "tiny", "--json"]));
+}

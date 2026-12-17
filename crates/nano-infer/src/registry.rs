@@ -446,7 +446,9 @@ impl ModelRegistry {
                 )));
             }
         }
-        Ok(ModelRegistry { conn: Mutex::new(conn), models_dir, allowed_dirs })
+        let reg = ModelRegistry { conn: Mutex::new(conn), models_dir, allowed_dirs };
+        reg.refresh_runtime_capabilities();
+        Ok(reg)
     }
 
     pub fn models_dir(&self) -> &Path {

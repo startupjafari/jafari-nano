@@ -1,6 +1,6 @@
 [package]
 name = "nano-infer"
-description = "Jafari Nano Inference Engine: backends (llama-server, OpenAI-compatible, mock), Model Registry, Model Manager, GGUF reader."
+description = "Jafari Nano Inference Engine: backends (llama-server, Jafari Neural Runtime, OpenAI-compatible, mock), Model Registry, Model Manager, GGUF reader."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -25,6 +25,10 @@ nano-license.workspace = true
 nano-tensor.workspace = true
 # `.jng` sets: metadata on import, export to safetensors.
 nano-jng.workspace = true
+# Jafari Neural Runtime: the in-process `jafari-runtime` backend for safetensors / `.jng`.
+nano-runtime.workspace = true
+# ISA name for compatibility reports (the runtime's kernels).
+nano-kernels.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true
 reqwest.workspace = true

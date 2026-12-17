@@ -256,6 +256,8 @@ pub fn runtimes(ctx: &Context, cmd: &RuntimesCommand) -> NanoResult<Report> {
                     "local_backend": runtime.as_ref().map(|_| "llama-server"),
                     "runtime": runtime, "note": note, "stats": null, "loaded": [],
                     "daemon_running": false,
+                    "neural_backend": nano_infer::neural::BACKEND_ID,
+                    "neural_runtime": nano_infer::neural::runtime_version(),
                 })
             }
         };
@@ -282,6 +284,11 @@ pub fn runtimes(ctx: &Context, cmd: &RuntimesCommand) -> NanoResult<Report> {
                 t.section("runtime")
                     .kv("backend", v["local_backend"].as_str().unwrap_or("none"))
                     .kv("runtime", v["runtime"]["id"].as_str().unwrap_or("-"));
+                // safetensors / .jng models: in-process, always available (no probe needed).
+                t.kv(
+                    "safetensors/.jng",
+                    format!("{} ({})", nano_infer::neural::BACKEND_ID, nano_infer::neural::runtime_version()),
+                );
                 if let Some(n) = v["note"].as_str() {
                     t.kv("note", n);
                 }

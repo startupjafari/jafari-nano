@@ -318,8 +318,8 @@ fn base_spec(id: &ModelId, format: ModelFormat, main: &Path, sha: String, size: 
         n_layers: None,
         kv_bytes_per_token: None,
         tier: None,
-        // Capabilities are advertised only for what a backend really executes: none
-        // until nano-runtime runs these formats (wave C).
+        // Capabilities are advertised only for what a backend really executes; for
+        // safetensors / `.jng` the Jafari runtime decides in `build_spec`.
         capabilities: Vec::new(),
         license: None,
     }
@@ -365,6 +365,7 @@ pub(crate) fn build_spec(
             if let Some(cfg) = read_config(&dir.join("config.json")) {
                 config_facts(&mut spec, &cfg);
             }
+            spec.capabilities = runtime_capabilities(ModelFormat::Safetensors, dir);
             let (license_file, text) = match license::read_license_file(dir) {
                 Some((n, t)) => (Some(n), Some(t)),
                 None => (None, None),
@@ -393,6 +394,7 @@ pub(crate) fn build_spec(
             {
                 config_facts(&mut spec, &cfg);
             }
+            spec.capabilities = runtime_capabilities(ModelFormat::Jng, &set.main);
             let mut text = None;
             let mut license_file = None;
             for s in reader.sections() {
@@ -973,9 +975,42 @@ impl ModelRegistry {
     }
 }
 
-/// Capability list helper for callers that show what a format can do today.
+/// Capability list helper for callers that show what a model can do today.
 pub fn runnable_capabilities(spec: &ModelSpec) -> &[Capability] {
-    if spec.format.runtime_pending() { &[] } else { &spec.capabilities }
+    if spec.runtime_pending() { &[] } else { &spec.capabilities }
+}
+
+/// What the Jafari runtime can do with a safetensors directory / `.jng` set; empty when it
+/// does not run it (the reason is logged and shown by the compatibility report).
+fn runtime_capabilities(format: ModelFormat, path: &Path) -> Vec<Capability> {
+    match crate::neural::model_capabilities(format, path) {
+        Ok(caps) => caps,
+        Err(why) => {
+            tracing::debug!(path = %path.display(), %why, "not runnable on the Jafari runtime");
+            Vec::new()
+        }
+    }
+}
+
+impl ModelRegistry {
+    /// Safetensors / `.jng` records without capabilities — registered by a build without the
+    /// Jafari runtime, or refused by it — are probed again: the runtime may run them now.
+    /// Reads headers and small JSON files only. Returns how many became runnable.
+    pub(crate) fn refresh_runtime_capabilities(&self) -> usize {
+        let Ok(list) = self.list() else { return 0 };
+        let mut upgraded = 0;
+        for mut rec in list.into_iter().filter(|r| r.spec.runtime_pending()) {
+            let Some(path) = rec.path.clone() else { continue };
+            let caps = runtime_capabilities(rec.spec.format, &path);
+            if !caps.is_empty() {
+                rec.spec.capabilities = caps;
+                if self.update_spec(&rec.spec.id, &rec.spec).is_ok() {
+                    upgraded += 1;
+                }
+            }
+        }
+        upgraded
+    }
 }
 
 /// Where a directory that may not exist yet will be: the canonical nearest existing
@@ -1056,7 +1091,7 @@ mod tests {
         assert_eq!(rec.spec.architecture.as_deref(), Some("llama"));
         assert_eq!(rec.spec.quantization.as_deref(), Some("BF16"));
         assert_eq!(rec.spec.context_length, Some(128));
-        assert!(rec.spec.capabilities.is_empty(), "not runnable yet");
+        assert!(rec.spec.capabilities.is_empty(), "incomplete tensors: not runnable");
         let lic = rec.spec.license.clone().unwrap();
         assert_eq!(lic.spdx.as_deref(), Some("Apache-2.0"));
         assert!(!lic.requires_acceptance);

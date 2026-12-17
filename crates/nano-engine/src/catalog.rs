@@ -31,9 +31,10 @@ pub fn record_tier(rec: &ModelRecord) -> Option<NeuralTier> {
 fn usable(rec: &ModelRecord) -> bool {
     let generative =
         rec.spec.capabilities.is_empty() || rec.spec.has(Capability::Chat) || rec.spec.has(Capability::Completion);
-    // Safetensors / .jng models wait for nano-runtime: never route to them yet.
+    // Safetensors / .jng models run on the Jafari runtime when it accepted them at
+    // registration (capabilities set); the ones it refused are never routed to.
     generative
-        && !rec.spec.format.runtime_pending()
+        && !rec.spec.runtime_pending()
         && rec.check_license().is_ok()
         && !matches!(
             rec.state,
@@ -108,5 +109,44 @@ impl ModelCatalog for ManagerCatalog {
             .filter(|l| &l.id != except && l.active_generations == 0 && l.leases == 0)
             .map(|l| l.footprint.ram_bytes())
             .sum()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nano_core::HardwareProfile;
+    use nano_infer::testing::{TinyFamily, tiny_runtime_model};
+    use nano_infer::{FixedSnapshot, ImportOptions, ManagerConfig, ModelRegistry};
+    use std::sync::Arc;
+
+    /// Safetensors models the Jafari runtime accepted are catalog models like GGUF ones
+    /// (pinned and by tier); refused ones stay out.
+    #[test]
+    fn runnable_safetensors_are_routable_and_refused_ones_are_not() {
+        let tmp = tempfile::tempdir().unwrap();
+        let ok = tiny_runtime_model(&tmp.path().join("ok"), TinyFamily::Qwen2, 1);
+        let bad = tiny_runtime_model(&tmp.path().join("bad"), TinyFamily::Qwen2, 1);
+        let cfg_path = bad.join("config.json");
+        let mut cfg: serde_json::Value = serde_json::from_slice(&std::fs::read(&cfg_path).unwrap()).unwrap();
+        cfg["architectures"] = serde_json::json!(["MixtralForCausalLM"]);
+        std::fs::write(&cfg_path, serde_json::to_vec(&cfg).unwrap()).unwrap();
+        let reg = Arc::new(ModelRegistry::open_in_memory(&tmp.path().join("models"), &[]).unwrap());
+        for (dir, id) in [(&ok, "ok"), (&bad, "bad")] {
+            let opts = ImportOptions { id: Some(ModelId::new(id)), ..Default::default() };
+            reg.add_local(dir, &opts).unwrap();
+        }
+        let mut snap = nano_infer::testing::host_snapshot();
+        snap.ram_available_bytes = 4 << 30;
+        let mgr = ModelManager::builder(ManagerConfig::new(HardwareProfile::C.limits()), reg)
+            .snapshots(Arc::new(FixedSnapshot(snap)))
+            .build();
+        let cat = ManagerCatalog::new(mgr, InferenceConfig::default());
+        let pinned = cat.model_for(TaskClass::ChatSimple, NeuralTier::Small, Some(&ModelId::new("ok"))).unwrap();
+        assert_eq!(pinned.id.as_str(), "ok");
+        assert!(pinned.ram_bytes > 0);
+        assert!(cat.model_for(TaskClass::ChatSimple, NeuralTier::Small, Some(&ModelId::new("bad"))).is_none());
+        let by_tier = cat.model_for(TaskClass::ChatSimple, NeuralTier::Small, None).unwrap();
+        assert_eq!(by_tier.id.as_str(), "ok", "the refused model is never picked");
     }
 }

@@ -746,8 +746,16 @@ pub fn recommend_for(registry: &ModelRegistry, id: &ModelId, context: Option<u32
     let facts = report.facts(rec.path.as_deref());
     let r = nano_resources::recommend(&facts, &req, &nano_resources::RecommendOptions::default());
     let mut notes = Vec::new();
-    if s.format.runtime_pending() {
-        notes.push(format!("{} models run on nano-runtime (pending); figures are for memory only", s.format.as_str()));
+    if s.runtime_pending() {
+        notes.push(format!(
+            "this {} model does not run on the Jafari runtime (see its compatibility report); figures are for memory only",
+            s.format.as_str()
+        ));
+    } else if s.format.runtime_pending() {
+        notes.push(format!(
+            "{} models run on the Jafari runtime (CPU): weights in their stored precision, f32 KV cache",
+            s.format.as_str()
+        ));
     }
     if s.kv_bytes_per_token.is_none() {
         notes.push("KV cache size unknown (no config); context estimate ignores it".to_string());

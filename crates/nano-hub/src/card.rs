@@ -9,8 +9,8 @@ use nano_core::{NanoError, NanoResult};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-/// Architectures the Jafari Neural Runtime (`nano-runtime`) runs. Wave B keeps this list
-/// in sync with the runtime's adapters.
+/// Architectures the Jafari Neural Runtime (`nano-runtime`, backend `jafari-runtime`) runs.
+/// `tests/runtime_architectures.rs` checks this list against the runtime's adapters.
 pub const NANO_RUNTIME_ARCHITECTURES: &[&str] = &["LlamaForCausalLM", "Qwen2ForCausalLM", "Qwen3ForCausalLM"];
 
 /// Fixed part of the runtime overhead in [`Requirements`] (compute buffers, scratch,
