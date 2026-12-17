@@ -33,7 +33,7 @@ pub fn init(global: &GlobalArgs, config: Option<&LoadedConfig>) -> NanoResult<()
         // A bad `logging.level` must not make `version` or `config validate` unusable:
         // warn and fall back. `config validate` and `doctor` report it as an error.
         (None, _) => EnvFilter::try_new(&logging.level).unwrap_or_else(|e| {
-            eprintln!("warning: invalid logging.level `{}` ({e}); using `info`", logging.level);
+            eprintln!("{}", crate::tr!(crate::i18n::catalog::ui::BAD_LOG_LEVEL, level = logging.level, error = e));
             EnvFilter::new("info")
         }),
     };
@@ -45,7 +45,10 @@ pub fn init(global: &GlobalArgs, config: Option<&LoadedConfig>) -> NanoResult<()
         let dir = cfg.config.data_dir().join("logs");
         match open_log_file(&dir) {
             Ok(file) => layers.push(layer(logging.format, Arc::new(file), false)),
-            Err(e) => eprintln!("warning: logging.to_file: cannot open {}: {e}", dir.join(LOG_FILE).display()),
+            Err(e) => eprintln!(
+                "{}",
+                crate::tr!(crate::i18n::catalog::ui::LOG_FILE_FAILED, path = dir.join(LOG_FILE).display(), error = e)
+            ),
         }
     }
     // A subscriber may already be installed (tests); that is not an error for the CLI.

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 
 import type { LicenseEvaluation, LicenseOperation, LicenseProvenance } from '../../api/platform';
+import { pairedReasons, useDescribeReason } from '../../api/reasons/describe';
 import type { ModelDetail, RuntimeLimits, RuntimePlan } from '../../api/types';
 import { CombinedLicense, licenseOperationLabel } from '../../components/License';
 import { componentMessages } from '../../components/messages';
@@ -138,6 +139,7 @@ export function ModelDetailDialog({ id, onClose }: { id: string; onClose: () => 
 
 function Overview({ d }: { d: ModelDetail }) {
   const t = useT(modelsMessages);
+  const describe = useDescribeReason();
   const sp = d.record.spec;
   const format = modelFormat(sp);
   const pending = isRuntimePending(d);
@@ -309,8 +311,10 @@ function Overview({ d }: { d: ModelDetail }) {
                 <AlertTitle>{t('compat.blockers')}</AlertTitle>
                 <AlertDescription>
                   <ul className="list-disc pl-5">
-                    {comp.blockers.map((b) => (
-                      <li key={b}>{b}</li>
+                    {pairedReasons(comp.blockers, comp.blocker_details).map((b, i) => (
+                      <li key={i} data-reason={b.code ?? undefined}>
+                        {describe(b)}
+                      </li>
                     ))}
                   </ul>
                 </AlertDescription>
@@ -322,8 +326,10 @@ function Overview({ d }: { d: ModelDetail }) {
                 <AlertTitle>{t('compat.warnings')}</AlertTitle>
                 <AlertDescription>
                   <ul className="list-disc pl-5">
-                    {comp.warnings.map((w) => (
-                      <li key={w}>{w}</li>
+                    {pairedReasons(comp.warnings, comp.warning_details).map((w, i) => (
+                      <li key={i} data-reason={w.code ?? undefined}>
+                        {describe(w)}
+                      </li>
                     ))}
                   </ul>
                 </AlertDescription>

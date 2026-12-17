@@ -288,6 +288,10 @@ export interface CompatibilityReport {
   footprint: Footprint;
   blockers: string[];
   warnings: string[];
+  /** The same reasons with a stable code + params (parallel to `blockers`/`warnings`; absent
+   *  on older servers). Localized by `api/reasons/describe.ts`. */
+  blocker_details?: ReasonDetail[];
+  warning_details?: ReasonDetail[];
   recommended: RuntimeLimits | null;
   /**
    * How the built-in runtime (`nano_runtime`) would hold the weights in RAM. Absent/`null`
@@ -318,6 +322,14 @@ export interface RuntimePlan {
   peak_load_bytes: number | null;
   kv_bytes_per_token: number;
   kv_dtype: string;
+}
+
+/** nano-core ReasonDetail (nano-core/src/reason.rs): English `message` + stable `code` and
+ *  string `params` (omitted when empty) for client-side localization. */
+export interface ReasonDetail {
+  code: string;
+  message: string;
+  params?: Record<string, string>;
 }
 
 /** `GET /api/v1/models/{id}`: the status flattened + compatibility. */

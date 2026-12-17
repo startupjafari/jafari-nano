@@ -274,22 +274,37 @@ impl InferenceBackend for OpenAiCompatBackend {
     }
 
     fn compatibility(&self, spec: &ModelSpec, _limits: &RuntimeLimits, res: &ResourceSnapshot) -> CompatibilityReport {
-        let mut blockers = Vec::new();
-        let mut warnings = Vec::new();
+        use nano_core::ReasonDetail;
+        let mut blockers: Vec<ReasonDetail> = Vec::new();
+        let mut warnings: Vec<ReasonDetail> = Vec::new();
         match &spec.source {
             ModelSource::Endpoint { provider, .. } if provider != self.provider_name() => {
-                blockers.push(format!("model belongs to provider `{provider}`, not `{}`", self.provider_name()));
+                blockers.push(
+                    ReasonDetail::new(
+                        "compat.wrong_provider",
+                        format!("model belongs to provider `{provider}`, not `{}`", self.provider_name()),
+                    )
+                    .with("provider", provider)
+                    .with("backend_provider", self.provider_name()),
+                );
             }
             ModelSource::Endpoint { .. } => {}
-            ModelSource::Local { .. } => blockers.push("local files are served by llama-server".into()),
+            ModelSource::Local { .. } => blockers
+                .push(ReasonDetail::new("compat.local_needs_llama_server", "local files are served by llama-server")),
         }
         if self.remote {
             if !self.cfg.allow_remote {
-                blockers.push("remote providers are disabled (inference.allow_remote = false)".into());
+                blockers.push(remote_disabled());
             }
-            warnings.push("remote provider: requests leave this machine; the request must also allow remote".into());
+            warnings.push(ReasonDetail::new(
+                "compat.remote_leaves_machine",
+                "remote provider: requests leave this machine; the request must also allow remote",
+            ));
         } else {
-            warnings.push("external local server: its memory is not accounted by Nano".into());
+            warnings.push(ReasonDetail::new(
+                "compat.external_memory_unaccounted",
+                "external local server: its memory is not accounted by Nano",
+            ));
         }
         CompatibilityReport {
             model: spec.id.clone(),
@@ -302,9 +317,11 @@ impl InferenceBackend for OpenAiCompatBackend {
             required_vram_bytes: 0,
             available_vram_bytes: 0,
             footprint: Footprint::default(),
-            blockers,
-            warnings,
+            blockers: ReasonDetail::messages(&blockers),
+            warnings: ReasonDetail::messages(&warnings),
             recommended: None,
+            blocker_details: blockers,
+            warning_details: warnings,
             runtime_plan: None,
         }
     }
@@ -426,6 +443,14 @@ impl InferenceBackend for OpenAiCompatBackend {
             .map_err(|e| NanoError::backend(BACKEND_ID, format!("provider unreachable: {e}")))?;
         crate::http::error_for_status(BACKEND_ID, resp).await.map(|_| ())
     }
+}
+
+/// `compat.remote_disabled`: the configuration forbids remote providers.
+pub(crate) fn remote_disabled() -> nano_core::ReasonDetail {
+    nano_core::ReasonDetail::new(
+        "compat.remote_disabled",
+        "remote providers are disabled (inference.allow_remote = false)",
+    )
 }
 
 #[cfg(test)]

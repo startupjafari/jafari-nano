@@ -101,7 +101,9 @@ pub fn check_combination(
                         i.label,
                         terms(nc).name
                     ),
-                ));
+                )
+                .with("input", i.label)
+                .with("license", terms(nc).name));
             }
         }
     }
@@ -124,7 +126,10 @@ pub fn check_combination(
                                 i.label,
                                 other.label
                             ),
-                        ));
+                        )
+                        .with("license", terms(lid).name)
+                        .with("input", i.label)
+                        .with("other", other.label));
                     }
                 }
             }
@@ -180,7 +185,9 @@ fn share_alike_conflicts(inputs: &[CombinationInput<'_>], forbidden: &mut Vec<Re
                             terms(s).name,
                             i.label
                         ),
-                    ));
+                    )
+                    .with("license", terms(s).name)
+                    .with("input", i.label));
                     continue;
                 }
                 for c in cands {
@@ -194,7 +201,10 @@ fn share_alike_conflicts(inputs: &[CombinationInput<'_>], forbidden: &mut Vec<Re
                                 i.label,
                                 terms(c).name
                             ),
-                        ));
+                        )
+                        .with("license", terms(s).name)
+                        .with("input", i.label)
+                        .with("input_license", terms(c).name));
                     }
                 }
             }
@@ -205,9 +215,10 @@ fn share_alike_conflicts(inputs: &[CombinationInput<'_>], forbidden: &mut Vec<Re
                 "combination.share_alike_conflict",
                 format!(
                     "Share-alike licenses {} each require the derived model to be shared under themselves; both cannot hold.",
-                    names.join(" and ")
+                    names.join(", ")
                 ),
-            ));
+            )
+            .with("licenses", names.join(", ")));
         }
     }
 }
@@ -226,10 +237,14 @@ fn prefix_conflicts(per_input: &[InputVerdict], forbidden: &mut Vec<Reason>) {
     for (a_idx, a) in prefixes.iter().enumerate() {
         for b in prefixes.iter().skip(a_idx + 1) {
             if !a.starts_with(b.as_str()) && !b.starts_with(a.as_str()) {
-                forbidden.push(Reason::new(
-                    "combination.name_prefix_conflict",
-                    format!("The derived model's name would have to begin with both \"{a}\" and \"{b}\"."),
-                ));
+                forbidden.push(
+                    Reason::new(
+                        "combination.name_prefix_conflict",
+                        format!("The derived model's name would have to begin with both \"{a}\" and \"{b}\"."),
+                    )
+                    .with("first", a)
+                    .with("second", b),
+                );
             }
         }
     }

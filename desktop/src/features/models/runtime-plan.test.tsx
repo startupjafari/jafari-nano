@@ -132,10 +132,10 @@ describe('model detail: runtime plan', () => {
     await waitFor(() =>
       expect(
         screen.getByRole('group', {
-          name: 'Кіріктірілген рантаймдағы салмақтарды орналастыру жоспары',
+          name: 'Кіріктірілген орындау ортасындағы салмақтарды орналастыру жоспары',
         }),
       ).toBeInTheDocument(),
     );
-    expect(screen.getByText('Рантайм жоспары')).toBeInTheDocument();
+    expect(screen.getByText('Орындау ортасының жоспары')).toBeInTheDocument();
   });
 });

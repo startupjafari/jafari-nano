@@ -240,6 +240,7 @@ async fn jng_sets_run_and_lossless_ones_match_the_source() {
         let s = spec(&jng, ModelFormat::Jng, codec);
         assert!(s.has(Capability::Chat), "tokenizer and template travel inside the .jng");
         let report = b.compatibility(&s, &test_limits(256), &ResourceSnapshot::default());
+        nano_infer::reasons::assert_report(&report);
         assert!(report.compatible, "{report:?}");
         assert!(report.warnings.iter().any(|w| w.contains("floats")), "{:?}", report.warnings);
         assert_eq!(run(&b, &s, reqs()).await, want, "{codec}: same greedy tokens as the source");
@@ -262,6 +263,7 @@ async fn jng_sets_run_and_lossless_ones_match_the_source() {
     assert!(rows.read_rows_f32(name, TINY_VOCAB as u64, 1).is_err());
     let s = spec(&jng, ModelFormat::Jng, "rtn4");
     let report = b.compatibility(&s, &test_limits(256), &ResourceSnapshot::default());
+    nano_infer::reasons::assert_report(&report);
     assert!(report.warnings.iter().any(|w| w.contains("no memory saving")), "{:?}", report.warnings);
     let out = run(&b, &s, reqs()).await;
     assert_eq!(out[0].len(), 32, "rtn 4-bit runs (decoded): {out:?}");
@@ -301,6 +303,7 @@ async fn symmetric_rtn4_jng_loads_natively_and_matches_the_runtime() {
         fp_src.weights_bytes
     );
     let report = b.compatibility(&q4, &limits, &ResourceSnapshot::default());
+    nano_infer::reasons::assert_report(&report);
     assert!(report.compatible, "{report:?}");
     assert!(report.warnings.iter().any(|w| w.contains("natively") && w.contains("q4g32")), "{:?}", report.warnings);
     assert!(!report.warnings.iter().any(|w| w.contains("no memory saving")), "{:?}", report.warnings);
@@ -389,6 +392,7 @@ async fn unsupported_models_say_why() {
     let s = spec_unchecked(&other, ModelFormat::Safetensors, "other");
     let b = NeuralRuntimeBackend::new();
     let r = b.compatibility(&s, &test_limits(256), &ResourceSnapshot::default());
+    nano_infer::reasons::assert_report(&r);
     assert!(!r.compatible);
     assert!(r.blockers[0].contains("Gemma2ForCausalLM"), "{:?}", r.blockers);
     assert!(matches!(b.load(&s, &test_limits(256), CancellationToken::new()).await, Err(NanoError::Unsupported(_))));
@@ -402,6 +406,7 @@ async fn unsupported_models_say_why() {
     let s = spec(&ok, ModelFormat::Safetensors, "ok");
     let snap = ResourceSnapshot { ram_available_bytes: 1 << 20, ..ResourceSnapshot::default() };
     let r = b.compatibility(&s, &test_limits(256), &snap);
+    nano_infer::reasons::assert_report(&r);
     assert!(!r.compatible && r.blockers[0].contains("insufficient RAM"), "{:?}", r.blockers);
     // Footprint: bf16 weights 2 B/param (lm_head untied), f32 KV per token.
     let fp = b.footprint(&s, &test_limits(256));
@@ -453,6 +458,7 @@ async fn registry_and_manager_run_safetensors_models() {
     let mgr =
         ModelManager::builder(ManagerConfig::new(limits), reg.clone()).snapshots(Arc::new(FixedSnapshot(snap))).build();
     let report = mgr.compatibility(&rec.spec.id).unwrap();
+    nano_infer::reasons::assert_report(&report);
     assert!(report.compatible, "{report:?}");
     assert_eq!(report.backend.as_deref(), Some(BACKEND_ID));
     let info = mgr.load(&rec.spec.id).await.unwrap();

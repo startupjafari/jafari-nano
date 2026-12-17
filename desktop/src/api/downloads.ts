@@ -91,6 +91,8 @@ function applyEvent(s: DownloadsState, e: DownloadEvent): DownloadsState {
         ...d,
         state: e.state,
         error: e.error,
+        error_code: e.error_code,
+        error_params: e.error_params,
         // Speed and ETA are live values: they mean nothing once the download stopped.
         speed_bps: e.state === 'running' || e.state === 'verifying' ? d.speed_bps : null,
         eta_secs: e.state === 'running' || e.state === 'verifying' ? d.eta_secs : null,
@@ -102,7 +104,15 @@ function applyEvent(s: DownloadsState, e: DownloadEvent): DownloadsState {
     case 'file_state': {
       const files = d.files.map((f) =>
         f.index === e.index
-          ? { ...f, state: e.state, reused: e.reused, error: e.error, rel_path: e.rel_path }
+          ? {
+              ...f,
+              state: e.state,
+              reused: e.reused,
+              error: e.error,
+              error_code: e.error_code,
+              error_params: e.error_params,
+              rel_path: e.rel_path,
+            }
           : f,
       );
       return { ...s, byId: { ...s.byId, [d.id]: { ...d, files } } };

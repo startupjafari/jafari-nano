@@ -2,6 +2,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Ban, Scale } from 'lucide-react';
 
 import type { NanoApiError } from '../api/errors';
+import { useDescribeReason } from '../api/reasons/describe';
 import { verdictConditions, verdictReasons } from '../api/license';
 import type { Combined, LicenseCondition, LicenseReason, Verdict } from '../api/platform';
 import { useT, type Translate } from '../shared/lib/i18n';
@@ -16,8 +17,9 @@ import { componentMessages } from './messages';
 
 /*
  * Лицензионные вердикты nano-license (TD-049) на экранах Каталога, Оптимизации, Слияния и
- * Моих моделей. Вердикт — статус «цвет + текст»; причины приходят с сервера по-английски с
- * устойчивым `code` (показываем оба), условия переводятся по `kind`.
+ * Моих моделей. Вердикт — статус «цвет + текст»; причины приходят с сервера с устойчивым
+ * `code` и `params` и переводятся по коду (api/reasons; неизвестный код — английский текст
+ * сервера), код показан под текстом; условия переводятся по `kind`.
  */
 
 type T = Translate<typeof componentMessages.ru>;
@@ -68,11 +70,12 @@ export function conditionText(t: T, c: LicenseCondition): string {
 }
 
 function ReasonList({ reasons }: { reasons: LicenseReason[] }) {
+  const describe = useDescribeReason();
   return (
     <ul className="flex flex-col gap-1 text-sm">
       {reasons.map((r, i) => (
         <li key={`${r.code}-${i}`} className="flex flex-col">
-          <span className="break-words">{r.message}</span>
+          <span className="break-words">{describe(r)}</span>
           <code className="font-mono text-xs text-muted-foreground" data-selectable>
             {r.code}
           </code>

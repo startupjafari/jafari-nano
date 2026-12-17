@@ -142,8 +142,8 @@ export const componentMessages = defineMessages({
     retry: 'Қайталау',
     needInApi: 'API-де қажет:',
     now: 'Қазір:',
-    cancelRequested: 'тоқтату сұралды',
-    cancel: 'Тоқтату',
+    cancelRequested: 'болдырмау сұралды',
+    cancel: 'Болдырмау',
     jobProgress: 'Тапсырма барысы',
     serverPathAria: '{host} серверіндегі жол',
     serverPathHint:
@@ -173,7 +173,7 @@ export const componentMessages = defineMessages({
     'license.cond.mark_modifications': 'Енгізілген өзгерістерді белгілеу',
     'license.cond.attribution': 'Авторлықты көрсету: «{phrase}»',
     'license.cond.attribution_or': 'Авторлықты көрсету: «{phrase}» немесе «{or}»',
-    'license.cond.derivative_name_prefix': 'Туынды модель атауы «{prefix}» деп басталады',
+    'license.cond.derivative_name_prefix': 'Туынды модель атауының басында «{prefix}» тұрады',
     'license.cond.acceptable_use_policy': 'Рұқсат етілген пайдалану саясатын сақтау: {url}',
     'license.cond.pass_through_use_restrictions': 'Пайдалану шектеулерін алушыларға беру',
     'license.cond.user_count_threshold':
@@ -188,10 +188,10 @@ export const componentMessages = defineMessages({
     'license.context.commercial': 'коммерциялық',
     'license.context.personal': 'жеке',
     'license.context.distribute': 'таратумен',
-    'license.context': 'Мәнмәтін: {use}',
+    'license.context': 'Контекст: {use}',
     'license.reasons': 'Себептер',
     'license.conditions': 'Шарттар',
-    'license.conflicts': 'Лицензия қайшылықтары',
+    'license.conflicts': 'Лицензиялар арасындағы қайшылықтар',
     'license.inputs': 'Модельдер лицензиялары',
     'license.reasonsNote':
       'Себеп мәтіндері серверден ағылшын тілінде келеді; код құжаттамадан іздеуге арналған.',

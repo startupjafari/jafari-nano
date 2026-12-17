@@ -11,28 +11,15 @@
 use crate::cli::BenchmarkArgs;
 use crate::context::Context;
 use crate::daemon::{self, from_client};
+use crate::i18n::catalog::bench as m;
 use crate::output::Report;
 use crate::rt;
+use crate::{err, tr};
 use clap::Parser;
 use nano_core::{NanoError, NanoResult};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
-
-const HELP: &str = "\
-Usage: jafari-nano benchmark <COMMAND> [ARGS]
-
-Commands:
-  list [--limit N] [--full]   Result files in bench.results_dir (via the daemon when it runs)
-  run <SUITE> [ARGS]          Run a suite: micro | runtime | service | cold-start | quality
-                              (`run micro` goes through the daemon's job API when it runs)
-  compare <A> <B> [ARGS]      Compare two result files with noise bands (--json for JSON)
-  micro | runtime | service | cold-start | quality | show | env | profiles | dataset |
-  sample | rescore            Same as `nano-bench <command>`; `jafari-nano benchmark <command> --help`
-
-Options:
-  --ignore-daemon             Run llama-server suites even while the daemon is up
-";
 
 /// Options of `benchmark list`.
 #[derive(Debug, Parser)]
@@ -99,14 +86,14 @@ fn run_inner(ctx: &Context, b: &BenchmarkArgs) -> NanoResult<Report> {
         _ => true,
     });
     let Some(first) = args.first().map(|a| s(a).to_string()) else {
-        print!("{HELP}");
+        print!("{}", tr!(m::HELP));
         return Ok(Report::empty().with_exit_code(2));
     };
     let cfg = ctx.config()?.config.clone();
     let bench_dir = cfg.bench.results_dir.clone().unwrap_or_else(|| cfg.data_dir().join("bench"));
     match first.as_str() {
         "-h" | "--help" | "help" => {
-            print!("{HELP}");
+            print!("{}", tr!(m::HELP));
             Ok(Report::empty())
         }
         "list" => {
@@ -117,12 +104,10 @@ fn run_inner(ctx: &Context, b: &BenchmarkArgs) -> NanoResult<Report> {
         "run" => {
             let rest = &args[1..];
             let Some(suite) = rest.first().map(|a| s(a).to_string()) else {
-                return Err(NanoError::InvalidInput(
-                    "benchmark run needs a suite: micro | runtime | service | cold-start | quality".into(),
-                ));
+                return Err(NanoError::InvalidInput(err!(m::NEEDS_SUITE)));
             };
             if !matches!(suite.as_str(), "micro" | "runtime" | "service" | "cold-start" | "quality") {
-                return Err(NanoError::InvalidInput(format!("unknown suite `{suite}`")));
+                return Err(NanoError::InvalidInput(err!(m::UNKNOWN_SUITE, suite = suite)));
             }
             if suite == "micro"
                 && !rest.iter().any(|a| s(a) == "--list")
@@ -156,11 +141,7 @@ fn passthrough(
         && !ignore_daemon
         && let Some(info) = daemon::running(&cfg.data_dir())
     {
-        return Err(NanoError::ResourceExhausted(format!(
-            "the daemon (pid {}) is running: `benchmark {cmd}` would start a second llama-server next to it \
-             and measure both. Stop it (`jafari-nano stop`) or pass --ignore-daemon",
-            info.pid
-        )));
+        return Err(NanoError::ResourceExhausted(err!(m::DAEMON_RUNNING, pid = info.pid, cmd = cmd)));
     }
     let wants_out = matches!(cmd.as_str(), "micro" | "runtime" | "service" | "cold-start" | "quality");
     if wants_out && !help && !has_out(&args) {
@@ -220,14 +201,15 @@ fn micro_via_daemon(cfg: &nano_core::NanoConfig, args: &[OsString], json: bool) 
         let job = c.follow_job(job, Duration::from_millis(500), |_| {}).await.map_err(from_client)?;
         if !job.succeeded() {
             let msg = job.error.map_or(job.state, |e| e.message);
-            return Err(NanoError::Internal(format!("benchmark job failed: {msg}")));
+            return Err(NanoError::Internal(err!(m::JOB_FAILED, error = msg)));
         }
         let r = job.result.unwrap_or_default();
-        let mut human = format!(
-            "micro benchmarks ({}): {}\n",
-            r["status"].as_str().unwrap_or("?"),
-            r["file"].as_str().unwrap_or("?")
+        let mut human = tr!(
+            m::MICRO_RESULT,
+            status = r["status"].as_str().unwrap_or("?"),
+            file = r["file"].as_str().unwrap_or("?")
         );
+        human.push('\n');
         if let Some(m) = r["metrics"].as_object() {
             for (k, v) in m {
                 human.push_str(&format!("  {k:<40} {}\n", v));
@@ -250,11 +232,13 @@ fn list(cfg: &nano_core::NanoConfig, bench_dir: &std::path::Path, a: ListArgs) -
             }
         }
     })??;
-    let mut human = format!("results dir: {}\n", v["results_dir"].as_str().unwrap_or("?"));
+    let mut human = tr!(m::RESULTS_DIR, dir = v["results_dir"].as_str().unwrap_or("?"));
+    human.push('\n');
     let empty = Vec::new();
     let results = v["results"].as_array().unwrap_or(&empty);
     if results.is_empty() {
-        human.push_str("no results yet (jafari-nano benchmark run micro)\n");
+        human.push_str(&tr!(m::NO_RESULTS));
+        human.push('\n');
     }
     for r in results {
         human.push_str(&format!(

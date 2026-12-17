@@ -1,7 +1,9 @@
 //! `jafari-nano info`: one-screen summary.
 
 use crate::context::{Context, ProfileSummary, effective_threads, profile_label, resource_profile_label};
+use crate::i18n::catalog::{info as m, ui};
 use crate::output::{Report, Text, bytes, opt, opt_bytes};
+use crate::tr;
 use nano_core::NanoResult;
 use nano_resources::OsInfo;
 use serde::Serialize;
@@ -74,49 +76,51 @@ pub fn run(ctx: &Context) -> NanoResult<Report> {
 
     let mut t = Text::new();
     t.line(format!("jafari-nano {}", info.version));
-    t.kv("platform", platform_line(&res.os));
-    t.kv("config", opt(info.config_file.as_ref().map(|p| p.display()), "built-in defaults"));
-    t.kv("data dir", info.data_dir.display());
+    t.kv(&tr!(m::PLATFORM), platform_line(&res.os));
+    t.kv(&tr!(m::CONFIG), opt(info.config_file.as_ref().map(|p| p.display()), &tr!(ui::BUILTIN_DEFAULTS)));
+    t.kv(&tr!(m::DATA_DIR), info.data_dir.display());
     t.section("CPU")
-        .kv("model", opt(info.cpu.model, "unknown"))
+        .kv(&tr!(m::MODEL), opt(info.cpu.model, &tr!(ui::UNKNOWN)))
         .kv(
-            "cores",
-            format!(
-                "{} physical / {} allowed / {} logical, usable {}",
-                info.cpu.physical_cores, info.cpu.affinity_cores, info.cpu.logical_cores, info.cpu.usable_cores
+            &tr!(m::CORES),
+            tr!(
+                m::CORES_LINE,
+                physical = info.cpu.physical_cores,
+                allowed = info.cpu.affinity_cores,
+                logical = info.cpu.logical_cores,
+                usable = info.cpu.usable_cores
             ),
         )
         .kv(
-            "inference threads",
-            format!(
-                "{}{}",
-                threads,
-                if threads_configured { " (resources.threads)" } else { " (physical cores, TD-014)" }
-            ),
+            &tr!(m::INFERENCE_THREADS),
+            if threads_configured {
+                format!("{threads} (resources.threads)")
+            } else {
+                tr!(m::THREADS_PHYSICAL, n = threads)
+            },
         )
-        .kv("SIMD", if s.cpu.features.is_empty() { "none detected".to_string() } else { s.cpu.features.join(" ") });
-    t.section("Memory")
-        .kv("host", if s.host_ram_total_bytes > 0 { bytes(s.host_ram_total_bytes) } else { "unknown".into() })
-        .kv("cgroup limit", opt_bytes(s.ram_limit_bytes, "none"))
-        .kv("available now", bytes(s.ram_available_bytes));
+        .kv("SIMD", if s.cpu.features.is_empty() { tr!(m::NONE_DETECTED) } else { s.cpu.features.join(" ") });
+    t.section(&tr!(m::SECTION_MEMORY))
+        .kv(&tr!(m::HOST), if s.host_ram_total_bytes > 0 { bytes(s.host_ram_total_bytes) } else { tr!(ui::UNKNOWN) })
+        .kv(&tr!(m::CGROUP_LIMIT), opt_bytes(s.ram_limit_bytes, &tr!(ui::NONE)))
+        .kv(&tr!(m::AVAILABLE_NOW), bytes(s.ram_available_bytes));
     let p = &info.profile;
-    t.section("Profile")
-        .kv("hardware (detected)", profile_label(p.detected))
+    t.section(&tr!(m::SECTION_PROFILE))
+        .kv(&tr!(m::HW_DETECTED), profile_label(p.detected))
         .kv(
-            "hardware (effective)",
+            &tr!(m::HW_EFFECTIVE),
             match p.configured {
                 Some(c) => format!("{} (engine.hardware_profile)", profile_label(c)),
                 None => profile_label(p.effective).to_string(),
             },
         )
-        .kv("resource policy", resource_profile_label(p.resource_profile))
-        .kv("RAM budget", format!("{} MB", p.limits.ram_budget_mb))
-        .kv("max context", format!("{} tokens", p.limits.max_context_tokens))
-        .kv("parallel inference", p.limits.max_parallel_inference);
-    t.section("GPU")
-        .kv("detected", if info.gpus.is_empty() { "none (CPU only)".to_string() } else { info.gpus.join(", ") });
+        .kv(&tr!(m::RESOURCE_POLICY), resource_profile_label(p.resource_profile))
+        .kv(&tr!(m::RAM_BUDGET), tr!(ui::MB, n = p.limits.ram_budget_mb))
+        .kv(&tr!(m::MAX_CONTEXT), tr!(ui::TOKENS, n = p.limits.max_context_tokens))
+        .kv(&tr!(m::PARALLEL_INFERENCE), p.limits.max_parallel_inference);
+    t.section("GPU").kv(&tr!(m::DETECTED), if info.gpus.is_empty() { tr!(m::GPU_NONE) } else { info.gpus.join(", ") });
     if !res.unknown.is_empty() {
-        t.section("Not detected on this platform").line(format!("  {}", res.unknown.join(", ")));
+        t.section(&tr!(m::SECTION_NOT_DETECTED_PLATFORM)).line(format!("  {}", res.unknown.join(", ")));
     }
     Report::new(&info, t.finish())
 }
@@ -127,13 +131,13 @@ pub fn platform_line(os: &OsInfo) -> String {
         s.push_str(&format!(", {d}"));
     }
     if let Some(k) = &os.kernel {
-        s.push_str(&format!(", kernel {k}"));
+        s.push_str(&tr!(m::PLATFORM_KERNEL, kernel = k));
     }
     if os.wsl {
         s.push_str(", WSL");
     }
     if let Some(c) = &os.container {
-        s.push_str(&format!(", container: {c}"));
+        s.push_str(&tr!(m::PLATFORM_CONTAINER, name = c));
     }
     s
 }

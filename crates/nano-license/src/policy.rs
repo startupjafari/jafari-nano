@@ -73,10 +73,16 @@ pub fn check(
                 agreement = Some(agreement_reason(t.name));
             }
             if identified.confidence == Confidence::Low {
-                extra.push(Reason::new(
-                    "identify.low_confidence",
-                    format!("The license was identified as {} with low confidence; check the license file.", t.name),
-                ));
+                extra.push(
+                    Reason::new(
+                        "identify.low_confidence",
+                        format!(
+                            "The license was identified as {} with low confidence; check the license file.",
+                            t.name
+                        ),
+                    )
+                    .with("license", t.name),
+                );
             }
             matrix_verdict(*license, op, ctx)
         }
@@ -88,17 +94,25 @@ pub fn check(
                     "License signals disagree ({}); the most restrictive terms are shown. Check which license applies.",
                     names.join(", ")
                 ),
-            ));
+            )
+            .with("licenses", names.join(", ")));
             combine(candidates.iter().map(|c| matrix_verdict(*c, op, ctx)))
         }
         Identification::Unknown { raw } => {
-            extra.push(Reason::new(
-                "identify.unknown",
-                match raw {
-                    Some(r) => format!("Unrecognized license \"{r}\": its terms are unknown; read it before {op}."),
-                    None => format!("The license is missing or unknown; its terms are unknown; check before {op}."),
-                },
-            ));
+            // Two texts under one code: without `raw` a client uses the `identify.unknown.no_raw`
+            // template (the `<code>.no_<param>` convention for an absent optional param).
+            let reason = match raw {
+                Some(r) => Reason::new(
+                    "identify.unknown",
+                    format!("Unrecognized license \"{r}\": its terms are unknown; read it before {op}."),
+                )
+                .with("raw", r),
+                None => Reason::new(
+                    "identify.unknown",
+                    format!("The license is missing or unknown; its terms are unknown; check before {op}."),
+                ),
+            };
+            extra.push(reason.with("op", op.key()));
             Verdict::Allowed
         }
     };
@@ -129,6 +143,7 @@ fn agreement_reason(name: &str) -> Reason {
         "license.agreement",
         format!("{name} is an agreement with use restrictions; using the model means accepting it."),
     )
+    .with("license", name)
 }
 
 /// The matrix rule for `op` plus the rules the context brings in.

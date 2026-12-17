@@ -4020,6 +4020,70 @@
           "retryable"
         ]
       },
+      "ReasonParams": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "Dynamic values of a localizable reason by snake_case name (strings; numbers already formatted as in the English text). Absent for fixed texts."
+      },
+      "Reason": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Stable dotted code (`compat.insufficient_ram`, `identify.unknown`); clients translate by it."
+          },
+          "message": {
+            "type": "string",
+            "description": "English text; the fallback for an unknown code. The code's English template rendered with `params` gives exactly this text."
+          },
+          "params": {
+            "$ref": "#/components/schemas/ReasonParams"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "description": "A localizable reason (nano-core `ReasonDetail`, nano-license `Reason`). Conventions in docs/platform/ui.md §4 (gap 6): `error.<code>` carries the whole error text in `detail`; a template needing an absent optional param `x` falls back to the `<code>.no_x` template; `@<param>.<value>` entries translate closed-set values (storage kinds, rate sources, license operations)."
+      },
+      "ModelCompatibility": {
+        "type": "object",
+        "description": "nano-core `CompatibilityReport` (model, compatible, backend, runtime, device, RAM/VRAM figures, footprint, recommended limits). `blocker_details` / `warning_details` mirror `blockers` / `warnings` (same order, `message` = the string) with codes `compat.*`, `device.*`, `jng.*`, `error.*`. `runtime_plan` (optional) only for the Jafari runtime.",
+        "properties": {
+          "compatible": {
+            "type": "boolean"
+          },
+          "blockers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocker_details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            }
+          },
+          "warning_details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Reason"
+            }
+          },
+          "runtime_plan": {
+            "$ref": "#/components/schemas/RuntimePlan"
+          }
+        }
+      },
       "Job": {
         "type": "object",
         "properties": {
@@ -4355,7 +4419,7 @@
               "compatibility": {
                 "anyOf": [
                   {
-                    "$ref": "#/components/schemas/CompatibilityReport"
+                    "$ref": "#/components/schemas/ModelCompatibility"
                   },
                   {
                     "type": "null"
@@ -4375,77 +4439,6 @@
             }
           }
         ]
-      },
-      "CompatibilityReport": {
-        "type": "object",
-        "properties": {
-          "model": {
-            "type": "string"
-          },
-          "compatible": {
-            "type": "boolean"
-          },
-          "backend": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "runtime": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "device": {
-            "type": "string"
-          },
-          "required_ram_bytes": {
-            "type": "integer"
-          },
-          "available_ram_bytes": {
-            "type": "integer"
-          },
-          "required_vram_bytes": {
-            "type": "integer"
-          },
-          "available_vram_bytes": {
-            "type": "integer"
-          },
-          "footprint": {
-            "type": "object",
-            "description": "weights_bytes, kv_bytes, compute_bytes, overhead_bytes, vram_bytes, confidence."
-          },
-          "blockers": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "warnings": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "recommended": {
-            "type": [
-              "object",
-              "null"
-            ]
-          },
-          "runtime_plan": {
-            "$ref": "#/components/schemas/RuntimePlan"
-          }
-        },
-        "required": [
-          "model",
-          "compatible",
-          "device",
-          "blockers",
-          "warnings"
-        ],
-        "description": "nano-core `CompatibilityReport` (ТЗ §5). `runtime_plan` is present only for the Jafari runtime."
       },
       "RuntimePlan": {
         "type": "object",
@@ -4667,7 +4660,7 @@
           },
           "license": {
             "type": "object",
-            "description": "nano-license `Combined`: operation, context, matrix_version, verdict (`allowed`, `allowed_with_conditions`, `requires_confirmation` with reasons/conditions, `forbidden` with reasons), per-input verdicts, conflicts."
+            "description": "nano-license `Combined`: operation, context, matrix_version, verdict (`allowed`, `allowed_with_conditions`, `requires_confirmation` with reasons/conditions, `forbidden` with reasons), per-input verdicts, conflicts. Reasons and conflicts are `Reason` objects (code, message, params)."
           }
         },
         "required": [
@@ -5088,7 +5081,7 @@
       },
       "Download": {
         "type": "object",
-        "description": "nano-download `JobRecord` (id, name, dest_dir, state: queued|running|paused|verifying|completed|failed|cancelled, error, files[], speed_bps, eta_secs; URLs redacted) plus `model_id`, `bytes_done`, `total_bytes` and `registration` (`registered` with model_id, or `failed` with error).",
+        "description": "nano-download `JobRecord` (id, name, dest_dir, state: queued|running|paused|verifying|completed|failed|cancelled, error, files[], speed_bps, eta_secs; URLs redacted) plus `model_id`, `bytes_done`, `total_bytes` and `registration` (`registered` with model_id, or `failed` with error). `error_code` / `error_params` (job and each file; also in `state` / `file_state` events) make `error` localizable: codes `download.*` and `error.*`; a job failed by a file has the file's code and params plus `rel_path`, its text is `<rel_path>: <file text>`.",
         "properties": {
           "id": {
             "type": "string"
@@ -5098,6 +5091,18 @@
           },
           "state": {
             "type": "string"
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_code": {
+            "type": "string"
+          },
+          "error_params": {
+            "$ref": "#/components/schemas/ReasonParams"
           },
           "model_id": {
             "type": [
@@ -5317,7 +5322,33 @@
           },
           "recommendation": {
             "type": "object",
-            "description": "nano-resources `Recommendation`: fit, memory estimate, threads, context, expected speed, precision options."
+            "description": "nano-resources `Recommendation`: fit, memory estimate, threads, context, expected speed, precision options. `fit_reason_code` (`fit.*`) + `fit_reason_params` localize `fit_reason`; `offload_warning_code` (`offload.dense` / `offload.moe`) + `offload_warning_params` localize `offload_warning`.",
+            "properties": {
+              "fit": {
+                "type": "string"
+              },
+              "fit_reason": {
+                "type": "string"
+              },
+              "fit_reason_code": {
+                "type": "string"
+              },
+              "fit_reason_params": {
+                "$ref": "#/components/schemas/ReasonParams"
+              },
+              "offload_warning": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "offload_warning_code": {
+                "type": "string"
+              },
+              "offload_warning_params": {
+                "$ref": "#/components/schemas/ReasonParams"
+              }
+            }
           },
           "notes": {
             "type": "array",
@@ -5678,9 +5709,54 @@
         ],
         "additionalProperties": false
       },
+      "FusionIssue": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "params": {
+            "$ref": "#/components/schemas/ReasonParams"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "description": "A blocker or warning of the merge analysis; `code` (snake_case, e.g. `architecture_mismatch`) + `params` localize `message`."
+      },
       "FusionReport": {
         "type": "object",
-        "description": "nano-fusion `CompatibilityReport`: models, architecture_equal, dims, tensors, tokenizers, lineage, compatible_methods, blockers, warnings, suggestions."
+        "description": "nano-fusion `CompatibilityReport`: models, architecture_equal, dims, tensors, tokenizers, lineage, compatible_methods, blockers, warnings, suggestions. Every suggestion carries `reason` plus `reason_code` (`suggestion.*`) and `reason_params`.",
+        "properties": {
+          "blockers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FusionIssue"
+            }
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FusionIssue"
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
       },
       "FusionMerge": {
         "type": "object",

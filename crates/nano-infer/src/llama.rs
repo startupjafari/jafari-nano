@@ -34,7 +34,7 @@ use nano_core::model::Confidence;
 use nano_core::{
     BackendCapabilities, CancellationToken, Capability, CompatibilityReport, DevicePreference, Footprint, GenOutput,
     GenRequest, GpuInfo, GpuVendor, InferenceBackend, ModelFormat, ModelHandle, ModelId, ModelSource, ModelSpec,
-    NanoError, NanoResult, ResourceSnapshot, RuntimeLimits, TokenSink,
+    NanoError, NanoResult, ReasonDetail, ResourceSnapshot, RuntimeLimits, TokenSink,
 };
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
@@ -344,6 +344,22 @@ impl LlamaServerBackend {
         &self.shared.runtime
     }
 
+    /// A backend over a runtime description that was not probed (unit tests of reports).
+    #[cfg(test)]
+    pub(crate) fn unprobed(cfg: LlamaServerConfig, runtime: RuntimeInfo) -> Self {
+        LlamaServerBackend {
+            shared: Arc::new(Shared {
+                cfg,
+                runtime,
+                client: OnceLock::new(),
+                counters: Counters::default(),
+                key_dir: std::env::temp_dir(),
+            }),
+            instances: Mutex::new(HashMap::new()),
+            next_id: AtomicU64::new(1),
+        }
+    }
+
     pub fn config(&self) -> &LlamaServerConfig {
         &self.shared.cfg
     }
@@ -523,6 +539,14 @@ fn runtime_gpus(rt: &RuntimeInfo) -> Vec<GpuInfo> {
             Some(g)
         })
         .collect()
+}
+
+/// `compat.insufficient_ram`: the estimate does not fit into the RAM available now.
+pub(crate) fn insufficient_ram(required: u64, available: u64) -> ReasonDetail {
+    let (need, have) = (required / MIB, available / MIB);
+    ReasonDetail::new("compat.insufficient_ram", format!("insufficient RAM: needs ~{need} MiB, {have} MiB available"))
+        .with("needed_mib", need)
+        .with("available_mib", have)
 }
 
 fn validate_limits(limits: &RuntimeLimits) -> NanoResult<()> {
@@ -1032,45 +1056,82 @@ impl InferenceBackend for LlamaServerBackend {
     }
 
     fn compatibility(&self, spec: &ModelSpec, limits: &RuntimeLimits, res: &ResourceSnapshot) -> CompatibilityReport {
-        let mut blockers = Vec::new();
-        let mut warnings = Vec::new();
+        let mut blockers: Vec<ReasonDetail> = Vec::new();
+        let mut warnings: Vec<ReasonDetail> = Vec::new();
         if spec.format != ModelFormat::Gguf {
-            blockers.push(format!("format {:?} is not supported by llama-server (GGUF only)", spec.format));
+            let format = format!("{:?}", spec.format);
+            blockers.push(
+                ReasonDetail::new(
+                    "compat.format_unsupported",
+                    format!("format {format} is not supported by llama-server (GGUF only)"),
+                )
+                .with("format", format),
+            );
         }
         match &spec.source {
-            ModelSource::Local { path } if !path.is_file() => {
-                blockers.push(format!("file {} is missing", path.display()))
-            }
+            ModelSource::Local { path } if !path.is_file() => blockers.push(
+                ReasonDetail::new("compat.file_missing", format!("file {} is missing", path.display()))
+                    .with("path", path.display()),
+            ),
             ModelSource::Local { .. } => {}
-            ModelSource::Endpoint { .. } => blockers.push("endpoint models are served by a provider backend".into()),
+            ModelSource::Endpoint { .. } => blockers.push(ReasonDetail::new(
+                "compat.endpoint_needs_provider",
+                "endpoint models are served by a provider backend",
+            )),
         }
         if let Err(e) = validate_limits(limits) {
-            blockers.push(e.to_string());
+            blockers.push(ReasonDetail::from_error(&e));
         }
         if spec.architecture.is_none() {
-            warnings.push("architecture unknown (no GGUF metadata); runtime support not checked".into());
+            warnings.push(ReasonDetail::new(
+                "compat.architecture_unknown",
+                "architecture unknown (no GGUF metadata); runtime support not checked",
+            ));
         }
         if let Some(train) = spec.context_length
             && limits.context_tokens > train
         {
-            warnings.push(format!("context {} exceeds the trained context {train}", limits.context_tokens));
+            warnings.push(
+                ReasonDetail::new(
+                    "compat.context_exceeds_trained",
+                    format!("context {} exceeds the trained context {train}", limits.context_tokens),
+                )
+                .with("context", limits.context_tokens)
+                .with("trained", train),
+            );
         }
         if res.physical_cores > 0 && limits.threads > res.physical_cores {
-            warnings.push(format!(
-                "{} threads > {} physical cores (TD-014: slower on SMT siblings)",
-                limits.threads, res.physical_cores
-            ));
+            warnings.push(
+                ReasonDetail::new(
+                    "compat.threads_exceed_cores",
+                    format!(
+                        "{} threads > {} physical cores (TD-014: slower on SMT siblings)",
+                        limits.threads, res.physical_cores
+                    ),
+                )
+                .with("threads", limits.threads)
+                .with("cores", res.physical_cores),
+            );
         }
         if limits.ram_limit_bytes.is_some() {
-            warnings.push("ram_limit_bytes is not enforced by this backend (use a cgroup/container limit)".into());
+            warnings.push(ReasonDetail::new(
+                "compat.ram_limit_not_enforced",
+                "ram_limit_bytes is not enforced by this backend (use a cgroup/container limit)",
+            ));
         }
         if let Some(l) = &spec.license
             && l.requires_acceptance
         {
-            warnings.push(format!("license `{}` requires explicit acceptance (TD-004)", l.name));
+            warnings.push(
+                ReasonDetail::new(
+                    "compat.license_needs_acceptance",
+                    format!("license `{}` requires explicit acceptance (TD-004)", l.name),
+                )
+                .with("license", &l.name),
+            );
         }
         if !spec.capabilities.is_empty() && !spec.has(Capability::Tokenize) {
-            warnings.push("model metadata has no tokenizer".into());
+            warnings.push(ReasonDetail::new("compat.no_tokenizer", "model metadata has no tokenizer"));
         }
         let (choice, cpu_fp) = match self.choose_device(spec, limits, Some(res)) {
             Ok(c) => {
@@ -1078,7 +1139,7 @@ impl InferenceBackend for LlamaServerBackend {
                 (Some(c), fp)
             }
             Err(e) => {
-                blockers.push(e.to_string());
+                blockers.push(ReasonDetail::from_error(&e));
                 (None, footprint::estimate(spec, limits, 0, &self.shared.cfg.estimator))
             }
         };
@@ -1088,17 +1149,19 @@ impl InferenceBackend for LlamaServerBackend {
         let required_ram = cpu_fp.ram_bytes();
         if res.ram_available_bytes > 0 {
             if required_ram > res.ram_available_bytes {
-                blockers.push(format!(
-                    "insufficient RAM: needs ~{} MiB, {} MiB available",
-                    required_ram / MIB,
-                    res.ram_available_bytes / MIB
-                ));
+                blockers.push(insufficient_ram(required_ram, res.ram_available_bytes));
             } else if required_ram > res.ram_available_bytes / 10 * 8 {
-                warnings.push("model would use more than 80% of available RAM".into());
+                warnings.push(ReasonDetail::new(
+                    "compat.ram_over_80_percent",
+                    "model would use more than 80% of available RAM",
+                ));
             }
         }
         if cpu_fp.confidence == Some(Confidence::Estimated) {
-            warnings.push("memory is an estimate from metadata; refined after the first load".into());
+            warnings.push(ReasonDetail::new(
+                "compat.memory_estimated",
+                "memory is an estimate from metadata; refined after the first load",
+            ));
         }
         let mut rec = limits.clone();
         if let Some(train) = spec.context_length {
@@ -1123,9 +1186,11 @@ impl InferenceBackend for LlamaServerBackend {
             required_vram_bytes: cpu_fp.vram_bytes,
             available_vram_bytes: available_vram,
             footprint: cpu_fp,
-            blockers,
-            warnings,
+            blockers: ReasonDetail::messages(&blockers),
+            warnings: ReasonDetail::messages(&warnings),
             recommended: Some(rec),
+            blocker_details: blockers,
+            warning_details: warnings,
             runtime_plan: None,
         }
     }
