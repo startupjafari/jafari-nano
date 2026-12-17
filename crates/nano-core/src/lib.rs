@@ -30,7 +30,10 @@ pub use inference::{
     BackendCapabilities, FinishReason, GenOutput, GenParams, GenRequest, GenStats, InferenceBackend, ModelHandle,
     RuntimeLimits, TokenSink,
 };
-pub use model::{Capability, CompatibilityReport, Footprint, License, ModelFormat, ModelSource, ModelSpec, ModelState};
+pub use model::{
+    Capability, CompatibilityReport, Footprint, License, ModelFormat, ModelSource, ModelSpec, ModelState,
+    RuntimeFormatUsage, RuntimePlanSummary,
+};
 pub use plan::{Citation, ExecutionPlan, Output, RouteDecision, Step, StepKind, StepOutput, Verdict};
 pub use profile::{HardwareProfile, ProfileLimits, ResourceProfile};
 pub use request::{ExecStats, Message, NormalizedRequest, Provenance, Request, Response, Role};
