@@ -205,10 +205,10 @@ describe('App shell', () => {
     expect(screen.queryByText('Моделей нет')).not.toBeInTheDocument();
   });
 
-  it('keeps Settings usable offline', () => {
+  it('keeps Settings usable offline', async () => {
     useUi.setState({ section: 'settings' });
     useConnection.setState({ mode: 'browser', phase: 'offline', client: null, error: 'x' });
     render(<App />);
-    expect(screen.getAllByText(/Тема/).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Тема/)).length).toBeGreaterThan(0);
   });
 });

@@ -131,11 +131,12 @@ describe('screens in kk', () => {
 });
 
 describe('Settings language', () => {
-  it('switching to English retitles the page and persists the choice', () => {
+  it('switching to English retitles the page and persists the choice', async () => {
     useUi.setState({ section: 'settings' });
     useConnection.setState({ mode: 'browser', phase: 'offline', client: null, error: null });
     render(<App />);
-    expect(screen.getByRole('heading', { level: 1, name: 'Настройки' })).toBeInTheDocument();
+    // Sections are lazy chunks — the first render shows the loader.
+    expect(await screen.findByRole('heading', { level: 1, name: 'Настройки' })).toBeInTheDocument();
     act(() => {
       fireEvent.click(screen.getByRole('button', { name: 'English' }));
     });
