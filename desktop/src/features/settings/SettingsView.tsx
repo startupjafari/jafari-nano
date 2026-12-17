@@ -7,6 +7,7 @@ import { QueryView, Unavailable } from '../../components/states';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
 import { bytes, mib, num, plural, resourceProfileLabel } from '../../lib/format';
+import { LOCALES, LOCALE_NAMES, useT } from '../../shared/lib/i18n';
 import { Button } from '../../shared/ui/button';
 import { useConfirm } from '../../shared/ui/confirm-dialog';
 import { EmptyState } from '../../shared/ui/empty-state';
@@ -16,6 +17,7 @@ import { SettingRow } from '../../shared/ui/setting-row';
 import { SegmentedTabs } from '../../shared/ui/segmented-tabs';
 import { ToggleSwitch } from '../../shared/ui/toggle-switch';
 import { usePlayground } from '../playground/store';
+import { settingsMessages } from './messages';
 
 const THEMES: { value: ThemeChoice; label: string; icon: typeof Sun }[] = [
   { value: 'system', label: 'Как в системе', icon: Monitor },
@@ -41,6 +43,9 @@ function tech(v: string | null | undefined) {
 export function SettingsView() {
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
+  const language = useUi((s) => s.language);
+  const setLanguage = useUi((s) => s.setLanguage);
+  const t = useT(settingsMessages);
   const conn = useConnection();
   const confirm = useConfirm();
   const clearPlayground = usePlayground((s) => s.clearAll);
@@ -79,6 +84,15 @@ export function SettingsView() {
               value={theme}
               onChange={setTheme}
               aria-label="Тема"
+              compact
+            />
+          </SettingRow>
+          <SettingRow title={t('language')} desc={t('languageDesc')}>
+            <SegmentedTabs
+              items={LOCALES.map((l) => ({ value: l, label: LOCALE_NAMES[l] }))}
+              value={language}
+              onChange={setLanguage}
+              aria-label={t('language')}
               compact
             />
           </SettingRow>

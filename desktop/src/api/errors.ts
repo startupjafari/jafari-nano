@@ -1,3 +1,5 @@
+import { translator } from '../shared/lib/i18n';
+import { apiMessages } from './messages';
 import type { WireError } from './types';
 
 /**
@@ -53,26 +55,29 @@ export function isWireErrorEnvelope(v: unknown): v is { error: WireError } {
   );
 }
 
-/** Human Russian text for an error, for toasts and error states. */
+const t = (key: keyof typeof apiMessages.ru, vars?: Record<string, string | number>) =>
+  translator(apiMessages)(key, vars);
+
+/** Human text for an error in the interface language, for toasts and error states. */
 export function describeError(e: unknown): string {
   if (e instanceof NanoApiError) {
     switch (e.code) {
       case 'network':
-        return 'Нет ответа от демона: он не запущен, недоступен или не разрешает запросы из Desktop (CORS).';
+        return t('error.network');
       case 'timeout':
-        return 'Демон не ответил вовремя.';
+        return t('error.timeout');
       case 'aborted':
-        return 'Запрос отменён.';
+        return t('error.aborted');
       case 'permission_denied':
-        return e.status === 401
-          ? 'Нужен API-ключ: демон требует авторизацию (раздел «API»).'
-          : `Доступ запрещён: ${e.message}`;
+        return e.status === 401 ? t('error.unauthorized') : t('error.forbidden', { message: e.message });
       case 'rate_limited':
-        return 'Превышен лимит запросов демона. Повторите позже.';
+        return t('error.rateLimited');
       case 'unsupported':
-        return `Не поддерживается: ${e.message}`;
+        return t('error.unsupported', { message: e.message });
       case 'not_ready':
-        return `Демон не готов: ${e.message}`;
+        return t('error.notReady', { message: e.message });
+      case 'license_confirmation_required':
+        return t('error.license', { message: e.message });
       default:
         return e.message || e.code;
     }

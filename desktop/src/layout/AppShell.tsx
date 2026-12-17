@@ -1,9 +1,11 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { PanelLeftClose, PanelLeftOpen, Plug, Sparkles } from 'lucide-react';
 
-import { SECTIONS } from '../app/sections';
+import { appMessages } from '../app/messages';
+import { SECTIONS, useSectionText } from '../app/sections';
 import { useUi } from '../app/ui-store';
 import { useConnection } from '../daemon/store';
+import { useT } from '../shared/lib/i18n';
 import { cn } from '../shared/lib/utils';
 import { Button } from '../shared/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../shared/ui/tooltip';
@@ -30,6 +32,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const go = useUi((s) => s.go);
   const collapsed = useUi((s) => s.sidebarCollapsed);
   const toggle = useUi((s) => s.toggleSidebar);
+  const t = useT(appMessages);
+  const text = useSectionText();
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
 
@@ -47,7 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <TooltipProvider delayDuration={300}>
       <div className="flex h-full w-full overflow-hidden bg-muted/30">
         <aside
-          aria-label="Разделы"
+          aria-label={t('sections')}
           data-collapsed={collapsed || undefined}
           className={cn(
             'flex shrink-0 flex-col border-r border-border bg-sidebar',
@@ -64,12 +68,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             {SECTIONS.map((s) => {
               const active = s.id === section;
               const Icon = s.icon;
+              const label = text(s.id).title;
               const item = (
                 <button
                   key={s.id}
                   type="button"
                   aria-current={active ? 'page' : undefined}
-                  aria-label={collapsed ? s.label : undefined}
+                  aria-label={collapsed ? label : undefined}
                   onClick={() => go(s.id)}
                   className={cn(
                     'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
@@ -79,13 +84,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                   )}
                 >
                   <Icon className="size-5 shrink-0" aria-hidden />
-                  {!collapsed && <span className="min-w-0 flex-1 truncate">{s.label}</span>}
+                  {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
                 </button>
               );
               return collapsed ? (
                 <Tooltip key={s.id}>
                   <TooltipTrigger asChild>{item}</TooltipTrigger>
-                  <TooltipContent side="right">{s.label}</TooltipContent>
+                  <TooltipContent side="right">{label}</TooltipContent>
                 </Tooltip>
               ) : (
                 item
@@ -118,6 +123,8 @@ function ConnectionFooter({ collapsed, onToggle }: { collapsed: boolean; onToggl
   const version = useConnection((s) => s.health?.version ?? null);
   const section = useUi((s) => s.section);
   const go = useUi((s) => s.go);
+  const mode = useConnection((s) => s.mode);
+  const t = useT(appMessages);
   const tone =
     phase === 'connected'
       ? 'bg-success/10 text-success'
@@ -126,14 +133,14 @@ function ConnectionFooter({ collapsed, onToggle }: { collapsed: boolean; onToggl
         : 'bg-warning/15 text-warning';
   const text =
     phase === 'connected'
-      ? 'Подключено'
+      ? t('conn.connected')
       : phase === 'offline'
-        ? 'Нет связи'
+        ? t('conn.offline')
         : phase === 'starting'
-          ? 'Запуск…'
-          : 'Подключение…';
+          ? t('conn.starting')
+          : t('conn.connecting');
   const host = baseUrl.replace(/^https?:\/\//, '');
-  const toggleLabel = collapsed ? 'Развернуть панель' : 'Свернуть панель';
+  const toggleLabel = collapsed ? t('expand') : t('collapse');
   const toggleButton = (
     <Button variant="ghost" size="sm" icon onClick={onToggle} aria-label={toggleLabel}>
       {collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
@@ -152,7 +159,7 @@ function ConnectionFooter({ collapsed, onToggle }: { collapsed: boolean; onToggl
           type="button"
           onClick={() => go('api')}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          aria-label={`Демон: ${text}, ${host}`}
+          aria-label={t('conn.aria', { status: text, host })}
           data-phase={phase}
         >
           <span
@@ -169,6 +176,7 @@ function ConnectionFooter({ collapsed, onToggle }: { collapsed: boolean; onToggl
               <span className="block truncate font-mono text-xs text-muted-foreground">
                 {host}
                 {owner === 'sidecar' ? ' · sidecar' : ''}
+                {mode === 'web' ? ` · ${t('conn.web')}` : ''}
               </span>
             </span>
           )}

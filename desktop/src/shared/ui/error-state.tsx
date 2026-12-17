@@ -50,7 +50,7 @@ export function ErrorState({
         {description && <p className="text-sm text-muted-foreground">{description}</p>}
         {code && (
           <p className="font-mono text-xs text-muted-foreground" data-selectable>
-            код: {code}
+            {t('code', { code })}
           </p>
         )}
       </div>

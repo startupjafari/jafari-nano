@@ -41,3 +41,17 @@ describe('format', () => {
     ]);
   });
 });
+
+describe('format in other languages', () => {
+  it('follows the interface language', async () => {
+    const { setLocale } = await import('../shared/lib/i18n');
+    setLocale('en');
+    expect(bytes(1536)).toBe('1.5 KiB');
+    expect(ms(1500)).toBe('1.5 s');
+    expect(duration(3725)).toBe('1 h 2 min');
+    setLocale('kk');
+    expect(duration(90061)).toBe('1 күн 1 сағ');
+    setLocale('ru');
+    expect(n(bytes(1536))).toBe('1,5 КиБ');
+  });
+});

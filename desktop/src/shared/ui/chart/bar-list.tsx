@@ -1,3 +1,4 @@
+import { useTranslations } from '../../lib/i18n';
 import { cn } from '../../lib/utils';
 import { useChartTheme } from './use-chart-theme';
 
@@ -14,16 +15,17 @@ import { useChartTheme } from './use-chart-theme';
 export function BarList({
   items,
   className,
-  emptyText = 'Нет данных',
+  emptyText,
 }: {
   items: readonly { key: string; label: string; value: number }[];
   className?: string;
   emptyText?: string;
 }) {
+  const t = useTranslations('Common');
   const { palette } = useChartTheme();
   const sorted = [...items].sort((a, b) => b.value - a.value);
   const max = sorted[0]?.value ?? 0;
-  if (sorted.length === 0) return <p className="text-sm text-muted-foreground">{emptyText}</p>;
+  if (sorted.length === 0) return <p className="text-sm text-muted-foreground">{emptyText ?? t('noData')}</p>;
   return (
     <ul className={cn('flex flex-col gap-2', className)}>
       {sorted.map((item) => (
