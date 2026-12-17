@@ -19,8 +19,14 @@
 //! Module ownership (TD-047): `raw`, `metrics` and this file — coordinator; other modules
 //! are owned by the agent named in docs/PLATFORM_PLAN.md §5.
 
+pub mod adaptive;
+pub mod allocate;
+pub mod linalg;
+pub mod lowrank;
 pub mod metrics;
 pub mod raw;
+pub mod sparse;
+pub mod spectral;
 
 use nano_core::{NanoError, NanoResult};
 use serde::{Deserialize, Serialize};
@@ -159,6 +165,9 @@ pub trait TensorCodec: Send + Sync {
 pub fn decode(e: &Encoded, shared: &SharedStore) -> NanoResult<Vec<f32>> {
     let mut out = match e.codec.as_str() {
         raw::CODEC => raw::decode(e)?,
+        lowrank::CODEC => lowrank::decode(e, shared)?,
+        sparse::CODEC => sparse::decode(e)?,
+        spectral::CODEC => spectral::decode(e)?,
         other => return Err(NanoError::Unsupported(format!("JNG codec {other:?}"))),
     };
     if let Some(c) = &e.correction {
