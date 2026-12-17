@@ -150,7 +150,7 @@ impl Resident {
 }
 
 /// Memory counters of the layer store.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Serialize)]
 pub struct MemStats {
     pub resident_bytes: u64,
     /// Bytes of decoder layers currently in memory.
