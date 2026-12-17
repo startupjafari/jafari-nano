@@ -33,6 +33,7 @@ pub mod openai;
 pub mod proc_stats;
 pub mod registry;
 pub mod runtime;
+pub mod toolcall;
 
 mod genstream;
 mod http;
