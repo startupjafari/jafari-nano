@@ -292,12 +292,24 @@ pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Windows device names: `CON`, `NUL.txt`, `COM1.json` open a device, not a file.
+const WINDOWS_DEVICES: &[&str] = &[
+    "con", "prn", "aux", "nul", "conin$", "conout$", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
 /// A file name stored in a section must be one plain path component, so exporting the
-/// sections of a hostile file can never write outside the target directory.
+/// sections of a hostile file can never write outside the target directory — or, on
+/// Windows, into a device (`COM1.json` writes to a serial port) or a name the OS changes
+/// (trailing dots and spaces are stripped, so `LICENSE.` would overwrite `LICENSE`).
 pub fn check_file_name(name: &str) -> NanoResult<()> {
     let p = Path::new(name);
+    let stem = name.split('.').next().unwrap_or(name).trim_end().to_ascii_lowercase();
     let plain = name.len() <= 255
         && !name.contains(['/', '\\', ':', '\0'])
+        && !name.chars().any(|c| c.is_control() || matches!(c, '<' | '>' | '"' | '|' | '?' | '*'))
+        && !name.ends_with(['.', ' '])
+        && !WINDOWS_DEVICES.contains(&stem.as_str())
         && p.components().count() == 1
         && matches!(p.components().next(), Some(std::path::Component::Normal(_)));
     if plain { Ok(()) } else { Err(NanoError::Integrity(format!("section name {name:?} is not a plain file name"))) }
@@ -348,7 +360,23 @@ mod tests {
         assert_eq!(align_up(1), 64);
         assert_eq!(align_up(128), 128);
         assert!(check_file_name("tokenizer.json").is_ok());
-        for bad in ["../x", "a/b", "..", ".", "", "c:x", "a\\b"] {
+        assert!(check_file_name("LICENSE-console.txt").is_ok() && check_file_name("connector.json").is_ok());
+        for bad in [
+            "../x",
+            "a/b",
+            "..",
+            ".",
+            "",
+            "c:x",
+            "a\\b",
+            "CON",
+            "nul.txt",
+            "COM1.json",
+            "LICENSE.",
+            "x ",
+            "a\nb",
+            "a*b",
+        ] {
             assert!(check_file_name(bad).is_err(), "{bad}");
         }
     }
