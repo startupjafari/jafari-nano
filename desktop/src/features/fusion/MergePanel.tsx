@@ -4,6 +4,7 @@ import { Combine, Info, Plus, Trash2 } from 'lucide-react';
 import type { NanoClient } from '../../api/client';
 import { NanoApiError } from '../../api/errors';
 import { withLicenseConfirmation } from '../../api/license';
+import { describeReason } from '../../api/reasons/describe';
 import type {
   Combined,
   FusionCompatibilityReport,
@@ -71,7 +72,7 @@ export function methodUnavailable(
   if (kinds.some((k) => report.compatible_methods.includes(k))) return null;
   const msgs = report.blockers
     .filter((b) => b.blocks?.some((k) => kinds.includes(k)))
-    .map((b) => b.message);
+    .map((b) => describeReason(b));
   return msgs.length ? msgs.join('; ') : t('why.notCompatible');
 }
 

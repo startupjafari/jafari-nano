@@ -9,6 +9,7 @@
 
 use crate::ids::ModelId;
 use crate::inference::RuntimeLimits;
+use crate::reason::ReasonDetail;
 use crate::task::NeuralTier;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -190,4 +191,27 @@ pub struct CompatibilityReport {
     /// Soft risks and limitations (reduced context, license needs acceptance, ...).
     pub warnings: Vec<String>,
     pub recommended: Option<RuntimeLimits>,
+    /// `blockers` as localizable reasons (`code` + `params`), same order and length; the
+    /// `message` of each equals the string in `blockers`. Absent in reports written by
+    /// older builds.
+    #[serde(default)]
+    pub blocker_details: Vec<ReasonDetail>,
+    /// `warnings` as localizable reasons, same order and length as `warnings`.
+    #[serde(default)]
+    pub warning_details: Vec<ReasonDetail>,
+}
+
+impl CompatibilityReport {
+    /// Append a blocker to both lists and mark the report incompatible.
+    pub fn push_blocker(&mut self, reason: ReasonDetail) {
+        self.blockers.push(reason.message.clone());
+        self.blocker_details.push(reason);
+        self.compatible = false;
+    }
+
+    /// Append a warning to both lists.
+    pub fn push_warning(&mut self, reason: ReasonDetail) {
+        self.warnings.push(reason.message.clone());
+        self.warning_details.push(reason);
+    }
 }

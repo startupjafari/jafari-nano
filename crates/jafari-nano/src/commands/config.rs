@@ -2,8 +2,10 @@
 
 use crate::cli::{ConfigCommand, ConfigShowArgs, ConfigValidateArgs};
 use crate::context::{Context, check_config_file, resolve_config_path};
+use crate::i18n::catalog::{config as m, ui};
 use crate::logging::validate_filter;
 use crate::output::{Report, Text};
+use crate::tr;
 use nano_core::config::{ENV_PREFIX, ValueSource};
 use nano_core::{LoadedConfig, NanoConfig, NanoError, NanoResult};
 use serde::Serialize;
@@ -59,10 +61,7 @@ fn show(ctx: &Context, args: &ConfigShowArgs) -> NanoResult<Report> {
         Show { file: loaded.file.as_deref(), config: &loaded.config, derived: Derived::of(&loaded.config), sources };
 
     let mut t = Text::new();
-    t.line(format!(
-        "# file: {}",
-        out.file.map_or_else(|| "none (built-in defaults + env)".to_string(), |p| p.display().to_string())
-    ));
+    t.line(tr!(m::SHOW_FILE, file = out.file.map_or_else(|| tr!(m::SHOW_NO_FILE), |p| p.display().to_string())));
     let d = &out.derived;
     t.line(format!("# data_dir = {}", d.data_dir.display()))
         .line(format!("# models_dir = {}", d.models_dir.display()))
@@ -74,7 +73,7 @@ fn show(ctx: &Context, args: &ConfigShowArgs) -> NanoResult<Report> {
             let width = map.keys().map(String::len).max().unwrap_or(0);
             for (key, v) in map {
                 let value = match &v.value {
-                    serde_json::Value::Null => "(unset)".to_string(),
+                    serde_json::Value::Null => tr!(m::UNSET),
                     other => other.to_string(),
                 };
                 t.line(format!("{key:<width$} = {value}    # {}", source_label(&v.source)));
@@ -91,9 +90,9 @@ fn show(ctx: &Context, args: &ConfigShowArgs) -> NanoResult<Report> {
 
 fn source_label(s: &ValueSource) -> String {
     match s {
-        ValueSource::Default => "default".into(),
-        ValueSource::File(p) => format!("file {}", p.display()),
-        ValueSource::Env(k) => format!("env {k}"),
+        ValueSource::Default => tr!(m::SOURCE_DEFAULT),
+        ValueSource::File(p) => tr!(m::SOURCE_FILE, path = p.display()),
+        ValueSource::Env(k) => tr!(m::SOURCE_ENV, name = k),
     }
 }
 
@@ -147,9 +146,9 @@ fn validate(ctx: &Context, args: &ConfigValidateArgs) -> NanoResult<Report> {
 
     let out = Validated { valid: true, file: path, env_overrides };
     let human = Text::new()
-        .line(format!(
-            "config is valid ({})",
-            out.file.as_ref().map_or_else(|| "built-in defaults".to_string(), |p| p.display().to_string())
+        .line(tr!(
+            m::VALID,
+            file = out.file.as_ref().map_or_else(|| tr!(ui::BUILTIN_DEFAULTS), |p| p.display().to_string())
         ))
         .finish();
     Report::new(&out, human)

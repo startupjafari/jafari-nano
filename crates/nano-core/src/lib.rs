@@ -16,6 +16,7 @@ pub mod model;
 pub mod normalize;
 pub mod plan;
 pub mod profile;
+pub mod reason;
 pub mod request;
 pub mod resources;
 pub mod task;
@@ -33,6 +34,7 @@ pub use inference::{
 pub use model::{Capability, CompatibilityReport, Footprint, License, ModelFormat, ModelSource, ModelSpec, ModelState};
 pub use plan::{Citation, ExecutionPlan, Output, RouteDecision, Step, StepKind, StepOutput, Verdict};
 pub use profile::{HardwareProfile, ProfileLimits, ResourceProfile};
+pub use reason::{ReasonDetail, ReasonParams};
 pub use request::{ExecStats, Message, NormalizedRequest, Provenance, Request, Response, Role};
 pub use resources::{CpuInfo, DevicePreference, GpuApi, GpuInfo, GpuVendor, ResourceSnapshot};
 pub use task::{Language, Mode, NeuralTier, RouteKind, TaskClass};

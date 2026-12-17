@@ -11,6 +11,7 @@ pub mod info;
 pub mod knowledge;
 pub mod models;
 pub mod platform;
+pub mod reasons;
 pub mod serve;
 pub mod version;
 

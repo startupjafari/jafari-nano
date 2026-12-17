@@ -26,7 +26,7 @@ use crate::registry::{InstallMode, ModelRecord, ModelRegistry, VerifyPolicy};
 use nano_core::{
     CancellationToken, CompatibilityReport, DevicePreference, Footprint, GenOutput, GenRequest, InferenceBackend,
     ModelHandle, ModelId, ModelSource, ModelSpec, ModelState, NanoConfig, NanoError, NanoResult, ProfileLimits,
-    ResourceSnapshot, RuntimeLimits, TokenSink,
+    ReasonDetail, ResourceSnapshot, RuntimeLimits, TokenSink,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -624,8 +624,7 @@ impl ModelManager {
             Ok(l) => l,
             Err(e) => {
                 let mut r = entry.backend.compatibility(&spec, &self.fallback_limits(&spec, &snap), &snap);
-                r.compatible = false;
-                r.blockers.push(e.to_string());
+                r.push_blocker(ReasonDetail::from_error(&e));
                 return Ok(r);
             }
         };
@@ -636,18 +635,22 @@ impl ModelManager {
             report.required_ram_bytes = fp.ram_bytes();
             let budget = self.inner.cfg.limits.ram_budget_mb * MIB;
             if fp.ram_bytes() > budget {
-                report.blockers.push(format!(
-                    "exceeds the profile RAM budget: needs ~{} MiB, budget {} MiB",
-                    fp.ram_bytes() / MIB,
-                    budget / MIB
-                ));
+                let (need, have) = (fp.ram_bytes() / MIB, budget / MIB);
+                report.push_blocker(
+                    ReasonDetail::new(
+                        "compat.exceeds_ram_budget",
+                        format!("exceeds the profile RAM budget: needs ~{need} MiB, budget {have} MiB"),
+                    )
+                    .with("needed_mib", need)
+                    .with("budget_mib", have),
+                );
             }
         }
-        if let Err(e) = rec.check_license() {
-            report.blockers.push(e.to_string());
+        if let Some(r) = license_blocker(&rec) {
+            report.push_blocker(r);
         }
         if !entry.backend.capabilities().local && !self.inner.cfg.allow_remote {
-            report.blockers.push("remote providers are disabled (inference.allow_remote = false)".into());
+            report.push_blocker(crate::openai::remote_disabled());
         }
         report.compatible = report.blockers.is_empty();
         Ok(report)
@@ -658,13 +661,23 @@ impl ModelManager {
     /// instead of guessing a footprint for a runtime that is not there.
     fn pending_runtime_report(&self, rec: &ModelRecord, spec: &ModelSpec) -> CompatibilityReport {
         let snap = self.inner.snapshots.snapshot();
-        let mut blockers = vec![format!(
-            "{} models run on the Jafari runtime, which is disabled here; llama-server needs GGUF",
-            spec.format.as_str()
-        )];
-        if let Err(e) = rec.check_license() {
-            blockers.push(e.to_string());
+        let mut blockers = vec![
+            ReasonDetail::new(
+                "compat.runtime_disabled",
+                format!(
+                    "{} models run on the Jafari runtime, which is disabled here; llama-server needs GGUF",
+                    spec.format.as_str()
+                ),
+            )
+            .with("format", spec.format.as_str()),
+        ];
+        if let Some(r) = license_blocker(rec) {
+            blockers.push(r);
         }
+        let warnings = vec![ReasonDetail::new(
+            "compat.estimate_weights_only",
+            "memory estimate is the size of the stored weights only",
+        )];
         let weights = spec.size_bytes.unwrap_or(0);
         CompatibilityReport {
             model: spec.id.clone(),
@@ -677,9 +690,11 @@ impl ModelManager {
             required_vram_bytes: 0,
             available_vram_bytes: 0,
             footprint: Footprint { weights_bytes: weights, ..Footprint::default() },
-            blockers,
-            warnings: vec!["memory estimate is the size of the stored weights only".into()],
+            blockers: ReasonDetail::messages(&blockers),
+            warnings: ReasonDetail::messages(&warnings),
             recommended: None,
+            blocker_details: blockers,
+            warning_details: warnings,
         }
     }
 
@@ -1037,6 +1052,18 @@ impl ModelManager {
     }
 }
 
+/// `compat.license_not_accepted` when the model's license needs an acceptance that is not
+/// recorded (the text is the `check_license` error).
+fn license_blocker(rec: &ModelRecord) -> Option<ReasonDetail> {
+    let e = rec.check_license().err()?;
+    let license = rec.spec.license.as_ref().map_or_else(String::new, |l| l.name.clone());
+    Some(ReasonDetail {
+        code: "compat.license_not_accepted".into(),
+        message: e.to_string(),
+        params: [("model".to_string(), rec.spec.id.to_string()), ("license".to_string(), license)].into(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1176,6 +1203,8 @@ mod tests {
         assert_eq!(f.mock.counters.loads.load(Ordering::SeqCst), 0);
         let report = f.mgr.compatibility(&f.ids[0]).unwrap();
         assert!(!report.compatible);
+        crate::reasons::assert_report(&report);
+        assert!(report.blocker_details.iter().any(|d| d.code == "compat.mock_insufficient_ram"), "{report:?}");
     }
 
     #[tokio::test]
