@@ -680,6 +680,7 @@ impl ModelManager {
             blockers,
             warnings: vec!["memory estimate is the size of the stored weights only".into()],
             recommended: None,
+            runtime_plan: None,
         }
     }
 

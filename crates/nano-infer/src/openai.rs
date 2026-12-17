@@ -305,6 +305,7 @@ impl InferenceBackend for OpenAiCompatBackend {
             blockers,
             warnings,
             recommended: None,
+            runtime_plan: None,
         }
     }
 

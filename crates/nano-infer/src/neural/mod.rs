@@ -434,6 +434,7 @@ impl InferenceBackend for NeuralRuntimeBackend {
             blockers,
             warnings,
             recommended: Some(recommended),
+            runtime_plan: probe.as_ref().as_ref().ok().map(|p| p.runtime_plan()),
         }
     }
 

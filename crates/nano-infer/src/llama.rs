@@ -1126,6 +1126,7 @@ impl InferenceBackend for LlamaServerBackend {
             blockers,
             warnings,
             recommended: Some(rec),
+            runtime_plan: None,
         }
     }
 

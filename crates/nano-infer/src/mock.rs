@@ -210,6 +210,7 @@ impl InferenceBackend for MockBackend {
             blockers,
             warnings: Vec::new(),
             recommended: Some(limits.clone()),
+            runtime_plan: None,
         }
     }
 
