@@ -67,17 +67,19 @@ pub struct AddModel {
 
 /// Register a local GGUF (hashing takes seconds on GB files → a job). API callers may
 /// only import files already inside the models directory (`restrict_sources`); the CLI
-/// imports other paths itself, as the user who owns them.
+/// imports other paths itself, as the user who owns them. An admin key is needed: the
+/// import copies, moves or links files on the server (TD-042, like clone/move/export).
 pub async fn add(
     State(s): State<AppState>,
     caller: Option<Extension<Caller>>,
     ApiJson(req): ApiJson<AddModel>,
 ) -> ApiResult<Response> {
+    let caller = super::admin::require_admin(caller)?;
     if let Some(id) = &req.id {
         nano_infer::registry::validate_id(id, false)?;
     }
     let mgr = s.services.models.clone();
-    let job = s.jobs.spawn("model_add", Some(caller_of(caller).tenant), move |ctx| async move {
+    let job = s.jobs.spawn("model_add", Some(caller.tenant), move |ctx| async move {
         if ctx.is_cancelled() {
             return Err(NanoError::Cancelled);
         }
@@ -111,12 +113,15 @@ pub struct Removed {
     pub was_loaded: bool,
 }
 
-/// Unload (if loaded) and remove from the registry.
+/// Unload (if loaded) and remove from the registry. An admin key is needed: the library
+/// is shared by every tenant, and `delete_file` deletes downloaded weights from disk.
 pub async fn remove(
     State(s): State<AppState>,
+    caller: Option<Extension<Caller>>,
     Path(id): Path<String>,
     ApiQuery(q): ApiQuery<RemoveQuery>,
 ) -> ApiResult<axum::Json<Removed>> {
+    super::admin::require_admin(caller)?;
     let id = ModelId::new(id);
     let mgr = s.services.models.clone();
     mgr.registry().get(&id)?;

@@ -18,12 +18,12 @@
 |---|---|---|
 | Адрес | `127.0.0.1`. Не-loopback отклоняется без `allow_external = true` **и** `require_auth = true` | `api.bind`, `api.allow_external` |
 | Ключи API | выключены (loopback). `Authorization: Bearer jnk_<id>_<secret>` | `api.require_auth`, `api.api_keys_file` |
-| CORS | пусто (браузерные origin'ы запрещены) | `api.cors_origins` |
+| CORS | пусто (браузерные origin'ы запрещены). Без ключей (`require_auth = false`) daemon отвечает `403` на чужой `Host` (защита от DNS rebinding) и на `Origin`, которого нет в списке и который не совпадает с адресом самого daemon'а; `"*"` без ключей не действует | `api.cors_origins` |
 | Тело запроса | 1 МиБ (загрузка документов — `knowledge.max_file_mb`) → `413` | `api.max_body_kb` |
 | Rate limit | 120/мин на ключ (без ключа — на IP), token bucket → `429` + `Retry-After` | `api.rate_limit_per_minute` (0 = выкл.) |
 | Параллельность | 16 запросов → `503 resource_exhausted` + `Retry-After` | `api.max_concurrent_requests` |
 | Таймаут | 300 с → `504` или событие `timeout` в стриме | `api.request_timeout_secs` |
-| Web-интерфейс | выключен. Статика из `api.web_ui_dir` раздаётся без ключа, `/api/*` и `/v1/*` — по прежним правилам | `api.web_ui`, `api.web_ui_dir` |
+| Web-интерфейс | выключен. Статика из `api.web_ui_dir` раздаётся без ключа (кроме dot-файлов, с запретом встраивания во фрейм), `/api/*` и `/v1/*` — по прежним правилам | `api.web_ui`, `api.web_ui_dir` |
 
 **Ключи.**
 
@@ -129,7 +129,7 @@
 | Метод и путь | Что | Примечание |
 |---|---|---|
 | `GET /api/v1/system`, `/hardware` | статус daemon'а, профиль, лимиты; железо | |
-| `GET/POST /api/v1/models`, `GET/DELETE /api/v1/models/{id}`, `POST .../load`, `.../unload` | реестр моделей | `POST` и `load` создают задачу |
+| `GET/POST /api/v1/models`, `GET/DELETE /api/v1/models/{id}`, `POST .../load`, `.../unload` | реестр моделей | `POST` и `load` создают задачу; `POST` и `DELETE` — admin |
 | `GET /api/v1/runtimes`, `/runtimes/status` | рантаймы llama.cpp, супервизор | |
 
 **Библиотека моделей (ТЗ-3)** — форматы GGUF, safetensors (каталог), `.jng`. Пути в запросах — пути **сервера** внутри `inference.models_dir`, `inference.allowed_dirs` или `downloads.dir`; иначе `403`.
@@ -146,8 +146,8 @@
 |---|---|---|
 | `GET /api/v1/hub/sources` | источники и есть ли токен (сам токен — никогда) | токены только из env (`hub.*_token_env`) |
 | `GET /api/v1/hub/search?source=&q=&author=&task=&format=&sort=&limit=&cursor=` | поиск в каталоге | |
-| `GET /api/v1/hub/models/{source}/{id}?revision=` | карточка, варианты, лицензия с вердиктами | `id` URL-кодируется целиком |
-| `POST /api/v1/hub/plan` | план загрузки: файлы, размер, свободное место | |
+| `GET /api/v1/hub/models/{source}/{id}?revision=` | карточка, варианты, лицензия с вердиктами | `id` URL-кодируется целиком; `source=url` — admin (daemon ходит по любому адресу) |
+| `POST /api/v1/hub/plan` | план загрузки: файлы, размер, свободное место | `source=url` — admin |
 | `GET/POST /api/v1/downloads`, `GET/DELETE /downloads/{id}`, `POST .../pause`, `.../resume` | очередь загрузок; по завершении модель регистрируется автоматически (`registration`) | запись — admin; лицензия → `409 license_confirmation_required` |
 | `GET /api/v1/downloads/events` | SSE: `state`, `file_state`, `progress`, `removed` | |
 | `GET/POST /api/v1/downloads/settings` | лимит скорости и параллельность на время работы daemon'а | admin |
