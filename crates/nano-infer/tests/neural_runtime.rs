@@ -264,9 +264,11 @@ async fn jng_sets_run_and_lossless_ones_match_the_source() {
     let s = spec(&jng, ModelFormat::Jng, "rtn4");
     let report = b.compatibility(&s, &test_limits(256), &ResourceSnapshot::default());
     nano_infer::reasons::assert_report(&report);
-    assert!(report.warnings.iter().any(|w| w.contains("no memory saving")), "{:?}", report.warnings);
+    // Asymmetric rtn (zero points) runs natively on the bit-width kernels since wave D.
+    assert!(report.warnings.iter().any(|w| w.contains("natively") && w.contains("qa4g32")), "{:?}", report.warnings);
+    assert!(!report.warnings.iter().any(|w| w.contains("no memory saving")), "{:?}", report.warnings);
     let out = run(&b, &s, reqs()).await;
-    assert_eq!(out[0].len(), 32, "rtn 4-bit runs (decoded): {out:?}");
+    assert_eq!(out[0].len(), 32, "asymmetric rtn 4-bit runs natively: {out:?}");
 }
 
 /// Symmetric 4-bit `rtn` (group 32) is repacked into the int4 kernel layout: the backend
