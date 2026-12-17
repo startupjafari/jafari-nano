@@ -39,6 +39,12 @@ pub trait TensorSource: Send + Sync {
     /// Rows `[row_start, row_start + rows)` of a tensor viewed as `[shape[0], rest]`,
     /// converted to f32. Lets callers stream tensors larger than RAM row block by block.
     fn read_rows_f32(&self, name: &str, row_start: u64, rows: u64) -> NanoResult<Vec<f32>>;
+    /// Rows of a `BF16` tensor as raw bf16 bit patterns, without the f32 round trip (the
+    /// runtime keeps bf16 weights as bf16), or `Ok(None)` when the source cannot provide
+    /// them — the default; callers then use [`Self::read_rows_f32`].
+    fn read_rows_bf16(&self, _name: &str, _row_start: u64, _rows: u64) -> NanoResult<Option<Vec<u16>>> {
+        Ok(None)
+    }
 }
 
 /// Number of elements of a shape (1 for a scalar). Saturates instead of overflowing.
