@@ -127,11 +127,13 @@ fn candidates() -> Vec<Box<dyn TensorCodec>> {
 struct Args {
     layers: Option<Vec<u64>>,
     json: Option<PathBuf>,
+    /// Re-run only sections 4–5 from menus recorded by an earlier `--json` run.
+    menus: Option<PathBuf>,
     models: Vec<PathBuf>,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { layers: None, json: None, models: Vec::new() };
+    let mut a = Args { layers: None, json: None, menus: None, models: Vec::new() };
     let mut it = std::env::args().skip(1);
     while let Some(x) = it.next() {
         match x.as_str() {
@@ -139,6 +141,7 @@ fn parse_args() -> Args {
                 a.layers = it.next().map(|s| s.split(',').filter_map(|v| v.trim().parse().ok()).collect());
             }
             "--json" => a.json = it.next().map(PathBuf::from),
+            "--menus" => a.menus = it.next().map(PathBuf::from),
             _ => a.models.push(PathBuf::from(x)),
         }
     }
@@ -190,8 +193,66 @@ struct Measured {
     reports: Vec<CandidateReport>,
 }
 
+/// Sections 4–5 from a recorded `--json` file. Older records have no `energy`; it is then
+/// recomputed from the model directory with the same name.
+fn from_menus(path: &std::path::Path, models: &[PathBuf]) -> nano_core::NanoResult<()> {
+    let bad = |what: &str| nano_core::NanoError::InvalidInput(format!("{}: {what}", path.display()));
+    let v: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(path)?).map_err(|e| bad(&e.to_string()))?;
+    for m in v["models"].as_array().ok_or_else(|| bad("no models"))? {
+        let label = m["model"].as_str().unwrap_or_default().to_string();
+        let dir = models.iter().find(|d| d.file_name().is_some_and(|f| f.to_string_lossy() == label));
+        let model = dir.map(|d| SafetensorsModel::open(d)).transpose()?;
+        let mut measured = Vec::new();
+        let mut ids = Vec::new();
+        for t in m["menus"].as_array().ok_or_else(|| bad("no menus"))? {
+            let name = t["tensor"].as_str().unwrap_or_default().to_string();
+            let numel = t["numel"].as_u64().unwrap_or(1);
+            let energy = match (t["energy"].as_f64(), &model) {
+                (Some(e), _) => e,
+                (None, Some(model)) => {
+                    let (layer, proj) = name.split_once('.').unwrap_or(("0", ""));
+                    let block =
+                        if ["gate", "up_", "down"].iter().any(|p| proj.contains(p)) { "mlp" } else { "self_attn" };
+                    sensitivity_proxy(
+                        &model.read_f32(&format!("model.layers.{layer}.{block}.{proj}.weight"))?,
+                        Proxy::Energy,
+                    )
+                }
+                (None, None) => return Err(bad("no energy recorded and no model directory given")),
+            };
+            let reports: Vec<CandidateReport> = t["results"]
+                .as_array()
+                .ok_or_else(|| bad("no results"))?
+                .iter()
+                .map(|r| {
+                    let bits = r["bits"].as_f64().unwrap_or(f64::NAN);
+                    CandidateReport {
+                        id: r["id"].as_str().unwrap_or_default().to_string(),
+                        stored_bytes: r["bytes"].as_u64().unwrap_or_else(|| (bits * numel as f64 / 8.0).round() as u64),
+                        bits_per_weight: bits,
+                        distortion: r["rel_fro"].as_f64().unwrap_or(f64::NAN),
+                        stats: None,
+                        error: r["error"].as_str().map(str::to_string),
+                    }
+                })
+                .collect();
+            if ids.is_empty() {
+                ids = reports.iter().map(|r| r.id.clone()).collect();
+            }
+            measured.push(Measured { name, numel, energy, reports });
+        }
+        println!("\n# {label} (sections 4–5 from recorded menus)\n");
+        decide(&label, &measured, &ids)?;
+    }
+    Ok(())
+}
+
 fn main() -> nano_core::NanoResult<()> {
     let args = parse_args();
+    if let Some(p) = &args.menus {
+        return from_menus(p, &args.models);
+    }
     let cands = candidates();
     let mut all_json = Vec::new();
     for dir in &args.models {
@@ -315,129 +376,16 @@ fn main() -> nano_core::NanoResult<()> {
                 .push(json!({ "transform": tname, "best_pos_1_8_1_4_1_2": &a[..3], "top_coeff_1_5_10pct": &a[3..] }));
         }
 
-        // 4. Allocation vs uniform bits.
-        println!("\n## Bit allocation vs uniform RTN (same total bits)\n");
-        println!("| menu | proxy | budget = uniform | uniform obj | allocated obj | gain | bound gap | bits used |");
-        println!("|---|---|---|---|---|---|---|---|");
-        let mut alloc_json = Vec::new();
         let ids: Vec<String> = cands.iter().map(|c| c.id()).collect();
-        let rtn_ids: Vec<usize> =
-            (1..=8).map(|b| ids.iter().position(|i| *i == format!("rtn{b}-g128")).unwrap_or(0)).collect();
-        for (menu, only_rtn) in [("RTN b1–8", true), ("full menu", false)] {
-            for proxy in [Proxy::Energy, Proxy::Uniform] {
-                let tensors: Vec<TensorOptions> = measured
-                    .iter()
-                    .map(|m| {
-                        let s = match proxy {
-                            Proxy::Energy => m.energy,
-                            Proxy::Uniform => 1.0,
-                        };
-                        let idx: Vec<usize> = if only_rtn {
-                            rtn_ids.clone()
-                        } else {
-                            (0..m.reports.len()).filter(|&i| m.reports[i].ok()).collect()
-                        };
-                        TensorOptions {
-                            name: m.name.clone(),
-                            sensitivity: s,
-                            options: idx
-                                .iter()
-                                .map(|&i| nano_genome::allocate::BitOption {
-                                    bits: m.reports[i].stored_bytes * 8,
-                                    distortion: m.reports[i].distortion.powi(2),
-                                })
-                                .collect(),
-                        }
-                    })
-                    .collect();
-                let numel: u64 = measured.iter().map(|m| m.numel).sum();
-                for b in [2usize, 3, 4] {
-                    let uni_choice: Vec<usize> = measured
-                        .iter()
-                        .map(|m| {
-                            let want = rtn_ids[b - 1];
-                            if only_rtn {
-                                b - 1
-                            } else {
-                                (0..m.reports.len()).filter(|&i| m.reports[i].ok()).position(|i| i == want).unwrap_or(0)
-                            }
-                        })
-                        .collect();
-                    let budget: u64 = tensors.iter().zip(&uni_choice).map(|(t, &k)| t.options[k].bits).sum();
-                    let uni = objective(&tensors, &uni_choice);
-                    let al = allocate(&tensors, budget)?;
-                    let bound = dual_bound(&tensors, budget)?;
-                    let pname = format!("{proxy:?}");
-                    println!(
-                        "| {menu} | {pname} | rtn{b} = {:.3} b/w | {uni:.4e} | {:.4e} | {:.1} % | {:.2} % | {:.3} b/w |",
-                        budget as f64 / numel as f64,
-                        al.objective,
-                        100.0 * (1.0 - al.objective / uni),
-                        100.0 * (al.objective / bound - 1.0),
-                        al.total_bits as f64 / numel as f64
-                    );
-                    let picks: Vec<String> = al
-                        .choice
-                        .iter()
-                        .zip(&measured)
-                        .map(|(&k, m)| {
-                            let i = if only_rtn {
-                                rtn_ids[k]
-                            } else {
-                                (0..m.reports.len()).filter(|&i| m.reports[i].ok()).nth(k).unwrap_or(0)
-                            };
-                            format!("{}={}", m.name, ids[i])
-                        })
-                        .collect();
-                    alloc_json.push(json!({
-                        "menu": menu, "proxy": pname, "uniform_bits": b,
-                        "budget_bpw": budget as f64 / numel as f64, "uniform_obj": uni,
-                        "alloc_obj": al.objective, "dual_bound": bound, "picks": picks,
-                    }));
-                    if b == 3 {
-                        eprintln!("{label} {menu} {pname} @rtn3: {}", picks.join(" "));
-                    }
-                }
-            }
-        }
-
-        // 5. Adaptive choice per tensor.
-        println!("\n## Adaptive codec: chosen encoding per tensor (lowest rel_fro within the budget)\n");
-        println!(
-            "| budget b/w | chosen (count) | mean rel_fro chosen | mean rel_fro rtn at ≤ budget | Pareto front size |"
-        );
-        println!("|---|---|---|---|---|");
-        for budget in [2.5f64, 3.5, 4.5] {
-            let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-            let (mut dc, mut dr, mut fs) = (0.0, 0.0, 0.0);
-            for m in &measured {
-                let best = |f: &dyn Fn(&str) -> bool| {
-                    m.reports
-                        .iter()
-                        .filter(|r| r.ok() && r.bits_per_weight <= budget && f(&r.id))
-                        .min_by(|a, b| a.distortion.total_cmp(&b.distortion))
-                };
-                if let Some(r) = best(&|_| true) {
-                    *counts.entry(r.id.clone()).or_default() += 1;
-                    dc += r.distortion;
-                }
-                if let Some(r) = best(&|id| id.starts_with("rtn") && !id.contains('+')) {
-                    dr += r.distortion;
-                }
-                fs += pareto_front(&m.reports).len() as f64;
-            }
-            let k = measured.len() as f64;
-            let list: Vec<String> = counts.iter().map(|(id, n)| format!("{id} ×{n}")).collect();
-            println!("| {budget} | {} | {:.4} | {:.4} | {:.1} |", list.join(", "), dc / k, dr / k, fs / k);
-        }
+        let alloc_json = decide(&label, &measured, &ids)?;
         println!("\n_{label}: {:.0} s total_", t0.elapsed().as_secs_f64());
         all_json.push(json!({
             "model": label, "layers": layers, "spectra": spectra_json, "compaction": comp_json,
             "allocation": alloc_json,
             "menus": measured.iter().map(|m| json!({
-                "tensor": m.name, "numel": m.numel,
+                "tensor": m.name, "numel": m.numel, "energy": m.energy,
                 "results": m.reports.iter().map(|r| json!({
-                    "id": r.id, "bits": r.bits_per_weight, "rel_fro": r.distortion,
+                    "id": r.id, "bytes": r.stored_bytes, "bits": r.bits_per_weight, "rel_fro": r.distortion,
                     "sqnr_db": r.stats.map(|s| s.sqnr_db), "error": r.error,
                 })).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),
@@ -449,4 +397,123 @@ fn main() -> nano_core::NanoResult<()> {
         std::fs::write(p, text)?;
     }
     Ok(())
+}
+
+/// Sections 4–5: allocation vs uniform bits and the adaptive choice, from measured menus.
+fn decide(label: &str, measured: &[Measured], ids: &[String]) -> nano_core::NanoResult<Vec<serde_json::Value>> {
+    // 4. Allocation vs uniform bits.
+    println!("\n## Bit allocation vs uniform RTN (same total bits)\n");
+    println!("| menu | proxy | budget = uniform | uniform obj | allocated obj | gain | bound gap | bits used |");
+    println!("|---|---|---|---|---|---|---|---|");
+    let mut alloc_json = Vec::new();
+    let rtn_ids: Vec<usize> =
+        (1..=8).map(|b| ids.iter().position(|i| *i == format!("rtn{b}-g128")).unwrap_or(0)).collect();
+    for (menu, only_rtn) in [("RTN b1–8", true), ("full menu", false)] {
+        for proxy in [Proxy::Energy, Proxy::Uniform] {
+            let tensors: Vec<TensorOptions> = measured
+                .iter()
+                .map(|m| {
+                    let s = match proxy {
+                        Proxy::Energy => m.energy,
+                        Proxy::Uniform => 1.0,
+                    };
+                    let idx: Vec<usize> = if only_rtn {
+                        rtn_ids.clone()
+                    } else {
+                        (0..m.reports.len()).filter(|&i| m.reports[i].ok()).collect()
+                    };
+                    TensorOptions {
+                        name: m.name.clone(),
+                        sensitivity: s,
+                        options: idx
+                            .iter()
+                            .map(|&i| nano_genome::allocate::BitOption {
+                                bits: m.reports[i].stored_bytes * 8,
+                                distortion: m.reports[i].distortion.powi(2),
+                            })
+                            .collect(),
+                    }
+                })
+                .collect();
+            let numel: u64 = measured.iter().map(|m| m.numel).sum();
+            for b in [2usize, 3, 4] {
+                let uni_choice: Vec<usize> = measured
+                    .iter()
+                    .map(|m| {
+                        let want = rtn_ids[b - 1];
+                        if only_rtn {
+                            b - 1
+                        } else {
+                            (0..m.reports.len()).filter(|&i| m.reports[i].ok()).position(|i| i == want).unwrap_or(0)
+                        }
+                    })
+                    .collect();
+                let budget: u64 = tensors.iter().zip(&uni_choice).map(|(t, &k)| t.options[k].bits).sum();
+                let uni = objective(&tensors, &uni_choice);
+                let al = allocate(&tensors, budget)?;
+                let bound = dual_bound(&tensors, budget)?;
+                let pname = format!("{proxy:?}");
+                println!(
+                    "| {menu} | {pname} | rtn{b} = {:.3} b/w | {uni:.4e} | {:.4e} | {:.1} % | {:.2} % | {:.3} b/w |",
+                    budget as f64 / numel as f64,
+                    al.objective,
+                    100.0 * (1.0 - al.objective / uni),
+                    100.0 * (al.objective / bound - 1.0),
+                    al.total_bits as f64 / numel as f64
+                );
+                let picks: Vec<String> = al
+                    .choice
+                    .iter()
+                    .zip(measured)
+                    .map(|(&k, m)| {
+                        let i = if only_rtn {
+                            rtn_ids[k]
+                        } else {
+                            (0..m.reports.len()).filter(|&i| m.reports[i].ok()).nth(k).unwrap_or(0)
+                        };
+                        format!("{}={}", m.name, ids[i])
+                    })
+                    .collect();
+                alloc_json.push(json!({
+                    "menu": menu, "proxy": pname, "uniform_bits": b,
+                    "budget_bpw": budget as f64 / numel as f64, "uniform_obj": uni,
+                    "alloc_obj": al.objective, "dual_bound": bound, "picks": picks,
+                }));
+                if b == 3 {
+                    eprintln!("{label} {menu} {pname} @rtn3: {}", picks.join(" "));
+                }
+            }
+        }
+    }
+
+    // 5. Adaptive choice per tensor.
+    println!("\n## Adaptive codec: chosen encoding per tensor (lowest rel_fro within the budget)\n");
+    println!(
+        "| budget b/w | chosen (count) | mean rel_fro chosen | mean rel_fro rtn at ≤ budget | Pareto front size |"
+    );
+    println!("|---|---|---|---|---|");
+    for budget in [2.5f64, 3.5, 4.5] {
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+        let (mut dc, mut dr, mut fs) = (0.0, 0.0, 0.0);
+        for m in measured {
+            let best = |f: &dyn Fn(&str) -> bool| {
+                m.reports
+                    .iter()
+                    .filter(|r| r.ok() && r.bits_per_weight <= budget && f(&r.id))
+                    .min_by(|a, b| a.distortion.total_cmp(&b.distortion))
+            };
+            if let Some(r) = best(&|_| true) {
+                *counts.entry(r.id.clone()).or_default() += 1;
+                dc += r.distortion;
+            }
+            if let Some(r) = best(&|id| id.starts_with("rtn") && !id.contains('+')) {
+                dr += r.distortion;
+            }
+            fs += pareto_front(&m.reports).len() as f64;
+        }
+        let k = measured.len() as f64;
+        let list: Vec<String> = counts.iter().map(|(id, n)| format!("{id} ×{n}")).collect();
+        println!("| {budget} | {} | {:.4} | {:.4} | {:.1} |", list.join(", "), dc / k, dr / k, fs / k);
+    }
+    Ok(alloc_json)
 }

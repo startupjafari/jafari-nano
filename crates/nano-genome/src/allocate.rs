@@ -10,8 +10,11 @@
 //! independently takes `argmin s·D + λ·bits`; bisection finds the smallest `λ` whose
 //! total fits. That lands exactly on the lower convex hull of the global rate–distortion
 //! curve; the gap to the budget is then closed by a greedy fill (best distortion drop per
-//! extra bit) and a pairwise exchange pass (downgrade one tensor to pay for a better
-//! upgrade of another). The unit tests compare it with exhaustive search.
+//! extra bit), pairwise exchanges and upgrade-with-repair moves. Real menus are not convex
+//! (1-bit RTN is ruinous), and on them the hull point alone was measured *worse* than
+//! uniform bits; so the search also starts from a dynamic programme on a ≤ 65 536-unit bit
+//! grid (sizes rounded up, hence always feasible) and keeps the best result. The unit
+//! tests compare it with exhaustive search and with the Lagrangian dual bound.
 
 use nano_core::{NanoError, NanoResult};
 use serde::Serialize;
@@ -117,12 +120,119 @@ pub fn allocate(tensors: &[TensorOptions], budget: u64) -> NanoResult<Allocation
         }
         lambda = hi;
         choice = relaxed(tensors, hi);
+        // Rate–distortion menus of real codecs are not convex (1-bit RTN is ruinous, a
+        // low-rank option may beat RTN only at some rates), so the hull point can sit far
+        // from the optimum. Also start from the solutions just *above* the budget and from
+        // the unconstrained optimum (repaired by the cheapest downgrades) and from a
+        // dynamic programme on a coarse bit grid, and keep the best.
+        let mut best = choice.clone();
+        improve(tensors, budget, &mut best);
+        let mut seeds = vec![relaxed(tensors, lo), relaxed(tensors, 0.0)];
+        seeds.extend(dp_seed(tensors, budget, true));
+        seeds.extend(dp_seed(tensors, budget, false));
+        for mut seed in seeds {
+            repair(tensors, budget, &mut seed, None);
+            improve(tensors, budget, &mut seed);
+            if objective(tensors, &seed) < objective(tensors, &best) {
+                best = seed;
+            }
+        }
+        choice = best;
+    } else {
+        improve(tensors, budget, &mut choice);
     }
-    improve(tensors, budget, &mut choice);
     Ok(Allocation { total_bits: total_bits(tensors, &choice), objective: objective(tensors, &choice), choice, lambda })
 }
 
-/// Greedy fill + pairwise exchanges until neither improves the objective (bounded rounds).
+/// Multiple-choice knapsack solved exactly by dynamic programming on a grid of at most
+/// 65 536 bit units (fewer if the table would exceed ~2·10⁸ cells). With `round_up` every
+/// size is rounded up, so the result always fits the true budget (but a choice that fills
+/// the budget exactly — e.g. uniform bits — may be excluded); otherwise sizes are rounded
+/// down (nothing feasible is excluded; the result may overshoot by ≤ one unit per tensor
+/// and is then repaired). Exact when the budget fits in the grid.
+fn dp_seed(tensors: &[TensorOptions], budget: u64, round_up: bool) -> Option<Vec<usize>> {
+    let options: u64 = tensors.iter().map(|t| t.options.len() as u64).sum::<u64>().max(1);
+    let grid = (200_000_000 / options).min(65_536);
+    if grid < 256 {
+        return None;
+    }
+    let unit = budget.div_ceil(grid).max(1);
+    let cap = (budget / unit) as usize;
+    if cap == 0 {
+        return None;
+    }
+    let units = |b: u64| if round_up { b.div_ceil(unit) as usize } else { (b / unit) as usize };
+    let mut best = vec![0f64; cap + 1];
+    let mut pick: Vec<Vec<u16>> = Vec::with_capacity(tensors.len());
+    for t in tensors {
+        if t.options.len() > usize::from(u16::MAX) {
+            return None;
+        }
+        let mut next = vec![f64::INFINITY; cap + 1];
+        let mut arg = vec![u16::MAX; cap + 1];
+        for (k, o) in t.options.iter().enumerate() {
+            let w = units(o.bits);
+            if w > cap {
+                continue;
+            }
+            let c = t.sensitivity * o.distortion;
+            for u in w..=cap {
+                let v = best[u - w] + c;
+                if v < next[u] {
+                    next[u] = v;
+                    arg[u] = k as u16;
+                }
+            }
+        }
+        best = next;
+        pick.push(arg);
+    }
+    let mut u = (0..=cap).min_by(|&a, &b| best[a].total_cmp(&best[b]))?;
+    if !best[u].is_finite() {
+        return None;
+    }
+    let mut choice = vec![0usize; tensors.len()];
+    for i in (0..tensors.len()).rev() {
+        let k = pick[i][u];
+        if k == u16::MAX {
+            return None;
+        }
+        choice[i] = usize::from(k);
+        u -= units(tensors[i].options[choice[i]].bits);
+    }
+    Some(choice)
+}
+
+/// While over budget, apply the downgrade with the smallest objective increase per saved
+/// bit (`frozen` is never touched).
+fn repair(tensors: &[TensorOptions], budget: u64, choice: &mut [usize], frozen: Option<usize>) {
+    while total_bits(tensors, choice) > budget {
+        let mut best: Option<(f64, usize, usize)> = None;
+        for (i, t) in tensors.iter().enumerate() {
+            if Some(i) == frozen {
+                continue;
+            }
+            let (c0, b0) = (cost(t, choice[i]), t.options[choice[i]].bits);
+            for k in 0..t.options.len() {
+                let b = t.options[k].bits;
+                if b >= b0 {
+                    continue;
+                }
+                let per_bit = (cost(t, k) - c0) / (b0 - b) as f64;
+                if best.is_none_or(|x| per_bit < x.0) {
+                    best = Some((per_bit, i, k));
+                }
+            }
+        }
+        match best {
+            Some((_, i, k)) => choice[i] = k,
+            None => return,
+        }
+    }
+}
+
+/// Greedy fill, pairwise exchanges and upgrade-with-repair moves until none improves the
+/// objective (bounded rounds).
 fn improve(tensors: &[TensorOptions], budget: u64, choice: &mut [usize]) {
     let n = tensors.len();
     for _round in 0..(4 * n + 16) {
@@ -158,11 +268,36 @@ fn improve(tensors: &[TensorOptions], budget: u64, choice: &mut [usize]) {
                 }
             }
         }
-        match best {
-            Some((_, i, a, j, b)) => {
-                choice[i] = a;
-                choice[j] = b;
+        if let Some((_, i, a, j, b)) = best {
+            choice[i] = a;
+            choice[j] = b;
+            continue;
+        }
+        // Upgrade-with-repair: improve one tensor, pay with the cheapest downgrades of the
+        // others (any number of them), spend what is left greedily.
+        let current = objective(tensors, choice);
+        let mut best_trial: Option<(f64, Vec<usize>)> = None;
+        for (j, tj) in tensors.iter().enumerate() {
+            let cj = cost(tj, choice[j]);
+            for b in 0..tj.options.len() {
+                if cost(tj, b) >= cj || tj.options[b].bits <= tj.options[choice[j]].bits {
+                    continue;
+                }
+                let mut trial = choice.to_vec();
+                trial[j] = b;
+                repair(tensors, budget, &mut trial, Some(j));
+                if total_bits(tensors, &trial) > budget {
+                    continue;
+                }
+                greedy_fill(tensors, budget, &mut trial);
+                let obj = objective(tensors, &trial);
+                if obj < current - 1e-12 * (1.0 + current.abs()) && best_trial.as_ref().is_none_or(|x| obj < x.0) {
+                    best_trial = Some((obj, trial));
+                }
             }
+        }
+        match best_trial {
+            Some((_, trial)) => choice.copy_from_slice(&trial),
             None => break,
         }
     }
@@ -325,11 +460,9 @@ mod tests {
                 }
             }
         }
-        // Measured with this seed: 1932/2000 exact. The misses need a move of three or more
-        // tensors at once (e.g. two downgrades paying for a two-step upgrade): on tiny
-        // instances every option is a large share of the budget, so the knapsack's integer
-        // gap shows. On realistic instances (many tensors) see `near_optimal_on_large_instances`.
-        assert!(exact * 100 >= cases * 96, "exact in {exact}/{cases}, worst relative gap {worst_gap}");
+        // Budgets here fit the DP grid, so the DP seed is exact; without it (Lagrangian +
+        // greedy + exchanges) this seed gave 1986/2000 exact, worst miss 16.7 %.
+        assert_eq!(exact, cases, "worst relative gap {worst_gap}");
     }
 
     #[test]
