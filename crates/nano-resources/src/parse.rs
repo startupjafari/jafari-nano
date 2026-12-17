@@ -95,6 +95,12 @@ pub(crate) struct Mount {
     pub mount_point: String,
     pub fstype: String,
     pub super_options: Vec<String>,
+    /// `major:minor` of the backing device (field 3); `0:N` for virtual filesystems.
+    pub major_minor: String,
+    /// Mount source after the separator (`/dev/sda1`, `server:/export`, `none`).
+    pub source: String,
+    /// Per-mount options (field 6: `rw`, `ro`, `noatime`, ...).
+    pub options: Vec<String>,
 }
 
 pub(crate) fn parse_mountinfo(s: &str) -> Vec<Mount> {
@@ -107,9 +113,17 @@ pub(crate) fn parse_mountinfo(s: &str) -> Vec<Mount> {
             }
             let mut right = right.split(' ');
             let fstype = right.next()?.to_string();
-            let _source = right.next()?;
+            let source = unescape_mount(right.next()?);
             let super_options = right.next().unwrap_or("").split(',').map(str::to_string).collect();
-            Some(Mount { root: unescape_mount(left[3]), mount_point: unescape_mount(left[4]), fstype, super_options })
+            Some(Mount {
+                root: unescape_mount(left[3]),
+                mount_point: unescape_mount(left[4]),
+                fstype,
+                super_options,
+                major_minor: left[2].to_string(),
+                source,
+                options: left.get(5).map(|o| o.split(',').map(str::to_string).collect()).unwrap_or_default(),
+            })
         })
         .collect()
 }
@@ -223,23 +237,46 @@ pub(crate) fn parse_proc_stat_ticks(s: &str) -> Option<(u64, u64)> {
 }
 
 /// What the detector needs from `/proc/cpuinfo`.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct CpuInfoText {
     pub model_name: Option<String>,
     /// Raw `flags` (x86) or `Features` (ARM) of the first processor.
     pub flags: Vec<String>,
     /// Number of `processor` entries.
     pub processors: u32,
+    /// x86 `vendor_id` (`GenuineIntel`, `AuthenticAMD`, ...).
+    pub vendor_id: Option<String>,
+    /// ARM `CPU implementer` (`0x41` = Arm Ltd, ...).
+    pub implementer: Option<String>,
+    /// `cpu MHz` of the first processor: the *current* clock (under a hypervisor often
+    /// the nominal TSC frequency).
+    pub cpu_mhz: Option<f64>,
+    /// RISC-V `isa` string (`rv64imafdcv_zicsr...`).
+    pub isa: Option<String>,
+    /// Distinct `physical id` values (x86 sockets); 0 when the field is absent.
+    pub sockets: u32,
 }
 
 pub(crate) fn parse_cpuinfo(s: &str) -> CpuInfoText {
     let mut out = CpuInfoText::default();
     let (mut model, mut hardware, mut board, mut arm_part) = (None, None, None, (None, None));
+    let mut sockets = std::collections::BTreeSet::new();
     for line in s.lines() {
         let Some((key, value)) = line.split_once(':') else { continue };
         let (key, value) = (key.trim(), value.trim());
         match key {
             "processor" => out.processors += 1,
+            "vendor_id" if out.vendor_id.is_none() && !value.is_empty() => out.vendor_id = Some(value.to_string()),
+            "cpu MHz" if out.cpu_mhz.is_none() => {
+                out.cpu_mhz = value.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)
+            }
+            "isa" if out.isa.is_none() && !value.is_empty() => out.isa = Some(value.to_string()),
+            "physical id" => {
+                // Bounded by the number of lines; a socket id is a small integer.
+                if let Ok(id) = value.parse::<u32>() {
+                    sockets.insert(id);
+                }
+            }
             "model name" | "cpu model" | "uarch" if model.is_none() && !value.is_empty() => {
                 model = Some(value.to_string())
             }
@@ -253,11 +290,23 @@ pub(crate) fn parse_cpuinfo(s: &str) -> CpuInfoText {
             _ => {}
         }
     }
+    out.implementer = arm_part.0.clone();
+    out.sockets = sockets.len() as u32;
     out.model_name = model.or(hardware).or(board).or(match arm_part {
         (Some(i), Some(p)) => Some(format!("ARM implementer {i} part {p}")),
         _ => None,
     });
     out
+}
+
+/// RISC-V `isa` string → `rvv` when the vector extension is present: single-letter `v`
+/// in the base part (`rv64imafdcv`) or a `zve*`/`v` multi-letter extension.
+pub(crate) fn riscv_has_vector(isa: &str) -> bool {
+    let isa = isa.trim().to_ascii_lowercase();
+    let Some(rest) = isa.strip_prefix("rv64").or_else(|| isa.strip_prefix("rv32")) else { return false };
+    let mut parts = rest.split('_');
+    let base = parts.next().unwrap_or("");
+    base.contains('v') || parts.any(|p| p == "v" || p.starts_with("zve"))
 }
 
 /// SIMD features relevant to runtime variant selection, in Linux `/proc/cpuinfo` naming.
@@ -399,6 +448,8 @@ mod tests {
         assert_eq!(m[1].root, "/docker/abc");
         assert!(m[1].super_options.iter().any(|o| o == "memory"));
         assert_eq!(m[2].mount_point, "/mnt/with space");
+        assert_eq!((m[2].major_minor.as_str(), m[2].source.as_str()), ("0:27", "/dev/sda1"));
+        assert_eq!(m[1].options, vec!["ro", "nosuid"]);
     }
 
     #[test]

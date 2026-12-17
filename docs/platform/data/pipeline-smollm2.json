@@ -1,0 +1,2244 @@
+[
+  {
+    "name": "lossless",
+    "target": null,
+    "method": "uniform:lossless",
+    "embeddings": "Lossless",
+    "body_bits": 10.592602011598188,
+    "file_bytes": 180915953,
+    "file_bits": 10.759599583118636,
+    "predicted_kl": 0.0,
+    "predicted_kl_family": 0.0,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 24.31937415746304,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.0,
+      "mean_kl": 0.0,
+      "top1_agreement": 1.0,
+      "top1_accuracy": 0.3951810176125245,
+      "seconds": 46.004202856
+    },
+    "runtime": {
+      "native_tensors": 0,
+      "decoded_tensors": 211,
+      "runtime_weight_bytes": 269100288,
+      "formats": {
+        "bf16": 211,
+        "f32-vector": 61
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 464.6506761298972,
+      "prefill_tokens_per_cpu_second": 272.3404255319149,
+      "ttft_seconds": 0.275475764,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 49.37377116783948,
+      "decode_tokens_per_cpu_second": 29.90654205607477,
+      "weight_bytes": 269100288,
+      "load_seconds": 2.267158892,
+      "rss_bytes": 310214656,
+      "peak_rss_bytes": 310214656
+    },
+    "build_seconds": 1.988686232,
+    "mix": {
+      "lossless": 210
+    }
+  },
+  {
+    "name": "embeddings-int8-only",
+    "target": null,
+    "method": "uniform:lossless",
+    "embeddings": "Int8",
+    "body_bits": 10.592602011598188,
+    "file_bytes": 172506123,
+    "file_bits": 10.259442455670076,
+    "predicted_kl": 0.0,
+    "predicted_kl_family": 0.0,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 24.339064036455405,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.000809637569819,
+      "mean_kl": 0.0006538630188633171,
+      "top1_agreement": 0.9829990215264188,
+      "top1_accuracy": 0.3938356164383562,
+      "seconds": 38.910984839
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 465.8531989060064,
+      "prefill_tokens_per_cpu_second": 266.6666666666667,
+      "ttft_seconds": 0.274764669,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 52.38636835188091,
+      "decode_tokens_per_cpu_second": 31.683168316831683,
+      "weight_bytes": 241673472,
+      "load_seconds": 1.879783832,
+      "rss_bytes": 282447872,
+      "peak_rss_bytes": 282447872
+    },
+    "build_seconds": 1.028293308,
+    "mix": {
+      "lossless": 210
+    }
+  },
+  {
+    "name": "4:uniform:rtn-g128:rtn-b4-g128-asym",
+    "target": 4.0,
+    "method": "uniform:rtn-b4-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 4.17023609302662,
+    "file_bytes": 87274241,
+    "file_bits": 5.190453752193956,
+    "predicted_kl": 0.3241231921411236,
+    "predicted_kl_family": 0.3241231921411236,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 33.58582511500483,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.3810316374732097,
+      "mean_kl": 0.3177095160072335,
+      "top1_agreement": 0.6830968688845401,
+      "top1_accuracy": 0.35677592954990217,
+      "seconds": 46.257461586
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 364.05450402188507,
+      "prefill_tokens_per_cpu_second": 272.3404255319149,
+      "ttft_seconds": 0.351595705,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 42.10932903524113,
+      "decode_tokens_per_cpu_second": 37.20930232558139,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.779609452,
+      "rss_bytes": 284590080,
+      "peak_rss_bytes": 284590080
+    },
+    "build_seconds": 0.598818273,
+    "mix": {
+      "rtn-b4-g128-asym": 210
+    }
+  },
+  {
+    "name": "4:uniform:rtn-g64:rtn-b4-g64-asym",
+    "target": 4.0,
+    "method": "uniform:rtn-b4-g64-asym",
+    "embeddings": "Int8",
+    "body_bits": 4.313449435763889,
+    "file_bytes": 89174622,
+    "file_bits": 5.30347495500279,
+    "predicted_kl": 0.26681867742411886,
+    "predicted_kl_family": 0.26681867742411886,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 32.33568930189725,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.329626703899952,
+      "mean_kl": 0.2588557326565672,
+      "top1_agreement": 0.7040117416829745,
+      "top1_accuracy": 0.35604207436399216,
+      "seconds": 38.518826655
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 379.239646670243,
+      "prefill_tokens_per_cpu_second": 272.3404255319149,
+      "ttft_seconds": 0.337517454,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 54.86409479632269,
+      "decode_tokens_per_cpu_second": 35.16483516483517,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.6861596680000001,
+      "rss_bytes": 282791936,
+      "peak_rss_bytes": 282791936
+    },
+    "build_seconds": 0.69463434,
+    "mix": {
+      "rtn-b4-g64-asym": 210
+    }
+  },
+  {
+    "name": "4:uniform:gptq:gptq-b4-g128-asym",
+    "target": 4.0,
+    "method": "uniform:gptq-b4-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 4.170251916956018,
+    "file_bytes": 87274954,
+    "file_bits": 5.190496156384275,
+    "predicted_kl": 0.06518065029949666,
+    "predicted_kl_family": 0.12435308767843252,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 29.754349904452525,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.2234833722199887,
+      "mean_kl": 0.19097899403015067,
+      "top1_agreement": 0.7605185909980431,
+      "top1_accuracy": 0.36778375733855184,
+      "seconds": 51.495158464
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 231.9877274867351,
+      "prefill_tokens_per_cpu_second": 256.0,
+      "ttft_seconds": 0.551753325,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 33.88845481661321,
+      "decode_tokens_per_cpu_second": 38.0952380952381,
+      "weight_bytes": 241673472,
+      "load_seconds": 1.009817868,
+      "rss_bytes": 285450240,
+      "peak_rss_bytes": 285450240
+    },
+    "build_seconds": 0.636122939,
+    "mix": {
+      "gptq-b4-g128-asym": 210
+    }
+  },
+  {
+    "name": "4:uniform:hadamard-gptq:hgptq-b4-g128-asym",
+    "target": 4.0,
+    "method": "uniform:hgptq-b4-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 4.170966254340278,
+    "file_bytes": 87286559,
+    "file_bits": 5.191186339594166,
+    "predicted_kl": 0.05233685771383972,
+    "predicted_kl_family": 0.06969258238301525,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 26.60456013960733,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.0939656574773748,
+      "mean_kl": 0.09266048968538636,
+      "top1_agreement": 0.8293786692759295,
+      "top1_accuracy": 0.38319471624266144,
+      "seconds": 43.791829826
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 420.792039498276,
+      "prefill_tokens_per_cpu_second": 250.9803921568627,
+      "ttft_seconds": 0.304188264,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 50.61537644805827,
+      "decode_tokens_per_cpu_second": 30.47619047619048,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.71863135,
+      "rss_bytes": 283152384,
+      "peak_rss_bytes": 283152384
+    },
+    "build_seconds": 0.949435072,
+    "mix": {
+      "hgptq-b4-g128-asym": 210
+    }
+  },
+  {
+    "name": "4:uniform:vq:vq-d2-k8",
+    "target": 4.0,
+    "method": "uniform:vq-d2-k8",
+    "embeddings": "Int8",
+    "body_bits": 4.040644892939815,
+    "file_bytes": 85548589,
+    "file_bits": 5.0878241928216665,
+    "predicted_kl": 7.237224137837316,
+    "predicted_kl_family": 3.2383727024407354,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 39.482307787075534,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.6234919341030556,
+      "mean_kl": 0.4911983039369237,
+      "top1_agreement": 0.6238992172211351,
+      "top1_accuracy": 0.34637964774951074,
+      "seconds": 39.265126573
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 462.82342123274543,
+      "prefill_tokens_per_cpu_second": 272.3404255319149,
+      "ttft_seconds": 0.276563359,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 50.74050591262228,
+      "decode_tokens_per_cpu_second": 30.188679245283023,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.757677721,
+      "rss_bytes": 283062272,
+      "peak_rss_bytes": 283062272
+    },
+    "build_seconds": 0.654075272,
+    "mix": {
+      "vq-d2-k8": 210
+    }
+  },
+  {
+    "name": "4:uniform:dense-sparse:ds-b3-g128-s0.75",
+    "target": 4.0,
+    "method": "uniform:ds-b3-g128-s0.75",
+    "embeddings": "Int8",
+    "body_bits": 3.9117597415123457,
+    "file_bytes": 83878252,
+    "file_bits": 4.98848437789187,
+    "predicted_kl": 0.4613785904195856,
+    "predicted_kl_family": 0.4613785904195856,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 41.69565780359116,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.714503734085433,
+      "mean_kl": 0.5071291942071305,
+      "top1_agreement": 0.612646771037182,
+      "top1_accuracy": 0.3315802348336595,
+      "seconds": 36.478435233
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 478.5848407780577,
+      "prefill_tokens_per_cpu_second": 278.26086956521743,
+      "ttft_seconds": 0.267455191,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 52.50110963146031,
+      "decode_tokens_per_cpu_second": 31.37254901960784,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.593279982,
+      "rss_bytes": 286629888,
+      "peak_rss_bytes": 286629888
+    },
+    "build_seconds": 1.01957753,
+    "mix": {
+      "ds-b3-g128-s0.75": 210
+    }
+  },
+  {
+    "name": "4:uniform:native-q4:rtn-b4-g64-sym",
+    "target": 4.0,
+    "method": "uniform:rtn-b4-g64-sym",
+    "embeddings": "Int8",
+    "body_bits": 4.2509336118344905,
+    "file_bytes": 88340700,
+    "file_bits": 5.253879180529804,
+    "predicted_kl": 0.28892462712653955,
+    "predicted_kl_family": 0.28892462712653955,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 32.96446056037822,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.3554814505891473,
+      "mean_kl": 0.28763742908005874,
+      "top1_agreement": 0.701687866927593,
+      "top1_accuracy": 0.3604452054794521,
+      "seconds": 49.122300816
+    },
+    "runtime": {
+      "native_tensors": 211,
+      "decoded_tensors": 0,
+      "runtime_weight_bytes": 89056512,
+      "formats": {
+        "f32-vector": 61,
+        "q4g64": 210,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 298.8002402344594,
+      "prefill_tokens_per_cpu_second": 168.42105263157896,
+      "ttft_seconds": 0.428379843,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 69.08337198512015,
+      "decode_tokens_per_cpu_second": 41.55844155844156,
+      "weight_bytes": 89056512,
+      "load_seconds": 0.321474608,
+      "rss_bytes": 123203584,
+      "peak_rss_bytes": 123203584
+    },
+    "build_seconds": 0.667958928,
+    "mix": {
+      "rtn-b4-g64-sym": 210
+    }
+  },
+  {
+    "name": "4:alloc:rtn",
+    "target": 4.0,
+    "method": "allocate:4",
+    "embeddings": "Int8",
+    "body_bits": 3.999992916907793,
+    "file_bytes": 85014794,
+    "file_bits": 5.056077846718784,
+    "predicted_kl": 0.2186606853067727,
+    "predicted_kl_family": 0.2186606853067727,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 33.8825873089435,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.3932343443363544,
+      "mean_kl": 0.31552069037543173,
+      "top1_agreement": 0.700220156555773,
+      "top1_accuracy": 0.3627690802348337,
+      "seconds": 37.456542389
+    },
+    "runtime": {
+      "native_tensors": 18,
+      "decoded_tensors": 193,
+      "runtime_weight_bytes": 236109312,
+      "formats": {
+        "bf16": 193,
+        "f32-vector": 61,
+        "q4g64": 17,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 457.2159284127876,
+      "prefill_tokens_per_cpu_second": 266.66666666666663,
+      "ttft_seconds": 0.279955251,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 52.67737360623901,
+      "decode_tokens_per_cpu_second": 30.769230769230766,
+      "weight_bytes": 236109312,
+      "load_seconds": 0.506818481,
+      "rss_bytes": 276717568,
+      "peak_rss_bytes": 276717568
+    },
+    "build_seconds": 0.465992916,
+    "mix": {
+      "rtn-b2-g128-asym": 1,
+      "rtn-b2-g64-asym": 1,
+      "rtn-b3-g128-asym": 2,
+      "rtn-b3-g64-asym": 60,
+      "rtn-b4-g128-asym": 69,
+      "rtn-b4-g64-asym": 17,
+      "rtn-b4-g64-sym": 17,
+      "rtn-b5-g128-asym": 28,
+      "rtn-b6-g128-asym": 14,
+      "rtn-b8-g128-asym": 1
+    }
+  },
+  {
+    "name": "4:alloc:gptq",
+    "target": 4.0,
+    "method": "allocate:4",
+    "embeddings": "Int8",
+    "body_bits": 3.999934142312886,
+    "file_bytes": 85012053,
+    "file_bits": 5.055914831451372,
+    "predicted_kl": 0.07307723102719374,
+    "predicted_kl_family": 0.13182409936856876,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 29.876511793856405,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.2285066054912444,
+      "mean_kl": 0.20500321104753372,
+      "top1_agreement": 0.7452299412915852,
+      "top1_accuracy": 0.3741438356164384,
+      "seconds": 50.799440255
+    },
+    "runtime": {
+      "native_tensors": 59,
+      "decoded_tensors": 152,
+      "runtime_weight_bytes": 219734784,
+      "formats": {
+        "bf16": 152,
+        "f32-vector": 61,
+        "q4g64": 58,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 264.39231331236033,
+      "prefill_tokens_per_cpu_second": 246.15384615384613,
+      "ttft_seconds": 0.484129052,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 43.409013348776234,
+      "decode_tokens_per_cpu_second": 37.647058823529406,
+      "weight_bytes": 219734784,
+      "load_seconds": 0.53440298,
+      "rss_bytes": 260341760,
+      "peak_rss_bytes": 260341760
+    },
+    "build_seconds": 0.373496133,
+    "mix": {
+      "gptq-b2-g64-asym": 2,
+      "gptq-b3-g128-asym": 45,
+      "gptq-b4-g128-asym": 105,
+      "gptq-b4-g64-sym": 58
+    }
+  },
+  {
+    "name": "4:alloc:hadamard-gptq",
+    "target": 4.0,
+    "method": "allocate:4",
+    "embeddings": "Int8",
+    "body_bits": 3.999561225043403,
+    "file_bytes": 85010907,
+    "file_bits": 5.05584667548769,
+    "predicted_kl": 0.06188288835679612,
+    "predicted_kl_family": 0.08139872571504868,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 27.136326512940187,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.1158316138087252,
+      "mean_kl": 0.11070991590597289,
+      "top1_agreement": 0.8122553816046967,
+      "top1_accuracy": 0.38050391389432486,
+      "seconds": 44.75905992
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 468.3037514573256,
+      "prefill_tokens_per_cpu_second": 278.2608695652173,
+      "ttft_seconds": 0.273326873,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 50.07906757057943,
+      "decode_tokens_per_cpu_second": 29.357798165137613,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.635216046,
+      "rss_bytes": 283115520,
+      "peak_rss_bytes": 283115520
+    },
+    "build_seconds": 0.629444358,
+    "mix": {
+      "hgptq-b2-g64-asym": 3,
+      "hgptq-b3-g128-asym": 40,
+      "hgptq-b4-g128-asym": 167
+    }
+  },
+  {
+    "name": "4:jng-auto",
+    "target": 4.0,
+    "method": "allocate:4",
+    "embeddings": "Int8",
+    "body_bits": 3.999973777488426,
+    "file_bytes": 85016221,
+    "file_bits": 5.05616271457234,
+    "predicted_kl": 0.0594539974908656,
+    "predicted_kl_family": 0.08252839061761695,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 27.264058118719667,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.1210838709166773,
+      "mean_kl": 0.11440650067884546,
+      "top1_agreement": 0.8087084148727984,
+      "top1_accuracy": 0.3806262230919765,
+      "seconds": 37.864010777
+    },
+    "runtime": {
+      "native_tensors": 4,
+      "decoded_tensors": 207,
+      "runtime_weight_bytes": 238970880,
+      "formats": {
+        "bf16": 207,
+        "f32-vector": 61,
+        "q4g64": 3,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 456.00358430217346,
+      "prefill_tokens_per_cpu_second": 266.66666666666663,
+      "ttft_seconds": 0.280699548,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 49.173131285362466,
+      "decode_tokens_per_cpu_second": 29.090909090909093,
+      "weight_bytes": 238970880,
+      "load_seconds": 0.641425025,
+      "rss_bytes": 281489408,
+      "peak_rss_bytes": 281489408
+    },
+    "build_seconds": 0.338238851,
+    "mix": {
+      "gptq-b3-g128-asym": 1,
+      "gptq-b4-g128-asym": 2,
+      "gptq-b4-g64-sym": 3,
+      "hgptq-b2-g64-asym": 3,
+      "hgptq-b3-g128-asym": 49,
+      "hgptq-b4-g128-asym": 144,
+      "rtn-b6-g128-asym": 5,
+      "rtn-b8-g128-asym": 3
+    }
+  },
+  {
+    "name": "3:uniform:rtn-g64:rtn-b3-g64-asym",
+    "target": 3.0,
+    "method": "uniform:rtn-b3-g64-asym",
+    "embeddings": "Int8",
+    "body_bits": 3.297824435763889,
+    "file_bytes": 75698154,
+    "file_bits": 4.501990082772028,
+    "predicted_kl": 1.0505846512385275,
+    "predicted_kl_family": 1.0505846512385275,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 94.80201675921562,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 3.8982095569315103,
+      "mean_kl": 1.3426034190595342,
+      "top1_agreement": 0.4017857142857143,
+      "top1_accuracy": 0.2463307240704501,
+      "seconds": 37.356054675
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 459.38984443810904,
+      "prefill_tokens_per_cpu_second": 278.2608695652173,
+      "ttft_seconds": 0.278630452,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 51.57438140530548,
+      "decode_tokens_per_cpu_second": 29.62962962962964,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.517177641,
+      "rss_bytes": 282701824,
+      "peak_rss_bytes": 282701824
+    },
+    "build_seconds": 0.410106207,
+    "mix": {
+      "rtn-b3-g64-asym": 210
+    }
+  },
+  {
+    "name": "4.5:jng-auto-native",
+    "target": 4.5,
+    "method": "allocate:4.5",
+    "embeddings": "Int8",
+    "body_bits": 4.496780433183835,
+    "file_bytes": 91604016,
+    "file_bits": 5.4479581044220735,
+    "predicted_kl": 0.039335338360828725,
+    "predicted_kl_family": 0.06582161949018914,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 26.74451583716711,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.099720562873114,
+      "mean_kl": 0.08857869670874245,
+      "top1_agreement": 0.8373287671232876,
+      "top1_accuracy": 0.3835616438356164,
+      "seconds": 45.561075707
+    },
+    "runtime": {
+      "native_tensors": 211,
+      "decoded_tensors": 0,
+      "runtime_weight_bytes": 92115072,
+      "formats": {
+        "f32-vector": 61,
+        "q4g64": 179,
+        "q8g64": 32
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 301.90804136738325,
+      "prefill_tokens_per_cpu_second": 170.66666666666666,
+      "ttft_seconds": 0.423970158,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 69.79485125214428,
+      "decode_tokens_per_cpu_second": 42.10526315789474,
+      "weight_bytes": 92115072,
+      "load_seconds": 0.31648362399999996,
+      "rss_bytes": 126431232,
+      "peak_rss_bytes": 126431232
+    },
+    "build_seconds": 0.636612132,
+    "mix": {
+      "gptq-b4-g64-sym": 179,
+      "rtn-b8-g64-sym": 31
+    }
+  },
+  {
+    "name": "3:uniform:rtn-g128:rtn-b3-g128-asym",
+    "target": 3.0,
+    "method": "uniform:rtn-b3-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 3.1617725513599537,
+    "file_bytes": 73889986,
+    "file_bits": 4.394453056122927,
+    "predicted_kl": 1.2631072591941954,
+    "predicted_kl_family": 1.2631072591941954,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 184.4527192654686,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 7.584599754548554,
+      "mean_kl": 1.9577703416168228,
+      "top1_agreement": 0.30724070450097846,
+      "top1_accuracy": 0.19202544031311156,
+      "seconds": 36.72088629
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 473.6926847949548,
+      "prefill_tokens_per_cpu_second": 278.2608695652174,
+      "ttft_seconds": 0.270217388,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 52.91671492147413,
+      "decode_tokens_per_cpu_second": 31.37254901960784,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.520590941,
+      "rss_bytes": 286334976,
+      "peak_rss_bytes": 286334976
+    },
+    "build_seconds": 0.459019641,
+    "mix": {
+      "rtn-b3-g128-asym": 210
+    }
+  },
+  {
+    "name": "3:uniform:gptq:gptq-b3-g128-asym",
+    "target": 3.0,
+    "method": "uniform:gptq-b3-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 3.1617883752893516,
+    "file_bytes": 73890567,
+    "file_bits": 4.39448760988811,
+    "predicted_kl": 0.28690331853908396,
+    "predicted_kl_family": 0.5420191738906974,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 69.49035460430451,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 2.8574071912528876,
+      "mean_kl": 1.0282191817679038,
+      "top1_agreement": 0.4948630136986301,
+      "top1_accuracy": 0.2816780821917808,
+      "seconds": 36.771493918
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 483.0305226307989,
+      "prefill_tokens_per_cpu_second": 278.2608695652174,
+      "ttft_seconds": 0.264993606,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 53.20087450533494,
+      "decode_tokens_per_cpu_second": 32.00000000000001,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.494234635,
+      "rss_bytes": 286334976,
+      "peak_rss_bytes": 286334976
+    },
+    "build_seconds": 0.473405201,
+    "mix": {
+      "gptq-b3-g128-asym": 210
+    }
+  },
+  {
+    "name": "3:uniform:hadamard-gptq:hgptq-b3-g128-asym",
+    "target": 3.0,
+    "method": "uniform:hgptq-b3-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 3.162502712673611,
+    "file_bytes": 73901978,
+    "file_bits": 4.395166255351968,
+    "predicted_kl": 0.24078472260033237,
+    "predicted_kl_family": 0.32069366388780934,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 40.259453725793435,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.6554477703711288,
+      "mean_kl": 0.4818663804040542,
+      "top1_agreement": 0.6488502935420744,
+      "top1_accuracy": 0.3319471624266145,
+      "seconds": 37.226729687
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 469.41746499144136,
+      "prefill_tokens_per_cpu_second": 272.34042553191483,
+      "ttft_seconds": 0.272678393,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 54.10096891555457,
+      "decode_tokens_per_cpu_second": 32.0,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.694921391,
+      "rss_bytes": 283193344,
+      "peak_rss_bytes": 283193344
+    },
+    "build_seconds": 0.489247151,
+    "mix": {
+      "hgptq-b3-g128-asym": 210
+    }
+  },
+  {
+    "name": "3:uniform:vq:vq-d3-k9",
+    "target": 3.0,
+    "method": "uniform:vq-d3-k9",
+    "embeddings": "Int8",
+    "body_bits": 3.0730523003472223,
+    "file_bytes": 72707573,
+    "file_bits": 4.324131505088265,
+    "predicted_kl": 3.5140590491957604,
+    "predicted_kl_family": 2.9253161972491144,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 185.6961204012258,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 7.635727761696535,
+      "mean_kl": 1.9649115047385923,
+      "top1_agreement": 0.337940313111546,
+      "top1_accuracy": 0.20095401174168295,
+      "seconds": 36.66877768
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 459.55307350621416,
+      "prefill_tokens_per_cpu_second": 272.34042553191483,
+      "ttft_seconds": 0.278531485,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 55.15161583350565,
+      "decode_tokens_per_cpu_second": 32.32323232323233,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.644621459,
+      "rss_bytes": 286568448,
+      "peak_rss_bytes": 286568448
+    },
+    "build_seconds": 0.501927131,
+    "mix": {
+      "vq-d3-k9": 210
+    }
+  },
+  {
+    "name": "3:uniform:dense-sparse:ds-b2-g64-s0.5",
+    "target": 3.0,
+    "method": "uniform:ds-b2-g64-s0.5",
+    "embeddings": "Int8",
+    "body_bits": 2.782184742115162,
+    "file_bytes": 68887707,
+    "file_bits": 4.096952928850883,
+    "predicted_kl": 2.154324941691909,
+    "predicted_kl_family": 2.154324941691909,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 1880.4946431975488,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 77.3249603802189,
+      "mean_kl": 4.227911340735335,
+      "top1_agreement": 0.11411448140900196,
+      "top1_accuracy": 0.07081702544031311,
+      "seconds": 37.649306197
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 419.2862008823249,
+      "prefill_tokens_per_cpu_second": 241.50943396226413,
+      "ttft_seconds": 0.305280736,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 54.02182848206199,
+      "decode_tokens_per_cpu_second": 32.00000000000001,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.579145832,
+      "rss_bytes": 283082752,
+      "peak_rss_bytes": 283082752
+    },
+    "build_seconds": 0.47661312,
+    "mix": {
+      "ds-b2-g64-s0.5": 210
+    }
+  },
+  {
+    "name": "3:alloc:rtn",
+    "target": 3.0,
+    "method": "allocate:3",
+    "embeddings": "Int8",
+    "body_bits": 2.9999948760609567,
+    "file_bytes": 71744418,
+    "file_bits": 4.266849867042345,
+    "predicted_kl": 1.0035126115642443,
+    "predicted_kl_family": 1.0035126115642443,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 269.8642707038,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 11.096678267972,
+      "mean_kl": 2.315148513797294,
+      "top1_agreement": 0.26186399217221135,
+      "top1_accuracy": 0.16462818003913895,
+      "seconds": 36.787661229
+    },
+    "runtime": {
+      "native_tensors": 7,
+      "decoded_tensors": 204,
+      "runtime_weight_bytes": 237118464,
+      "formats": {
+        "bf16": 204,
+        "f32-vector": 61,
+        "q4g32": 1,
+        "q4g64": 5,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 398.18693294953255,
+      "prefill_tokens_per_cpu_second": 250.9803921568627,
+      "ttft_seconds": 0.321457058,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 53.10490250669263,
+      "decode_tokens_per_cpu_second": 31.683168316831683,
+      "weight_bytes": 237118464,
+      "load_seconds": 0.480792987,
+      "rss_bytes": 280670208,
+      "peak_rss_bytes": 280670208
+    },
+    "build_seconds": 0.38162492,
+    "mix": {
+      "rtn-b2-g128-asym": 5,
+      "rtn-b2-g64-asym": 50,
+      "rtn-b3-g128-asym": 82,
+      "rtn-b3-g64-asym": 37,
+      "rtn-b4-g128-asym": 15,
+      "rtn-b4-g32-sym": 1,
+      "rtn-b4-g64-asym": 11,
+      "rtn-b4-g64-sym": 5,
+      "rtn-b5-g128-asym": 3,
+      "rtn-b6-g128-asym": 1
+    }
+  },
+  {
+    "name": "3:alloc:gptq",
+    "target": 3.0,
+    "method": "allocate:3",
+    "embeddings": "Int8",
+    "body_bits": 2.9999717429832176,
+    "file_bytes": 71744681,
+    "file_bits": 4.2668655084197,
+    "predicted_kl": 0.29775382076208456,
+    "predicted_kl_family": 0.48619243690718505,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 71.03973250555153,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 2.9211168036473145,
+      "mean_kl": 1.02486156295928,
+      "top1_agreement": 0.4848336594911937,
+      "top1_accuracy": 0.27837573385518594,
+      "seconds": 36.728984063
+    },
+    "runtime": {
+      "native_tensors": 7,
+      "decoded_tensors": 204,
+      "runtime_weight_bytes": 238493952,
+      "formats": {
+        "bf16": 204,
+        "f32-vector": 61,
+        "q4g64": 6,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 403.0084048473322,
+      "prefill_tokens_per_cpu_second": 250.9803921568627,
+      "ttft_seconds": 0.317611242,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 53.12891566853359,
+      "decode_tokens_per_cpu_second": 31.37254901960784,
+      "weight_bytes": 238493952,
+      "load_seconds": 0.505686738,
+      "rss_bytes": 281640960,
+      "peak_rss_bytes": 281640960
+    },
+    "build_seconds": 0.31379834,
+    "mix": {
+      "gptq-b2-g64-asym": 63,
+      "gptq-b3-g128-asym": 111,
+      "gptq-b4-g128-asym": 30,
+      "gptq-b4-g64-sym": 6
+    }
+  },
+  {
+    "name": "3:alloc:hadamard-gptq",
+    "target": 3.0,
+    "method": "allocate:3",
+    "embeddings": "Int8",
+    "body_bits": 2.9998969937548225,
+    "file_bytes": 71745604,
+    "file_bits": 4.266920401922736,
+    "predicted_kl": 0.26394255581685444,
+    "predicted_kl_family": 0.3485047572698361,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 47.02254153112012,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.93354241875875,
+      "mean_kl": 0.6218837751333283,
+      "top1_agreement": 0.5949119373776908,
+      "top1_accuracy": 0.3148238747553816,
+      "seconds": 37.008030835
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 462.2868884531353,
+      "prefill_tokens_per_cpu_second": 266.66666666666674,
+      "ttft_seconds": 0.27688434,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 48.72133149308805,
+      "decode_tokens_per_cpu_second": 28.571428571428573,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.6845220830000001,
+      "rss_bytes": 283095040,
+      "peak_rss_bytes": 283095040
+    },
+    "build_seconds": 0.298198026,
+    "mix": {
+      "hgptq-b2-g64-asym": 59,
+      "hgptq-b3-g128-asym": 122,
+      "hgptq-b4-g128-asym": 29
+    }
+  },
+  {
+    "name": "3:jng-auto",
+    "target": 3.0,
+    "method": "allocate:3",
+    "embeddings": "Int8",
+    "body_bits": 2.9999803331163193,
+    "file_bytes": 71743978,
+    "file_bits": 4.266823698958558,
+    "predicted_kl": 0.2334999437059902,
+    "predicted_kl_family": 0.29931358347907366,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 38.9590508186435,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.6019758800695902,
+      "mean_kl": 0.4642039699532345,
+      "top1_agreement": 0.6405332681017613,
+      "top1_accuracy": 0.33378180039138944,
+      "seconds": 37.241448758
+    },
+    "runtime": {
+      "native_tensors": 2,
+      "decoded_tensors": 209,
+      "runtime_weight_bytes": 241514496,
+      "formats": {
+        "bf16": 209,
+        "f32-vector": 61,
+        "q4g64": 1,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 471.88027297403767,
+      "prefill_tokens_per_cpu_second": 272.34042553191483,
+      "ttft_seconds": 0.271255247,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 48.79578587882162,
+      "decode_tokens_per_cpu_second": 28.318584070796454,
+      "weight_bytes": 241514496,
+      "load_seconds": 0.6597819899999999,
+      "rss_bytes": 282316800,
+      "peak_rss_bytes": 282316800
+    },
+    "build_seconds": 0.624155696,
+    "mix": {
+      "gptq-b2-g64-asym": 1,
+      "gptq-b3-g128-asym": 2,
+      "gptq-b4-g128-asym": 1,
+      "gptq-b4-g64-sym": 1,
+      "hgptq-b2-g64-asym": 18,
+      "hgptq-b3-g128-asym": 80,
+      "hgptq-b4-g128-asym": 39,
+      "vq-d3-k9": 12,
+      "vq-d4-k10": 56
+    }
+  },
+  {
+    "name": "4:jng-auto-fs",
+    "target": 4.0,
+    "method": "allocate:4",
+    "embeddings": "Int8",
+    "body_bits": 3.999924572603202,
+    "file_bytes": 85013776,
+    "file_bits": 5.0560173032885665,
+    "predicted_kl": 0.06625566461244978,
+    "predicted_kl_family": 0.06625566461244978,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 27.084179240552903,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.1136873451260838,
+      "mean_kl": 0.09995346446507264,
+      "top1_agreement": 0.8250978473581213,
+      "top1_accuracy": 0.3806262230919765,
+      "seconds": 41.75939709
+    },
+    "runtime": {
+      "native_tensors": 3,
+      "decoded_tensors": 208,
+      "runtime_weight_bytes": 240242688,
+      "formats": {
+        "bf16": 208,
+        "f32-vector": 61,
+        "q4g64": 2,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 461.78952684659055,
+      "prefill_tokens_per_cpu_second": 272.3404255319149,
+      "ttft_seconds": 0.277182553,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 51.61742666071412,
+      "decode_tokens_per_cpu_second": 31.372549019607835,
+      "weight_bytes": 240242688,
+      "load_seconds": 1.7509244549999998,
+      "rss_bytes": 283525120,
+      "peak_rss_bytes": 283525120
+    },
+    "build_seconds": 0.745075945,
+    "mix": {
+      "gptq-b2-g64-asym": 1,
+      "gptq-b3-g128-asym": 3,
+      "gptq-b4-g128-asym": 15,
+      "gptq-b4-g64-sym": 2,
+      "hgptq-b2-g64-asym": 1,
+      "hgptq-b3-g128-asym": 38,
+      "hgptq-b4-g128-asym": 113,
+      "rtn-b6-g128-asym": 1,
+      "rtn-b8-g128-asym": 1,
+      "vq-d2-k8": 29,
+      "vq-d3-k9": 6
+    }
+  },
+  {
+    "name": "3:jng-auto-fs",
+    "target": 3.0,
+    "method": "allocate:3",
+    "embeddings": "Int8",
+    "body_bits": 2.9999760380497684,
+    "file_bytes": 71741236,
+    "file_bits": 4.266660624218228,
+    "predicted_kl": 0.2501292929397481,
+    "predicted_kl_family": 0.2501292929397481,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 36.51006359437818,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.5012748008227057,
+      "mean_kl": 0.3876088176974423,
+      "top1_agreement": 0.6711105675146771,
+      "top1_accuracy": 0.3449119373776908,
+      "seconds": 43.683397271
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 462.2281542785988,
+      "prefill_tokens_per_cpu_second": 272.3404255319149,
+      "ttft_seconds": 0.276919523,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 49.66832301004143,
+      "decode_tokens_per_cpu_second": 29.629629629629623,
+      "weight_bytes": 241673472,
+      "load_seconds": 1.799396917,
+      "rss_bytes": 284512256,
+      "peak_rss_bytes": 284512256
+    },
+    "build_seconds": 0.528981235,
+    "mix": {
+      "gptq-b2-g64-asym": 3,
+      "gptq-b3-g128-asym": 7,
+      "gptq-b4-g128-asym": 2,
+      "hgptq-b2-g64-asym": 13,
+      "hgptq-b3-g128-asym": 60,
+      "hgptq-b4-g128-asym": 9,
+      "vq-d2-k8": 15,
+      "vq-d3-k9": 51,
+      "vq-d4-k10": 50
+    }
+  },
+  {
+    "name": "2.5:uniform:rtn-g128:rtn-b2-g128-asym",
+    "target": 2.5,
+    "method": "uniform:rtn-b2-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 2.153309009693287,
+    "file_bytes": 60507190,
+    "file_bits": 3.5985391310388204,
+    "predicted_kl": 5.793077074518422,
+    "predicted_kl_family": 5.793077074518422,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 5089118.380639429,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 209261.8974356994,
+      "mean_kl": 12.065434353714943,
+      "top1_agreement": 0.003424657534246575,
+      "top1_accuracy": 0.0020792563600782778,
+      "seconds": 38.339747834
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 469.4380430536299,
+      "prefill_tokens_per_cpu_second": 278.2608695652174,
+      "ttft_seconds": 0.27266644,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 46.99391146148825,
+      "decode_tokens_per_cpu_second": 28.31858407079646,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.521616068,
+      "rss_bytes": 286093312,
+      "peak_rss_bytes": 286093312
+    },
+    "build_seconds": 0.686863788,
+    "mix": {
+      "rtn-b2-g128-asym": 210
+    }
+  },
+  {
+    "name": "2.5:uniform:rtn-g64:rtn-b2-g64-asym",
+    "target": 2.5,
+    "method": "uniform:rtn-b2-g64-asym",
+    "embeddings": "Int8",
+    "body_bits": 2.282199435763889,
+    "file_bytes": 62217453,
+    "file_bits": 3.700253461680647,
+    "predicted_kl": 4.818438096264783,
+    "predicted_kl_family": 4.818438096264783,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 1575347.7650767495,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 64777.47967018768,
+      "mean_kl": 10.840867533748275,
+      "top1_agreement": 0.0025684931506849314,
+      "top1_accuracy": 0.001834637964774951,
+      "seconds": 41.595950567
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 411.99127514489373,
+      "prefill_tokens_per_cpu_second": 266.6666666666667,
+      "ttft_seconds": 0.310686191,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 57.889856270196496,
+      "decode_tokens_per_cpu_second": 31.37254901960784,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.6606525799999999,
+      "rss_bytes": 286240768,
+      "peak_rss_bytes": 286240768
+    },
+    "build_seconds": 0.568218921,
+    "mix": {
+      "rtn-b2-g64-asym": 210
+    }
+  },
+  {
+    "name": "2.5:uniform:gptq:gptq-b2-g64-asym",
+    "target": 2.5,
+    "method": "uniform:gptq-b2-g64-asym",
+    "embeddings": "Int8",
+    "body_bits": 2.282215259693287,
+    "file_bytes": 62218243,
+    "file_bits": 3.700300445285629,
+    "predicted_kl": 1.2464969444995109,
+    "predicted_kl_family": 2.2976298357975864,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 103199.91086000291,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 4243.52658879313,
+      "mean_kl": 8.20042651057348,
+      "top1_agreement": 0.014921722113502936,
+      "top1_accuracy": 0.01113013698630137,
+      "seconds": 42.656998333
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 384.5392370649007,
+      "prefill_tokens_per_cpu_second": 266.6666666666667,
+      "ttft_seconds": 0.332865902,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 48.79678325261217,
+      "decode_tokens_per_cpu_second": 28.31858407079646,
+      "weight_bytes": 241673472,
+      "load_seconds": 1.14761488,
+      "rss_bytes": 286294016,
+      "peak_rss_bytes": 286294016
+    },
+    "build_seconds": 0.474115381,
+    "mix": {
+      "gptq-b2-g64-asym": 210
+    }
+  },
+  {
+    "name": "2.5:uniform:hadamard-gptq:hgptq-b2-g64-asym",
+    "target": 2.5,
+    "method": "uniform:hgptq-b2-g64-asym",
+    "embeddings": "Int8",
+    "body_bits": 2.2829295970775463,
+    "file_bytes": 62229779,
+    "file_bits": 3.700986524864199,
+    "predicted_kl": 1.1214050538667095,
+    "predicted_kl_family": 1.494989271264274,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 9712.685246288784,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 399.3805590308825,
+      "mean_kl": 5.877865409654552,
+      "top1_agreement": 0.05283757338551859,
+      "top1_accuracy": 0.03155577299412916,
+      "seconds": 41.109802418
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 350.36638510886365,
+      "prefill_tokens_per_cpu_second": 256.00000000000006,
+      "ttft_seconds": 0.365331851,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 48.149281840822155,
+      "decode_tokens_per_cpu_second": 31.067961165048537,
+      "weight_bytes": 241673472,
+      "load_seconds": 2.010577235,
+      "rss_bytes": 283041792,
+      "peak_rss_bytes": 283041792
+    },
+    "build_seconds": 0.521915955,
+    "mix": {
+      "hgptq-b2-g64-asym": 210
+    }
+  },
+  {
+    "name": "2.5:uniform:vq:vq-d4-k10",
+    "target": 2.5,
+    "method": "uniform:vq-d4-k10",
+    "embeddings": "Int8",
+    "body_bits": 2.654086642795139,
+    "file_bytes": 67146901,
+    "file_bits": 3.9934221168837905,
+    "predicted_kl": 4.388647573518261,
+    "predicted_kl_family": 2.000020139198064,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 141.30624332655876,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 5.810439134314451,
+      "mean_kl": 1.6889798224625585,
+      "top1_agreement": 0.43994618395303325,
+      "top1_accuracy": 0.23874755381604695,
+      "seconds": 41.633508278
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 389.0091872786021,
+      "prefill_tokens_per_cpu_second": 272.34042553191495,
+      "ttft_seconds": 0.329041072,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 60.28802097106752,
+      "decode_tokens_per_cpu_second": 33.68421052631578,
+      "weight_bytes": 241673472,
+      "load_seconds": 1.205246701,
+      "rss_bytes": 286285824,
+      "peak_rss_bytes": 286285824
+    },
+    "build_seconds": 0.572598969,
+    "mix": {
+      "vq-d4-k10": 210
+    }
+  },
+  {
+    "name": "2.5:uniform:dense-sparse:ds-b2-g128-s0.25",
+    "target": 2.5,
+    "method": "uniform:ds-b2-g128-s0.25",
+    "embeddings": "Int8",
+    "body_bits": 2.403294617452739,
+    "file_bytes": 63859515,
+    "file_bits": 3.7979116798625174,
+    "predicted_kl": 3.065099273403765,
+    "predicted_kl_family": 3.065099273403765,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 50640.399384581,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 2082.306849538752,
+      "mean_kl": 7.502766388928475,
+      "top1_agreement": 0.01577788649706458,
+      "top1_accuracy": 0.012475538160469668,
+      "seconds": 42.772563008
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 429.71527019196975,
+      "prefill_tokens_per_cpu_second": 278.26086956521743,
+      "ttft_seconds": 0.297871658,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 42.53609769104983,
+      "decode_tokens_per_cpu_second": 32.98969072164949,
+      "weight_bytes": 241673472,
+      "load_seconds": 1.112560463,
+      "rss_bytes": 284848128,
+      "peak_rss_bytes": 284848128
+    },
+    "build_seconds": 0.927357992,
+    "mix": {
+      "ds-b2-g128-s0.25": 210
+    }
+  },
+  {
+    "name": "2.5:alloc:rtn",
+    "target": 2.5,
+    "method": "allocate:2.5",
+    "embeddings": "Int8",
+    "body_bits": 2.499989601417824,
+    "file_bytes": 65109268,
+    "file_bits": 3.8722381371749983,
+    "predicted_kl": 2.061417401913282,
+    "predicted_kl_family": 2.061417401913282,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 9595.01639500625,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 394.5420771472348,
+      "mean_kl": 5.799417796488499,
+      "top1_agreement": 0.06225538160469667,
+      "top1_accuracy": 0.03705968688845401,
+      "seconds": 41.32057212
+    },
+    "runtime": {
+      "native_tensors": 3,
+      "decoded_tensors": 208,
+      "runtime_weight_bytes": 241355520,
+      "formats": {
+        "bf16": 208,
+        "f32-vector": 61,
+        "q4g64": 2,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 462.16489105262457,
+      "prefill_tokens_per_cpu_second": 272.3404255319149,
+      "ttft_seconds": 0.276957429,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 51.56766108691467,
+      "decode_tokens_per_cpu_second": 30.188679245283016,
+      "weight_bytes": 241355520,
+      "load_seconds": 1.102107613,
+      "rss_bytes": 284602368,
+      "peak_rss_bytes": 284602368
+    },
+    "build_seconds": 0.750793951,
+    "mix": {
+      "rtn-b2-g128-asym": 56,
+      "rtn-b2-g64-asym": 73,
+      "rtn-b3-g128-asym": 42,
+      "rtn-b3-g64-asym": 29,
+      "rtn-b4-g128-asym": 4,
+      "rtn-b4-g64-asym": 2,
+      "rtn-b4-g64-sym": 2,
+      "rtn-b5-g128-asym": 2
+    }
+  },
+  {
+    "name": "2.5:alloc:gptq",
+    "target": 2.5,
+    "method": "allocate:2.5",
+    "embeddings": "Int8",
+    "body_bits": 2.499948383849344,
+    "file_bytes": 65108534,
+    "file_bits": 3.872194484053407,
+    "predicted_kl": 0.686646503872984,
+    "predicted_kl_family": 1.1450708578895237,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 2173.0884217945095,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 89.35626417539369,
+      "mean_kl": 4.405658334547391,
+      "top1_agreement": 0.10738747553816048,
+      "top1_accuracy": 0.07326320939334638,
+      "seconds": 36.320033132
+    },
+    "runtime": {
+      "native_tensors": 2,
+      "decoded_tensors": 209,
+      "runtime_weight_bytes": 241514496,
+      "formats": {
+        "bf16": 209,
+        "f32-vector": 61,
+        "q4g64": 1,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 409.0898695145219,
+      "prefill_tokens_per_cpu_second": 256.00000000000006,
+      "ttft_seconds": 0.312889684,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 53.52767188020224,
+      "decode_tokens_per_cpu_second": 31.067961165048544,
+      "weight_bytes": 241514496,
+      "load_seconds": 0.489062544,
+      "rss_bytes": 286355456,
+      "peak_rss_bytes": 286355456
+    },
+    "build_seconds": 0.798754104,
+    "mix": {
+      "gptq-b2-g64-asym": 143,
+      "gptq-b3-g128-asym": 57,
+      "gptq-b4-g128-asym": 9,
+      "gptq-b4-g64-sym": 1
+    }
+  },
+  {
+    "name": "2.5:alloc:hadamard-gptq",
+    "target": 2.5,
+    "method": "allocate:2.5",
+    "embeddings": "Int8",
+    "body_bits": 2.4999376085069445,
+    "file_bytes": 65110422,
+    "file_bits": 3.8723067689220225,
+    "predicted_kl": 0.6265794831953581,
+    "predicted_kl_family": 0.8396594314246746,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 421.6344283604198,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 17.337388110007353,
+      "mean_kl": 2.752280055355724,
+      "top1_agreement": 0.24951076320939333,
+      "top1_accuracy": 0.1523972602739726,
+      "seconds": 36.366833861
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 475.9668514522442,
+      "prefill_tokens_per_cpu_second": 278.2608695652173,
+      "ttft_seconds": 0.268926291,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 54.05699879080069,
+      "decode_tokens_per_cpu_second": 32.323232323232325,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.63287974,
+      "rss_bytes": 283074560,
+      "peak_rss_bytes": 283074560
+    },
+    "build_seconds": 0.637381713,
+    "mix": {
+      "hgptq-b2-g64-asym": 144,
+      "hgptq-b3-g128-asym": 56,
+      "hgptq-b4-g128-asym": 10
+    }
+  },
+  {
+    "name": "2.5:jng-auto",
+    "target": 2.5,
+    "method": "allocate:2.5",
+    "embeddings": "Int8",
+    "body_bits": 2.4999991711275076,
+    "file_bytes": 65109878,
+    "file_bits": 3.8722744156547946,
+    "predicted_kl": 0.5577768703315497,
+    "predicted_kl_family": 0.7537155472888997,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 136.32583132050692,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 5.605647186388296,
+      "mean_kl": 1.653898773392438,
+      "top1_agreement": 0.3820939334637965,
+      "top1_accuracy": 0.21881115459882583,
+      "seconds": 36.868802136
+    },
+    "runtime": {
+      "native_tensors": 2,
+      "decoded_tensors": 209,
+      "runtime_weight_bytes": 241514496,
+      "formats": {
+        "bf16": 209,
+        "f32-vector": 61,
+        "q4g64": 1,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 470.6863093624379,
+      "prefill_tokens_per_cpu_second": 278.2608695652173,
+      "ttft_seconds": 0.271943325,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 53.41808209991636,
+      "decode_tokens_per_cpu_second": 31.68316831683169,
+      "weight_bytes": 241514496,
+      "load_seconds": 0.648019726,
+      "rss_bytes": 288022528,
+      "peak_rss_bytes": 288022528
+    },
+    "build_seconds": 0.35267541,
+    "mix": {
+      "gptq-b2-g64-asym": 11,
+      "gptq-b3-g128-asym": 1,
+      "gptq-b4-g64-sym": 1,
+      "hgptq-b2-g64-asym": 103,
+      "hgptq-b3-g128-asym": 39,
+      "hgptq-b4-g128-asym": 4,
+      "rtn-b2-g128-asym": 1,
+      "vq-d3-k9": 1,
+      "vq-d4-k10": 49
+    }
+  },
+  {
+    "name": "2.5:jng-auto-fs",
+    "target": 2.5,
+    "method": "allocate:2.5",
+    "embeddings": "Int8",
+    "body_bits": 2.499969105661651,
+    "file_bytes": 65108099,
+    "file_bits": 3.8721686133342086,
+    "predicted_kl": 0.5937175465406275,
+    "predicted_kl_family": 0.5937175465406275,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 116.87174635374068,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 4.805705344102185,
+      "mean_kl": 1.4961909136257598,
+      "top1_agreement": 0.3983610567514677,
+      "top1_accuracy": 0.2349559686888454,
+      "seconds": 39.054083125
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 210,
+      "runtime_weight_bytes": 241673472,
+      "formats": {
+        "bf16": 210,
+        "f32-vector": 61,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 386.8551632553723,
+      "prefill_tokens_per_cpu_second": 256.00000000000006,
+      "ttft_seconds": 0.330873185,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 51.22352618698008,
+      "decode_tokens_per_cpu_second": 32.98969072164948,
+      "weight_bytes": 241673472,
+      "load_seconds": 0.976377273,
+      "rss_bytes": 283320320,
+      "peak_rss_bytes": 283320320
+    },
+    "build_seconds": 0.322266719,
+    "mix": {
+      "ds-b2-g128-s0.25": 2,
+      "gptq-b2-g64-asym": 23,
+      "gptq-b3-g128-asym": 1,
+      "hgptq-b2-g64-asym": 88,
+      "hgptq-b3-g128-asym": 11,
+      "hgptq-b4-g128-asym": 1,
+      "rtn-b2-g128-asym": 1,
+      "vq-d3-k9": 25,
+      "vq-d4-k10": 58
+    }
+  },
+  {
+    "name": "6:alloc:rtn",
+    "target": 6.0,
+    "method": "allocate:6",
+    "embeddings": "Int8",
+    "body_bits": 5.999982593677662,
+    "file_bytes": 111556880,
+    "file_bits": 6.634613142943872,
+    "predicted_kl": 0.01316884947974194,
+    "predicted_kl_family": 0.01316884947974194,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 24.73060903592527,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.0169097640342044,
+      "mean_kl": 0.014697700378259885,
+      "top1_agreement": 0.9252690802348336,
+      "top1_accuracy": 0.3937133072407045,
+      "seconds": 39.406394021
+    },
+    "runtime": {
+      "native_tensors": 5,
+      "decoded_tensors": 206,
+      "runtime_weight_bytes": 241200000,
+      "formats": {
+        "bf16": 206,
+        "f32-vector": 61,
+        "q4g32": 1,
+        "q8g64": 4
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 447.7560591408096,
+      "prefill_tokens_per_cpu_second": 272.3404255319149,
+      "ttft_seconds": 0.285869945,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 57.94084893331241,
+      "decode_tokens_per_cpu_second": 32.653061224489804,
+      "weight_bytes": 241200000,
+      "load_seconds": 1.909580567,
+      "rss_bytes": 296566784,
+      "peak_rss_bytes": 296566784
+    },
+    "build_seconds": 0.923937322,
+    "mix": {
+      "rtn-b3-g64-asym": 1,
+      "rtn-b4-g32-sym": 1,
+      "rtn-b5-g128-asym": 53,
+      "rtn-b6-g128-asym": 119,
+      "rtn-b8-g128-asym": 33,
+      "rtn-b8-g64-sym": 3
+    }
+  },
+  {
+    "name": "6:jng-auto",
+    "target": 6.0,
+    "method": "allocate:6",
+    "embeddings": "Int8",
+    "body_bits": 5.9999893753616895,
+    "file_bytes": 111556299,
+    "file_bits": 6.634578589178688,
+    "predicted_kl": 0.00930617387418111,
+    "predicted_kl_family": 0.010538680460542503,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 24.63016039811592,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.012779368360411,
+      "mean_kl": 0.013107782121215078,
+      "top1_agreement": 0.931751467710372,
+      "top1_accuracy": 0.3933463796477495,
+      "seconds": 40.577215701
+    },
+    "runtime": {
+      "native_tensors": 24,
+      "decoded_tensors": 187,
+      "runtime_weight_bytes": 233199360,
+      "formats": {
+        "bf16": 187,
+        "f32-vector": 61,
+        "q4g64": 9,
+        "q8g64": 15
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 418.81957515446186,
+      "prefill_tokens_per_cpu_second": 266.6666666666667,
+      "ttft_seconds": 0.305620863,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 52.28914499099003,
+      "decode_tokens_per_cpu_second": 33.68421052631579,
+      "weight_bytes": 233199360,
+      "load_seconds": 0.7262730119999999,
+      "rss_bytes": 270376960,
+      "peak_rss_bytes": 270376960
+    },
+    "build_seconds": 0.827021973,
+    "mix": {
+      "gptq-b4-g64-sym": 9,
+      "hgptq-b2-g64-asym": 1,
+      "hgptq-b3-g128-asym": 1,
+      "hgptq-b4-g128-asym": 53,
+      "lossless": 1,
+      "rtn-b6-g128-asym": 91,
+      "rtn-b8-g128-asym": 40,
+      "rtn-b8-g64-sym": 14
+    }
+  },
+  {
+    "name": "6:jng-auto-fs",
+    "target": 6.0,
+    "method": "allocate:6",
+    "embeddings": "Int8",
+    "body_bits": 5.999962173273534,
+    "file_bytes": 111555867,
+    "file_bits": 6.634552896878243,
+    "predicted_kl": 0.009903984854111285,
+    "predicted_kl_family": 0.009903984854111285,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 24.66204950715822,
+      "ppl_ref": 24.31937415746304,
+      "ppl_ratio": 1.014090631916612,
+      "mean_kl": 0.0116684804682133,
+      "top1_agreement": 0.9335861056751468,
+      "top1_accuracy": 0.3943248532289628,
+      "seconds": 40.888231153
+    },
+    "runtime": {
+      "native_tensors": 16,
+      "decoded_tensors": 195,
+      "runtime_weight_bytes": 235573632,
+      "formats": {
+        "bf16": 195,
+        "f32-vector": 61,
+        "q4g64": 10,
+        "q8g64": 6
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 402.9761717009939,
+      "prefill_tokens_per_cpu_second": 261.2244897959184,
+      "ttft_seconds": 0.317636647,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 47.0661943030846,
+      "decode_tokens_per_cpu_second": 30.769230769230777,
+      "weight_bytes": 235573632,
+      "load_seconds": 0.710075431,
+      "rss_bytes": 281157632,
+      "peak_rss_bytes": 281157632
+    },
+    "build_seconds": 0.487179517,
+    "mix": {
+      "gptq-b2-g64-asym": 1,
+      "gptq-b4-g64-sym": 10,
+      "hgptq-b2-g64-asym": 1,
+      "hgptq-b4-g128-asym": 39,
+      "lossless": 1,
+      "rtn-b6-g128-asym": 111,
+      "rtn-b8-g128-asym": 42,
+      "rtn-b8-g64-sym": 5
+    }
+  },
+  {
+    "name": "4:auto-weight-space",
+    "target": 4.0,
+    "method": "allocate:4",
+    "embeddings": "Int8",
+    "body_bits": 3.9998152367862656,
+    "file_bytes": 85010809,
+    "file_bits": 5.055840847141756,
+    "predicted_kl": 7.278365933528143,
+    "predicted_kl_family": 3.2789920371733468,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 42.10992808777368,
+      "ppl_ref": 24.319374157463038,
+      "ppl_ratio": 1.7315383124220385,
+      "mean_kl": 0.5283761005730495,
+      "top1_agreement": 0.6150929549902152,
+      "top1_accuracy": 0.33610567514677103,
+      "seconds": 64.532912802
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 1.094574229,
+    "mix": {
+      "rtn-b4-g128-asym": 1,
+      "rtn-b4-g64-asym": 19,
+      "rtn-b5-g128-asym": 64,
+      "vq-d2-k8": 109,
+      "vq-d3-k9": 17
+    }
+  },
+  {
+    "name": "3:alloc-eq:rtn-g128",
+    "target": 3.0,
+    "method": "allocate:3.1617725513599537",
+    "embeddings": "Int8",
+    "body_bits": 3.16174173237365,
+    "file_bytes": 73890810,
+    "file_bits": 4.394502061807111,
+    "predicted_kl": 0.7715887934766109,
+    "predicted_kl_family": 0.7715887934766109,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 105.35904751308249,
+      "ppl_ref": 24.319374157463038,
+      "ppl_ratio": 4.332309163504946,
+      "mean_kl": 1.446676631346298,
+      "top1_agreement": 0.3861301369863014,
+      "top1_accuracy": 0.23153131115459882,
+      "seconds": 58.740737585
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 3.18224646,
+    "mix": {
+      "rtn-b2-g128-asym": 4,
+      "rtn-b2-g64-asym": 29,
+      "rtn-b3-g128-asym": 95,
+      "rtn-b3-g64-asym": 38,
+      "rtn-b4-g128-asym": 17,
+      "rtn-b4-g32-sym": 1,
+      "rtn-b4-g64-asym": 10,
+      "rtn-b4-g64-sym": 9,
+      "rtn-b5-g128-asym": 6,
+      "rtn-b6-g128-asym": 1
+    }
+  },
+  {
+    "name": "3:alloc-eq:gptq",
+    "target": 3.0,
+    "method": "allocate:3.1617883752893516",
+    "embeddings": "Int8",
+    "body_bits": 3.161777599946952,
+    "file_bytes": 73891428,
+    "file_bits": 4.3945388160702485,
+    "predicted_kl": 0.22387697977700777,
+    "predicted_kl_family": 0.37805012797229864,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 50.3013087016145,
+      "ppl_ref": 24.319374157463038,
+      "ppl_ratio": 2.068363617251155,
+      "mean_kl": 0.685017592647869,
+      "top1_agreement": 0.5876956947162426,
+      "top1_accuracy": 0.312866927592955,
+      "seconds": 58.177325344
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 0.960044249,
+    "mix": {
+      "gptq-b2-g64-asym": 33,
+      "gptq-b3-g128-asym": 132,
+      "gptq-b4-g128-asym": 38,
+      "gptq-b4-g64-sym": 7
+    }
+  },
+  {
+    "name": "3:alloc-eq:hadamard-gptq",
+    "target": 3.0,
+    "method": "allocate:3.162502712673611",
+    "embeddings": "Int8",
+    "body_bits": 3.1623630099826388,
+    "file_bytes": 73901252,
+    "file_bits": 4.395123078013719,
+    "predicted_kl": 0.19556670753346855,
+    "predicted_kl_family": 0.26320420078151524,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 37.316115030809094,
+      "ppl_ref": 24.319374157463038,
+      "ppl_ratio": 1.534419216102963,
+      "mean_kl": 0.41003252921483396,
+      "top1_agreement": 0.6679305283757339,
+      "top1_accuracy": 0.34001956947162426,
+      "seconds": 50.355148251
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 8.184741589,
+    "mix": {
+      "hgptq-b2-g64-asym": 30,
+      "hgptq-b3-g128-asym": 138,
+      "hgptq-b4-g128-asym": 42
+    }
+  },
+  {
+    "name": "3:auto-weight-space",
+    "target": 3.0,
+    "method": "allocate:3",
+    "embeddings": "Int8",
+    "body_bits": 2.9999794288917823,
+    "file_bytes": 71738574,
+    "file_bits": 4.266502307311315,
+    "predicted_kl": 4.536892143490675,
+    "predicted_kl_family": 2.0138047272079156,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 320.7269322283372,
+      "ppl_ref": 24.319374157463038,
+      "ppl_ratio": 13.188124420953232,
+      "mean_kl": 2.488250772424364,
+      "top1_agreement": 0.3699853228962818,
+      "top1_accuracy": 0.20034246575342465,
+      "seconds": 53.384091112
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 1.087822201,
+    "mix": {
+      "hgptq-b4-g128-asym": 1,
+      "rtn-b3-g64-asym": 1,
+      "rtn-b4-g128-asym": 2,
+      "rtn-b4-g64-asym": 5,
+      "rtn-b5-g128-asym": 6,
+      "vq-d2-k8": 99,
+      "vq-d3-k9": 18,
+      "vq-d4-k10": 78
+    }
+  }
+]

@@ -29,6 +29,9 @@ nano-knowledge.workspace = true
 nano-bench.workspace = true
 # `optimize ...` (Phase 9): recommendations, autotune, apply.
 nano-optimize.workspace = true
+# Platform commands (license operations without a daemon, merge recipes).
+nano-license.workspace = true
+nano-fusion.workspace = true
 tokio.workspace = true
 futures-util.workspace = true
 clap.workspace = true
@@ -40,6 +43,10 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+# Tiny safetensors fixtures for the platform command tests.
+nano-tensor.workspace = true
+# Tiny random-weight chat models the Jafari runtime runs (`testing::tiny_runtime_model`).
+nano-infer = { workspace = true, features = ["test-util"] }
 tempfile.workspace = true
 
 [lints]

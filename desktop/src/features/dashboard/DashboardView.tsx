@@ -23,11 +23,13 @@ import { ErrorState, LoadingBlock, QueryView } from '../../components/states';
 import { useUi } from '../../app/ui-store';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
-import { bytes, duration, mib, ms, num, percent, plural } from '../../lib/format';
+import { bytes, duration, mib, ms, num, percent } from '../../lib/format';
+import { translator, useT } from '../../shared/lib/i18n';
 import { KeyValueList } from '../../shared/ui/key-value-list';
 import { MetricTile } from '../../shared/ui/metric-tile';
 import { SectionPanel } from '../../shared/ui/section-panel';
 import { Skeleton } from '../../shared/ui/skeleton';
+import { dashboardMessages } from './messages';
 
 const POLL = 5_000;
 
@@ -43,6 +45,7 @@ export function DashboardView() {
   const ready = useConnection((s) => s.ready);
   const health = useConnection((s) => s.health);
   const go = useUi((s) => s.go);
+  const t = useT(dashboardMessages);
   const system = useApi((c, signal) => c.system({ signal }), [], { intervalMs: POLL });
   const hardware = useApi((c, signal) => c.hardware({ signal }), [], { intervalMs: 15_000 });
   const metrics = useApi(
@@ -103,14 +106,14 @@ export function DashboardView() {
   const muted = (v: string | null) => (v === null ? 'text-muted-foreground' : undefined);
 
   const cpuValue =
-    cores === null ? null : usable ? percent(cores / usable) : `${num(cores, 2)} ядра`;
+    cores === null ? null : usable ? percent(cores / usable) : t('cores', { value: num(cores, 2) });
   const rssValue = rss === null ? null : bytes(rss);
   const requests = metrics.data ? num(metrics.data.requests ?? 0) : null;
   const hostRam = hw ? bytes(hw.snapshot.ram_available_bytes) : null;
   const gpuValue = !hw
     ? null
     : gpu.length === 0
-      ? 'нет'
+      ? t('none')
       : vramTotal
         ? bytes(vramFree)
         : (gpu[0]?.name ?? null);
@@ -127,19 +130,19 @@ export function DashboardView() {
       <div
         className="grid grid-cols-2 gap-4 xl:grid-cols-3 2xl:grid-cols-4"
         role={tilesLoading ? 'status' : undefined}
-        aria-label={tilesLoading ? 'Загрузка' : undefined}
+        aria-label={tilesLoading ? t('loading') : undefined}
       >
         <MetricTile
           index={0}
           icon={Gauge}
-          label="Движок"
+          label={t('engine')}
           loading={!sys}
           value={
             ready?.status === 'ready'
-              ? 'Готов'
+              ? t('engine.ready')
               : ready?.status === 'shutting_down'
-                ? 'Останавливается'
-                : 'Не готов'
+                ? t('engine.stopping')
+                : t('engine.notReady')
           }
           valueTone={ready?.ready ? 'text-success' : 'text-destructive'}
           hint={
@@ -150,30 +153,33 @@ export function DashboardView() {
         <MetricTile
           index={1}
           icon={Layers}
-          label="Загруженная модель"
+          label={t('loadedModel')}
           loading={!sys}
-          value={sys?.models_loaded[0] ?? 'нет'}
+          value={sys?.models_loaded[0] ?? t('none')}
           hint={
             sys &&
             (sys.models_loaded.length > 1
-              ? `и ещё ${sys.models_loaded.length - 1} · лимит ${sys.limits.max_loaded_models}`
+              ? t('loadedModel.more', {
+                  count: sys.models_loaded.length - 1,
+                  limit: sys.limits.max_loaded_models,
+                })
               : sys.models_loaded.length === 0
-                ? 'загружается по запросу или вручную'
-                : `лимит ${sys.limits.max_loaded_models}`)
+                ? t('loadedModel.none')
+                : t('loadedModel.limit', { limit: sys.limits.max_loaded_models }))
           }
           onSelect={() => go('models')}
         />
         <MetricTile
           index={2}
           icon={Server}
-          label="Рантайм"
+          label={t('runtime')}
           loading={!sys}
-          value={sys?.runtime ?? 'нет'}
+          value={sys?.runtime ?? t('none')}
           hint={
             sys &&
             (sys.runtime
-              ? (sys.local_backend ?? 'локальный backend')
-              : (sys.runtime_note ?? 'локальный инференс недоступен'))
+              ? (sys.local_backend ?? t('runtime.localBackend'))
+              : (sys.runtime_note ?? t('runtime.unavailable')))
           }
           onSelect={() => go('runtimes')}
         />
@@ -185,7 +191,10 @@ export function DashboardView() {
           value={sys ? `${sys.api.bind}:${sys.api.port}` : null}
           hint={
             sys &&
-            `${sys.api.auth_required ? 'с ключом' : 'без авторизации'} · чат ${chat ? 'доступен' : 'не подключён'}`
+            t('api.hint', {
+              auth: sys.api.auth_required ? t('api.withKey') : t('api.noAuth'),
+              chat: chat ? t('api.chatOn') : t('api.chatOff'),
+            })
           }
           onSelect={() => go('api')}
         />
@@ -193,40 +202,43 @@ export function DashboardView() {
         <MetricTile
           index={4}
           icon={Cpu}
-          label="CPU демона"
+          label={t('cpu')}
           loading={!sys}
           value={cpuValue}
           valueTone={muted(cpuValue)}
           hint={
             cores === null
-              ? 'нужен второй замер через 5 с'
-              : `${num(cores, 2)} из ${num(usable, 1)} ядер за 5 с`
+              ? t('cpu.secondSample')
+              : t('cpu.hint', { cores: num(cores, 2), usable: num(usable, 1) })
           }
         />
         <MetricTile
           index={5}
           icon={MemoryStick}
-          label="RAM демона"
+          label={t('ram')}
           loading={!sys}
           value={rssValue}
           valueTone={muted(rssValue)}
           hint={
             sys &&
             (rss === null
-              ? 'RSS не измеряется на этой ОС'
-              : `RSS · бюджет ${mib(sys.limits.ram_budget_mb)}${
-                  ramBudget ? ` (${percent(rss / ramBudget)})` : ''
-                }`)
+              ? t('ram.unmeasured')
+              : t('ram.hint', {
+                  budget: mib(sys.limits.ram_budget_mb),
+                  share: ramBudget ? ` (${percent(rss / ramBudget)})` : '',
+                }))
           }
         />
         <MetricTile
           index={6}
           icon={HardDrive}
-          label="Память хоста"
+          label={t('hostRam')}
           loading={hwLoading}
           value={hostRam}
           valueTone={muted(hostRam)}
-          hint={hw ? `доступно из ${bytes(hw.effective_ram_bytes)}` : 'ошибка запроса оборудования'}
+          hint={
+            hw ? t('hostRam.hint', { total: bytes(hw.effective_ram_bytes) }) : t('hardwareError')
+          }
           onSelect={() => go('hardware')}
         />
         <MetricTile
@@ -238,12 +250,12 @@ export function DashboardView() {
           valueTone={muted(gpuValue)}
           hint={
             !hw
-              ? 'ошибка запроса оборудования'
+              ? t('hardwareError')
               : gpu.length === 0
-                ? 'GPU не обнаружен; инференс на CPU'
+                ? t('gpu.none')
                 : vramTotal
-                  ? `свободно из ${bytes(vramTotal)} · ${gpu.length} ${plural(gpu.length, 'устройство', 'устройства', 'устройств')}`
-                  : 'объём VRAM не определён'
+                  ? t('gpu.free', { total: bytes(vramTotal), count: gpu.length })
+                  : t('gpu.unknown')
           }
           onSelect={() => go('hardware')}
         />
@@ -251,51 +263,51 @@ export function DashboardView() {
         <MetricTile
           index={8}
           icon={Activity}
-          label="Запросы инференса"
+          label={t('requests')}
           loading={metricsLoading}
           value={requests}
           valueTone={muted(requests)}
           hint={
             metrics.data
-              ? `успешных ${num(metrics.data.succeeded ?? 0)} · с запуска демона`
-              : 'нет доступа к /metrics'
+              ? t('requests.hint', { count: num(metrics.data.succeeded ?? 0) })
+              : t('requests.noMetrics')
           }
         />
         <MetricTile
           index={9}
           icon={Clock}
-          label="Средняя задержка"
+          label={t('latency')}
           loading={metricsLoading || engineLoading}
           value={latency}
           valueTone={muted(latency)}
           hint={
             engine?.latency.avg_ms != null
-              ? `движок · p95 ${ms(engine.latency.p95_ms)} · ${engine.latency.n} запросов`
+              ? t('latency.engine', { p95: ms(engine.latency.p95_ms), count: engine.latency.n })
               : metrics.data?.avgLatencyMs != null
-                ? 'HTTP-обработчик, до начала ответа'
-                : 'запросов инференса ещё не было'
+                ? t('latency.http')
+                : t('latency.none')
           }
           onSelect={toRouter}
         />
         <MetricTile
           index={10}
           icon={Zap}
-          label="Токенов в секунду"
+          label={t('tps')}
           loading={engineLoading}
           value={tps}
           valueTone={muted(tps)}
           hint={
             !chat ? (
-              'движок не подключён к API'
+              t('tps.noEngine')
             ) : engine ? (
               engine.decode_tokens_per_s_avg == null ? (
-                'нейросетевых ответов ещё не было'
+                t('tps.none')
               ) : (
-                `декодирование · ${num(engine.completion_tokens)} токенов всего`
+                t('tps.decode', { count: num(engine.completion_tokens) })
               )
             ) : (
               <>
-                нет в API: <code className="font-mono">GET /api/v1/stats</code>
+                {t('tps.noApi')} <code className="font-mono">GET /api/v1/stats</code>
               </>
             )
           }
@@ -304,34 +316,40 @@ export function DashboardView() {
         <MetricTile
           index={11}
           icon={ListOrdered}
-          label="Очередь"
+          label={t('queue')}
           loading={!sys}
           value={sys ? `${sys.inference_queue_depth} / ${sys.limits.queue_capacity}` : null}
           hint={
             sys &&
-            `в работе ${sys.requests_in_flight} · задач ${sys.jobs.running} + ${sys.jobs.queued}`
+            t('queue.hint', {
+              inFlight: sys.requests_in_flight,
+              running: sys.jobs.running,
+              queued: sys.jobs.queued,
+            })
           }
         />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <SectionPanel
-          title="Готовность"
-          subtitle="Что демон может обслужить сейчас и почему (GET /ready)"
-        >
+        <SectionPanel title={t('readiness')} subtitle={t('readiness.subtitle')}>
           {ready && sys ? (
             <div className="flex flex-col gap-3">
               <KeyValueList
                 items={[
-                  ['Чат и completions', ready.capabilities.chat ? 'да' : 'нет'],
+                  [t('readiness.chat'), ready.capabilities.chat ? t('yes') : t('no')],
                   [
                     'Nano Router (model: auto)',
-                    ready.capabilities.router ? 'да' : 'нет: закреплённая модель',
+                    ready.capabilities.router ? t('yes') : t('readiness.routerNo'),
                   ],
-                  ['Локальный инференс', ready.capabilities.local_inference ? 'да' : 'нет'],
-                  ['Эмбеддинги', ready.capabilities.embeddings ? 'да' : 'нет'],
-                  ['Авторизация', ready.capabilities.auth_required ? 'требуется' : 'не требуется'],
-                  ['Профиль', `${sys.hardware_profile} · ${sys.resource_profile}`],
+                  [t('readiness.local'), ready.capabilities.local_inference ? t('yes') : t('no')],
+                  [t('readiness.embeddings'), ready.capabilities.embeddings ? t('yes') : t('no')],
+                  [
+                    t('readiness.auth'),
+                    ready.capabilities.auth_required
+                      ? t('readiness.authRequired')
+                      : t('readiness.authNotRequired'),
+                  ],
+                  [t('readiness.profile'), `${sys.hardware_profile} · ${sys.resource_profile}`],
                 ]}
               />
               {ready.notes.length > 0 && (
@@ -347,8 +365,8 @@ export function DashboardView() {
           )}
         </SectionPanel>
         <SectionPanel
-          title="Последние задачи"
-          subtitle="Долгие операции демона: загрузка моделей, индексация, бенчмарки"
+          title={t('jobs')}
+          subtitle={t('jobs.subtitle')}
           bodyClassName="flex flex-1 flex-col"
           className="flex flex-col"
         >
@@ -357,9 +375,8 @@ export function DashboardView() {
             isEmpty={(jobs) => jobs.length === 0}
             empty={{
               icon: <ListOrdered className="size-6" aria-hidden />,
-              title: 'Задач не было',
-              description:
-                'С запуска демона не было долгих операций. Загрузка модели, индексация или бенчмарк появятся здесь с прогрессом.',
+              title: t('jobs.empty'),
+              description: t('jobs.emptyDesc'),
             }}
             skeleton={
               <div className="flex flex-col gap-2">
@@ -385,7 +402,8 @@ export function DashboardView() {
 
 /** `System.engine`: which engine serves chat, if any. */
 export function engineLabel(engine: string | null): string {
-  if (engine === 'nano-engine') return 'Nano Router';
-  if (engine === 'pinned-model') return 'без роутера';
-  return engine ?? 'без движка';
+  const t = translator(dashboardMessages);
+  if (engine === 'nano-engine') return t('engine.router');
+  if (engine === 'pinned-model') return t('engine.pinned');
+  return engine ?? t('engine.none');
 }

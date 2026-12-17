@@ -9,6 +9,8 @@
 //!   [`runtime::discover`].
 //! - **Backend** — Nano's adapter to a runtime, implementing
 //!   [`nano_core::InferenceBackend`]: [`llama::LlamaServerBackend`] (child llama-server),
+//!   [`neural::NeuralRuntimeBackend`] (in-process Jafari Neural Runtime for safetensors
+//!   and `.jng` models),
 //!   [`openai::OpenAiCompatBackend`] (external OpenAI-compatible server), and
 //!   `mock::MockBackend` (feature `test-util`).
 //! - **Provider** — a remote endpoint reached through `OpenAiCompatBackend`
@@ -21,10 +23,12 @@
 pub mod device;
 pub mod footprint;
 pub mod gguf;
+pub mod library;
 pub mod license;
 pub mod lifecycle;
 pub mod llama;
 pub mod manager;
+pub mod neural;
 pub mod openai;
 pub mod proc_stats;
 pub mod registry;
@@ -43,11 +47,13 @@ pub mod mock;
 pub mod testing;
 
 pub use footprint::{EstimatorParams, MeasuredFootprint};
+pub use library::{ModelExtra, ModelFile, ModelSet};
 pub use llama::{CancelPolicy, LlamaServerBackend, LlamaServerConfig};
 pub use manager::{
     Admission, AdmissionRequest, BackendEntry, BudgetAdmission, FixedSnapshot, LoadedInfo, ManagerConfig, ModelLease,
     ModelManager, ModelStatus, ProcessIntrospect, SnapshotSource,
 };
+pub use neural::NeuralRuntimeBackend;
 pub use openai::{OpenAiCompatBackend, OpenAiCompatConfig};
 pub use registry::{ImportMode, ImportOptions, InstallMode, ModelRecord, ModelRegistry, VerifyPolicy};
 pub use runtime::RuntimeInfo;

@@ -22,6 +22,32 @@ pub enum ModelFormat {
     Onnx,
     /// No local weights: the model lives behind a provider endpoint.
     Remote,
+    /// Hugging Face directory: `config.json` + `*.safetensors` shards (+ tokenizer files).
+    /// Stored, inspected, merged and converted; runs on Jafari Neural Runtime (wave C),
+    /// not on llama-server.
+    Safetensors,
+    /// A `.jng` set (Jafari Neural Genome container, TD-048); `path` is its first volume.
+    Jng,
+}
+
+impl ModelFormat {
+    /// Formats that llama-server cannot execute: they run on the Jafari Neural Runtime
+    /// (`nano-runtime`, backend `jafari-runtime`) when their architecture is supported.
+    /// Whether one *model* of such a format is runnable is [`ModelSpec::runtime_pending`].
+    pub fn runtime_pending(self) -> bool {
+        matches!(self, ModelFormat::Safetensors | ModelFormat::Jng)
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ModelFormat::Gguf => "gguf",
+            ModelFormat::Model2Vec => "model2vec",
+            ModelFormat::Onnx => "onnx",
+            ModelFormat::Remote => "remote",
+            ModelFormat::Safetensors => "safetensors",
+            ModelFormat::Jng => "jng",
+        }
+    }
 }
 
 /// What a model/backend pair can do. A capability is advertised only when the backend
@@ -104,6 +130,14 @@ pub struct ModelSpec {
 impl ModelSpec {
     pub fn has(&self, c: Capability) -> bool {
         self.capabilities.contains(&c)
+    }
+
+    /// A safetensors / `.jng` model that no backend executes: the Jafari runtime refused its
+    /// architecture or files when the model was registered (capabilities are advertised
+    /// only for what really runs, so an empty list on these formats means "not runnable").
+    /// Such models are stored, inspected, converted and merged, never loaded or routed to.
+    pub fn runtime_pending(&self) -> bool {
+        self.format.runtime_pending() && self.capabilities.is_empty()
     }
 }
 

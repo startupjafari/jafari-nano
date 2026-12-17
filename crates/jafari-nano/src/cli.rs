@@ -87,7 +87,9 @@ pub enum Command {
     Config(ConfigCommand),
     /// Check the environment: SIMD, cgroup limits, cores, profile, data dir, llama.cpp runtime.
     Doctor,
-    /// Detected hardware and the limits this process really has (cgroup-aware).
+    /// Detected hardware and the limits this process really has (cgroup-aware);
+    /// `analyze` for the full report, `recommend <model>` for run settings.
+    #[command(args_conflicts_with_subcommands = true)]
     Hardware(HardwareArgs),
 
     /// Run the HTTP API daemon in the foreground (one per data directory).
@@ -96,9 +98,26 @@ pub enum Command {
     Stop(StopArgs),
     /// Is a daemon running for this data directory? Address, uptime, loaded models.
     Status,
-    /// Model registry: list, add, remove, inspect, load, unload.
+    /// Model library: list, add, remove, inspect, load, unload, move, rename, clone, export.
     #[command(subcommand)]
     Models(ModelsCommand),
+    /// Search a model catalog (Hugging Face, ModelScope, GitHub, local folders).
+    Search(SearchArgs),
+    /// Download a model through the daemon and register it (license and free space are
+    /// checked first; progress until the model is in the library).
+    Pull(PullArgs),
+    /// Register a local model: a GGUF file, a `.jng` set or a safetensors directory
+    /// (same as `models add`).
+    Import(ModelsAddArgs),
+    /// Downloads of the running daemon: list, pause, resume, cancel, settings.
+    #[command(subcommand)]
+    Downloads(DownloadsCommand),
+    /// License checks and decisions for registered models.
+    #[command(subcommand)]
+    License(LicenseCommand),
+    /// Jafari Neural Genome (.jng) and fusion: inspect, verify, convert, compat, merge.
+    #[command(subcommand)]
+    Genome(GenomeCommand),
     /// Installed llama.cpp runtimes and the supervisor status.
     #[command(subcommand)]
     Runtimes(RuntimesCommand),
@@ -174,6 +193,323 @@ pub enum ModelsCommand {
     Unload { id: String },
     /// Accept the license of a model that requires it.
     AcceptLicense { id: String },
+    /// Files of a model with sizes and recorded SHA-256.
+    Files { id: String },
+    /// Origin, license (with the original text) and operations of a model.
+    Provenance { id: String },
+    /// Change the display name (the id stays).
+    Rename { id: String, display_name: String },
+    /// Copy the weights to a new model id.
+    Clone {
+        id: String,
+        new_id: String,
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Move the files to another directory or drive (inside the models dir or
+    /// `inference.allowed_dirs`).
+    Move { id: String, destination: PathBuf },
+    /// Copy a model out to `<destination>/<id>/`.
+    Export {
+        id: String,
+        destination: PathBuf,
+        /// Decode a `.jng` model to safetensors.
+        #[arg(long)]
+        safetensors: bool,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct SearchArgs {
+    /// Free text (model name).
+    pub query: Option<String>,
+    /// huggingface, modelscope, github, url, local.
+    #[arg(long, default_value = "huggingface")]
+    pub source: String,
+    #[arg(long)]
+    pub author: Option<String>,
+    /// Task, e.g. text-generation.
+    #[arg(long)]
+    pub task: Option<String>,
+    /// gguf, safetensors or other.
+    #[arg(long)]
+    pub format: Option<String>,
+    /// downloads, likes or updated.
+    #[arg(long)]
+    pub sort: Option<String>,
+    #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..=100))]
+    pub limit: u32,
+    /// Next page (from the previous `next_cursor`).
+    #[arg(long)]
+    pub cursor: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct PullArgs {
+    /// `[source:]id`: `owner/name` (Hugging Face), `modelscope:owner/name`,
+    /// `github:owner/repo`, `url:https://...`.
+    pub model: String,
+    /// Variant from the model card (`gguf:Q4_K_M`, `safetensors:BF16`).
+    #[arg(long)]
+    pub variant: Option<String>,
+    #[arg(long)]
+    pub revision: Option<String>,
+    /// Destination directory on the daemon host (inside the allowed dirs); the files go
+    /// to `<path>/<name>/`.
+    #[arg(long, value_name = "DIR")]
+    pub path: Option<PathBuf>,
+    /// Registry id (default: the repository name, lower-cased).
+    #[arg(long)]
+    pub name: Option<String>,
+    #[arg(long)]
+    pub display_name: Option<String>,
+    /// Confirm the license terms the previous attempt showed.
+    #[arg(long)]
+    pub accept_license: bool,
+    /// The model will be used commercially (stricter license check).
+    #[arg(long)]
+    pub commercial: bool,
+    /// Return after enqueueing instead of following the progress.
+    #[arg(long)]
+    pub no_wait: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum DownloadsCommand {
+    /// Downloads with state and progress.
+    List,
+    Pause {
+        id: String,
+    },
+    Resume {
+        id: String,
+    },
+    /// Cancel a download (temporary files deleted) and forget it.
+    Cancel {
+        id: String,
+    },
+    /// Throughput and concurrency for this daemon run.
+    Settings {
+        /// Bytes per second; 0 = unlimited.
+        #[arg(long)]
+        rate_limit: Option<u64>,
+        #[arg(long)]
+        max_files: Option<usize>,
+        #[arg(long)]
+        max_files_per_download: Option<usize>,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct LicenseOpArgs {
+    /// Registered model ids (several = combination check).
+    #[arg(required = true)]
+    pub models: Vec<String>,
+    /// local_use, commercial_use, modify_weights, quantize, merge, create_derivative,
+    /// distill, redistribute, redistribute_derivative.
+    #[arg(long, default_value = "local_use")]
+    pub op: String,
+    #[arg(long)]
+    pub commercial: bool,
+    /// The result will be distributed.
+    #[arg(long)]
+    pub distribute: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum LicenseCommand {
+    /// Verdict for an operation (allowed / conditions / needs confirmation / forbidden).
+    Check(LicenseOpArgs),
+    /// Record your confirmation of the license terms for an operation.
+    Accept(LicenseOpArgs),
+    /// Stored license decisions.
+    List,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum CodecArg {
+    /// Raw bf16 (exact for bf16 sources).
+    RawBf16,
+    /// Bit-exact (lossless bf16/f16 packing, raw f32).
+    Lossless,
+    /// Round-to-nearest scalar quantization of matrices.
+    Rtn,
+    /// RTN in a randomized Hadamard basis.
+    HadamardRtn,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum MergeMethodArg {
+    Linear,
+    Slerp,
+    TaskArithmetic,
+    Ties,
+    Dare,
+}
+
+#[derive(Debug, Args)]
+pub struct OutputArgs {
+    /// Id (and directory name) of the new model.
+    #[arg(long)]
+    pub name: String,
+    #[arg(long)]
+    pub display_name: Option<String>,
+    /// Directory to create `<name>/` in (default: the models directory).
+    #[arg(long, value_name = "DIR")]
+    pub path: Option<PathBuf>,
+    #[arg(long)]
+    pub accept_license: bool,
+    #[arg(long)]
+    pub commercial: bool,
+}
+
+/// How to merge: a method with its parameters, or a nano-fusion recipe file.
+#[derive(Debug, Args)]
+pub struct MergeMethodArgs {
+    #[arg(long, value_enum, default_value_t = MergeMethodArg::Linear)]
+    pub method: MergeMethodArg,
+    /// Per-input weights (linear, ties, dare), comma-separated.
+    #[arg(long, value_delimiter = ',')]
+    pub weights: Vec<f64>,
+    /// Interpolation factor (slerp).
+    #[arg(long)]
+    pub t: Option<f64>,
+    /// Per-input task-vector scales (task-arithmetic), comma-separated.
+    #[arg(long, value_delimiter = ',')]
+    pub lambdas: Vec<f64>,
+    /// Kept fraction (ties).
+    #[arg(long)]
+    pub density: Option<f64>,
+    /// Dropped fraction (dare).
+    #[arg(long)]
+    pub drop: Option<f64>,
+    /// nano-fusion `MergeMethod` JSON file (any method, schedules); overrides --method.
+    #[arg(long, value_name = "FILE")]
+    pub recipe: Option<PathBuf>,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum GenomeCommand {
+    /// Container facts of a `.jng` model: volumes, codecs, sections, tensors.
+    Inspect { model: String },
+    /// Full integrity check (`.jng`: blob checksums + set digest; others: SHA-256).
+    Verify { model: String },
+    /// Convert a safetensors model to `.jng` with one codec policy (a format conversion,
+    /// not the optimization pipeline).
+    Convert {
+        model: String,
+        #[arg(long, value_enum, default_value_t = CodecArg::Lossless)]
+        codec: CodecArg,
+        /// Bits per weight for rtn / hadamard-rtn (2..=8).
+        #[arg(long, default_value_t = 4)]
+        bits: u8,
+        /// Columns per scale group (0 = per row).
+        #[arg(long, default_value_t = 128)]
+        group: usize,
+        #[arg(long)]
+        symmetric: bool,
+        /// Scale search steps (0 = plain RTN).
+        #[arg(long, default_value_t = 0)]
+        search: u32,
+        #[command(flatten)]
+        out: OutputArgs,
+    },
+    /// Optimize a safetensors model with the Jafari Nano Optimization pipeline: profile →
+    /// per-tensor bit allocation over measured encodings → `.jng` → Quality Guard →
+    /// report. Registered only if the Quality Guard passes (exit code 10 otherwise).
+    Optimize(Box<OptimizeArgs>),
+    /// Merge compatibility of two or more safetensors models.
+    Compat {
+        #[arg(required = true, num_args = 2..)]
+        models: Vec<String>,
+        #[arg(long)]
+        base: Option<String>,
+    },
+    /// Merge safetensors models into a new model (license combination check first).
+    Merge {
+        #[arg(required = true)]
+        models: Vec<String>,
+        #[arg(long)]
+        base: Option<String>,
+        #[command(flatten)]
+        method: MergeMethodArgs,
+        #[arg(long, default_value_t = 0)]
+        seed: u64,
+        #[command(flatten)]
+        out: OutputArgs,
+    },
+}
+
+#[derive(Debug, Args)]
+pub struct OptimizeArgs {
+    pub model: String,
+    /// lossless, maximum-quality, balanced, maximum-performance, maximum-compression,
+    /// auto, custom.
+    #[arg(long, default_value = "balanced")]
+    pub profile: String,
+    /// custom: bits per weight of the decoder's linear weights (true stored size).
+    #[arg(long)]
+    pub target_bits: Option<f64>,
+    /// custom: max mean KL(source ‖ optimized) per token on the evaluation text.
+    #[arg(long)]
+    pub max_kl: Option<f64>,
+    /// custom: max perplexity ratio optimized / source.
+    #[arg(long)]
+    pub max_ppl_ratio: Option<f64>,
+    /// custom: min share of positions whose top-1 token agrees with the source.
+    #[arg(long)]
+    pub min_top1: Option<f64>,
+    /// custom: only encodings the runtime executes natively (int4/int8 kernels).
+    #[arg(long)]
+    pub native_only: bool,
+    /// custom: embeddings / lm_head storage (lossless, int8, int4).
+    #[arg(long)]
+    pub embeddings: Option<String>,
+    /// Calibration text (default `<data_dir>/optimize/texts/calibration.txt`). With a
+    /// daemon: a path on the daemon's host inside the allowed dirs.
+    #[arg(long, value_name = "FILE")]
+    pub calib: Option<PathBuf>,
+    /// Held-out evaluation text, a different file (default
+    /// `<data_dir>/optimize/texts/evaluation.txt`).
+    #[arg(long = "eval", value_name = "FILE")]
+    pub eval: Option<PathBuf>,
+    /// Calibration tokens (default 8192).
+    #[arg(long)]
+    pub calib_tokens: Option<usize>,
+    /// Evaluation tokens (default 8192).
+    #[arg(long)]
+    pub eval_tokens: Option<usize>,
+    /// Id (and directory name) of the new model; default `<model>-<profile>`.
+    #[arg(long)]
+    pub name: Option<String>,
+    #[arg(long)]
+    pub display_name: Option<String>,
+    /// Directory to create `<name>/` in (default: the models directory).
+    #[arg(long, value_name = "DIR")]
+    pub out: Option<PathBuf>,
+    #[arg(long)]
+    pub accept_license: bool,
+    #[arg(long)]
+    pub commercial: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum HardwareCommand {
+    /// Full hardware report: CPU, ISA, caches, NUMA, memory, GPUs/NPUs, storage.
+    Analyze {
+        /// Measure memory bandwidth (~1 s).
+        #[arg(long)]
+        bandwidth: bool,
+        /// Measure sequential read speed in DIR (writes a 256 MiB temp file).
+        #[arg(long, value_name = "DIR")]
+        disk: Option<PathBuf>,
+    },
+    /// Can this machine run a registered model, and with which settings?
+    Recommend {
+        model: String,
+        #[arg(long)]
+        context: Option<u32>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -372,6 +708,8 @@ pub struct ConfigValidateArgs {
 
 #[derive(Debug, Args)]
 pub struct HardwareArgs {
+    #[command(subcommand)]
+    pub command: Option<HardwareCommand>,
     /// Keep sampling this process and its cgroup every SECONDS (Ctrl-C to stop).
     #[arg(long, value_name = "SECONDS", value_parser = clap::value_parser!(u64).range(1..=3600))]
     pub watch: Option<u64>,
@@ -416,6 +754,111 @@ mod tests {
             Cli::try_parse_from(["jafari-nano", "--config", "x.toml", "optimize", "recommend", "--json"]).unwrap();
         assert!(cli.global.json && cli.global.config.is_some());
         assert!(matches!(cli.command, Command::Optimize(_)));
+    }
+
+    #[test]
+    fn platform_commands_parse() {
+        let p = |a: &[&str]| Cli::try_parse_from(a);
+        assert!(matches!(
+            p(&["jafari-nano", "search", "smollm", "--source", "modelscope", "--limit", "5"]).unwrap().command,
+            Command::Search(SearchArgs { limit: 5, .. })
+        ));
+        let cli = p(&[
+            "jafari-nano",
+            "pull",
+            "hf:owner/name",
+            "--variant",
+            "gguf:Q4_K_M",
+            "--accept-license",
+            "--path",
+            "/m",
+        ])
+        .unwrap();
+        assert!(matches!(cli.command, Command::Pull(PullArgs { accept_license: true, path: Some(_), .. })));
+        assert!(matches!(p(&["jafari-nano", "import", "/x/dir"]).unwrap().command, Command::Import(_)));
+        for sub in
+            [&["list"][..], &["pause", "j"], &["resume", "j"], &["cancel", "j"], &["settings", "--rate-limit", "0"]]
+        {
+            let mut argv = vec!["jafari-nano", "downloads"];
+            argv.extend_from_slice(sub);
+            assert!(matches!(p(&argv).unwrap().command, Command::Downloads(_)), "{sub:?}");
+        }
+        let cli = p(&["jafari-nano", "license", "check", "a", "b", "--op", "merge", "--commercial"]).unwrap();
+        match cli.command {
+            Command::License(LicenseCommand::Check(a)) => {
+                assert!(a.models.len() == 2 && a.commercial && a.op == "merge")
+            }
+            _ => panic!("license"),
+        }
+        assert!(p(&["jafari-nano", "license", "check"]).is_err(), "models required");
+        let cli = p(&["jafari-nano", "hardware", "analyze", "--bandwidth", "--disk", "/tmp", "--json"]).unwrap();
+        assert!(cli.global.json);
+        assert!(matches!(
+            cli.command,
+            Command::Hardware(HardwareArgs { command: Some(HardwareCommand::Analyze { bandwidth: true, .. }), .. })
+        ));
+        assert!(p(&["jafari-nano", "hardware", "recommend", "m", "--context", "4096"]).is_ok());
+        assert!(p(&["jafari-nano", "hardware", "--watch", "1", "--count", "2"]).is_ok(), "old form kept");
+        assert!(p(&["jafari-nano", "hardware", "--watch", "1", "analyze"]).is_err());
+        let cli =
+            p(&["jafari-nano", "genome", "convert", "m", "--codec", "hadamard-rtn", "--bits", "3", "--name", "m3"])
+                .unwrap();
+        assert!(matches!(
+            cli.command,
+            Command::Genome(GenomeCommand::Convert { codec: CodecArg::HadamardRtn, bits: 3, .. })
+        ));
+        assert!(p(&["jafari-nano", "genome", "convert", "m"]).is_err(), "--name required");
+        let cli = p(&["jafari-nano", "genome", "merge", "a", "b", "--weights", "0.3,0.7", "--name", "ab"]).unwrap();
+        match cli.command {
+            Command::Genome(GenomeCommand::Merge { method, .. }) => {
+                assert_eq!(method.weights, vec![0.3, 0.7]);
+                assert_eq!(method.method, MergeMethodArg::Linear);
+            }
+            _ => panic!("merge"),
+        }
+        assert!(p(&["jafari-nano", "genome", "compat", "a"]).is_err(), "two models");
+        let cli = p(&[
+            "jafari-nano",
+            "genome",
+            "optimize",
+            "m",
+            "--profile",
+            "custom",
+            "--target-bits",
+            "4.5",
+            "--max-kl",
+            "0.2",
+            "--max-ppl-ratio",
+            "1.2",
+            "--calib",
+            "/t/train.txt",
+            "--eval",
+            "/t/test.txt",
+            "--out",
+            "/d",
+            "--accept-license",
+        ])
+        .unwrap();
+        match cli.command {
+            Command::Genome(GenomeCommand::Optimize(a)) => {
+                assert_eq!((a.profile.as_str(), a.target_bits, a.max_kl), ("custom", Some(4.5), Some(0.2)));
+                assert_eq!(a.eval.as_deref(), Some(std::path::Path::new("/t/test.txt")));
+                assert!(a.accept_license && a.name.is_none());
+            }
+            _ => panic!("optimize"),
+        }
+        for argv in [
+            &["jafari-nano", "models", "move", "m", "/d"][..],
+            &["jafari-nano", "models", "rename", "m", "New name"],
+            &["jafari-nano", "models", "clone", "m", "m2", "--name", "Copy"],
+            &["jafari-nano", "models", "export", "m", "/out", "--safetensors"],
+            &["jafari-nano", "models", "files", "m"],
+            &["jafari-nano", "models", "provenance", "m"],
+            &["jafari-nano", "genome", "inspect", "m"],
+            &["jafari-nano", "genome", "verify", "m"],
+        ] {
+            assert!(p(argv).is_ok(), "{argv:?}");
+        }
     }
 
     #[test]

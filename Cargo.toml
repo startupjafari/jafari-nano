@@ -27,6 +27,16 @@ nano-engine = { path = "crates/nano-engine" }
 nano-optimize = { path = "crates/nano-optimize" }
 nano-api = { path = "crates/nano-api" }
 nano-client = { path = "crates/nano-client" }
+nano-tensor = { path = "crates/nano-tensor" }
+nano-genome = { path = "crates/nano-genome" }
+nano-jng = { path = "crates/nano-jng" }
+nano-license = { path = "crates/nano-license" }
+nano-hub = { path = "crates/nano-hub" }
+nano-fusion = { path = "crates/nano-fusion" }
+nano-download = { path = "crates/nano-download" }
+nano-kernels = { path = "crates/nano-kernels" }
+nano-runtime = { path = "crates/nano-runtime" }
+nano-pipeline = { path = "crates/nano-pipeline" }
 
 # Shared third-party crates (TD-019: each one is justified in TECHNICAL_DECISIONS).
 tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "io-util", "net", "fs", "process", "signal"] }
@@ -54,6 +64,21 @@ tower-http = "0.6"
 futures-util = "0.3"
 # Unicode-aware regex (regex-lite `\w`/`\b` are ASCII-only and break Cyrillic).
 regex = "1"
+# IEEE half / bfloat16 conversions for model weights (MIT OR Apache-2.0, TD-047).
+half = { version = "2", default-features = false, features = ["std"] }
+# CRC-32C (Castagnoli) with SSE4.2/ARMv8 hardware paths for per-blob checksums in .jng
+# (MIT OR Apache-2.0, no runtime deps; TD-048).
+crc32c = "0.6"
+# Free space of a volume (statvfs / GetDiskFreeSpaceExW) for nano-download (MIT OR Apache-2.0).
+# Pinned: 1.1.1 pulls a third windows-sys major; 1.1.0 reuses rustix / windows-sys 0.61 of the tree.
+fs4 = { version = "=1.1.0", default-features = false }
+# Safe `statvfs` / `posix_fadvise` / `F_NOCACHE` for the hardware analyzer (already in the
+# lockfile through tempfile; Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT).
+rustix = { version = "1", default-features = false, features = ["std", "fs"] }
+# Persistent thread pool for the CPU kernels (MIT OR Apache-2.0).
+rayon = "1"
+# HF tokenizer.json (Apache-2.0); pure-Rust regex backend, no onig/C, no downloads.
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
 
 [workspace.lints.rust]
 unsafe_code = "deny"

@@ -1,0 +1,74 @@
+[
+ {
+  "_id": "6722d34c3189f1de8ad8ce22",
+  "id": "HuggingFaceTB/SmolLM2-135M",
+  "likes": 283,
+  "private": false,
+  "downloads": 1231138,
+  "tags": [
+   "transformers",
+   "safetensors",
+   "llama",
+   "text-generation",
+   "en",
+   "arxiv:2502.02737",
+   "license:apache-2.0",
+   "eval-results",
+   "text-generation-inference",
+   "endpoints_compatible",
+   "deploy:azure",
+   "region:us"
+  ],
+  "pipeline_tag": "text-generation",
+  "library_name": "transformers",
+  "createdAt": "2024-10-31T00:46:04.000Z",
+  "modelId": "HuggingFaceTB/SmolLM2-135M"
+ },
+ {
+  "_id": "672388f6e1133cff79766318",
+  "id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "likes": 485,
+  "private": false,
+  "downloads": 1160085,
+  "tags": [
+   "transformers",
+   "tensorboard",
+   "onnx",
+   "safetensors",
+   "llama",
+   "text-generation",
+   "transformers.js",
+   "conversational",
+   "en",
+   "arxiv:2502.02737",
+   "base_model:HuggingFaceTB/SmolLM2-135M",
+   "base_model:quantized:HuggingFaceTB/SmolLM2-135M",
+   "license:apache-2.0",
+   "text-generation-inference",
+   "endpoints_compatible",
+   "region:us"
+  ],
+  "pipeline_tag": "text-generation",
+  "library_name": "transformers",
+  "createdAt": "2024-10-31T13:41:10.000Z",
+  "modelId": "HuggingFaceTB/SmolLM2-135M-Instruct"
+ },
+ {
+  "_id": "67bf5a35eaca0bef7807da5c",
+  "id": "HuggingFaceTB/SmolLM2-135M-intermediate-checkpoints",
+  "likes": 2,
+  "private": false,
+  "downloads": 984,
+  "tags": [
+   "transformers",
+   "en",
+   "arxiv:2502.02737",
+   "license:apache-2.0",
+   "endpoints_compatible",
+   "region:us"
+  ],
+  "library_name": "transformers",
+  "createdAt": "2025-02-26T18:15:17.000Z",
+  "modelId": "HuggingFaceTB/SmolLM2-135M-intermediate-checkpoints"
+ }
+]

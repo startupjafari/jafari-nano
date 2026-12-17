@@ -1,6 +1,6 @@
 [package]
 name = "nano-resources"
-description = "Jafari Nano resource detection and monitoring: cgroup v1/v2, /proc, CPU topology, SIMD features, GPU detection."
+description = "Jafari Nano resource detection, monitoring and Hardware Analyzer: cgroup v1/v2, CPU topology, caches, ISA, NUMA, memory bandwidth, storage, GPU/NPU detection, model-fit recommendations."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,10 +12,19 @@ publish.workspace = true
 nano-core.workspace = true
 serde.workspace = true
 tracing.workspace = true
+# Temporary file for the storage read test (removed on drop, even on error paths).
+tempfile.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# statvfs (volume free/total space) and page-cache control for the read test, without unsafe.
+rustix.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+# Parses the CIM (PowerShell `ConvertTo-Json`) answer: CPU caches/clock, RAM, volumes.
+serde_json.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
-tempfile.workspace = true
 
 [lints]
 workspace = true

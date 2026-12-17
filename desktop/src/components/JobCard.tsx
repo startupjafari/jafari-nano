@@ -4,6 +4,7 @@ import { CircleCheck, CircleX, Loader2, Square } from 'lucide-react';
 import { jobKindLabel, jobStateLabel, waitForJob } from '../api/jobs';
 import { isFinalJob, type Job } from '../api/types';
 import { useConnection } from '../daemon/store';
+import { useT } from '../shared/lib/i18n';
 import { cn } from '../shared/lib/utils';
 import { Badge } from '../shared/ui/badge';
 import { Button } from '../shared/ui/button';
@@ -11,6 +12,7 @@ import { Card } from '../shared/ui/card';
 import { Progress } from '../shared/ui/progress';
 import { Skeleton } from '../shared/ui/skeleton';
 import { useApiErrorToast } from './errors';
+import { componentMessages } from './messages';
 
 /**
  * Run a job-returning action (`POST` → 202 + Job) and follow the job until it ends.
@@ -81,6 +83,7 @@ export function JobCard({
   onCancel?: () => void;
   className?: string;
 }) {
+  const t = useT(componentMessages);
   const final = isFinalJob(job);
   const pct = job.progress === null ? null : Math.round(job.progress * 100);
   const tone =
@@ -119,12 +122,12 @@ export function JobCard({
         </div>
         <Badge variant={tone}>
           {jobStateLabel(job.state)}
-          {job.cancel_requested && !final ? ' · отмена запрошена' : ''}
+          {job.cancel_requested && !final ? ` · ${t('cancelRequested')}` : ''}
         </Badge>
         {!final && onCancel && (
           <Button size="sm" variant="ghost" onClick={onCancel} disabled={job.cancel_requested}>
             <Square aria-hidden />
-            Отменить
+            {t('cancel')}
           </Button>
         )}
       </div>
@@ -133,10 +136,10 @@ export function JobCard({
           <Skeleton
             role="progressbar"
             className="h-2 w-full rounded-full"
-            aria-label="Прогресс задачи"
+            aria-label={t('jobProgress')}
           />
         ) : (
-          <Progress value={pct} aria-label="Прогресс задачи" />
+          <Progress value={pct} aria-label={t('jobProgress')} />
         ))}
       {job.message && <p className="text-xs break-words text-muted-foreground">{job.message}</p>}
       {job.error && (

@@ -1,0 +1,51 @@
+{
+ "Code": 200,
+ "Data": {
+  "Name": "Qwen2.5-0.5B-Instruct",
+  "Path": "Qwen",
+  "Revision": "master",
+  "Stars": 312,
+  "Downloads": 17463679,
+  "Tasks": [
+   {
+    "Name": "text-generation",
+    "ChineseName": "文本生成",
+    "DomainName": "nlp"
+   }
+  ],
+  "Tags": [
+   "chat"
+  ],
+  "License": "apache-2.0",
+  "Language": [
+   "en"
+  ],
+  "StorageSize": 999604128,
+  "ModelType": [
+   "qwen2"
+  ],
+  "Architectures": [
+   "Qwen2ForCausalLM"
+  ],
+  "ReadMeContent": "\n# Qwen2.5-0.5B-Instruct\n\n## Introduction\n\nQwen2.5 is the latest series of Qwen large language models. For Qwen2.5, we release a number of base language models and instruction-tuned language models ranging from 0.5 to 72 billion parameters. Qwen2.5 brings the following improvements upon Qwen2:\n\n- Significantly **more knowledge** and has greatly improved capabilities in **coding** and **mathematics**, thanks to our specialized expert models in these domains.\n- Significant improvements in **instruction following**, **generating long texts** (over 8K tokens), **understanding structured data** (e.g, tables), and **generating structured outputs** especially JSON. **More resilient to the diversity of system prompts**, enhancing role-play implementation and condition-setting for chatbots.\n- **Long-context Support** up to 128K tokens and can generate up to 8K tokens.\n- **Multilingual support** for over 29 languages, including Chinese, English, French, Spanish, Portuguese, German, Italian, Russian, Japanese, Korean, Vietnamese, Thai, Arabic, and more. \n\n**This repo contains the instruction-tuned 0.5B Qwen2.5 model**, which has the following features:\n- Type: Causal Language Models\n- Training Stage: Pretraining & Post-training\n- Architecture: transformers with RoPE, SwiGLU, RMSNorm, Attention QKV bias and tied word embeddings\n- Number of Parameters: 0.49B\n- Number of Paramaters (Non-Embedding): 0.36B\n- Number of Layers: 24\n- Number of Attention Heads (GQA): 14 for Q and 2 for KV\n- Context Length: Full 32,768 tokens and generation 8192 tokens\n\nFor more details, please refer to our [blog](https://qwenlm.github.io/blog/qwen2.5/), [GitHub](https://github.com/QwenLM/Qwen2.5), and [Documentation](https://qwen.readthedocs.io/en/latest/).\n\n## Requirements\n\nThe code of Qwen2.5 has been in the latest Hugging face `transformers` and we advise you to use the latest version of `transformers`.\n\nWith `transformers<4.37.0`, you will encounter the following error:\n```\nKeyError: 'qwen2'\n```\n\n#",
+  "IsAccessible": 1,
+  "Visibility": 5,
+  "BaseModel": [
+   "Qwen/Qwen2.5-0.5B"
+  ],
+  "Description": "Qwen 2.5系列开源模型基于更大的训练数据集训练而成，在编程能力、数学能力以及指令遵循能力等方面都有显著提升。同时Qwen 2.5提供强大的多语言能力，包括了29种以上语言的支持。",
+  "LastUpdatedTime": 1740594293,
+  "Libraries": [
+   "transformer",
+   "safetensors"
+  ],
+  "ChineseName": "千问2.5-0.5B-Instruct",
+  "CreatedBy": "Cherrytest",
+  "Id": 331839,
+  "ProtectedMode": 2,
+  "ApprovalMode": 1
+ },
+ "Message": "success",
+ "RequestId": "98333c46-1f23-447d-99e9-d05e50c60097",
+ "Success": true
+}

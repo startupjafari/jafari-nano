@@ -195,6 +195,9 @@ pub fn from_client(e: ClientError) -> NanoError {
             "timeout" => NanoError::Timeout(0),
             "cancelled" => NanoError::Cancelled,
             "integrity_failed" => NanoError::Integrity(strip(&message, "integrity check failed: ").to_string()),
+            // A license decision, not an access problem: the message already says what to do.
+            "license_confirmation_required" => NanoError::PermissionDenied(message),
+            "permission_denied" if message.starts_with("license ") => NanoError::PermissionDenied(message),
             "permission_denied" => NanoError::PermissionDenied(format!(
                 "{} (set {KEY_ENV} to an API key from `jafari-nano api-keys create`)",
                 strip(&message, "permission denied: ")
@@ -271,5 +274,20 @@ mod tests {
         assert_eq!(e.to_string(), "invalid input: bad");
         let e = from_client(ClientError::Connect { url: "http://x".into(), message: "refused".into() });
         assert_eq!(e.code(), "not_ready");
+        let api = |code: &str, message: &str| ClientError::Api {
+            status: 409,
+            code: code.into(),
+            message: message.into(),
+            retryable: false,
+            request_id: None,
+            retry_after_secs: None,
+        };
+        let e = from_client(api("license_confirmation_required", "license requires confirmation for `merge`: x"));
+        assert_eq!(e.code(), "permission_denied");
+        assert!(!e.to_string().contains("api-keys"), "no API-key hint for license decisions: {e}");
+        let e = from_client(api("permission_denied", "license forbids `merge`: y"));
+        assert!(!e.to_string().contains("api-keys"));
+        let e = from_client(api("permission_denied", "admin key required"));
+        assert!(e.to_string().contains("api-keys"));
     }
 }

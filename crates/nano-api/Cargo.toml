@@ -38,6 +38,23 @@ tracing.workspace = true
 # first client without one). Same version/features as nano-infer: no new crate, no cmake.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 uuid.workspace = true
+# Platform services (ТЗ-3): model catalog, downloads, license policy, fusion, .jng.
+nano-hub.workspace = true
+nano-download.workspace = true
+nano-license.workspace = true
+nano-fusion.workspace = true
+nano-jng.workspace = true
+# Codecs offered by `POST /api/v1/genome/convert` (raw, lossless, RTN, Hadamard-RTN).
+nano-genome.workspace = true
+nano-tensor.workspace = true
+# `POST /api/v1/genome/optimize`: the Jafari Nano Optimization pipeline (ТЗ-3 §9, §17, §18).
+nano-pipeline.workspace = true
+# Run-time plan of `.jng` sets in `genome inspect` (native int4/int8 vs decoded).
+nano-runtime.workspace = true
+# Free space of a download destination before enqueueing (already used by nano-download).
+fs4.workspace = true
+# URL host keys for hub tokens (reqwest is already the HTTP client of the workspace).
+reqwest.workspace = true
 
 [dev-dependencies]
 # `tls`: installs the rustls provider that nano-infer's default `tls` feature requires

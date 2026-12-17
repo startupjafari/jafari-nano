@@ -163,6 +163,8 @@ pub struct StateInner {
     pub upload_limit: usize,
     pub process: ProcessMonitor,
     pub options: ServerOptions,
+    /// Web interface build served at `/` (`api.web_ui = true` and a build was found).
+    pub web_dir: Option<std::path::PathBuf>,
 }
 
 /// Cheap-to-clone handle passed to every handler.
@@ -198,6 +200,7 @@ impl AppState {
             upload_limit: (cfg.knowledge.max_file_mb as usize).saturating_mul(1024 * 1024),
             process: ProcessMonitor::new(),
             options,
+            web_dir: if api.web_ui { crate::routes::web::web_dir(&cfg) } else { None },
             services,
         }))
     }

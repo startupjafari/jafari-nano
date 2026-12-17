@@ -132,6 +132,60 @@ async fn auth_missing_invalid_revoked() {
     h.shutdown().await;
 }
 
+/// A keyless daemon (every caller is admin) must not be reachable from web pages:
+/// DNS rebinding (foreign `Host`) and cross-site requests (foreign `Origin`) are refused,
+/// the CLI/SDK (no `Origin`), listed origins and the daemon's own pages still work.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn keyless_daemon_refuses_rebinding_and_cross_site_requests() {
+    let h = Harness::start(Setup::default().config(|c| {
+        c.api.cors_origins = vec!["tauri://localhost".into(), "*".into()];
+    }))
+    .await;
+    let http = h.http();
+    let port = h.addr.port();
+
+    // DNS rebinding: the page at evil.example now resolves to 127.0.0.1.
+    let r = http.get(h.url("/api/v1/config")).header("host", format!("evil.example:{port}")).send().await.unwrap();
+    let (status, body) = json(r).await;
+    assert_eq!(status, 403, "{body}");
+    assert!(body["error"]["message"].as_str().unwrap().contains("DNS rebinding"), "{body}");
+    // A "simple" cross-site POST (no preflight) is refused before the handler runs.
+    let r = http
+        .post(h.url("/api/v1/memory/clear"))
+        .header("origin", "https://evil.example")
+        .header("content-type", "text/plain")
+        .body("{}")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 403);
+    // `"*"` in cors_origins does not open a keyless daemon to every site.
+    let r = http.get(h.url("/api/v1/system")).header("origin", "https://evil.example").send().await.unwrap();
+    assert_eq!(r.status(), 403);
+    assert_eq!(
+        http.get(h.url("/api/v1/system")).header("origin", "null").send().await.unwrap().status(),
+        403,
+        "sandboxed frames / file:// pages"
+    );
+
+    // Allowed: no Origin (CLI), a listed origin (Desktop), the daemon's own origin (web UI),
+    // `localhost` as the host name.
+    assert_eq!(http.get(h.url("/api/v1/system")).send().await.unwrap().status(), 200);
+    let r = http.get(h.url("/api/v1/system")).header("origin", "tauri://localhost").send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let r = http.get(h.url("/api/v1/system")).header("origin", h.base.clone()).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let r = http.get(h.url("/api/v1/system")).header("host", format!("localhost:{port}")).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    h.shutdown().await;
+
+    // With keys required a page has no key: the guard stays out of the way (401, not 403).
+    let h = Harness::start(Setup::default().config(|c| c.api.require_auth = true)).await;
+    let r = h.http().get(h.url("/api/v1/system")).header("host", "proxy.example").send().await.unwrap();
+    assert_eq!(r.status(), 401);
+    h.shutdown().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn api_key_tenant_scopes_jobs() {
     let h = Harness::start(Setup::default().config(|c| c.api.require_auth = true)).await;

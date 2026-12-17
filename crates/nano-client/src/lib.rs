@@ -287,7 +287,8 @@ impl NanoClient {
         self.get(&format!("/api/v1/models/{}", encode_segment(id))).await
     }
 
-    /// Register a GGUF that is already inside the daemon's models directory (job).
+    /// Register a GGUF, `.jng` or safetensors directory that is already inside the daemon's
+    /// models directory or allowed directories (job).
     pub async fn add_model(&self, req: &AddModel) -> ClientResult<Job> {
         self.post("/api/v1/models", req).await
     }
@@ -306,6 +307,162 @@ impl NanoClient {
 
     pub async fn unload_model(&self, id: &str) -> ClientResult<serde_json::Value> {
         self.post(&format!("/api/v1/models/{}/unload", encode_segment(id)), &serde_json::json!({})).await
+    }
+
+    // ------------------------------------------------------------------ library (ТЗ-3)
+
+    pub async fn model_files(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/models/{}/files", encode_segment(id))).await
+    }
+
+    pub async fn model_provenance(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/models/{}/provenance", encode_segment(id))).await
+    }
+
+    pub async fn rename_model(&self, id: &str, display_name: &str) -> ClientResult<serde_json::Value> {
+        let body = serde_json::json!({ "display_name": display_name });
+        self.post(&format!("/api/v1/models/{}/rename", encode_segment(id)), &body).await
+    }
+
+    /// Copy a model to `new_id` (job).
+    pub async fn clone_model(&self, id: &str, new_id: &str, display_name: Option<&str>) -> ClientResult<Job> {
+        let body = serde_json::json!({ "new_id": new_id, "display_name": display_name });
+        self.post(&format!("/api/v1/models/{}/clone", encode_segment(id)), &body).await
+    }
+
+    /// Move a model's files to a server directory inside the allowed dirs (job).
+    pub async fn move_model(&self, id: &str, destination: &str) -> ClientResult<Job> {
+        let body = serde_json::json!({ "destination": destination });
+        self.post(&format!("/api/v1/models/{}/move", encode_segment(id)), &body).await
+    }
+
+    /// Copy a model out to `<destination>/<id>/`; `format`: `original` or `safetensors` (job).
+    pub async fn export_model(&self, id: &str, destination: &str, format: Option<&str>) -> ClientResult<Job> {
+        let body = serde_json::json!({ "destination": destination, "format": format });
+        self.post(&format!("/api/v1/models/{}/export", encode_segment(id)), &body).await
+    }
+
+    // ------------------------------------------------------------------ hub & downloads
+
+    pub async fn hub_sources(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/hub/sources").await
+    }
+
+    /// `query`: `(name, value)` pairs of `GET /api/v1/hub/search` (source, q, author,
+    /// task, format, sort, limit, cursor).
+    pub async fn hub_search(&self, query: &[(&str, String)]) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::GET, "/api/v1/hub/search").query(query)).await
+    }
+
+    pub async fn hub_model(&self, source: &str, id: &str, revision: Option<&str>) -> ClientResult<serde_json::Value> {
+        let mut rb =
+            self.request(Method::GET, &format!("/api/v1/hub/models/{}/{}", encode_segment(source), encode_segment(id)));
+        if let Some(r) = revision {
+            rb = rb.query(&[("revision", r)]);
+        }
+        self.json(rb).await
+    }
+
+    /// `body`: `PlanRequest` of the OpenAPI spec.
+    pub async fn hub_plan(&self, body: &serde_json::Value) -> ClientResult<serde_json::Value> {
+        self.post("/api/v1/hub/plan", body).await
+    }
+
+    pub async fn downloads(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/downloads").await
+    }
+
+    /// Enqueue a download (`EnqueueDownload`). A license needing confirmation is the
+    /// error code `license_confirmation_required` (HTTP 409).
+    pub async fn enqueue_download(&self, body: &serde_json::Value) -> ClientResult<serde_json::Value> {
+        self.post("/api/v1/downloads", body).await
+    }
+
+    pub async fn download(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/downloads/{}", encode_segment(id))).await
+    }
+
+    /// Cancel (if running) and forget a download.
+    pub async fn remove_download(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::DELETE, &format!("/api/v1/downloads/{}", encode_segment(id)))).await
+    }
+
+    pub async fn pause_download(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.post(&format!("/api/v1/downloads/{}/pause", encode_segment(id)), &serde_json::json!({})).await
+    }
+
+    pub async fn resume_download(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.post(&format!("/api/v1/downloads/{}/resume", encode_segment(id)), &serde_json::json!({})).await
+    }
+
+    pub async fn download_settings(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/downloads/settings").await
+    }
+
+    pub async fn set_download_settings(&self, body: &serde_json::Value) -> ClientResult<serde_json::Value> {
+        self.post("/api/v1/downloads/settings", body).await
+    }
+
+    // ------------------------------------------------------------------ license
+
+    /// `body`: `{models, operation, commercial?, will_distribute?}`.
+    pub async fn license_evaluate(&self, body: &serde_json::Value) -> ClientResult<serde_json::Value> {
+        self.post("/api/v1/license/evaluate", body).await
+    }
+
+    pub async fn license_accept(&self, body: &serde_json::Value) -> ClientResult<serde_json::Value> {
+        self.post("/api/v1/license/accept", body).await
+    }
+
+    pub async fn license_acceptances(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/license/acceptances").await
+    }
+
+    // ------------------------------------------------------------------ hardware
+
+    pub async fn hardware_report(&self, bandwidth: bool, disk: Option<&str>) -> ClientResult<serde_json::Value> {
+        let mut q: Vec<(&str, String)> = vec![("bandwidth", bandwidth.to_string())];
+        if let Some(d) = disk {
+            q.push(("disk", d.to_string()));
+        }
+        self.json(self.request(Method::GET, "/api/v1/hardware/report").query(&q)).await
+    }
+
+    pub async fn hardware_recommend(&self, model: &str, context: Option<u32>) -> ClientResult<serde_json::Value> {
+        let mut q: Vec<(&str, String)> = vec![("model", model.to_string())];
+        if let Some(c) = context {
+            q.push(("context", c.to_string()));
+        }
+        self.json(self.request(Method::GET, "/api/v1/hardware/recommend").query(&q)).await
+    }
+
+    // ------------------------------------------------------------------ genome & fusion
+
+    pub async fn genome_inspect(&self, model: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/genome/inspect/{}", encode_segment(model))).await
+    }
+
+    pub async fn genome_verify(&self, model: &str) -> ClientResult<Job> {
+        self.post(&format!("/api/v1/genome/verify/{}", encode_segment(model)), &serde_json::json!({})).await
+    }
+
+    /// `body`: `GenomeConvert` (job).
+    pub async fn genome_convert(&self, body: &serde_json::Value) -> ClientResult<Job> {
+        self.post("/api/v1/genome/convert", body).await
+    }
+
+    /// `body`: `GenomeOptimize` (job; the result embeds the pipeline report).
+    pub async fn genome_optimize(&self, body: &serde_json::Value) -> ClientResult<Job> {
+        self.post("/api/v1/genome/optimize", body).await
+    }
+
+    pub async fn fusion_analyze(&self, body: &serde_json::Value) -> ClientResult<serde_json::Value> {
+        self.post("/api/v1/fusion/analyze", body).await
+    }
+
+    /// `body`: `FusionMerge` (job).
+    pub async fn fusion_merge(&self, body: &serde_json::Value) -> ClientResult<Job> {
+        self.post("/api/v1/fusion/merge", body).await
     }
 
     pub async fn runtimes(&self) -> ClientResult<serde_json::Value> {

@@ -1,0 +1,243 @@
+# Captured 2026-12-17 on the dev host: WSL2 (6.18.58.1-microsoft-standard-WSL2), i5-12400 with 2C/4T
+# exposed to the VM, 11.7 GiB. Format: '@@ <absolute path>' then the file content.
+# /sys/dev/block/* are symlinks on a live system; here they are plain directories.
+@@ /sys/devices/system/cpu/online
+0-3
+@@ /sys/devices/system/cpu/cpu0/cache/index0/level
+1
+@@ /sys/devices/system/cpu/cpu0/cache/index1/level
+1
+@@ /sys/devices/system/cpu/cpu0/cache/index2/level
+2
+@@ /sys/devices/system/cpu/cpu0/cache/index3/level
+3
+@@ /sys/devices/system/cpu/cpu1/cache/index0/level
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index1/level
+1
+@@ /sys/devices/system/cpu/cpu1/cache/index2/level
+2
+@@ /sys/devices/system/cpu/cpu1/cache/index3/level
+3
+@@ /sys/devices/system/cpu/cpu2/cache/index0/level
+1
+@@ /sys/devices/system/cpu/cpu2/cache/index1/level
+1
+@@ /sys/devices/system/cpu/cpu2/cache/index2/level
+2
+@@ /sys/devices/system/cpu/cpu2/cache/index3/level
+3
+@@ /sys/devices/system/cpu/cpu3/cache/index0/level
+1
+@@ /sys/devices/system/cpu/cpu3/cache/index1/level
+1
+@@ /sys/devices/system/cpu/cpu3/cache/index2/level
+2
+@@ /sys/devices/system/cpu/cpu3/cache/index3/level
+3
+@@ /sys/devices/system/cpu/cpu0/cache/index0/type
+Data
+@@ /sys/devices/system/cpu/cpu0/cache/index1/type
+Instruction
+@@ /sys/devices/system/cpu/cpu0/cache/index2/type
+Unified
+@@ /sys/devices/system/cpu/cpu0/cache/index3/type
+Unified
+@@ /sys/devices/system/cpu/cpu1/cache/index0/type
+Data
+@@ /sys/devices/system/cpu/cpu1/cache/index1/type
+Instruction
+@@ /sys/devices/system/cpu/cpu1/cache/index2/type
+Unified
+@@ /sys/devices/system/cpu/cpu1/cache/index3/type
+Unified
+@@ /sys/devices/system/cpu/cpu2/cache/index0/type
+Data
+@@ /sys/devices/system/cpu/cpu2/cache/index1/type
+Instruction
+@@ /sys/devices/system/cpu/cpu2/cache/index2/type
+Unified
+@@ /sys/devices/system/cpu/cpu2/cache/index3/type
+Unified
+@@ /sys/devices/system/cpu/cpu3/cache/index0/type
+Data
+@@ /sys/devices/system/cpu/cpu3/cache/index1/type
+Instruction
+@@ /sys/devices/system/cpu/cpu3/cache/index2/type
+Unified
+@@ /sys/devices/system/cpu/cpu3/cache/index3/type
+Unified
+@@ /sys/devices/system/cpu/cpu0/cache/index0/size
+48K
+@@ /sys/devices/system/cpu/cpu0/cache/index1/size
+32K
+@@ /sys/devices/system/cpu/cpu0/cache/index2/size
+1280K
+@@ /sys/devices/system/cpu/cpu0/cache/index3/size
+18432K
+@@ /sys/devices/system/cpu/cpu1/cache/index0/size
+48K
+@@ /sys/devices/system/cpu/cpu1/cache/index1/size
+32K
+@@ /sys/devices/system/cpu/cpu1/cache/index2/size
+1280K
+@@ /sys/devices/system/cpu/cpu1/cache/index3/size
+18432K
+@@ /sys/devices/system/cpu/cpu2/cache/index0/size
+48K
+@@ /sys/devices/system/cpu/cpu2/cache/index1/size
+32K
+@@ /sys/devices/system/cpu/cpu2/cache/index2/size
+1280K
+@@ /sys/devices/system/cpu/cpu2/cache/index3/size
+18432K
+@@ /sys/devices/system/cpu/cpu3/cache/index0/size
+48K
+@@ /sys/devices/system/cpu/cpu3/cache/index1/size
+32K
+@@ /sys/devices/system/cpu/cpu3/cache/index2/size
+1280K
+@@ /sys/devices/system/cpu/cpu3/cache/index3/size
+18432K
+@@ /sys/devices/system/cpu/cpu0/cache/index0/shared_cpu_list
+0-1
+@@ /sys/devices/system/cpu/cpu0/cache/index1/shared_cpu_list
+0-1
+@@ /sys/devices/system/cpu/cpu0/cache/index2/shared_cpu_list
+0-1
+@@ /sys/devices/system/cpu/cpu0/cache/index3/shared_cpu_list
+0-3
+@@ /sys/devices/system/cpu/cpu1/cache/index0/shared_cpu_list
+0-1
+@@ /sys/devices/system/cpu/cpu1/cache/index1/shared_cpu_list
+0-1
+@@ /sys/devices/system/cpu/cpu1/cache/index2/shared_cpu_list
+0-1
+@@ /sys/devices/system/cpu/cpu1/cache/index3/shared_cpu_list
+0-3
+@@ /sys/devices/system/cpu/cpu2/cache/index0/shared_cpu_list
+2-3
+@@ /sys/devices/system/cpu/cpu2/cache/index1/shared_cpu_list
+2-3
+@@ /sys/devices/system/cpu/cpu2/cache/index2/shared_cpu_list
+2-3
+@@ /sys/devices/system/cpu/cpu2/cache/index3/shared_cpu_list
+0-3
+@@ /sys/devices/system/cpu/cpu3/cache/index0/shared_cpu_list
+2-3
+@@ /sys/devices/system/cpu/cpu3/cache/index1/shared_cpu_list
+2-3
+@@ /sys/devices/system/cpu/cpu3/cache/index2/shared_cpu_list
+2-3
+@@ /sys/devices/system/cpu/cpu3/cache/index3/shared_cpu_list
+0-3
+@@ /sys/devices/system/cpu/cpu0/cache/index0/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu0/cache/index1/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu0/cache/index2/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu0/cache/index3/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu1/cache/index0/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu1/cache/index1/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu1/cache/index2/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu1/cache/index3/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu2/cache/index0/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu2/cache/index1/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu2/cache/index2/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu2/cache/index3/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu3/cache/index0/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu3/cache/index1/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu3/cache/index2/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu3/cache/index3/coherency_line_size
+64
+@@ /sys/devices/system/cpu/cpu0/topology/thread_siblings_list
+0-1
+@@ /sys/devices/system/cpu/cpu1/topology/thread_siblings_list
+0-1
+@@ /sys/devices/system/cpu/cpu2/topology/thread_siblings_list
+2-3
+@@ /sys/devices/system/cpu/cpu3/topology/thread_siblings_list
+2-3
+@@ /sys/devices/system/node/node0/cpulist
+0-3
+@@ /sys/devices/system/node/node0/distance
+10
+@@ /sys/devices/system/node/node0/meminfo
+Node 0 MemTotal:       12251692 kB
+Node 0 MemFree:          516712 kB
+Node 0 MemUsed:        11734980 kB
+@@ /proc/self/mountinfo
+79 85 0:31 / /usr/lib/modules/6.18.58.1-microsoft-standard-WSL2 rw,nosuid,nodev,noatime - overlay none rw,lowerdir=/modules/6.18.58.1-microsoft-standard-WSL2/modules,upperdir=/lib/modules/6.18.58.1-microsoft-standard-WSL2/rw/upper,workdir=/lib/modules/6.18.58.1-microsoft-standard-WSL2/rw/work,uuid=on
+80 85 8:16 /6.18.58.1-microsoft-standard-WSL2/linux-headers /usr/src/linux-headers-6.18.58.1-microsoft-standard-WSL2 ro,relatime - ext4 /dev/sdb ro
+81 85 0:34 / /mnt/wsl rw,relatime shared:1 - tmpfs none rw
+82 85 0:36 / /usr/lib/wsl/drivers ro,nosuid,nodev,noatime - 9p drivers ro,aname=drivers;fmask=222;dmask=222,cache=0x5,access=client,msize=65536,trans=fd,rfd=8,wfd=8
+85 69 8:48 / / rw,relatime - ext4 /dev/sdd rw,discard,errors=remount-ro,data=ordered
+86 85 0:40 / /mnt/wslg rw,relatime shared:2 - tmpfs none rw
+87 86 8:48 / /mnt/wslg/distro ro,relatime shared:3 - ext4 /dev/sdd rw,discard,errors=remount-ro,data=ordered
+113 85 0:57 / /usr/lib/wsl/lib rw,nosuid,nodev,noatime - overlay none rw,lowerdir=/gpu_lib_packaged:/gpu_lib_inbox,upperdir=/gpu_lib/rw/upper,workdir=/gpu_lib/rw/work,uuid=on
+114 85 0:2 /init /init ro - rootfs rootfs rw,size=6120724k,nr_inodes=1530181
+115 85 0:6 / /dev rw,nosuid,relatime shared:14 - devtmpfs none rw,size=6120724k,nr_inodes=1530181,mode=755
+116 85 0:24 / /sys rw,nosuid,nodev,noexec,noatime shared:15 - sysfs sysfs rw
+117 85 0:61 / /proc rw,nosuid,nodev,noexec,noatime shared:16 - proc proc rw
+118 115 0:62 / /dev/pts rw,nosuid,noexec,noatime shared:17 - devpts devpts rw,gid=5,mode=620,ptmxmode=000
+119 85 0:63 / /run rw,nosuid,nodev shared:18 - tmpfs none rw,mode=755
+120 119 0:64 / /run/lock rw,nosuid,nodev,noexec,noatime shared:19 - tmpfs none rw
+121 119 0:65 / /run/shm rw,nosuid,nodev,noatime shared:20 - tmpfs none rw
+122 115 0:65 / /dev/shm rw,nosuid,nodev,noatime shared:20 - tmpfs none rw
+123 119 0:66 / /run/user rw,nosuid,nodev,noexec,noatime shared:21 - tmpfs none rw,mode=755
+124 117 0:35 / /proc/sys/fs/binfmt_misc rw,relatime shared:22 - binfmt_misc binfmt_misc rw
+125 116 0:25 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:23 - cgroup2 cgroup2 rw,nsdelegate
+131 86 0:42 /etc/versions.txt /mnt/wslg/versions.txt rw,relatime shared:24 - overlay none rw,lowerdir=/systemvhd,upperdir=/system/rw/upper,workdir=/system/rw/work,uuid=on
+133 86 0:42 /usr/share/doc /mnt/wslg/doc rw,relatime shared:25 - overlay none rw,lowerdir=/systemvhd,upperdir=/system/rw/upper,workdir=/system/rw/work,uuid=on
+135 85 0:40 /.X11-unix /tmp/.X11-unix ro,relatime shared:2 - tmpfs none rw
+136 85 0:71 / /mnt/c rw,noatime - 9p C:\134 rw,aname=drvfs;path=C:\;uid=1000;gid=1000;metadata;umask=22;fmask=11;symlinkroot=/mnt/,cache=0x5,access=client,msize=65536,trans=fd,rfd=6,wfd=6
+137 85 0:72 / /mnt/d rw,noatime - 9p D:\134 rw,aname=drvfs;path=D:\;uid=1000;gid=1000;metadata;umask=22;fmask=11;symlinkroot=/mnt/,cache=0x5,access=client,msize=65536,trans=fd,rfd=6,wfd=6
+138 85 0:73 / /mnt/w rw,noatime - 9p W:\134 rw,aname=drvfs;path=W:\;uid=1000;gid=1000;metadata;umask=22;fmask=11;symlinkroot=/mnt/,cache=0x5,access=client,msize=65536,trans=fd,rfd=6,wfd=6
+139 123 0:40 /run/user /run/user rw,relatime shared:2 - tmpfs none rw
+140 124 0:63 /wsl/binfmt-status-lock /proc/sys/fs/binfmt_misc/status rw,nosuid,nodev shared:18 - tmpfs none rw,mode=755
+141 115 0:74 / /dev/hugepages rw,nosuid,nodev,relatime shared:26 - hugetlbfs hugetlbfs rw,pagesize=2M
+142 115 0:39 / /dev/mqueue rw,nosuid,nodev,noexec,relatime shared:27 - mqueue mqueue rw
+143 116 0:8 / /sys/kernel/debug rw,nosuid,nodev,noexec,relatime shared:28 - debugfs debugfs rw
+144 116 0:13 / /sys/kernel/tracing rw,nosuid,nodev,noexec,relatime shared:29 - tracefs tracefs rw
+145 116 0:75 / /sys/fs/fuse/connections rw,nosuid,nodev,noexec,relatime shared:30 - fusectl fusectl rw
+146 116 0:76 / /sys/kernel/config rw,nosuid,nodev,noexec,relatime shared:31 - configfs configfs rw
+463 85 8:48 /var/lib/docker /var/lib/docker rw,relatime shared:304 - ext4 /dev/sdd rw,discard,errors=remount-ro,data=ordered
+590 139 0:94 / /run/user/1000 rw,nosuid,nodev,relatime shared:372 - tmpfs tmpfs rw,size=1225168k,nr_inodes=306292,mode=700,uid=1000,gid=1000
+592 86 0:94 / /mnt/wslg/run/user/1000 rw,nosuid,nodev,relatime shared:372 - tmpfs tmpfs rw,size=1225168k,nr_inodes=306292,mode=700,uid=1000,gid=1000
+247 590 0:85 / /run/user/1000/doc rw,nosuid,nodev,relatime shared:252 - fuse.portal portal rw,user_id=1000,group_id=1000
+264 592 0:85 / /mnt/wslg/run/user/1000/doc rw,nosuid,nodev,relatime shared:252 - fuse.portal portal rw,user_id=1000,group_id=1000
+@@ /sys/dev/block/8:16/queue/rotational
+1
+@@ /sys/dev/block/8:16/device/model
+Virtual Disk    
+@@ /sys/dev/block/8:16/device/vendor
+Msft    
+@@ /sys/dev/block/8:16/removable
+0
+@@ /sys/dev/block/8:16/size
+199456
+@@ /sys/dev/block/8:48/queue/rotational
+1
+@@ /sys/dev/block/8:48/device/model
+Virtual Disk    
+@@ /sys/dev/block/8:48/device/vendor
+Msft    
+@@ /sys/dev/block/8:48/removable
+0
+@@ /sys/dev/block/8:48/size
+2147483648
+@@ /proc/sys/kernel/osrelease
+6.18.58.1-microsoft-standard-WSL2

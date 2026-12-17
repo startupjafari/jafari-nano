@@ -9,6 +9,8 @@
  * - `null` and absent are both possible for `Option<T>` fields: types say `T | null`.
  */
 
+import type { InstallMode, ModelFormat } from './platform';
+
 // ---------------------------------------------------------------- errors
 
 /** `{"error": {...}}` — every non-2xx response and the SSE error event. */
@@ -202,7 +204,8 @@ export interface ModelSource {
 export interface ModelSpec {
   id: string;
   display_name: string;
-  format: unknown;
+  /** `gguf`, `safetensors` (directory), `jng` (volume set), `model2_vec`, `onnx`, `remote`. */
+  format: ModelFormat | string;
   source: ModelSource;
   sha256: string | null;
   size_bytes: number | null;
@@ -214,14 +217,14 @@ export interface ModelSpec {
   kv_bytes_per_token?: number | null;
   tier: NeuralTier | null;
   capabilities: string[];
-  license?: { name: string; requires_acceptance?: boolean } | null;
+  license?: { spdx?: string | null; name: string; requires_acceptance?: boolean } | null;
 }
 
 export interface ModelRecord {
   spec: ModelSpec;
   state: ModelState;
   path: string | null;
-  install: 'copied' | 'hardlinked' | 'moved' | 'in_place' | 'endpoint' | string;
+  install: InstallMode | string;
   license_accepted: boolean;
   last_error: string | null;
   added_at: number;
@@ -349,6 +352,18 @@ export interface RuntimeStatus {
 
 export type JobState = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
 
+/**
+ * The current stage of a stage-reporting job (`genome_optimize`): `index` of `count` (0-based),
+ * `fraction` 0..1 of that stage. The job's `progress` is the overall `(index + fraction) / count`
+ * and its `message` is the stage's status line (English server text).
+ */
+export interface JobStage {
+  name: string;
+  index: number;
+  count: number;
+  fraction: number;
+}
+
 export interface Job {
   id: string;
   /** `benchmark_run`, `knowledge_ingest`, `model_add`, `model_load`. */
@@ -362,6 +377,8 @@ export interface Job {
   cancel_requested: boolean;
   result: unknown;
   error: WireError | null;
+  /** Present only for stage-reporting jobs (`genome_optimize`). */
+  stage?: JobStage | null;
 }
 
 export function isFinalJob(j: Pick<Job, 'state'>): boolean {
