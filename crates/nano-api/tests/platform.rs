@@ -568,3 +568,51 @@ async fn web_ui_is_served_only_when_enabled_and_api_keeps_auth() {
     assert_eq!(v["error"]["code"], "not_found");
     h.shutdown().await;
 }
+
+/// The `url` source makes the daemon fetch whatever address it is given (SSRF): only an
+/// admin may use it; other sources and keys keep working.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn url_source_is_admin_only() {
+    // An "internal" service that must not be reachable for a non-admin key.
+    let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let h2 = hits.clone();
+    let app = axum::Router::new().fallback(move || {
+        let h2 = h2.clone();
+        async move {
+            h2.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            (StatusCode::INTERNAL_SERVER_ERROR, "internal-secret-body")
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let internal = format!("http://{}/admin/model.gguf", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app).await;
+    });
+
+    let h = Harness::start(Setup::default().config(|c| c.api.require_auth = true)).await;
+    let keys = nano_api::KeyStore::for_config(&h.server.state().services.config);
+    let user = keys.create("user", None).unwrap().key;
+    let admin = keys.create_with("ops", None, true).unwrap().key;
+    let c = h.http();
+    let enc: String = internal.bytes().map(|b| format!("%{b:02X}")).collect();
+
+    let r = c.get(h.url(&format!("/api/v1/hub/models/url/{enc}"))).bearer_auth(&user).send().await.unwrap();
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    let body = r.text().await.unwrap();
+    assert!(!body.contains("internal-secret-body"), "{body}");
+    let r = c
+        .post(h.url("/api/v1/hub/plan"))
+        .bearer_auth(&user)
+        .json(&json!({ "source": "url", "id": internal }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0, "no request reached the internal service");
+
+    // An admin may probe a URL (the internal service is hit).
+    let r = c.get(h.url(&format!("/api/v1/hub/models/url/{enc}"))).bearer_auth(&admin).send().await.unwrap();
+    assert_ne!(r.status(), StatusCode::FORBIDDEN);
+    assert!(hits.load(std::sync::atomic::Ordering::SeqCst) > 0);
+    h.shutdown().await;
+}

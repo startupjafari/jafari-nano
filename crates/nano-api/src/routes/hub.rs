@@ -1,8 +1,9 @@
 //! Model Hub and Download Manager: `/api/v1/hub/*`, `/api/v1/downloads/*` (ТЗ-3 §4, §6).
 //!
-//! Catalog reads are open to any authenticated caller; enqueueing, pausing, resuming,
-//! cancelling and changing download settings write to the server's disks and need an
-//! admin key (TD-042). Tokens never appear in responses: URLs are redacted and only the
+//! Catalog reads are open to any authenticated caller, except the `url` source (the
+//! daemon would fetch any address the caller names — SSRF); enqueueing, pausing,
+//! resuming, cancelling and changing download settings write to the server's disks and
+//! need an admin key (TD-042). Tokens never appear in responses: URLs are redacted and only the
 //! names of sources with a configured token are listed.
 
 use super::admin::require_admin;
@@ -41,6 +42,21 @@ pub fn parse_source(s: &str) -> NanoResult<SourceKind> {
             "unknown source `{other}`; one of huggingface, modelscope, github, url, local"
         ))),
     }
+}
+
+/// The direct-URL source makes the daemon send requests to any host a caller names
+/// (internal services, cloud metadata endpoints, other loopback daemons) and returns
+/// what it learns (status, size, the first bytes of an error body). That is a
+/// server-side request on the caller's behalf: only admins may do it, like downloads.
+fn check_source_access(kind: SourceKind, caller: Option<Extension<Caller>>) -> ApiResult<()> {
+    if kind == SourceKind::Url {
+        require_admin(caller).map_err(|_| {
+            ApiError::new(NanoError::PermissionDenied(
+                "the `url` source fetches arbitrary addresses from the server: it needs an admin API key".into(),
+            ))
+        })?;
+    }
+    Ok(())
 }
 
 fn platform(s: &AppState) -> Arc<Platform> {
@@ -128,10 +144,12 @@ fn redacted_details(d: &nano_hub::types::ModelDetails) -> nano_hub::types::Model
 /// Card, files and variants of one repository; `id` is URL-encoded (`owner%2Fname`).
 pub async fn model(
     State(s): State<AppState>,
+    caller: Option<Extension<Caller>>,
     Path((source, id)): Path<(String, String)>,
     ApiQuery(q): ApiQuery<RevisionParam>,
 ) -> ApiResult<axum::Json<serde_json::Value>> {
     let kind = parse_source(&source)?;
+    check_source_access(kind, caller)?;
     let p = platform(&s);
     let d = p.hub().details(kind, &id, q.revision.as_deref()).await?;
     let card = nano_hub::ModelCard::from_details(&d);
@@ -180,9 +198,11 @@ impl PlanBody {
 /// default destination has room.
 pub async fn plan(
     State(s): State<AppState>,
+    caller: Option<Extension<Caller>>,
     ApiJson(b): ApiJson<PlanBody>,
 ) -> ApiResult<axum::Json<serde_json::Value>> {
     let kind = parse_source(&b.source)?;
+    check_source_access(kind, caller)?;
     let p = platform(&s);
     let plan = p.hub().plan(kind, &b.id, b.revision.as_deref(), &b.request()).await?;
     let d = p.hub().details(kind, &b.id, b.revision.as_deref()).await?;
