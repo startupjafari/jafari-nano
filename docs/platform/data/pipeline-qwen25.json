@@ -1,0 +1,499 @@
+[
+  {
+    "name": "4:uniform:rtn-g128:rtn-b4-g128-asym",
+    "target": 4.0,
+    "method": "uniform:rtn-b4-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 4.156479116586539,
+    "file_bytes": 335261967,
+    "file_bits": 5.428983479897431,
+    "predicted_kl": 0.4265008371252,
+    "predicted_kl_family": 0.4265008371252,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 23.97567780864352,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 1.2016565636018068,
+      "mean_kl": 0.21278374572245232,
+      "top1_agreement": 0.7618639921722113,
+      "top1_accuracy": 0.40337573385518594,
+      "seconds": 131.322342008
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 168,
+      "runtime_weight_bytes": 856328192,
+      "formats": {
+        "bf16": 168,
+        "f32-vector": 121,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 144.98840920179768,
+      "prefill_tokens_per_cpu_second": 81.0126582278481,
+      "ttft_seconds": 0.882829191,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 20.233647155303807,
+      "decode_tokens_per_cpu_second": 11.428571428571429,
+      "weight_bytes": 856328192,
+      "load_seconds": 3.73709557,
+      "rss_bytes": 1067458560,
+      "peak_rss_bytes": 1067458560
+    },
+    "build_seconds": 5.236271351,
+    "mix": {
+      "rtn-b4-g128-asym": 168
+    }
+  },
+  {
+    "name": "4:uniform:gptq:gptq-b4-g128-asym",
+    "target": 4.0,
+    "method": "uniform:gptq-b4-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 4.156482872596154,
+    "file_bytes": 335262577,
+    "file_bits": 5.428993357784721,
+    "predicted_kl": 0.07616202852888466,
+    "predicted_kl_family": 0.15609695750258554,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 22.18262142026683,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 1.1117889070876612,
+      "mean_kl": 0.12060626594608048,
+      "top1_agreement": 0.8242416829745597,
+      "top1_accuracy": 0.413527397260274,
+      "seconds": 123.082932042
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 168,
+      "runtime_weight_bytes": 856328192,
+      "formats": {
+        "bf16": 168,
+        "f32-vector": 121,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 144.20221801487216,
+      "prefill_tokens_per_cpu_second": 80.50314465408805,
+      "ttft_seconds": 0.88764238,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 22.021415282708745,
+      "decode_tokens_per_cpu_second": 12.355212355212355,
+      "weight_bytes": 856328192,
+      "load_seconds": 3.1417718169999995,
+      "rss_bytes": 1067331584,
+      "peak_rss_bytes": 1067331584
+    },
+    "build_seconds": 2.728087989,
+    "mix": {
+      "gptq-b4-g128-asym": 168
+    }
+  },
+  {
+    "name": "4:uniform:hadamard-gptq:hgptq-b4-g128-asym",
+    "target": 4.0,
+    "method": "uniform:hgptq-b4-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 4.156652429601649,
+    "file_bytes": 335271817,
+    "file_bits": 5.4291429834872815,
+    "predicted_kl": 0.05510277049821046,
+    "predicted_kl_family": 0.05535661244278059,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 21.09799570928138,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 1.0574276658723214,
+      "mean_kl": 0.06344607054833218,
+      "top1_agreement": 0.8646037181996086,
+      "top1_accuracy": 0.42098825831702547,
+      "seconds": 128.533888069
+    },
+    "runtime": {
+      "native_tensors": 1,
+      "decoded_tensors": 168,
+      "runtime_weight_bytes": 856328192,
+      "formats": {
+        "bf16": 168,
+        "f32-vector": 121,
+        "q8g64": 1
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 131.30000113687336,
+      "prefill_tokens_per_cpu_second": 73.14285714285714,
+      "ttft_seconds": 0.974866709,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 20.34279037215222,
+      "decode_tokens_per_cpu_second": 12.30769230769231,
+      "weight_bytes": 856328192,
+      "load_seconds": 3.608839012,
+      "rss_bytes": 981299200,
+      "peak_rss_bytes": 981299200
+    },
+    "build_seconds": 2.101890171,
+    "mix": {
+      "hgptq-b4-g128-asym": 168
+    }
+  },
+  {
+    "name": "4:jng-auto-fs",
+    "target": 4.0,
+    "method": "allocate:4",
+    "embeddings": "Int8",
+    "body_bits": 3.999995640345982,
+    "file_bytes": 328265605,
+    "file_bits": 5.315689585999284,
+    "predicted_kl": 0.0556958148658841,
+    "predicted_kl_family": 0.0556958148658841,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 21.44335244235246,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 1.0747368818365652,
+      "mean_kl": 0.07640957026593095,
+      "top1_agreement": 0.8566536203522505,
+      "top1_accuracy": 0.4186643835616438,
+      "seconds": 133.706301588
+    },
+    "runtime": {
+      "native_tensors": 7,
+      "decoded_tensors": 162,
+      "runtime_weight_bytes": 852478976,
+      "formats": {
+        "bf16": 162,
+        "f32-vector": 121,
+        "q4g64": 4,
+        "q8g64": 3
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 147.0113713192348,
+      "prefill_tokens_per_cpu_second": 82.58064516129033,
+      "ttft_seconds": 0.870680947,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 20.824946926548968,
+      "decode_tokens_per_cpu_second": 11.895910780669142,
+      "weight_bytes": 852478976,
+      "load_seconds": 4.930870558,
+      "rss_bytes": 966750208,
+      "peak_rss_bytes": 966750208
+    },
+    "build_seconds": 2.531109851,
+    "mix": {
+      "gptq-b2-g64-asym": 1,
+      "gptq-b3-g128-asym": 1,
+      "gptq-b4-g128-asym": 5,
+      "gptq-b4-g64-sym": 4,
+      "hgptq-b3-g128-asym": 34,
+      "hgptq-b4-g128-asym": 94,
+      "rtn-b6-g128-asym": 11,
+      "rtn-b8-g128-asym": 16,
+      "rtn-b8-g64-sym": 2
+    }
+  },
+  {
+    "name": "4.5:jng-auto-native",
+    "target": 4.5,
+    "method": "allocate:4.5",
+    "embeddings": "Int8",
+    "body_bits": 4.498942280863668,
+    "file_bytes": 350579733,
+    "file_bits": 5.677028014465631,
+    "predicted_kl": 0.031170475061189137,
+    "predicted_kl_family": 0.05146832919287785,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 21.309352124494023,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 1.068020810542795,
+      "mean_kl": 0.07526532008916137,
+      "top1_agreement": 0.863380626223092,
+      "top1_accuracy": 0.4132827788649706,
+      "seconds": 144.700818944
+    },
+    "runtime": {
+      "native_tensors": 169,
+      "decoded_tensors": 0,
+      "runtime_weight_bytes": 352381952,
+      "formats": {
+        "f32-vector": 121,
+        "q4g64": 122,
+        "q8g64": 47
+      }
+    },
+    "speed": {
+      "threads": 2,
+      "prefill_tokens": 128,
+      "prefill_tokens_per_second": 99.47505853658392,
+      "prefill_tokens_per_cpu_second": 54.008438818565395,
+      "ttft_seconds": 1.286754709,
+      "decode_tokens": 32,
+      "decode_tokens_per_second": 32.22624314764706,
+      "decode_tokens_per_cpu_second": 18.07909604519774,
+      "weight_bytes": 352381952,
+      "load_seconds": 1.701648991,
+      "rss_bytes": 418340864,
+      "peak_rss_bytes": 514461696
+    },
+    "build_seconds": 2.554918144,
+    "mix": {
+      "gptq-b4-g64-sym": 122,
+      "rtn-b8-g64-sym": 46
+    }
+  },
+  {
+    "name": "3:uniform:rtn-g128:rtn-b3-g128-asym",
+    "target": 3.0,
+    "method": "uniform:rtn-b3-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 3.1486666165865387,
+    "file_bytes": 290189640,
+    "file_bits": 4.699115666756744,
+    "predicted_kl": 1.509548960950143,
+    "predicted_kl_family": 1.509548960950143,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 70.322277886481,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 3.5245396382185143,
+      "mean_kl": 1.3176254567169918,
+      "top1_agreement": 0.4312622309197652,
+      "top1_accuracy": 0.28057729941291587,
+      "seconds": 125.782582054
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 2.374848522,
+    "mix": {
+      "rtn-b3-g128-asym": 168
+    }
+  },
+  {
+    "name": "3:uniform:gptq:gptq-b3-g128-asym",
+    "target": 3.0,
+    "method": "uniform:gptq-b3-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 3.148670372596154,
+    "file_bytes": 290190191,
+    "file_bits": 4.699124589241821,
+    "predicted_kl": 0.32115078277461206,
+    "predicted_kl_family": 0.6236115535883656,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 35.9500993915187,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 1.801812371718716,
+      "mean_kl": 0.6112775946312302,
+      "top1_agreement": 0.6208414872798435,
+      "top1_accuracy": 0.35909980430528377,
+      "seconds": 125.5245779
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 1.635890619,
+    "mix": {
+      "gptq-b3-g128-asym": 168
+    }
+  },
+  {
+    "name": "3:uniform:hadamard-gptq:hgptq-b3-g128-asym",
+    "target": 3.0,
+    "method": "uniform:hgptq-b3-g128-asym",
+    "embeddings": "Int8",
+    "body_bits": 3.1488399296016483,
+    "file_bytes": 290199452,
+    "file_bits": 4.699274555002797,
+    "predicted_kl": 0.2535943511279466,
+    "predicted_kl_family": 0.2549547362582128,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 27.12639555089868,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 1.3595699575527656,
+      "mean_kl": 0.330815946229233,
+      "top1_agreement": 0.7069471624266145,
+      "top1_accuracy": 0.3860078277886497,
+      "seconds": 120.945432697
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 2.022684908,
+    "mix": {
+      "hgptq-b3-g128-asym": 168
+    }
+  },
+  {
+    "name": "3:jng-auto-fs",
+    "target": 3.0,
+    "method": "allocate:3",
+    "embeddings": "Int8",
+    "body_bits": 2.999998099637992,
+    "file_bytes": 283538910,
+    "file_bits": 4.5914186809568065,
+    "predicted_kl": 0.2535642375885006,
+    "predicted_kl_family": 0.2535642375885006,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 29.336018363284285,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 1.4703158466483477,
+      "mean_kl": 0.42148363688836993,
+      "top1_agreement": 0.6741682974559687,
+      "top1_accuracy": 0.3752446183953033,
+      "seconds": 124.405657713
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 1.392339347,
+    "mix": {
+      "gptq-b2-g64-asym": 3,
+      "gptq-b3-g128-asym": 7,
+      "gptq-b4-g128-asym": 1,
+      "gptq-b4-g64-sym": 2,
+      "hgptq-b2-g64-asym": 34,
+      "hgptq-b3-g128-asym": 80,
+      "hgptq-b4-g128-asym": 34,
+      "rtn-b5-g128-asym": 2,
+      "rtn-b6-g128-asym": 3,
+      "rtn-b8-g128-asym": 2
+    }
+  },
+  {
+    "name": "2.5:uniform:hadamard-gptq:hgptq-b2-g64-asym",
+    "target": 2.5,
+    "method": "uniform:hgptq-b2-g64-asym",
+    "embeddings": "Int8",
+    "body_bits": 2.281648673592033,
+    "file_bytes": 251405734,
+    "file_bits": 4.071077876356574,
+    "predicted_kl": 1.1726894419088292,
+    "predicted_kl_family": 1.1882094254100912,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 5884.467549927561,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 294.92843168434126,
+      "mean_kl": 5.718552337420559,
+      "top1_agreement": 0.08610567514677103,
+      "top1_accuracy": 0.061276908023483366,
+      "seconds": 121.666998398
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 1.762299826,
+    "mix": {
+      "hgptq-b2-g64-asym": 168
+    }
+  },
+  {
+    "name": "2.5:jng-auto-fs",
+    "target": 2.5,
+    "method": "allocate:2.5",
+    "embeddings": "Int8",
+    "body_bits": 2.4999974736363897,
+    "file_bytes": 261173614,
+    "file_bits": 4.229251675872642,
+    "predicted_kl": 0.6152742159930706,
+    "predicted_kl_family": 0.6152742159930706,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 122.89944285049825,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 6.159697479379077,
+      "mean_kl": 1.888797985700889,
+      "top1_agreement": 0.36974070450097846,
+      "top1_accuracy": 0.23948140900195697,
+      "seconds": 123.878240495
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 0.933080582,
+    "mix": {
+      "gptq-b2-g64-asym": 15,
+      "gptq-b3-g128-asym": 7,
+      "gptq-b4-g128-asym": 2,
+      "hgptq-b2-g64-asym": 78,
+      "hgptq-b3-g128-asym": 38,
+      "hgptq-b4-g128-asym": 25,
+      "rtn-b5-g128-asym": 1,
+      "rtn-b6-g128-asym": 2
+    }
+  },
+  {
+    "name": "3:alloc-eq:hadamard-gptq",
+    "target": 3.0,
+    "method": "allocate:3.1488399296016483",
+    "embeddings": "Int8",
+    "body_bits": 3.1486742180345697,
+    "file_bytes": 290189176,
+    "file_bits": 4.699108153085101,
+    "predicted_kl": 0.17240265287317824,
+    "predicted_kl_family": 0.2187717216986275,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 26.809211067435566,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 1.3436727295591238,
+      "mean_kl": 0.32223711626731943,
+      "top1_agreement": 0.7046232876712328,
+      "top1_accuracy": 0.38258317025440314,
+      "seconds": 122.952187077
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 1.7163331990000001,
+    "mix": {
+      "hgptq-b2-g64-asym": 20,
+      "hgptq-b3-g128-asym": 96,
+      "hgptq-b4-g128-asym": 52
+    }
+  },
+  {
+    "name": "3.149:jng-auto-fs",
+    "target": 3.149,
+    "method": "allocate:3.149",
+    "embeddings": "Int8",
+    "body_bits": 3.148946528731685,
+    "file_bytes": 290201480,
+    "file_bits": 4.699307394929723,
+    "predicted_kl": 0.19608239378336895,
+    "predicted_kl_family": 0.19608239378336895,
+    "quality": {
+      "tokens_scored": 8176,
+      "ppl": 26.538880363674604,
+      "ppl_ref": 19.952188116694167,
+      "ppl_ratio": 1.3301238043896195,
+      "mean_kl": 0.31009183534224477,
+      "top1_agreement": 0.7219911937377691,
+      "top1_accuracy": 0.38490704500978473,
+      "seconds": 121.937843272
+    },
+    "runtime": null,
+    "speed": null,
+    "build_seconds": 0.995630462,
+    "mix": {
+      "gptq-b2-g64-asym": 1,
+      "gptq-b3-g128-asym": 7,
+      "gptq-b4-g64-sym": 4,
+      "hgptq-b2-g64-asym": 18,
+      "hgptq-b3-g128-asym": 89,
+      "hgptq-b4-g128-asym": 36,
+      "rtn-b6-g128-asym": 10,
+      "rtn-b8-g128-asym": 2,
+      "rtn-b8-g64-sym": 1
+    }
+  }
+]
