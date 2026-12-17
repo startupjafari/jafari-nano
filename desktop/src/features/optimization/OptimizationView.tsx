@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FileSearch, Layers, ShieldCheck, Sparkles, Wand2 } from 'lucide-react';
+import { FileSearch, Layers, ShieldCheck, Wand2 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { NanoApiError } from '../../api/errors';
@@ -57,6 +57,8 @@ import {
   type PolicyName,
 } from './codec';
 import { optimizationMessages } from './messages';
+import { isAbsolutePath } from './optimize';
+import { OptimizePanel } from './OptimizePanel';
 
 /** `model2_vec` (serde) and `model2vec` (openapi) are one format; the rest as is. */
 function formatOf(m: ModelStatus): string {
@@ -64,25 +66,20 @@ function formatOf(m: ModelStatus): string {
   return f === 'model2_vec' ? 'model2vec' : f;
 }
 
-/** An absolute server path (POSIX, `C:\…`, `\\host\share`); the daemon checks allowed dirs. */
-function isAbsolutePath(p: string): boolean {
-  return p.startsWith('/') || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith('\\\\');
-}
-
 /**
- * Jafari Nano Optimization — what the daemon really does today: convert a registered
- * safetensors model into a `.jng` set with one codec policy (`genome_convert` job), read the
- * contents of any `.jng` (`genome/inspect`) and verify a model's files (`genome_verify` job).
- * There is no multi-stage pipeline, calibration or quality guard in the API: the screen does
- * not pretend there is.
+ * Jafari Nano Optimization: the multi-stage pipeline with Quality Guard (`genome_optimize`
+ * job: profile or custom targets, calibration and held-out evaluation texts on the server,
+ * stage progress, verdict and report), a plain conversion of a registered safetensors model
+ * into a `.jng` set with one codec policy (`genome_convert` job), the contents of any `.jng`
+ * (`genome/inspect`) and verification of a model's files (`genome_verify` job).
  */
 export function OptimizationView() {
   const models = useApi((c, signal) => c.models({ signal }), []);
   return (
     <Page id="optimization">
+      <OptimizePanel models={models} />
       <ConvertPanel models={models} />
       <InspectPanel models={models} />
-      <ComingLater />
     </Page>
   );
 }
@@ -529,24 +526,5 @@ function InspectPanel({ models }: { models: ModelsState }) {
         </QueryView>
       )}
     </SectionPanel>
-  );
-}
-
-/** The multi-stage optimization is not in the API yet: a labelled note, no controls. */
-function ComingLater() {
-  const t = useT(optimizationMessages);
-  return (
-    <div
-      className="flex items-start gap-3 rounded-xl border border-dashed border-border p-4"
-      data-coming-later=""
-    >
-      <Sparkles className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-      <div className="flex flex-col gap-1">
-        <span className="flex items-center gap-2 text-sm font-medium">
-          {t('later.title')} <Badge variant="secondary">{t('later.badge')}</Badge>
-        </span>
-        <p className="text-xs text-muted-foreground">{t('later.body')}</p>
-      </div>
-    </div>
   );
 }

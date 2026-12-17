@@ -12,7 +12,7 @@
  *
  * Admin-only (403 `permission_denied` without a `license` field for other keys): POST
  * downloads, DELETE/pause/resume of a download, POST downloads/settings, models rename/clone/
- * move/export, license/accept, genome/convert, fusion/merge, hardware/report with
+ * move/export, license/accept, genome/convert, genome/optimize, fusion/merge, hardware/report with
  * `bandwidth=true` or `disk=`.
  */
 
@@ -24,6 +24,7 @@
 export type PlatformJobKind =
   | 'genome_verify'
   | 'genome_convert'
+  | 'genome_optimize'
   | 'fusion_merge'
   | 'model_clone'
   | 'model_move'
@@ -1271,6 +1272,166 @@ export interface GenomeConvertBody {
 // (staging rename + registration happen silently). Cancellation checked between tensors.
 // Result: ModelRecordWire of the new model (format "jng", install "derived").
 export type GenomeConvertResult = ModelRecordWire;
+
+/** Optimization profiles of nano-pipeline (`docs/platform/nano-pipeline.md` §2). */
+export type OptimizeProfile =
+  | 'lossless'
+  | 'maximum-quality'
+  | 'balanced'
+  | 'maximum-performance'
+  | 'maximum-compression'
+  | 'auto'
+  | 'custom';
+export type OptimizeEmbeddings = 'lossless' | 'int8' | 'int4';
+/** `custom` targets: required iff profile == "custom", forbidden otherwise. */
+export interface OptimizeCustomTargets {
+  target_bits: number; // body bits per weight (true stored size), 2.0..=16.0
+  max_kl: number;
+  max_ppl_ratio: number;
+  min_top1?: number; // default 0
+  native_only?: boolean; // only int4/int8 kernel-executable encodings, default false
+  embeddings?: OptimizeEmbeddings; // default int8
+}
+/** POST /api/v1/genome/optimize body. Admin; license gate over `quantize`, `modify_weights`,
+ *  `create_derivative` (409 license_confirmation_required / 403 with `license`, like convert).
+ *  400 invalid_input names the expected default text paths when they are missing.
+ *  → 202 JobInfo kind "genome_optimize". */
+export interface GenomeOptimizeBody {
+  model: string; // registered safetensors model
+  profile: OptimizeProfile;
+  custom?: OptimizeCustomTargets;
+  /** Server paths inside the allowed dirs; defaults
+   *  `<data_dir>/optimize/texts/{calibration,evaluation}.txt`; must differ. */
+  calibration?: string | null;
+  evaluation?: string | null;
+  calibration_tokens?: number; // 512..=65536, default 8192
+  evaluation_tokens?: number; // 512..=65536, default 8192
+  name?: string; // default "<model>-<profile>"
+  display_name?: string | null;
+  destination?: string | null; // server dir inside the allowed dirs
+  accept_license?: boolean;
+  commercial?: boolean;
+}
+
+/** Stage names of a `genome_optimize` job, in order (`JobStage.name`). */
+export const OPTIMIZE_STAGES = [
+  'license',
+  'analyze',
+  'statistics',
+  'baseline',
+  'calibrate',
+  'candidates',
+  'sensitivity',
+  'allocate',
+  'encode',
+  'quality_guard',
+  'report',
+] as const;
+export type OptimizeStage = (typeof OPTIMIZE_STAGES)[number];
+
+export interface OptimizeThresholds {
+  max_kl: number;
+  max_ppl_ratio: number;
+  min_top1: number;
+}
+/** Quality of a candidate against the source model on the held-out text. */
+export interface OptimizeQuality {
+  tokens_scored: number;
+  ppl: number;
+  ppl_ref: number;
+  ppl_ratio: number;
+  mean_kl: number;
+  top1_agreement: number;
+  top1_accuracy: number;
+  seconds: number;
+}
+/** Quality of the source model itself (baseline). */
+export interface OptimizeBaseline {
+  ppl: number;
+  top1_accuracy: number;
+  tokens_scored: number;
+  [k: string]: unknown;
+}
+export interface OptimizeAttempt {
+  iteration: number;
+  method: string;
+  body_bits: number;
+  file_bytes: number;
+  quality: OptimizeQuality;
+  passed: boolean;
+  failures: string[]; // English server text, e.g. "mean KL 0.21 > 0.15"
+  changed?: unknown[];
+}
+export interface OptimizeGuard {
+  thresholds: OptimizeThresholds;
+  kept: number | null; // index into attempts of the kept model
+  attempts: OptimizeAttempt[];
+}
+export interface OptimizeRuntime {
+  native_tensors: number;
+  decoded_tensors: number;
+  runtime_weight_bytes: number;
+  formats: Record<string, number>;
+}
+export interface OptimizeSpeed {
+  decode_tokens_per_second: number;
+  prefill_tokens_per_second: number;
+  ttft_seconds: number;
+  weight_bytes: number;
+  [k: string]: unknown;
+}
+export interface OptimizeStageTiming {
+  stage: string;
+  seconds: number;
+  cpu_seconds: number | null;
+  resumed: boolean;
+}
+export interface OptimizeTargets {
+  profile: string;
+  resolved_from: string | null; // why `auto` chose this profile (English server text)
+  body_bits: number | null;
+  native_only: boolean;
+  embeddings: string;
+  thresholds: OptimizeThresholds;
+  max_repairs: number;
+  families: unknown[];
+}
+/** The optimization report (§27), embedded in the job result. Fields not listed here
+ *  (hardware, data, statistics, tensors) are kept but not typed. */
+export interface OptimizeReport {
+  status: string; // "passed" | "failed-quality-guard"
+  targets: OptimizeTargets;
+  source: {
+    dir: string;
+    architecture: string;
+    bytes: number;
+    total_params: number;
+    [k: string]: unknown;
+  };
+  quality_before: OptimizeBaseline | null;
+  quality_after: OptimizeQuality | null;
+  guard: OptimizeGuard;
+  predicted_kl: number | null;
+  output_bytes: number | null; // the kept file (or the last attempt's when failed)
+  effective_bits_file: number | null; // all file bytes × 8 / all params
+  body_bits: number | null;
+  runtime: OptimizeRuntime | null;
+  speed_before: OptimizeSpeed | null;
+  speed_after: OptimizeSpeed | null;
+  stages: OptimizeStageTiming[];
+  optimization_seconds: number;
+  [k: string]: unknown;
+}
+/** Result of a succeeded `genome_optimize` job. `passed: false` — the Quality Guard rejected
+ *  every attempt: nothing was registered and `model` is null. */
+export interface GenomeOptimizeResult {
+  passed: boolean;
+  status: string; // "passed" | "failed-quality-guard"
+  model: ModelRecordWire | null;
+  report_json: string; // server path
+  report_md: string; // server path
+  report: OptimizeReport;
+}
 
 // =====================================================================================
 // 7. Fusion: /api/v1/fusion/*

@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import * as pfx from '../test/platform-fixtures';
 import { NanoClient } from './client';
 import { describeError, NanoApiError } from './errors';
-import type { DownloadEvent } from './platform';
+import { withLicenseConfirmation } from './license';
+import type { DownloadEvent, GenomeOptimizeBody } from './platform';
 
 type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
@@ -206,6 +207,100 @@ describe('NanoClient — platform endpoints (ТЗ-3)', () => {
     for (const x of calls) {
       expect((x.init.headers as Record<string, string>).Authorization).toBe('Bearer jnk_k');
     }
+  });
+
+  it('genome/optimize: POST body as given, 202 job with a stage', async () => {
+    const job = {
+      id: 'job-opt',
+      kind: 'genome_optimize',
+      state: 'queued',
+      progress: 0,
+      message: null,
+      created_at: 1,
+      started_at: null,
+      finished_at: null,
+      cancel_requested: false,
+      result: null,
+      error: null,
+      stage: { name: 'license', index: 0, count: 11, fraction: 0 },
+    };
+    const { c, calls } = client(() => json(job, 202));
+    const req: GenomeOptimizeBody = {
+      model: 'smol',
+      profile: 'custom',
+      custom: { target_bits: 4.5, max_kl: 0.15, max_ppl_ratio: 1.15, native_only: true },
+      calibration: '/srv/texts/train.txt',
+      evaluation: '/srv/texts/test.txt',
+      evaluation_tokens: 4096,
+      name: 'smol-custom',
+      commercial: false,
+      accept_license: false,
+    };
+    const got = await c.genomeOptimize(req);
+    expect(got.kind).toBe('genome_optimize');
+    expect(got.stage).toEqual({ name: 'license', index: 0, count: 11, fraction: 0 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.init.method).toBe('POST');
+    expect(calls[0]!.url).toBe('http://127.0.0.1:8690/api/v1/genome/optimize');
+    expect(body(calls[0]!.init)).toEqual(req);
+  });
+
+  it('genome/optimize: 409 license → confirmed → repeated with accept_license', async () => {
+    let n = 0;
+    const { c, calls } = client(() =>
+      ++n === 1
+        ? json(pfx.license409, 409)
+        : json({ id: 'job-opt', kind: 'genome_optimize', state: 'queued' }, 202),
+    );
+    const seen: string[] = [];
+    const job = await withLicenseConfirmation(
+      (accept) => c.genomeOptimize({ model: 'smol', profile: 'balanced', accept_license: accept }),
+      (license) => {
+        seen.push(license.verdict.verdict);
+        return Promise.resolve(true);
+      },
+    );
+    expect(seen).toEqual(['requires_confirmation']);
+    expect(job?.id).toBe('job-opt');
+    expect(calls.map((x) => body(x.init).accept_license)).toEqual([false, true]);
+  });
+
+  it('genome/optimize: a 403 path refusal and a 400 with the expected text paths', async () => {
+    const { c } = client((_u, init) =>
+      body(init).calibration
+        ? json(
+            {
+              error: {
+                code: 'permission_denied',
+                message: 'path outside allowed dirs',
+                retryable: false,
+                type: 'permission_error',
+              },
+            },
+            403,
+          )
+        : json(
+            {
+              error: {
+                code: 'invalid_input',
+                message: 'calibration text not found: /data/optimize/texts/calibration.txt',
+                retryable: false,
+                type: 'invalid_request_error',
+              },
+            },
+            400,
+          ),
+    );
+    const forbidden = (await c
+      .genomeOptimize({ model: 'smol', profile: 'auto', calibration: '/etc/passwd' })
+      .catch((x: unknown) => x)) as NanoApiError;
+    expect(forbidden.status).toBe(403);
+    expect(forbidden.license).toBeNull();
+    const missing = (await c
+      .genomeOptimize({ model: 'smol', profile: 'auto' })
+      .catch((x: unknown) => x)) as NanoApiError;
+    expect(missing.code).toBe('invalid_input');
+    expect(missing.message).toContain('/data/optimize/texts/calibration.txt');
   });
 
   it('download events: SSE without event names, keep-alives ignored, Bearer key sent', async () => {
