@@ -25,6 +25,7 @@ pub mod limits;
 pub mod metrics;
 pub mod middleware;
 pub mod orchestrator;
+pub mod platform;
 pub mod routes;
 pub mod server;
 pub mod services;

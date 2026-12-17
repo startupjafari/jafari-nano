@@ -90,6 +90,7 @@ pub async fn add(
             license: None,
             tier: req.tier,
             restrict_sources: true,
+            ..ImportOptions::default()
         };
         let rec = blocking(move || mgr.registry().add_local(&req.path, &opts)).await?;
         serde_json::to_value(rec).map_err(|e| NanoError::Internal(e.to_string()))

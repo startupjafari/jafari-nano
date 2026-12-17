@@ -4,14 +4,18 @@
 
 pub mod admin;
 pub mod chat;
+pub mod genome;
 pub mod health;
+pub mod hub;
 pub mod jobs;
 pub mod knowledge;
+pub mod library;
 pub mod memory;
 pub mod models;
 pub mod openai;
 pub mod sse;
 pub mod system;
+pub mod web;
 
 use crate::auth::Caller;
 use crate::state::AppState;
@@ -73,3 +77,34 @@ pub fn caller_of(ext: Option<axum::Extension<Caller>>) -> Caller {
 pub fn unix_now() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
+
+/// `409 license_confirmation_required` (the user must confirm the license terms and
+/// repeat the request with `accept_license: true`) or `403 permission_denied` (the
+/// license forbids the operation). The body is the usual error envelope plus `license`:
+/// the combined verdict, per-model verdicts, reasons and conditions.
+pub fn license_block_response(
+    block: &crate::platform::ops::LicenseBlock,
+    request_id: Option<axum::Extension<crate::error::RequestIdExt>>,
+) -> axum::response::Response {
+    use axum::http::StatusCode;
+    use axum::response::IntoResponse;
+    let (status, code, kind) = if block.forbidden {
+        (StatusCode::FORBIDDEN, "permission_denied", "permission_error")
+    } else {
+        (StatusCode::CONFLICT, LICENSE_CONFIRMATION_REQUIRED, "invalid_request_error")
+    };
+    let body = serde_json::json!({
+        "error": {
+            "code": code,
+            "message": block.message(),
+            "retryable": false,
+            "type": kind,
+            "request_id": request_id.map(|r| r.0.0),
+        },
+        "license": block.combined,
+    });
+    (status, axum::Json(body)).into_response()
+}
+
+/// Error code of a license confirmation that the request did not carry.
+pub const LICENSE_CONFIRMATION_REQUIRED: &str = "license_confirmation_required";

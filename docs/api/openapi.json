@@ -3,7 +3,7 @@
   "info": {
     "title": "Jafari Nano API",
     "version": "1.0.0",
-    "description": "Local AI engine API (Phase 11). Binds 127.0.0.1:8690 by default. Errors: `{\"error\": {code, message, retryable, type, request_id}}`. Every response carries `X-Request-Id`. See docs/api/README.md."
+    "description": "Local AI engine API (Phase 11 + platform wave B: hub, downloads, library, license, genome, fusion; web UI at `/` when `api.web_ui = true`). Binds 127.0.0.1:8690 by default. Errors: `{\"error\": {code, message, retryable, type, request_id}}`. Every response carries `X-Request-Id`. See docs/api/README.md."
   },
   "servers": [
     {
@@ -27,6 +27,24 @@
     },
     {
       "name": "models"
+    },
+    {
+      "name": "library"
+    },
+    {
+      "name": "hub"
+    },
+    {
+      "name": "downloads"
+    },
+    {
+      "name": "license"
+    },
+    {
+      "name": "genome"
+    },
+    {
+      "name": "fusion"
     },
     {
       "name": "runtimes"
@@ -512,7 +530,7 @@
       },
       "post": {
         "operationId": "addModel",
-        "summary": "Register a local GGUF (job)",
+        "summary": "Register a local model (job)",
         "tags": [
           "models"
         ],
@@ -549,7 +567,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Only files already inside `inference.models_dir` (the CLI imports other paths itself).",
+        "description": "GGUF, `.jng` or a safetensors directory (format detected); only paths inside `inference.models_dir` or `inference.allowed_dirs` (the CLI imports other paths itself). Safetensors and `.jng` models are stored, inspected, merged and converted; they are not loadable until nano-runtime (compatibility says `nano-runtime (pending)`).",
         "requestBody": {
           "required": true,
           "content": {
@@ -2105,6 +2123,1514 @@
           }
         ]
       }
+    },
+    "/api/v1/models/{id}/files": {
+      "get": {
+        "operationId": "modelFiles",
+        "summary": "Files of a model",
+        "tags": [
+          "library"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelFiles"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Current sizes and the SHA-256 recorded at import.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/models/{id}/provenance": {
+      "get": {
+        "operationId": "modelProvenance",
+        "summary": "Provenance and license of a model",
+        "tags": [
+          "library"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelProvenance"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Origin, files, original license text, parents and operations.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/models/{id}/rename": {
+      "post": {
+        "operationId": "renameModel",
+        "summary": "Change the display name",
+        "tags": [
+          "library"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Rename"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{id}/clone": {
+      "post": {
+        "operationId": "cloneModel",
+        "summary": "Copy a model to a new id (job)",
+        "tags": [
+          "library"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted: a job was created; poll `/api/v1/jobs/{id}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). The copy is hashed and must equal the original.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Clone"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{id}/move": {
+      "post": {
+        "operationId": "moveModel",
+        "summary": "Move the files to another directory or drive (job)",
+        "tags": [
+          "library"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted: a job was created; poll `/api/v1/jobs/{id}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). One rename on the same filesystem; otherwise copy + verify + delete. The registry is updated after the copy is complete.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Move"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/models/{id}/export": {
+      "post": {
+        "operationId": "exportModel",
+        "summary": "Copy a model out (job)",
+        "tags": [
+          "library"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted: a job was created; poll `/api/v1/jobs/{id}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). Never overwrites; `.jng` can be decoded to safetensors.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Export"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hub/sources": {
+      "get": {
+        "operationId": "hubSources",
+        "summary": "Catalog sources",
+        "tags": [
+          "hub"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubSources"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Tokens are never returned, only whether one is configured."
+      }
+    },
+    "/api/v1/hub/search": {
+      "get": {
+        "operationId": "hubSearch",
+        "summary": "Search a catalog",
+        "tags": [
+          "hub"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "huggingface"
+            },
+            "description": "huggingface, modelscope, github, url, local."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Free text."
+          },
+          {
+            "name": "author",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Owner."
+          },
+          {
+            "name": "task",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "e.g. text-generation."
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "gguf",
+                "safetensors",
+                "other"
+              ]
+            },
+            "description": "Weights format."
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "downloads",
+                "likes",
+                "updated"
+              ]
+            },
+            "description": "Descending."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 20,
+              "maximum": 100
+            },
+            "description": "Page size."
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "From `next_cursor`."
+          }
+        ]
+      }
+    },
+    "/api/v1/hub/models/{source}/{id}": {
+      "get": {
+        "operationId": "hubModel",
+        "summary": "Model card, files and variants",
+        "tags": [
+          "hub"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HubModel"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "`id` is URL-encoded (`owner%2Fname`).",
+        "parameters": [
+          {
+            "name": "source",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Branch, tag or commit."
+          }
+        ]
+      }
+    },
+    "/api/v1/hub/plan": {
+      "post": {
+        "operationId": "hubPlan",
+        "summary": "Files and total size of a variant",
+        "tags": [
+          "hub"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Also the local-use license verdict and free space of the default destination.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/downloads": {
+      "get": {
+        "operationId": "listDownloads",
+        "summary": "Downloads",
+        "tags": [
+          "downloads"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "enqueueDownload",
+        "summary": "Download a model (plan → queue → auto-register)",
+        "tags": [
+          "downloads"
+        ],
+        "responses": {
+          "202": {
+            "description": "Queued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Download"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The license needs the user's confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden by the license, or not an admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseError"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). License check (local use) and free-space check before anything is written. When all files are verified the model is registered (format detected), with its LICENSE text and provenance.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnqueueDownload"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/downloads/events": {
+      "get": {
+        "operationId": "downloadEvents",
+        "summary": "Download events (SSE)",
+        "tags": [
+          "downloads"
+        ],
+        "responses": {
+          "200": {
+            "description": "`data: {\"type\": \"state\"|\"file_state\"|\"progress\"|\"removed\"|\"lagged\", ...}` events.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/downloads/settings": {
+      "get": {
+        "operationId": "downloadSettings",
+        "summary": "Download throughput and concurrency",
+        "tags": [
+          "downloads"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "operationId": "setDownloadSettings",
+        "summary": "Change download throughput and concurrency",
+        "tags": [
+          "downloads"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). For this daemon run; `rate_limit_bps: 0` = unlimited.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadSettings"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/downloads/{id}": {
+      "get": {
+        "operationId": "getDownload",
+        "summary": "Download status",
+        "tags": [
+          "downloads"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Download"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "removeDownload",
+        "summary": "Cancel and forget a download",
+        "tags": [
+          "downloads"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "removed": {
+                      "type": "string"
+                    },
+                    "was": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). Temporary files are deleted; completed files stay.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/downloads/{id}/pause": {
+      "post": {
+        "operationId": "pauseDownload",
+        "summary": "Pause a download",
+        "tags": [
+          "downloads"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Download"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/downloads/{id}/resume": {
+      "post": {
+        "operationId": "resumeDownload",
+        "summary": "Resume a download",
+        "tags": [
+          "downloads"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Download"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/license/evaluate": {
+      "post": {
+        "operationId": "evaluateLicense",
+        "summary": "License verdict for an operation over one or more models",
+        "tags": [
+          "license"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseEvaluation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Combination check; stored decisions are applied. Read-only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LicenseRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/license/accept": {
+      "post": {
+        "operationId": "acceptLicense",
+        "summary": "Record the user's confirmation",
+        "tags": [
+          "license"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Accepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). Per model license (text hash, or the weights hash for an unknown license). `local_use` also allows loading.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LicenseRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/license/acceptances": {
+      "get": {
+        "operationId": "licenseAcceptances",
+        "summary": "Stored license decisions",
+        "tags": [
+          "license"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Acceptances"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/v1/hardware/report": {
+      "get": {
+        "operationId": "hardwareReport",
+        "summary": "Detailed hardware report",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HardwareReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Measurements run only when asked and need an admin key.",
+        "parameters": [
+          {
+            "name": "bandwidth",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            },
+            "description": "Measure memory bandwidth (~1 s)."
+          },
+          {
+            "name": "disk",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Measure sequential read in this server directory (allowed dirs; writes a 256 MiB file)."
+          }
+        ]
+      }
+    },
+    "/api/v1/hardware/recommend": {
+      "get": {
+        "operationId": "hardwareRecommend",
+        "summary": "Can this machine run a model, and how",
+        "tags": [
+          "system"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recommendation"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Registered model id."
+          },
+          {
+            "name": "context",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Context tokens (default: the model's)."
+          }
+        ]
+      }
+    },
+    "/api/v1/genome/inspect/{model}": {
+      "get": {
+        "operationId": "genomeInspect",
+        "summary": "Inspect a .jng model",
+        "tags": [
+          "genome"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenomeInspect"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/genome/verify/{model}": {
+      "post": {
+        "operationId": "genomeVerify",
+        "summary": "Verify a model's integrity (job)",
+        "tags": [
+          "genome"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted: a job was created; poll `/api/v1/jobs/{id}`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "`.jng`: every blob checksum and the set digest; other formats: the registered SHA-256. The job result has `ok`.",
+        "parameters": [
+          {
+            "name": "model",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/genome/convert": {
+      "post": {
+        "operationId": "genomeConvert",
+        "summary": "Convert safetensors to .jng (job)",
+        "tags": [
+          "genome"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The license needs the user's confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden by the license, or not an admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseError"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). One codec policy for the whole model (not the optimization pipeline). License: `quantize` for lossy policies, `local_use` for lossless. The output is registered as a new model with provenance.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenomeConvert"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fusion/analyze": {
+      "post": {
+        "operationId": "fusionAnalyze",
+        "summary": "Merge compatibility of models",
+        "tags": [
+          "fusion"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FusionReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FusionAnalyze"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/fusion/merge": {
+      "post": {
+        "operationId": "fusionMerge",
+        "summary": "Merge models (job)",
+        "tags": [
+          "fusion"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The license needs the user's confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden by the license, or not an admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseError"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). License combination check (`merge`, `create_derivative`) first. The output (with NOTICE) is registered as a new model with the inputs as provenance parents. Cancellation takes effect after the merge pass (the output is then deleted).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FusionMerge"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2164,7 +3690,8 @@
                   "rate_limited",
                   "not_ready",
                   "io_error",
-                  "internal"
+                  "internal",
+                  "license_confirmation_required"
                 ]
               },
               "message": {
@@ -2618,7 +4145,7 @@
         "properties": {
           "path": {
             "type": "string",
-            "description": "GGUF path on the daemon host, inside `inference.models_dir`."
+            "description": "Server path of a GGUF file, a `.jng` set or a safetensors model directory (`config.json` + shards), inside `inference.models_dir` or `inference.allowed_dirs`."
           },
           "id": {
             "type": [
@@ -2678,6 +4205,891 @@
         "required": [
           "removed",
           "was_loaded"
+        ]
+      },
+      "LicenseError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "license_confirmation_required",
+                  "permission_denied"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryable": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": "string"
+              },
+              "request_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "message",
+              "retryable",
+              "type"
+            ]
+          },
+          "license": {
+            "type": "object",
+            "description": "nano-license `Combined`: operation, context, matrix_version, verdict (`allowed`, `allowed_with_conditions`, `requires_confirmation` with reasons/conditions, `forbidden` with reasons), per-input verdicts, conflicts."
+          }
+        },
+        "required": [
+          "error",
+          "license"
+        ],
+        "description": "409 `license_confirmation_required`: repeat with `accept_license: true` after showing the reasons/conditions to the user. 403 `permission_denied`: the license forbids the operation."
+      },
+      "ModelFiles": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "gguf",
+              "safetensors",
+              "jng",
+              "model2vec",
+              "onnx",
+              "remote"
+            ]
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "install": {
+            "type": "string"
+          },
+          "total_bytes": {
+            "type": "integer"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "size": {
+                  "type": "integer"
+                },
+                "sha256": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "path",
+                "size"
+              ]
+            }
+          }
+        },
+        "required": [
+          "model",
+          "format",
+          "files"
+        ]
+      },
+      "ModelProvenance": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "license": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "license_key": {
+            "type": "string"
+          },
+          "identification": {
+            "type": "object",
+            "description": "nano-license `Identified` (license, confidence, signals, text_sha256)."
+          },
+          "license_file": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "provenance": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "nano-license `Provenance`: source, repo, revision, files (path, sha256, size), license (id, name, spdx, sha256, original text), parents, operations."
+          }
+        },
+        "required": [
+          "model",
+          "license_key",
+          "identification"
+        ]
+      },
+      "Rename": {
+        "type": "object",
+        "properties": {
+          "display_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name"
+        ],
+        "additionalProperties": false
+      },
+      "Clone": {
+        "type": "object",
+        "properties": {
+          "new_id": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "new_id"
+        ],
+        "additionalProperties": false
+      },
+      "Move": {
+        "type": "object",
+        "properties": {
+          "destination": {
+            "type": "string",
+            "description": "Server directory inside the models directory or `inference.allowed_dirs`."
+          }
+        },
+        "required": [
+          "destination"
+        ],
+        "additionalProperties": false
+      },
+      "Export": {
+        "type": "object",
+        "properties": {
+          "destination": {
+            "type": "string",
+            "description": "Server directory (allowed dirs); the model is written to `<destination>/<id>/`."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "original",
+              "safetensors"
+            ],
+            "default": "original",
+            "description": "`safetensors` decodes a `.jng` model."
+          }
+        },
+        "required": [
+          "destination"
+        ],
+        "additionalProperties": false
+      },
+      "HubSources": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "token_configured": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "source",
+                "token_configured"
+              ]
+            }
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sources"
+        ]
+      },
+      "SearchPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "nano-hub `ModelSummary`: source, id, author, name, task, tags, formats, downloads, likes, updated, license, gate, private."
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "HubModel": {
+        "type": "object",
+        "properties": {
+          "details": {
+            "type": "object",
+            "description": "nano-hub `ModelDetails` (files with sizes/sha256, gate, license, config, gguf facts). Download URLs are redacted."
+          },
+          "card": {
+            "type": "object",
+            "description": "nano-hub `ModelCard`: architecture, context, capabilities, runnable_by, variants (format, precision, size, bits/weight), requirements."
+          },
+          "license": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "identification": {
+                "type": "object"
+              },
+              "local_use": {
+                "type": "object",
+                "description": "Verdict for local, personal use."
+              }
+            }
+          }
+        },
+        "required": [
+          "details",
+          "card",
+          "license"
+        ]
+      },
+      "PlanRequest": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "enum": [
+              "huggingface",
+              "modelscope",
+              "github",
+              "url",
+              "local"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Repository id (`owner/name`), URL or path."
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "variant": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Variant id from the card (`gguf:Q4_K_M`, `safetensors:BF16`)."
+          },
+          "components": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "config": {
+                "type": "boolean"
+              },
+              "generation_config": {
+                "type": "boolean"
+              },
+              "tokenizer": {
+                "type": "boolean"
+              },
+              "license": {
+                "type": "boolean"
+              },
+              "readme": {
+                "type": "boolean"
+              },
+              "projector": {
+                "type": "boolean"
+              }
+            }
+          },
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "source",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "PlanResponse": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "type": "object",
+            "description": "nano-hub `DownloadPlan`: files (path, size, sha256, kind), total_bytes, unknown_sizes, requires_auth, sha."
+          },
+          "license": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "local_use": {
+                "type": "object"
+              }
+            }
+          },
+          "destination": {
+            "type": "string"
+          },
+          "free_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "enough_space": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "plan",
+          "license",
+          "destination"
+        ]
+      },
+      "EnqueueDownload": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PlanRequest"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Registry id (default: repository name, lower-cased)."
+              },
+              "display_name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "destination": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Server directory (allowed dirs); files go to `<destination>/<name>/`. Default `downloads.dir` or the models directory."
+              },
+              "accept_license": {
+                "type": "boolean",
+                "default": false,
+                "description": "The user confirmed the license terms shown by a previous 409."
+              },
+              "commercial": {
+                "type": "boolean",
+                "default": false
+              },
+              "priority": {
+                "type": "integer",
+                "default": 0
+              }
+            }
+          }
+        ]
+      },
+      "Download": {
+        "type": "object",
+        "description": "nano-download `JobRecord` (id, name, dest_dir, state: queued|running|paused|verifying|completed|failed|cancelled, error, files[], speed_bps, eta_secs; URLs redacted) plus `model_id`, `bytes_done`, `total_bytes` and `registration` (`registered` with model_id, or `failed` with error).",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "model_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bytes_done": {
+            "type": "integer"
+          },
+          "total_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "registration": {
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "state"
+        ]
+      },
+      "DownloadList": {
+        "type": "object",
+        "properties": {
+          "downloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Download"
+            }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/DownloadSettings"
+          }
+        },
+        "required": [
+          "downloads",
+          "settings"
+        ]
+      },
+      "DownloadSettings": {
+        "type": "object",
+        "properties": {
+          "max_concurrent_files": {
+            "type": "integer"
+          },
+          "max_files_per_download": {
+            "type": "integer"
+          },
+          "rate_limit_bps": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "LicenseRequest": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "local_use",
+              "commercial_use",
+              "modify_weights",
+              "quantize",
+              "merge",
+              "create_derivative",
+              "distill",
+              "redistribute",
+              "redistribute_derivative"
+            ]
+          },
+          "commercial": {
+            "type": "boolean"
+          },
+          "will_distribute": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "models",
+          "operation"
+        ],
+        "additionalProperties": false
+      },
+      "LicenseEvaluation": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "context": {
+            "type": "object"
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "needs_confirmation": {
+            "type": "boolean"
+          },
+          "forbidden": {
+            "type": "boolean"
+          },
+          "combined": {
+            "type": "object",
+            "description": "nano-license `Combined` (combination check over all models)."
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "model": {
+                  "type": "string"
+                },
+                "license": {
+                  "type": "string"
+                },
+                "identification": {
+                  "type": "object"
+                },
+                "license_key": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "operation",
+          "allowed",
+          "needs_confirmation",
+          "forbidden",
+          "combined",
+          "models"
+        ]
+      },
+      "Acceptances": {
+        "type": "object",
+        "properties": {
+          "acceptances": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "license_hash": {
+                  "type": "string"
+                },
+                "operation": {
+                  "type": "string"
+                },
+                "context": {
+                  "type": "object"
+                },
+                "accepted_at": {
+                  "type": "integer"
+                },
+                "by": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "acceptances"
+        ]
+      },
+      "Accepted": {
+        "type": "object",
+        "properties": {
+          "accepted": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "accepted"
+        ]
+      },
+      "HardwareReport": {
+        "type": "object",
+        "description": "nano-resources `HardwareReport` (schema 1): cpu details, ISA, caches, NUMA, memory, GPUs/NPUs, storage volumes, optional memory bandwidth and disk read measurements, notes."
+      },
+      "Recommendation": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "requirements": {
+            "type": "object"
+          },
+          "recommendation": {
+            "type": "object",
+            "description": "nano-resources `Recommendation`: fit, memory estimate, threads, context, expected speed, precision options."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "model",
+          "requirements",
+          "recommendation",
+          "notes"
+        ]
+      },
+      "GenomeInspect": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "set_uuid": {
+            "type": "string"
+          },
+          "set_digest": {
+            "type": "string"
+          },
+          "writer": {
+            "type": "string"
+          },
+          "volumes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "total_bytes": {
+            "type": "integer"
+          },
+          "tensor_count": {
+            "type": "integer"
+          },
+          "logical_params": {
+            "type": "integer"
+          },
+          "effective_bits_per_param": {
+            "type": "number"
+          },
+          "codecs": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "tensors": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "tensors_truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model",
+          "version",
+          "tensor_count",
+          "codecs",
+          "sections"
+        ]
+      },
+      "GenomeConvert": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Registered safetensors model."
+          },
+          "codec": {
+            "type": "object",
+            "description": "`{\"policy\": \"raw-bf16\"}`, `{\"policy\": \"lossless\"}`, `{\"policy\": \"rtn\", \"bits\": 4, \"group\": 128, \"symmetric\": false, \"search\": 0}` or `{\"policy\": \"hadamard-rtn\", ...}` (matrices only; vectors stay raw)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Id and directory name of the new model."
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destination": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accept_license": {
+            "type": "boolean"
+          },
+          "commercial": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model",
+          "codec",
+          "name"
+        ]
+      },
+      "FusionAnalyze": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "base": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "similarity": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "additionalProperties": false
+      },
+      "FusionReport": {
+        "type": "object",
+        "description": "nano-fusion `CompatibilityReport`: models, architecture_equal, dims, tensors, tokenizers, lineage, compatible_methods, blockers, warnings, suggestions."
+      },
+      "FusionMerge": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "base": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "type": "object",
+            "description": "nano-fusion `MergeMethod`: `{\"method\": \"linear\", \"weights\": [0.5, 0.5]}`, `slerp` (t), `task_arithmetic` (lambdas), `ties`, `dare`, `passthrough` (slices)."
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destination": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accept_license": {
+            "type": "boolean"
+          },
+          "commercial": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "models",
+          "method",
+          "name"
         ]
       },
       "Unloaded": {

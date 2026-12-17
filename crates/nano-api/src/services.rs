@@ -74,6 +74,8 @@ pub struct Services {
     pub local_backend: Option<String>,
     /// Why there is no local backend (shown by `/ready`, `runtimes status`, `doctor`).
     pub runtime_note: Option<String>,
+    /// Hub, downloads, license decisions, genome/fusion operations (ТЗ-3).
+    pub platform: Arc<crate::platform::Platform>,
     engine: OnceLock<Arc<dyn Engine>>,
     /// Snapshot source passed in [`ServicesOptions::snapshots`] (tests); the orchestrator
     /// uses it too so routing sees the same resources as admission.
@@ -97,10 +99,11 @@ impl Services {
         let snap = snapshots.snapshot();
         let (hardware, limits) = config.effective_limits(snap.hardware_profile());
 
+        let allowed = library_dirs(&config);
         let registry = Arc::new(if opts.in_memory_registry {
-            ModelRegistry::open_in_memory(&config.models_dir(), &[])?
+            ModelRegistry::open_in_memory(&config.models_dir(), &allowed)?
         } else {
-            ModelRegistry::open(&config.db_path(), &config.models_dir(), &[])?
+            ModelRegistry::open(&config.db_path(), &config.models_dir(), &allowed)?
         });
 
         let mut runtime_note = None;
@@ -148,10 +151,13 @@ impl Services {
             }
         }
         let models = builder.build();
+        let config = Arc::new(config);
+        let platform = Arc::new(crate::platform::Platform::new(config.clone(), registry.clone())?);
 
         let pdf = opts.pdf.unwrap_or_else(|| pdf_from_config(&config, None));
         Ok(Services {
-            config: Arc::new(config),
+            config,
+            platform,
             hardware,
             limits,
             models,
@@ -304,8 +310,22 @@ impl Services {
         if let Some(e) = self.engine() {
             e.shutdown().await;
         }
+        self.platform.shutdown().await;
         self.models.shutdown().await;
     }
+}
+
+/// `inference.allowed_dirs` plus the download directory (created when configured), the
+/// directories the library may use besides the models directory.
+pub fn library_dirs(config: &NanoConfig) -> Vec<PathBuf> {
+    let mut dirs = config.inference.allowed_dirs.clone();
+    if let Some(d) = &config.downloads.dir {
+        if let Err(e) = std::fs::create_dir_all(d) {
+            tracing::warn!("cannot create downloads.dir {}: {e}", d.display());
+        }
+        dirs.push(d.clone());
+    }
+    dirs
 }
 
 fn load_embedder(cfg: &NanoConfig) -> NanoResult<Option<Arc<StaticEmbedder>>> {
