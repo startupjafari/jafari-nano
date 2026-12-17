@@ -670,6 +670,25 @@ fn calls_from_json_text(text: &str, known: &[&str]) -> Option<Vec<ToolCall>> {
     values.iter().map(|v| call_from_value(v, known)).collect()
 }
 
+/// Bare call objects at the very start of an answer, followed by anything: models without
+/// a reliable end of turn (base models, tiny models) write the call and keep generating
+/// (an imagined next turn). The calls are taken and the rest is dropped. The first object
+/// must be a valid call of a known tool, otherwise this is not a call.
+fn leading_calls(text: &str, known: &[&str]) -> Option<Vec<ToolCall>> {
+    let mut rest = text.trim_start();
+    rest = rest.strip_prefix("```json").or_else(|| rest.strip_prefix("```")).unwrap_or(rest).trim_start();
+    let mut calls = Vec::new();
+    while rest.starts_with('{') && calls.len() < MAX_TOOL_CALLS {
+        let mut de = serde_json::Deserializer::from_str(rest).into_iter::<Value>();
+        let Some(Ok(v)) = de.next() else { break };
+        let Some(call) = call_from_value(&v, known) else { break };
+        calls.push(call);
+        rest = rest[de.byte_offset()..].trim_start();
+        rest = rest.strip_prefix(';').unwrap_or(rest).trim_start();
+    }
+    (!calls.is_empty()).then_some(calls)
+}
+
 /// Parse the generated text (`prefill + generated`). `known`: the offered tool names
 /// (calls of other names stay text). Never fails: anything that is not a well-formed call
 /// is content.
@@ -698,7 +717,7 @@ pub fn parse(format: &ToolFormat, text: &str, known: &[&str]) -> Parsed {
             rest = next;
         }
         push_segment(&mut content, rest);
-    } else if let Some(found) = calls_from_json_text(body, known) {
+    } else if let Some(found) = calls_from_json_text(body, known).or_else(|| leading_calls(body, known)) {
         calls = found;
     } else {
         content = text.trim().to_string();
@@ -1064,6 +1083,23 @@ mod tests {
         assert_eq!(civil_from_days(0), (1970, 1, 1));
         assert_eq!(civil_from_days(19_930), (2024, 7, 26));
         assert_eq!(civil_from_days(11_016), (2000, 2, 29));
+    }
+
+    #[test]
+    fn leading_bare_calls_of_models_that_keep_talking() {
+        // Qwen2.5-0.5B (base) through the Hermes prompt: the call, then an imagined next turn.
+        let text =
+            "{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\"}}\nponde\nWhat is the weather?ponde";
+        let p = parse(&ToolFormat::Generic, text, &["get_weather"]);
+        assert_eq!(p.tool_calls.len(), 1);
+        assert_eq!(p.tool_calls[0].arguments, json!({"city": "Paris"}));
+        assert_eq!(p.content, "");
+        // Two calls on separate lines, then text.
+        let two = "{\"name\": \"a\", \"arguments\": {}}\n{\"name\": \"b\", \"arguments\": {}}\nthanks";
+        assert_eq!(parse(&ToolFormat::Llama3, two, &["a", "b"]).tool_calls.len(), 2);
+        // Not a call: unknown name first, or text first.
+        assert!(parse(&ToolFormat::Generic, "{\"name\": \"x\"} and more", &["a"]).tool_calls.is_empty());
+        assert!(parse(&ToolFormat::Generic, "Sure: {\"name\": \"a\"}", &["a"]).tool_calls.is_empty());
     }
 
     #[test]
