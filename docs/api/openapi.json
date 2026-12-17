@@ -3513,6 +3513,76 @@
         }
       }
     },
+    "/api/v1/genome/optimize": {
+      "post": {
+        "operationId": "genomeOptimize",
+        "summary": "Optimize a model with the Jafari Nano Optimization pipeline (job)",
+        "tags": [
+          "genome"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted: job `genome_optimize`; its `stage` shows the 11 pipeline stages, its `result` is a `GenomeOptimizeResult`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The license needs the user's confirmation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden by the license, a path outside the allowed dirs, or not an admin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LicenseError"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). Profile → bit allocation over measured candidate encodings → `.jng` → Quality Guard with repairs → report. License: `quantize`, `modify_weights`, `create_derivative`. The work directory (`<data_dir>/optimize/work/<model>-<sha>`) is kept: a cancelled or repeated run resumes. Only a model that passed the Quality Guard is registered (derived `.jng` with provenance); otherwise the result carries the measured numbers and `model` is null. The report is embedded in the job result and written to `<data_dir>/optimize/reports/`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenomeOptimize"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/fusion/analyze": {
       "post": {
         "operationId": "fusionAnalyze",
@@ -3881,6 +3951,9 @@
                 "type": "null"
               }
             ]
+          },
+          "stage": {
+            "$ref": "#/components/schemas/JobStage"
           }
         },
         "required": [
@@ -3890,6 +3963,32 @@
           "created_at",
           "cancel_requested"
         ]
+      },
+      "JobStage": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "index": {
+            "type": "integer"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "fraction": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        },
+        "required": [
+          "name",
+          "index",
+          "count",
+          "fraction"
+        ],
+        "description": "Only on multi-stage jobs (`genome_optimize`): the current stage; the job's `progress` is `(index + fraction) / count`."
       },
       "JobList": {
         "type": "object",
@@ -4963,6 +5062,10 @@
           },
           "tensors_truncated": {
             "type": "boolean"
+          },
+          "runtime": {
+            "type": "object",
+            "description": "Jafari runtime plan (index and config only): `native_tensors`, `decoded_tensors`, `runtime_weight_bytes`, `peak_load_bytes`, `file_bytes`, `formats` [{format, tensors, bytes}], `tensors` [{name, codec, file_bits, runtime (`q4g64`, `q8g64`, `bf16`, `f32`, `f32-vector`), native, decoded_because, runtime_bytes}], `tensors_truncated`; or `{error}`."
           }
         },
         "required": [
@@ -5012,6 +5115,216 @@
           "codec",
           "name"
         ]
+      },
+      "GenomeOptimize": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Registered safetensors model."
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "lossless",
+              "maximum-quality",
+              "balanced",
+              "maximum-performance",
+              "maximum-compression",
+              "auto",
+              "custom"
+            ]
+          },
+          "custom": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "target_bits": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 32,
+                "description": "Bits per weight of the decoder's linear weights (true stored size)."
+              },
+              "max_kl": {
+                "type": "number",
+                "minimum": 0
+              },
+              "max_ppl_ratio": {
+                "type": "number",
+                "minimum": 1
+              },
+              "min_top1": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1,
+                "default": 0
+              },
+              "native_only": {
+                "type": "boolean",
+                "default": false
+              },
+              "embeddings": {
+                "type": "string",
+                "enum": [
+                  "lossless",
+                  "int8",
+                  "int4"
+                ],
+                "default": "int8"
+              },
+              "families": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "lossless",
+                    "rtn",
+                    "gptq",
+                    "hadamard-gptq",
+                    "hadamard-rtn",
+                    "vq",
+                    "dense-sparse"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "target_bits",
+              "max_kl",
+              "max_ppl_ratio"
+            ],
+            "description": "Required for (and only for) `profile = custom`.",
+            "additionalProperties": false
+          },
+          "calibration": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Server path of the calibration text (inside the models dir / `inference.allowed_dirs`). Default `<data_dir>/optimize/texts/calibration.txt`."
+          },
+          "evaluation": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Server path of the held-out evaluation text (a different file). Default `<data_dir>/optimize/texts/evaluation.txt`."
+          },
+          "calibration_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 128,
+            "maximum": 65536,
+            "default": 8192
+          },
+          "evaluation_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 128,
+            "maximum": 65536,
+            "default": 8192
+          },
+          "sensitivity_tokens": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 32,
+            "maximum": 4096,
+            "default": 256
+          },
+          "context": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 32,
+            "maximum": 4096,
+            "default": 512
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Id and directory name of the new model; default `<model>-<profile>`."
+          },
+          "display_name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "destination": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "accept_license": {
+            "type": "boolean"
+          },
+          "commercial": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "model",
+          "profile"
+        ],
+        "additionalProperties": false
+      },
+      "GenomeOptimizeResult": {
+        "type": "object",
+        "properties": {
+          "passed": {
+            "type": "boolean",
+            "description": "The Quality Guard accepted an attempt and the model is registered."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "failed-quality-guard"
+            ]
+          },
+          "model": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The registered ModelRecord (null when the Quality Guard failed: nothing is registered)."
+          },
+          "report_json": {
+            "type": "string"
+          },
+          "report_md": {
+            "type": "string"
+          },
+          "work_dir": {
+            "type": "string"
+          },
+          "report": {
+            "type": "object",
+            "description": "The full nano-pipeline report (docs/platform/nano-pipeline.md §5): targets, source, data, quality_before/after, guard {thresholds, attempts, kept}, effective_bits_file, body_bits, output_bytes, runtime, speed_before/after, stages, optimization_seconds, tensors."
+          }
+        },
+        "required": [
+          "passed",
+          "status",
+          "model",
+          "report_json",
+          "report_md",
+          "work_dir",
+          "report"
+        ],
+        "description": "`result` of a succeeded `genome_optimize` job."
       },
       "FusionAnalyze": {
         "type": "object",

@@ -8,6 +8,7 @@
 //! memory only, are sent only to the host they belong to, and are never serialized.
 
 pub mod ops;
+pub mod optimize;
 pub mod paths;
 
 use nano_core::config::NanoConfig;

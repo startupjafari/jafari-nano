@@ -8,7 +8,7 @@
 
 use crate::cli::{
     CodecArg, DownloadsCommand, GenomeCommand, HardwareCommand, LicenseCommand, LicenseOpArgs, MergeMethodArg,
-    MergeMethodArgs, ModelsCommand, OutputArgs, PullArgs, SearchArgs,
+    MergeMethodArgs, ModelsCommand, OptimizeArgs, OutputArgs, PullArgs, SearchArgs,
 };
 use crate::context::Context;
 use crate::daemon::{self, from_client};
@@ -76,9 +76,20 @@ async fn follow(c: &NanoClient, job: Job, json: bool) -> NanoResult<Value> {
     loop {
         if !j.is_final() {
             let pct = j.progress.map_or(String::new(), |p| format!("{:>3.0}% ", p * 100.0));
-            status_line(json, &format!("{} {pct}{}", j.kind, j.message.as_deref().unwrap_or(&j.state)));
-            tokio::time::sleep(Duration::from_millis(200)).await;
-            j = c.job(&j.id).await.map_err(from_client)?;
+            let stage =
+                j.stage.as_ref().map_or(String::new(), |s| format!("[{}/{} {}] ", s.index + 1, s.count, s.name));
+            status_line(json, &format!("{} {pct}{stage}{}", j.kind, j.message.as_deref().unwrap_or(&j.state)));
+            // Long jobs (optimization) are polled for minutes: stay under the daemon's
+            // request rate limit (120/min by default) and wait when it says so.
+            tokio::time::sleep(Duration::from_millis(600)).await;
+            j = match c.job(&j.id).await {
+                Ok(next) => next,
+                Err(ClientError::Api { code, retry_after_secs, .. }) if code == "rate_limited" => {
+                    tokio::time::sleep(Duration::from_secs(retry_after_secs.unwrap_or(1).max(1))).await;
+                    j
+                }
+                Err(e) => return Err(from_client(e)),
+            };
             continue;
         }
         end_status(json);
@@ -562,6 +573,15 @@ pub fn genome(ctx: &Context, cmd: &GenomeCommand) -> NanoResult<Report> {
                 );
                 Report::new(&rec, human)
             }
+            GenomeCommand::Optimize(a) => {
+                let body = optimize_body(a)?;
+                let v = match &c {
+                    Some(c) => follow(c, c.genome_optimize(&body).await.map_err(from_client)?, json_out).await?,
+                    None => optimize_in_process(&cfg, body, json_out).await?,
+                };
+                let passed = v["passed"] == true;
+                Ok(Report::new(&v, render_optimize(&v))?.with_exit_code(if passed { 0 } else { OPTIMIZE_FAILED_EXIT }))
+            }
             GenomeCommand::Compat { models, base } => {
                 let v = match &c {
                     Some(c) => {
@@ -625,6 +645,158 @@ pub fn genome(ctx: &Context, cmd: &GenomeCommand) -> NanoResult<Report> {
             }
         }
     })?
+}
+
+// ------------------------------------------------------------------ genome optimize
+
+/// Exit code of `genome optimize` when the Quality Guard rejected every attempt (nothing
+/// registered; the report has the measured numbers).
+pub const OPTIMIZE_FAILED_EXIT: i32 = 10;
+
+/// The `POST /api/v1/genome/optimize` body for the flags.
+pub fn optimize_body(a: &OptimizeArgs) -> NanoResult<Value> {
+    use nano_api::platform::optimize::ProfileKind;
+    let profile = ProfileKind::parse(&a.profile)?;
+    let any_custom = a.target_bits.is_some()
+        || a.max_kl.is_some()
+        || a.max_ppl_ratio.is_some()
+        || a.min_top1.is_some()
+        || a.native_only
+        || a.embeddings.is_some();
+    let custom = match profile {
+        ProfileKind::Custom => {
+            let (Some(bits), Some(kl), Some(ppl)) = (a.target_bits, a.max_kl, a.max_ppl_ratio) else {
+                return Err(NanoError::InvalidInput(
+                    "--profile custom needs --target-bits, --max-kl and --max-ppl-ratio".into(),
+                ));
+            };
+            json!({ "target_bits": bits, "max_kl": kl, "max_ppl_ratio": ppl, "min_top1": a.min_top1.unwrap_or(0.0),
+                    "native_only": a.native_only, "embeddings": a.embeddings })
+        }
+        _ if any_custom => {
+            return Err(NanoError::InvalidInput(format!(
+                "--target-bits/--max-kl/--max-ppl-ratio/--min-top1/--native-only/--embeddings set targets of \
+                 --profile custom; profile `{}` has its own",
+                profile.name()
+            )));
+        }
+        _ => Value::Null,
+    };
+    Ok(json!({
+        "model": a.model,
+        "profile": profile.name(),
+        "custom": custom,
+        "calibration": a.calib.as_deref().map(absolute).transpose()?,
+        "evaluation": a.eval.as_deref().map(absolute).transpose()?,
+        "calibration_tokens": a.calib_tokens,
+        "evaluation_tokens": a.eval_tokens,
+        "name": a.name,
+        "display_name": a.display_name,
+        "destination": a.out.as_deref().map(absolute).transpose()?,
+        "accept_license": a.accept_license,
+        "commercial": a.commercial,
+    }))
+}
+
+/// No daemon: the same preflight and pipeline in this process; Ctrl-C cancels (the work
+/// directory stays and the next run resumes).
+async fn optimize_in_process(cfg: &NanoConfig, body: Value, json: bool) -> NanoResult<Value> {
+    use nano_api::platform::optimize::{self, CancelToken, ProgressEvent, Stage};
+    let req: optimize::OptimizeRequest =
+        serde_json::from_value(body).map_err(|e| NanoError::InvalidInput(format!("optimize request: {e}")))?;
+    let reg = registry(cfg)?;
+    let data_dir = cfg.data_dir();
+    let plan = optimize::optimize_preflight(&reg, &data_dir, &req, "local")?.map_err(|b| blocked(&b))?;
+    let token = CancelToken::new();
+    let t2 = token.clone();
+    let task = tokio::task::spawn_blocking(move || {
+        let sink = move |e: &ProgressEvent| {
+            let i = Stage::ALL.iter().position(|s| *s == e.stage).unwrap_or(0);
+            status_line(
+                json,
+                &format!(
+                    "[{}/{} {}] {:>3.0}% {}",
+                    i + 1,
+                    Stage::ALL.len(),
+                    e.stage.name(),
+                    e.fraction * 100.0,
+                    e.message
+                ),
+            );
+        };
+        optimize::run_optimize(&reg, &req, &plan, &t2, &sink)
+    });
+    tokio::pin!(task);
+    let res = tokio::select! {
+        r = &mut task => r,
+        _ = tokio::signal::ctrl_c() => {
+            token.cancel();
+            status_line(json, "cancelling (the work directory is kept; run again to resume)");
+            task.await
+        }
+    };
+    end_status(json);
+    let out = res.map_err(|e| NanoError::Internal(format!("optimize task: {e}")))??;
+    to_value(&out)
+}
+
+fn render_optimize(v: &Value) -> String {
+    let r = &v["report"];
+    let passed = v["passed"] == true;
+    let f = |x: &Value, d: usize| x.as_f64().map_or("—".to_string(), |n| format!("{n:.d$}"));
+    let mut t = Text::new();
+    let profile = r["targets"]["profile"].as_str().unwrap_or("?").to_string();
+    let resolved = r["targets"]["resolved_from"].as_str().map(|x| format!(" → {x}")).unwrap_or_default();
+    t.section(if passed { "Quality Guard: PASSED" } else { "Quality Guard: FAILED — nothing was registered" })
+        .kv("profile", format!("{profile}{resolved}"));
+    if let Some(id) = v["model"]["spec"]["id"].as_str() {
+        t.kv("model", id);
+    }
+    let th = &r["guard"]["thresholds"];
+    let attempts = r["guard"]["attempts"].as_array().cloned().unwrap_or_default();
+    let shown = match r["guard"]["kept"].as_u64() {
+        Some(i) => attempts.get(i as usize).cloned(),
+        None => attempts.last().cloned(),
+    };
+    if let Some(a) = &shown {
+        let q = &a["quality"];
+        t.kv("mean KL", format!("{} (max {})", f(&q["mean_kl"], 4), f(&th["max_kl"], 4)))
+            .kv("ppl ratio", format!("{} (max {})", f(&q["ppl_ratio"], 4), f(&th["max_ppl_ratio"], 4)))
+            .kv("top-1 agreement", format!("{} (min {})", f(&q["top1_agreement"], 3), f(&th["min_top1"], 3)));
+        for fail in a["failures"].as_array().into_iter().flatten() {
+            t.line(format!("failed: {}", fail.as_str().unwrap_or("?")));
+        }
+    }
+    t.kv("attempts", attempts.len().to_string())
+        .kv("effective bits (file)", f(&r["effective_bits_file"], 3))
+        .kv("body bits", f(&r["body_bits"], 3))
+        .kv(
+            "size",
+            format!(
+                "{} (source {})",
+                opt_bytes(r["output_bytes"].as_u64(), "?"),
+                opt_bytes(r["source"]["bytes"].as_u64(), "?")
+            ),
+        );
+    if r["runtime"].is_object() {
+        t.kv(
+            "runtime",
+            format!(
+                "{} native / {} decoded tensors, weights {}",
+                r["runtime"]["native_tensors"],
+                r["runtime"]["decoded_tensors"],
+                opt_bytes(r["runtime"]["runtime_weight_bytes"].as_u64(), "?")
+            ),
+        );
+    }
+    if let (Some(b), Some(a)) =
+        (r["speed_before"]["decode_tokens_per_second"].as_f64(), r["speed_after"]["decode_tokens_per_second"].as_f64())
+    {
+        t.kv("decode tok/s", format!("{b:.1} → {a:.1}"));
+    }
+    t.kv("time", format!("{} s", f(&r["optimization_seconds"], 1)))
+        .kv("report", v["report_md"].as_str().unwrap_or("?"));
+    t.finish()
 }
 
 // ------------------------------------------------------------------ models (library ops)

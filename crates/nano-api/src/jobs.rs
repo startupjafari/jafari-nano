@@ -58,8 +58,23 @@ pub struct JobInfo {
     pub cancel_requested: bool,
     pub result: Option<serde_json::Value>,
     pub error: Option<ErrorBody>,
+    /// Multi-stage jobs (`genome_optimize`): the current stage. Absent for other jobs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<JobStage>,
     #[serde(skip)]
     pub tenant: Option<TenantId>,
+}
+
+/// The current stage of a multi-stage job: `progress` of the job is then
+/// `(index + fraction) / count`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct JobStage {
+    pub name: String,
+    /// 0-based position of the stage.
+    pub index: usize,
+    pub count: usize,
+    /// Progress within the stage, [0, 1].
+    pub fraction: f32,
 }
 
 fn now_secs() -> i64 {
@@ -94,6 +109,21 @@ impl JobCtx {
             if let Some(f) = fraction {
                 i.progress = Some(f.clamp(0.0, 1.0));
             }
+            if message.is_some() {
+                i.message = message;
+            }
+        });
+    }
+
+    /// Report the current stage of a multi-stage job: sets `stage`, the overall
+    /// `progress` and the status line.
+    pub fn stage(&self, name: &str, index: usize, count: usize, fraction: f32, message: Option<String>) {
+        let count = count.max(1);
+        let fraction = if fraction.is_finite() { fraction.clamp(0.0, 1.0) } else { 0.0 };
+        let overall = ((index.min(count) as f32 + fraction) / count as f32).clamp(0.0, 1.0);
+        self.jobs.update(&self.id, |i| {
+            i.stage = Some(JobStage { name: name.to_string(), index, count, fraction });
+            i.progress = Some(overall);
             if message.is_some() {
                 i.message = message;
             }
@@ -182,6 +212,7 @@ impl Jobs {
             cancel_requested: false,
             result: None,
             error: None,
+            stage: None,
             tenant,
         };
         {
@@ -318,6 +349,23 @@ mod tests {
         assert_eq!(ok.state, JobState::Succeeded);
         assert_eq!(ok.result.unwrap()["n"], 1);
         assert_eq!(ok.message.as_deref(), Some("half"));
+        assert!(ok.stage.is_none());
+
+        let staged = jobs
+            .spawn("t", None, |ctx| async move {
+                ctx.stage("calibrate", 4, 11, 0.5, Some("layer 1/2".into()));
+                ctx.cancel.cancelled().await;
+                Err(NanoError::Cancelled)
+            })
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        let s = jobs.get(&staged.id).unwrap();
+        let st = s.stage.clone().unwrap();
+        assert_eq!((st.name.as_str(), st.index, st.count), ("calibrate", 4, 11));
+        assert!((s.progress.unwrap() - 4.5 / 11.0).abs() < 1e-6);
+        assert_eq!(serde_json::to_value(&s).unwrap()["stage"]["fraction"], 0.5);
+        jobs.cancel(&staged.id);
+        assert_eq!(jobs.wait(&staged.id).await.unwrap().state, JobState::Cancelled);
 
         let bad = jobs.spawn("t", None, |_| async { Err(NanoError::InvalidInput("x".into())) }).unwrap();
         let bad = jobs.wait(&bad.id).await.unwrap();

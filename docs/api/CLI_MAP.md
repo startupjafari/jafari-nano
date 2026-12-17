@@ -36,14 +36,17 @@
 | конвертация в `.jng` | `genome convert MODEL --name ID [--codec raw-bf16\|lossless\|rtn\|hadamard-rtn] [--bits 2..8] [--group N] [--symmetric] [--search N] [--path DIR] [--accept-license]` | `POST /api/v1/genome/convert` | любой |
 | совместимость слияния | `genome compat MODEL MODEL… [--base]` | `POST /api/v1/fusion/analyze` | любой |
 | слияние | `genome merge MODEL… --name ID [--method linear\|slerp\|task-arithmetic\|ties\|dare] [--weights a,b] [--t] [--lambdas] [--density] [--drop] [--recipe FILE] [--base] [--seed] [--accept-license]` | `POST /api/v1/fusion/merge` | любой |
-| оптимизация весов (G1) | `genome optimize` — **не реализовано** в этой волне, см. ниже | — | — |
+| оптимизация весов (Jafari Nano Optimization) | `genome optimize MODEL [--profile lossless\|maximum-quality\|balanced\|maximum-performance\|maximum-compression\|auto\|custom] [--target-bits B --max-kl K --max-ppl-ratio R [--min-top1 T] [--native-only] [--embeddings lossless\|int8\|int4]] [--calib FILE] [--eval FILE] [--calib-tokens N] [--eval-tokens N] [--name ID] [--display-name] [--out DIR] [--accept-license] [--commercial]` (код 10 — Quality Guard не пройден, ничего не зарегистрировано) | `POST /api/v1/genome/optimize` (задача `genome_optimize`) | любой |
 | автотюн рантайма | `optimize recommend\|autotune\|apply` (TD-039, без изменений) | `GET /api/v1/optimize/recommendations` | — |
 
 **Не сделано.**
 
-- `genome optimize` (полный конвейер G1 с поиском точности по тензорам) не подключён к CLI/API:
-  `genome convert` — честная конвертация формата с одной политикой кодека, а не оптимизация.
+- `genome convert` — конвертация формата с одной политикой кодека; оптимизация с поиском
+  точности по тензорам и Quality Guard — `genome optimize` (см.
+  [optimize-wiring.md](../platform/optimize-wiring.md)). Тексты `--calib`/`--eval` — пути на
+  хосте daemon'а внутри разрешённых каталогов; без них берутся
+  `<data_dir>/optimize/texts/{calibration,evaluation}.txt` (в репозитории текстов нет).
 - Строки CLI пока только на английском; переводы kk/ru/en для CLI не заведены (нет
   механизма локализации CLI — нужен отдельный TD).
-- Запуск (`run`/`chat`/`models load`) моделей safetensors и `.jng` ждёт `nano-runtime`:
-  они регистрируются, проверяются, конвертируются и сливаются, но `load` отвечает `unsupported`.
+- Модели safetensors и `.jng` исполняет бэкенд `jafari-runtime` (см.
+  [runtime-backend.md](../platform/runtime-backend.md)).

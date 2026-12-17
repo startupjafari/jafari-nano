@@ -240,6 +240,10 @@ pub fn inspect_jng(registry: &ModelRegistry, id: &ModelId) -> NanoResult<serde_j
         .collect();
     let (major, minor) = r.version();
     let listed: Vec<&nano_jng::TensorMeta> = tensors.iter().take(INSPECT_MAX_TENSORS).collect();
+    let runtime = match nano_runtime::jng::plan_reader(&r, &nano_runtime::jng::JngRunOptions::default()) {
+        Ok((_, plan)) => runtime_plan_json(&plan),
+        Err(e) => serde_json::json!({ "error": e.to_string() }),
+    };
     Ok(serde_json::json!({
         "model": rec.spec.id,
         "path": rec.path,
@@ -256,7 +260,32 @@ pub fn inspect_jng(registry: &ModelRegistry, id: &ModelId) -> NanoResult<serde_j
         "sections": r.sections(),
         "tensors": listed,
         "tensors_truncated": tensors.len() > INSPECT_MAX_TENSORS,
+        "runtime": runtime,
     }))
+}
+
+/// How the Jafari runtime would hold a `.jng` set (no tensor data read): per run-time
+/// format the tensor count and bytes, and per tensor its representation (native
+/// `q4gN`/`q8gN` repack or decoded `bf16`/`f32`, with the reason), bounded like `tensors`.
+pub fn runtime_plan_json(plan: &nano_runtime::jng::JngRunReport) -> serde_json::Value {
+    let mut formats: std::collections::BTreeMap<String, (u64, u64)> = Default::default();
+    for t in plan.tensors.iter().filter(|t| t.runtime_bytes > 0) {
+        let e = formats.entry(t.runtime.clone()).or_default();
+        e.0 += 1;
+        e.1 += t.runtime_bytes;
+    }
+    let formats: Vec<serde_json::Value> =
+        formats.into_iter().map(|(f, (n, b))| serde_json::json!({ "format": f, "tensors": n, "bytes": b })).collect();
+    serde_json::json!({
+        "native_tensors": plan.native_tensors,
+        "decoded_tensors": plan.decoded_tensors,
+        "runtime_weight_bytes": plan.runtime_weight_bytes,
+        "peak_load_bytes": plan.peak_bytes,
+        "file_bytes": plan.file_bytes,
+        "formats": formats,
+        "tensors": plan.tensors.iter().take(INSPECT_MAX_TENSORS).collect::<Vec<_>>(),
+        "tensors_truncated": plan.tensors.len() > INSPECT_MAX_TENSORS,
+    })
 }
 
 /// Full verification: every blob checksum and the set digest of a `.jng` model; the
@@ -390,7 +419,11 @@ impl TensorCodec for Tracked {
 }
 
 /// Where a new model goes: `<root>/<name>`.
-fn output_dir(registry: &ModelRegistry, destination: Option<&Path>, name: &str) -> NanoResult<(PathBuf, PathBuf)> {
+pub(crate) fn output_dir(
+    registry: &ModelRegistry,
+    destination: Option<&Path>,
+    name: &str,
+) -> NanoResult<(PathBuf, PathBuf)> {
     super::paths::plain_name(name)?;
     nano_infer::registry::validate_id(name, false)?;
     if registry.get(&ModelId::new(name)).is_ok() {

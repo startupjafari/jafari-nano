@@ -451,6 +451,11 @@ impl NanoClient {
         self.post("/api/v1/genome/convert", body).await
     }
 
+    /// `body`: `GenomeOptimize` (job; the result embeds the pipeline report).
+    pub async fn genome_optimize(&self, body: &serde_json::Value) -> ClientResult<Job> {
+        self.post("/api/v1/genome/optimize", body).await
+    }
+
     pub async fn fusion_analyze(&self, body: &serde_json::Value) -> ClientResult<serde_json::Value> {
         self.post("/api/v1/fusion/analyze", body).await
     }

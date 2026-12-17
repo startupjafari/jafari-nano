@@ -428,3 +428,76 @@ fn safetensors_and_jng_run_on_the_jafari_runtime() {
     assert_eq!(r2["text"], r["text"], "seeded sampling: same answer in-process and through the daemon");
     ok(&env.run(&["models", "unload", "tiny", "--json"]));
 }
+
+fn write_words(path: &Path, seed: u64, words: usize) {
+    let mut x = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+    let mut w = 1u64;
+    let mut s = String::new();
+    for _ in 0..words {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        w = if x.is_multiple_of(3) { x % 40 } else { (w + 1) % 40 };
+        s.push_str(&format!("w{w} "));
+    }
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, s).unwrap();
+}
+
+/// `genome optimize` (ТЗ-3 §9, §22): in this process with the default texts under the
+/// data dir (lossless: registered, bit-exact), then through the daemon with explicit
+/// texts and targets nothing can meet (exit code 10, nothing registered, the numbers in
+/// the JSON report).
+#[test]
+fn genome_optimize_in_process_and_through_the_daemon() {
+    let env = Env::new();
+    let src = nano_infer::testing::tiny_runtime_model(&env.path("src/Tiny"), nano_infer::testing::TinyFamily::Llama, 6);
+    ok(&env.run(&["models", "add", src.to_str().unwrap(), "--id", "tiny", "--json"]));
+
+    // No texts given and none at the default place: the error names where they go.
+    let (code, e) = err(&env.run(&["genome", "optimize", "tiny", "--profile", "lossless", "--json"]));
+    assert_eq!(code, 2, "{e}");
+    assert!(e["error"]["message"].as_str().unwrap().contains("optimize/texts/calibration.txt"), "{e}");
+    let texts = env.data_dir().join("optimize").join("texts");
+    write_words(&texts.join("calibration.txt"), 1, 4000);
+    write_words(&texts.join("evaluation.txt"), 2, 4000);
+    let v = ok(&env.run(&["genome", "optimize", "tiny", "--profile", "lossless", "--json"]));
+    assert_eq!((v["passed"].as_bool(), v["model"]["spec"]["id"].as_str()), (Some(true), Some("tiny-lossless")), "{v}");
+    assert!(v["report"]["bit_exact_tensors"].as_u64().is_some(), "{}", v["report"]);
+    let (code, _) = err(&env.run(&["genome", "optimize", "tiny", "--profile", "balanced", "--max-kl", "1", "--json"]));
+    assert_eq!(code, 2, "targets belong to --profile custom");
+
+    let _d = env.serve();
+    let (calib, eval) = (env.data_dir().join("models/texts/a.txt"), env.data_dir().join("models/texts/b.txt"));
+    write_words(&calib, 3, 4000);
+    write_words(&eval, 4, 4000);
+    let out = env.run(&[
+        "genome",
+        "optimize",
+        "tiny",
+        "--profile",
+        "custom",
+        "--target-bits",
+        "2.5",
+        "--max-kl",
+        "0",
+        "--max-ppl-ratio",
+        "1",
+        "--min-top1",
+        "1",
+        "--calib",
+        calib.to_str().unwrap(),
+        "--eval",
+        eval.to_str().unwrap(),
+        "--name",
+        "tiny-strict",
+        "--json",
+    ]);
+    let (code, v) = err(&out);
+    assert_eq!(code, 10, "Quality Guard failed: {v}\n{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!((v["passed"].as_bool(), v["status"].as_str()), (Some(false), Some("failed-quality-guard")), "{v}");
+    assert!(v["model"].is_null());
+    assert!(v["report"]["guard"]["attempts"][0]["quality"]["mean_kl"].as_f64().unwrap() > 0.0, "{v}");
+    let (code, _) = err(&env.run(&["models", "inspect", "tiny-strict", "--json"]));
+    assert_eq!(code, 4, "nothing registered");
+}

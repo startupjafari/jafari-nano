@@ -106,7 +106,7 @@
 ## 6. Не сделано / ограничения
 
 - Запуск safetensors/`.jng` — ждёт `nano-runtime`.
-- `genome optimize` (конвейер G1) не подключён; есть только `genome convert`.
+- `genome optimize` подключён в волне C — см. [optimize-wiring.md](optimize-wiring.md).
 - GitHub: приватные ассеты (нужны дополнительные заголовки на файл) не поддерживаются —
   в `nano-download` нет заголовков на файл.
 - Отмена слияния — только до/после прохода (`nano-fusion` без хука прогресса/отмены).

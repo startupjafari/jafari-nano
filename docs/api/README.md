@@ -162,6 +162,7 @@
 | `GET /api/v1/hardware/recommend?model=&context=` | помещается ли модель и с какими настройками | |
 | `GET /api/v1/genome/inspect/{model}`, `POST /genome/verify/{model}` | состав `.jng`; полная проверка целостности | verify — задача |
 | `POST /api/v1/genome/convert` | safetensors → `.jng` с одной политикой кодека | admin, задача; лицензия (`quantize` для lossy) |
+| `POST /api/v1/genome/optimize` | Jafari Nano Optimization: профиль → `.jng` → Quality Guard → отчёт; регистрируется только прошедшая модель | admin, задача `genome_optimize` с полем `stage`; лицензия (`quantize`, `modify_weights`, `create_derivative`); отчёт — в `result.report` |
 | `POST /api/v1/fusion/analyze`, `/fusion/merge` | совместимость для слияния; слияние в новую модель | merge — admin, задача; лицензии `merge` + `create_derivative` |
 
 Подробности и решения — [docs/platform/integration.md](../platform/integration.md); соответствие команд CLI — [CLI_MAP.md](CLI_MAP.md).

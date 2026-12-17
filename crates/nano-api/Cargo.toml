@@ -47,6 +47,10 @@ nano-jng.workspace = true
 # Codecs offered by `POST /api/v1/genome/convert` (raw, lossless, RTN, Hadamard-RTN).
 nano-genome.workspace = true
 nano-tensor.workspace = true
+# `POST /api/v1/genome/optimize`: the Jafari Nano Optimization pipeline (ТЗ-3 §9, §17, §18).
+nano-pipeline.workspace = true
+# Run-time plan of `.jng` sets in `genome inspect` (native int4/int8 vs decoded).
+nano-runtime.workspace = true
 # Free space of a download destination before enqueueing (already used by nano-download).
 fs4.workspace = true
 # URL host keys for hub tokens (reqwest is already the HTTP client of the workspace).
