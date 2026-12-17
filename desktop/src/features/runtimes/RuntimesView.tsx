@@ -6,6 +6,7 @@ import { ErrorState, QueryView } from '../../components/states';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
 import { bytes, duration, num } from '../../lib/format';
+import { useT } from '../../shared/lib/i18n';
 import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
 import { EmptyState } from '../../shared/ui/empty-state';
@@ -24,6 +25,7 @@ import {
   TableText,
 } from '../../shared/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
+import { runtimesMessages } from './messages';
 
 const BUILD_COLS = ['24%', '14%', '14%', '16%', '13%', '19%'] as const;
 const LOADED_COLS = ['32%', '14%', '16%', '16%', '22%'] as const;
@@ -36,16 +38,17 @@ function DataTable({
   children,
 }: {
   cols: readonly string[];
-  head: readonly (readonly [string, boolean?])[];
+  head: readonly (readonly [ColKey, boolean?])[];
   children: ReactNode;
 }) {
+  const t = useT(runtimesMessages);
   return (
     <Table fixed cols={cols}>
       <TableHeader>
         <TableRow>
           {head.map(([label, numeric]) => (
             <TableHead key={label} numeric={numeric}>
-              {label}
+              {t(label)}
             </TableHead>
           ))}
         </TableRow>
@@ -55,32 +58,40 @@ function DataTable({
   );
 }
 
-const BUILD_HEAD = [
-  ['Сборка'],
-  ['Версия'],
-  ['GPU API'],
-  ['CPU-варианты'],
-  ['Устройства', true],
-  ['Статус'],
-] as const;
-const LOADED_HEAD = [
-  ['Модель'],
-  ['PID', true],
-  ['RAM', true],
-  ['Простой', true],
-  ['Генерации'],
-] as const;
-const ENDPOINT_HEAD = [['Модель'], ['Провайдер'], ['URL'], ['Удалённая модель']] as const;
+type ColKey = `col.${string}` & keyof typeof runtimesMessages.ru;
+
+const BUILD_HEAD: readonly (readonly [ColKey, boolean?])[] = [
+  ['col.build'],
+  ['col.version'],
+  ['col.gpuApi'],
+  ['col.cpuVariants'],
+  ['col.devices', true],
+  ['col.status'],
+];
+const LOADED_HEAD: readonly (readonly [ColKey, boolean?])[] = [
+  ['col.model'],
+  ['col.pid', true],
+  ['col.ram', true],
+  ['col.idle', true],
+  ['col.generations'],
+];
+const ENDPOINT_HEAD: readonly (readonly [ColKey, boolean?])[] = [
+  ['col.model'],
+  ['col.provider'],
+  ['col.url'],
+  ['col.remoteModel'],
+];
 
 const TILES = [
-  ['Локальный backend', Server],
-  ['Загружено экземпляров', Layers],
-  ['Очередь генераций', ListOrdered],
-  ['Перезапуски', RotateCcw],
+  ['tile.backend', Server],
+  ['tile.loaded', Layers],
+  ['tile.queue', ListOrdered],
+  ['tile.restarts', RotateCcw],
 ] as const;
 
 export function RuntimesView() {
   const ready = useConnection((s) => s.ready);
+  const t = useT(runtimesMessages);
   const list = useApi((c, signal) => c.runtimes({ signal }), []);
   const status = useApi((c, signal) => c.runtimeStatus({ signal }), [], { intervalMs: 5_000 });
   const models = useApi((c, signal) => c.models({ signal }), []);
@@ -107,16 +118,20 @@ export function RuntimesView() {
           }}
         >
           <RefreshCw aria-hidden />
-          Обновить
+          {t('refresh')}
         </Button>
       }
     >
       {statusFailed ? (
         <ErrorState error={status.error} onRetry={status.refetch} />
       ) : !st ? (
-        <div role="status" aria-label="Загрузка" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <div
+          role="status"
+          aria-label={t('loading')}
+          className="grid grid-cols-2 gap-4 xl:grid-cols-4"
+        >
           {TILES.map(([label, icon], i) => (
-            <MetricTile key={label} index={i} icon={icon} label={label} value={null} loading />
+            <MetricTile key={label} index={i} icon={icon} label={t(label)} value={null} loading />
           ))}
         </div>
       ) : (
@@ -124,31 +139,29 @@ export function RuntimesView() {
           <MetricTile
             index={0}
             icon={Server}
-            label="Локальный backend"
-            value={st.local_backend ?? 'нет'}
+            label={t('tile.backend')}
+            value={st.local_backend ?? t('none')}
             valueTone={st.local_backend ? undefined : 'text-warning'}
-            hint={
-              st.runtime ? (st.runtime.version ?? st.runtime.id) : (st.note ?? 'рантайм не найден')
-            }
+            hint={st.runtime ? (st.runtime.version ?? st.runtime.id) : (st.note ?? t('noRuntime'))}
           />
           <MetricTile
             index={1}
             icon={Layers}
-            label="Загружено экземпляров"
+            label={t('tile.loaded')}
             value={String(st.loaded.length)}
-            hint={st.loaded.map((l) => l.id).join(', ') || 'ни одного'}
+            hint={st.loaded.map((l) => l.id).join(', ') || t('noneLoaded')}
           />
           <MetricTile
             index={2}
             icon={ListOrdered}
-            label="Очередь генераций"
+            label={t('tile.queue')}
             value={`${st.inference_queue_depth} / ${st.queue_capacity}`}
-            hint={`параллельно до ${st.max_parallel_inference}`}
+            hint={t('parallel', { count: st.max_parallel_inference })}
           />
           <MetricTile
             index={3}
             icon={RotateCcw}
-            label="Перезапуски"
+            label={t('tile.restarts')}
             value={st.stats ? String(st.stats.restarts) : null}
             valueTone={
               !st.stats
@@ -159,26 +172,26 @@ export function RuntimesView() {
             }
             hint={
               st.stats
-                ? `падений ${st.stats.crashes} · запусков ${st.stats.spawns}`
-                : 'нет супервизора: рантайм не подключён'
+                ? t('restartsHint', { crashes: st.stats.crashes, spawns: st.stats.spawns })
+                : t('noSupervisor')
             }
           />
         </div>
       )}
 
       <SectionPanel
-        title="Сборки llama.cpp"
+        title={t('builds')}
         subtitle={
           list.data ? (
             <>
-              Каталог{' '}
+              {t('buildsDir').split('{dir}')[0]}
               <code className="font-mono" data-selectable>
                 {list.data.runtime_dir}
               </code>
-              ; каждая сборка проверена запуском --version
+              {t('buildsDir').split('{dir}')[1]}
             </>
           ) : (
-            'Зафиксированные сборки в каталоге рантаймов; каждая проверена запуском --version'
+            t('buildsSubtitle')
           )
         }
         bodyClassName={flushBuilds ? 'p-0' : 'flex flex-1 flex-col'}
@@ -188,10 +201,9 @@ export function RuntimesView() {
           isEmpty={(d) => d.runtimes.length === 0}
           empty={{
             icon: <Server className="size-6" aria-hidden />,
-            title: 'Сборок нет',
+            title: t('noBuilds'),
             // The directory itself is in the panel subtitle.
-            description:
-              'Каталог рантаймов пуст. Без рантайма демон отвечает алгоритмами, поиском и кэшем, но не нейросетью. Проверьте: jafari-nano doctor.',
+            description: t('noBuildsDesc', { cmd: 'jafari-nano doctor' }),
           }}
           skeleton={
             <DataTable cols={BUILD_COLS} head={BUILD_HEAD}>
@@ -208,7 +220,7 @@ export function RuntimesView() {
                       <TableText value={r.id} className="font-medium" />
                       {d.active === r.id && (
                         <Badge variant="success" className="shrink-0">
-                          активна
+                          {t('active')}
                         </Badge>
                       )}
                     </div>
@@ -217,7 +229,7 @@ export function RuntimesView() {
                     <TableText value={r.version} className="font-mono text-xs" />
                   </TableCell>
                   <TableCell>
-                    <TableText value={r.gpu_apis_built.join(', ') || 'только CPU'} />
+                    <TableText value={r.gpu_apis_built.join(', ') || t('cpuOnly')} />
                   </TableCell>
                   <TableCell>
                     <TableText value={r.cpu_variants.join(', ')} />
@@ -232,7 +244,7 @@ export function RuntimesView() {
                             tabIndex={0}
                             className="outline-none focus-visible:ring-4 focus-visible:ring-ring/20"
                           >
-                            ошибка проверки
+                            {t('probeError')}
                           </Badge>
                         </TooltipTrigger>
                         <TooltipContent className="max-w-sm">
@@ -240,7 +252,7 @@ export function RuntimesView() {
                         </TooltipContent>
                       </Tooltip>
                     ) : (
-                      <Badge variant="secondary">проверена</Badge>
+                      <Badge variant="secondary">{t('probed')}</Badge>
                     )}
                   </TableCell>
                 </TableRow>
@@ -253,12 +265,12 @@ export function RuntimesView() {
       <div className="grid gap-4 lg:grid-cols-2">
         {!statusFailed && (
           <SectionPanel
-            title="Загруженные экземпляры"
-            subtitle="Дочерние процессы llama-server под супервизором демона"
+            title={t('loaded')}
+            subtitle={t('loadedSubtitle')}
             bodyClassName={st && st.loaded.length === 0 ? 'flex flex-1 flex-col' : 'p-0'}
           >
             {!st ? (
-              <div role="status" aria-label="Загрузка">
+              <div role="status" aria-label={t('loading')}>
                 <DataTable cols={LOADED_COLS} head={LOADED_HEAD}>
                   <TableSkeletonRows columns={LOADED_COLS.length} rows={2} />
                 </DataTable>
@@ -267,8 +279,8 @@ export function RuntimesView() {
               <EmptyState
                 className="p-6"
                 icon={<Layers className="size-6" aria-hidden />}
-                title="Ни одна модель не загружена"
-                description="Модель поднимается по первому запросу к ней или вручную в разделе «Модели»."
+                title={t('noLoaded')}
+                description={t('noLoadedDesc')}
               />
             ) : (
               <DataTable cols={LOADED_COLS} head={LOADED_HEAD}>
@@ -293,7 +305,7 @@ export function RuntimesView() {
                       {duration(l.idle_secs)}
                     </TableCell>
                     <TableCell className="tabular-nums">
-                      {l.active_generations} · аренд {l.leases}
+                      {t('leases', { active: l.active_generations, leases: l.leases })}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -303,8 +315,8 @@ export function RuntimesView() {
         )}
 
         <SectionPanel
-          title="Внешние серверы"
-          subtitle="Модели за OpenAI-совместимыми endpoint'ами (внешний llama-server, Ollama, удалённые API)"
+          title={t('endpoints')}
+          subtitle={t('endpointsSubtitle')}
           bodyClassName={flushEndpoints ? 'p-0' : 'flex flex-1 flex-col'}
         >
           <QueryView
@@ -312,9 +324,8 @@ export function RuntimesView() {
             isEmpty={(d) => !d.some(isEndpoint)}
             empty={{
               icon: <Globe className="size-6" aria-hidden />,
-              title: 'Внешних серверов нет',
-              description:
-                'Провайдеры задаются в конфигурации демона, в секции [inference]; удалённые выключены по умолчанию (TD-023).',
+              title: t('noEndpoints'),
+              description: t('noEndpointsDesc'),
             }}
             skeleton={
               <DataTable cols={ENDPOINT_COLS} head={ENDPOINT_HEAD}>
@@ -347,33 +358,39 @@ export function RuntimesView() {
       </div>
 
       <SectionPanel
-        title="Диагностика"
-        subtitle="Что демон сообщает о рантайме и готовности; полная проверка окружения — jafari-nano doctor"
+        title={t('diagnostics')}
+        subtitle={t('diagnosticsSubtitle', { cmd: 'jafari-nano doctor' })}
       >
         <KeyValueList
           items={[
-            ['Заметка рантайма', st ? (st.note ?? 'нет') : null],
+            [t('runtimeNote'), st ? (st.note ?? t('none')) : null],
             [
-              'Готовность',
+              t('readiness'),
               ready
                 ? `${ready.status}${ready.notes.length ? ` — ${ready.notes.join('; ')}` : ''}`
                 : null,
             ],
             [
-              'Счётчики супервизора',
+              t('counters'),
               !st
                 ? null
                 : st.stats
-                  ? `запусков ${st.stats.spawns}, падений ${st.stats.crashes}, перезапусков ${st.stats.restarts}, мягких отмен ${num(st.stats.graceful_cancels)}, принудительных ${num(st.stats.cancel_kills)}`
-                  : 'нет',
+                  ? t('countersValue', {
+                      spawns: st.stats.spawns,
+                      crashes: st.stats.crashes,
+                      restarts: st.stats.restarts,
+                      graceful: num(st.stats.graceful_cancels),
+                      kills: num(st.stats.cancel_kills),
+                    })
+                  : t('none'),
             ],
             [
-              'Ошибки проверки сборок',
+              t('probeErrors'),
               list.data
                 ? list.data.runtimes
                     .filter((r) => r.probe_error)
                     .map((r) => `${r.id}: ${r.probe_error}`)
-                    .join('; ') || 'нет'
+                    .join('; ') || t('none')
                 : null,
             ],
           ]}

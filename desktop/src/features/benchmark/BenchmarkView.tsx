@@ -10,6 +10,7 @@ import { useJobErrorToast } from '../../components/useJobErrorToast';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
 import { isoTime, num, percent } from '../../lib/format';
+import { translator, useT } from '../../shared/lib/i18n';
 import { cn } from '../../shared/lib/utils';
 import { Badge } from '../../shared/ui/badge';
 import { Button } from '../../shared/ui/button';
@@ -33,6 +34,7 @@ import {
 } from '../../shared/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
 import { compareResults, exportFileName } from './compare';
+import { benchmarkMessages } from './messages';
 
 /**
  * A count field: empty means "the daemon's default"; anything else must be an integer in
@@ -43,7 +45,10 @@ function countField(v: string, max: number): { value: number | undefined; error:
   if (t === '') return { value: undefined, error: null };
   const n = Number(t);
   if (!Number.isInteger(n) || n < 1 || n > max)
-    return { value: undefined, error: `Нужно целое 1–${num(max)}` };
+    return {
+      value: undefined,
+      error: translator(benchmarkMessages)('countError', { max: num(max) }),
+    };
   return { value: n, error: null };
 }
 
@@ -92,23 +97,24 @@ function IconAction({
 
 /** History table frame: the header stays while the rows load (§10.7 p. 7). */
 function HistoryTable({ children }: { children: ReactNode }) {
+  const t = useT(benchmarkMessages);
   return (
     <Table fixed scrollBody cols={['2.75rem', 'auto', '9%', '18%', '14%', '12%', '9%', '6.5rem']}>
       <TableHeader>
         <TableRow>
           <TableHead>
-            <span className="sr-only">Сравнить</span>
+            <span className="sr-only">{t('compare')}</span>
           </TableHead>
-          <TableHead className="truncate">Сценарий</TableHead>
-          <TableHead className="truncate">Набор</TableHead>
-          <TableHead className="truncate">Создан</TableHead>
-          <TableHead className="truncate">Модель</TableHead>
-          <TableHead className="truncate">Статус</TableHead>
+          <TableHead className="truncate">{t('col.scenario')}</TableHead>
+          <TableHead className="truncate">{t('col.suite')}</TableHead>
+          <TableHead className="truncate">{t('col.created')}</TableHead>
+          <TableHead className="truncate">{t('col.model')}</TableHead>
+          <TableHead className="truncate">{t('col.status')}</TableHead>
           <TableHead numeric className="truncate">
-            Метрик
+            {t('col.metrics')}
           </TableHead>
           <TableHead>
-            <span className="sr-only">Экспорт</span>
+            <span className="sr-only">{t('export')}</span>
           </TableHead>
         </TableRow>
       </TableHeader>
@@ -119,9 +125,10 @@ function HistoryTable({ children }: { children: ReactNode }) {
 
 export function BenchmarkView() {
   const client = useConnection((s) => s.client);
+  const t = useT(benchmarkMessages);
   const list = useApi((c, signal) => c.benchList(50, true, { signal }), []);
   const runner = useJobRunner((job) => {
-    if (job.state === 'succeeded') toast.success('Бенчмарк завершён');
+    if (job.state === 'succeeded') toast.success(translator(benchmarkMessages)('done'));
     list.refetch();
   });
   useJobErrorToast('bench-run', runner.error);
@@ -152,10 +159,7 @@ export function BenchmarkView() {
   return (
     <Page id="benchmark">
       <div className="grid gap-4 xl:grid-cols-2">
-        <SectionPanel
-          title="Запуск"
-          subtitle="Внутри демона выполняется только набор micro: остальные запускают свой llama-server и остаются в CLI"
-        >
+        <SectionPanel title={t('run')} subtitle={t('runSubtitle')}>
           <form
             className="flex flex-col gap-4"
             noValidate
@@ -177,53 +181,53 @@ export function BenchmarkView() {
           >
             <div className="grid grid-cols-2 gap-4">
               <div className="flex flex-col gap-2">
-                <Label htmlFor="b-filter">Фильтр сценариев</Label>
+                <Label htmlFor="b-filter">{t('filter')}</Label>
                 <Input
                   id="b-filter"
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
-                  placeholder="все"
+                  placeholder={t('filterPlaceholder')}
                   spellCheck={false}
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="b-label">Метка</Label>
+                <Label htmlFor="b-label">{t('label')}</Label>
                 <Input
                   id="b-label"
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
-                  placeholder="необязательно"
+                  placeholder={t('labelPlaceholder')}
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="b-rounds">Раунды</Label>
+                <Label htmlFor="b-rounds">{t('rounds')}</Label>
                 <Input
                   id="b-rounds"
                   inputMode="numeric"
-                  placeholder="по умолчанию"
+                  placeholder={t('byDefault')}
                   value={rounds}
                   onChange={(e) => setRounds(e.target.value)}
                   aria-invalid={roundsError ? true : undefined}
                   aria-describedby="b-rounds-hint"
                 />
                 <p id="b-rounds-hint" className="text-xs text-muted-foreground">
-                  от 1 до 100
+                  {t('range', { max: num(100) })}
                 </p>
                 <FieldError>{roundsError}</FieldError>
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="b-iters">Итерации</Label>
+                <Label htmlFor="b-iters">{t('iters')}</Label>
                 <Input
                   id="b-iters"
                   inputMode="numeric"
-                  placeholder="по умолчанию"
+                  placeholder={t('byDefault')}
                   value={iters}
                   onChange={(e) => setIters(e.target.value)}
                   aria-invalid={itersError ? true : undefined}
                   aria-describedby="b-iters-hint"
                 />
                 <p id="b-iters-hint" className="text-xs text-muted-foreground">
-                  от 1 до 100 000
+                  {t('range', { max: num(100_000) })}
                 </p>
                 <FieldError>{itersError}</FieldError>
               </div>
@@ -242,15 +246,15 @@ export function BenchmarkView() {
                 loading={runner.starting}
               >
                 <Play aria-hidden />
-                Запустить micro
+                {t('runMicro')}
               </Button>
             </div>
           </form>
         </SectionPanel>
 
         <SectionPanel
-          title="Текущий запуск"
-          subtitle="Задача демона: прогресс, отмена, итог"
+          title={t('current')}
+          subtitle={t('currentSubtitle')}
           bodyClassName="flex flex-col gap-3"
         >
           {runner.job ? (
@@ -262,19 +266,17 @@ export function BenchmarkView() {
             <EmptyState
               className="p-6"
               icon={<Play className="size-6" aria-hidden />}
-              title="Запусков в этой сессии не было"
-              description="Запустите micro — прогресс, отмена и итог появятся здесь."
+              title={t('noRuns')}
+              description={t('noRunsDesc')}
             />
           )}
         </SectionPanel>
       </div>
 
       <SectionPanel
-        title="История"
+        title={t('history')}
         subtitle={
-          list.data
-            ? `Файлы результатов (JSON schema v1) в ${list.data.results_dir}; отметьте два для сравнения`
-            : 'Файлы результатов (JSON schema v1) в каталоге бенчмарков демона'
+          list.data ? t('historyDir', { dir: list.data.results_dir }) : t('historySubtitle')
         }
         bodyClassName={historyBare ? 'p-0' : 'flex flex-col'}
       >
@@ -288,9 +290,8 @@ export function BenchmarkView() {
           }
           empty={{
             icon: <Activity className="size-6" aria-hidden />,
-            title: 'Результатов нет',
-            description:
-              'Запустите micro здесь или любой набор из CLI — результаты появятся в этом списке.',
+            title: t('noResults'),
+            description: t('noResultsDesc'),
           }}
         >
           {(d) => (
@@ -300,7 +301,7 @@ export function BenchmarkView() {
                   <TableRow key={r.file}>
                     <TableCell>
                       <Checkbox
-                        aria-label={`Сравнить ${r.name}`}
+                        aria-label={t('compareRow', { name: r.name })}
                         checked={picked.includes(r.file)}
                         onCheckedChange={() => toggle(r.file)}
                       />
@@ -334,14 +335,14 @@ export function BenchmarkView() {
                         >
                           {r.status}
                         </Badge>
-                        {r.noisy && <Badge variant="warning">шумно</Badge>}
+                        {r.noisy && <Badge variant="warning">{t('noisy')}</Badge>}
                       </span>
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{r.metrics.length}</TableCell>
                     <TableCell>
                       <div className="flex justify-end gap-1">
                         <IconAction
-                          label={`Скачать JSON ${r.file}`}
+                          label={t('download', { file: r.file })}
                           disabled={!r.result}
                           onClick={() =>
                             r.result &&
@@ -354,16 +355,16 @@ export function BenchmarkView() {
                           <Download aria-hidden />
                         </IconAction>
                         <IconAction
-                          label={`Копировать JSON ${r.file}`}
+                          label={t('copy', { file: r.file })}
                           disabled={!r.result}
                           onClick={async () => {
                             try {
                               await navigator.clipboard.writeText(
                                 JSON.stringify(r.result, null, 2),
                               );
-                              toast.success('JSON скопирован');
+                              toast.success(t('copied'));
                             } catch {
-                              toast.error('Буфер обмена недоступен');
+                              toast.error(t('clipboardUnavailable'));
                             }
                           }}
                         >
@@ -376,7 +377,7 @@ export function BenchmarkView() {
               </HistoryTable>
               {d.skipped.length > 0 && (
                 <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">
-                  Пропущены файлы не по схеме v1:{' '}
+                  {t('skipped')}{' '}
                   <span className="font-mono" data-selectable>
                     {d.skipped.join(', ')}
                   </span>
@@ -388,30 +389,30 @@ export function BenchmarkView() {
       </SectionPanel>
 
       <SectionPanel
-        title="Сравнение"
-        subtitle="Медианы двух результатов; зелёный — лучше по направлению метрики, красный — хуже"
+        title={t('comparison')}
+        subtitle={t('comparisonSubtitle')}
         bodyClassName={comparable ? 'p-0' : 'flex flex-col'}
       >
         {selected.length < 2 ? (
           <EmptyState
             className="p-6"
             icon={<GitCompareArrows className="size-6" aria-hidden />}
-            title="Отметьте в истории два результата"
-            description="Сравнение покажет медианы метрик обоих запусков и разницу между ними."
+            title={t('pickTwo')}
+            description={t('pickTwoDesc')}
           />
         ) : !comparable ? (
           <EmptyState
             className="p-6"
             icon={<FileQuestion className="size-6" aria-hidden />}
-            title="Полные документы результатов не получены"
-            description="Демон вернул только сводку файлов: сравнить медианы не из чего."
+            title={t('noFull')}
+            description={t('noFullDesc')}
           />
         ) : (
           <Table fixed cols={['34%', '10%', '20%', '20%', '16%']}>
             <TableHeader>
               <TableRow>
-                <TableHead className="truncate">Метрика</TableHead>
-                <TableHead className="truncate">Ед.</TableHead>
+                <TableHead className="truncate">{t('col.metric')}</TableHead>
+                <TableHead className="truncate">{t('col.unit')}</TableHead>
                 <TableHead numeric>
                   <TableText value={`${comparable[0].name} (A)`} />
                 </TableHead>
@@ -429,7 +430,7 @@ export function BenchmarkView() {
                   <TableCell data-selectable>
                     <span className="flex min-w-0 items-center gap-2">
                       <TableText value={r.metric} className="min-w-0 font-mono text-xs" />
-                      {r.noisy && <Badge variant="warning">шумно</Badge>}
+                      {r.noisy && <Badge variant="warning">{t('noisy')}</Badge>}
                     </span>
                   </TableCell>
                   <TableCell>
@@ -466,6 +467,7 @@ export function BenchmarkView() {
 
 /** Summary returned by the `benchmark_run` job (`run_micro` in nano-api). */
 function RunSummary({ result }: { result: unknown }) {
+  const t = useT(benchmarkMessages);
   if (typeof result !== 'object' || result === null) return null;
   const r = result as {
     file?: string;
@@ -479,20 +481,20 @@ function RunSummary({ result }: { result: unknown }) {
     <div className="flex flex-col gap-2">
       {r.file && (
         <p className="text-xs text-muted-foreground">
-          Файл:{' '}
+          {t('file')}{' '}
           <code className="font-mono" data-selectable>
             {r.file}
           </code>
-          {r.noisy ? ' · результат помечен как шумный' : ''}
+          {r.noisy ? t('noisyResult') : ''}
         </p>
       )}
       <Card className="gap-0 py-0">
         <Table fixed cols={['40%', '24%', '14%', '12%', '10%']}>
           <TableHeader>
             <TableRow>
-              <TableHead className="truncate">Метрика</TableHead>
+              <TableHead className="truncate">{t('col.metric')}</TableHead>
               <TableHead numeric className="truncate">
-                Медиана
+                {t('col.median')}
               </TableHead>
               <TableHead numeric className="truncate">
                 p95
