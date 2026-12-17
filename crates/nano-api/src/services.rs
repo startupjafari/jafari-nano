@@ -120,7 +120,10 @@ impl Services {
                         Some(BackendEntry::llama(b))
                     }
                     Err(e) => {
-                        runtime_note = Some(format!("no usable llama.cpp runtime: {e}"));
+                        runtime_note = Some(format!(
+                            "no usable llama.cpp runtime: {e} (GGUF models cannot load; safetensors and .jng \
+                             models of supported architectures run on the Jafari runtime)"
+                        ));
                         tracing::warn!("{}", runtime_note.as_deref().unwrap_or_default());
                         None
                     }

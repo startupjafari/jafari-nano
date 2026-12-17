@@ -293,6 +293,8 @@ struct Inner {
     cfg: ManagerConfig,
     registry: Arc<ModelRegistry>,
     local: Option<BackendEntry>,
+    /// Backend for safetensors / `.jng` models (the Jafari runtime).
+    neural: Option<BackendEntry>,
     providers: HashMap<String, BackendEntry>,
     admission: Arc<dyn Admission>,
     snapshots: Arc<dyn SnapshotSource>,
@@ -317,6 +319,7 @@ pub struct ModelManagerBuilder {
     cfg: ManagerConfig,
     registry: Arc<ModelRegistry>,
     local: Option<BackendEntry>,
+    neural: Option<BackendEntry>,
     providers: HashMap<String, BackendEntry>,
     admission: Arc<dyn Admission>,
     snapshots: Arc<dyn SnapshotSource>,
@@ -326,6 +329,14 @@ impl ModelManagerBuilder {
     /// Backend for local GGUF models (normally `LlamaServerBackend`).
     pub fn local_backend(mut self, entry: BackendEntry) -> Self {
         self.local = Some(entry);
+        self
+    }
+
+    /// Backend for safetensors / `.jng` models. The builder starts with the in-process
+    /// Jafari runtime ([`crate::neural::NeuralRuntimeBackend`], nothing runs until a model
+    /// loads); `None` leaves these formats unloadable.
+    pub fn neural_backend(mut self, entry: Option<BackendEntry>) -> Self {
+        self.neural = entry;
         self
     }
 
@@ -352,6 +363,7 @@ impl ModelManagerBuilder {
                 cfg: self.cfg,
                 registry: self.registry,
                 local: self.local,
+                neural: self.neural,
                 providers: self.providers,
                 admission: self.admission,
                 snapshots: self.snapshots,
@@ -475,6 +487,7 @@ impl ModelManager {
             cfg,
             registry,
             local: None,
+            neural: Some(BackendEntry::new(Arc::new(crate::neural::NeuralRuntimeBackend::new()))),
             providers: HashMap::new(),
             admission: Arc::new(BudgetAdmission),
             snapshots: Arc::new(FixedSnapshot::default()),
@@ -519,6 +532,12 @@ impl ModelManager {
 
     fn entry_for(&self, spec: &ModelSpec) -> NanoResult<BackendEntry> {
         match &spec.source {
+            ModelSource::Local { .. } if spec.format.runtime_pending() => self.inner.neural.clone().ok_or_else(|| {
+                NanoError::Unsupported(format!(
+                    "no backend for {} models is configured (the Jafari runtime is disabled)",
+                    spec.format.as_str()
+                ))
+            }),
             ModelSource::Local { .. } => self
                 .inner
                 .local
@@ -596,7 +615,7 @@ impl ModelManager {
     pub fn compatibility(&self, id: &ModelId) -> NanoResult<CompatibilityReport> {
         let rec = self.inner.registry.get(id)?;
         let spec = self.resolved_spec(&rec)?;
-        if spec.format.runtime_pending() {
+        if spec.format.runtime_pending() && self.inner.neural.is_none() {
             return Ok(self.pending_runtime_report(&rec, &spec));
         }
         let entry = self.entry_for(&spec)?;
@@ -634,13 +653,13 @@ impl ModelManager {
         Ok(report)
     }
 
-    /// Safetensors and `.jng` models: stored, inspected, merged and converted, but no
-    /// backend here executes them yet (Jafari Neural Runtime is wave C). The report says
-    /// so instead of guessing a footprint for a runtime that does not exist.
+    /// Safetensors and `.jng` models when the manager was built without the Jafari
+    /// runtime: stored, inspected, merged and converted, never executed. The report says so
+    /// instead of guessing a footprint for a runtime that is not there.
     fn pending_runtime_report(&self, rec: &ModelRecord, spec: &ModelSpec) -> CompatibilityReport {
         let snap = self.inner.snapshots.snapshot();
         let mut blockers = vec![format!(
-            "{} models are not executable yet: they run on nano-runtime (pending); llama-server needs GGUF",
+            "{} models run on the Jafari runtime, which is disabled here; llama-server needs GGUF",
             spec.format.as_str()
         )];
         if let Err(e) = rec.check_license() {
@@ -651,7 +670,7 @@ impl ModelManager {
             model: spec.id.clone(),
             compatible: false,
             backend: None,
-            runtime: Some("nano-runtime (pending)".into()),
+            runtime: Some("nano-runtime (disabled)".into()),
             device: "cpu".into(),
             required_ram_bytes: weights,
             available_ram_bytes: snap.ram_available_bytes,
@@ -738,14 +757,21 @@ impl ModelManager {
             other => return Err(NanoError::NotReady(format!("`{id}` is {other:?}"))),
         }
         rec.check_license()?;
-        if rec.spec.format.runtime_pending() {
+        let spec = self.resolved_spec(&rec)?;
+        if spec.runtime_pending() {
+            // Not runnable on the Jafari runtime (decided at registration): say why, and
+            // do not mark the model as failed — nothing is wrong with its files.
+            let why = match &spec.source {
+                ModelSource::Local { path } => crate::neural::model_capabilities(spec.format, path)
+                    .err()
+                    .unwrap_or_else(|| "its capabilities were not detected; re-register it".into()),
+                ModelSource::Endpoint { .. } => "it has no local files".into(),
+            };
             return Err(NanoError::Unsupported(format!(
-                "`{id}` is a {} model: it runs on nano-runtime (pending), not on llama-server; \
-                 convert it to GGUF or wait for the Neural Runtime",
-                rec.spec.format.as_str()
+                "`{id}` is a {} model the Jafari runtime does not run: {why}; llama-server needs GGUF",
+                spec.format.as_str()
             )));
         }
-        let spec = self.resolved_spec(&rec)?;
         let entry = self.entry_for(&spec)?;
         let caps = entry.backend.capabilities();
         if !caps.local && !inner.cfg.allow_remote {

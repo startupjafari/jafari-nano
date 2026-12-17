@@ -45,6 +45,8 @@ tracing-subscriber.workspace = true
 serde_json.workspace = true
 # Tiny safetensors fixtures for the platform command tests.
 nano-tensor.workspace = true
+# Tiny random-weight chat models the Jafari runtime runs (`testing::tiny_runtime_model`).
+nano-infer = { workspace = true, features = ["test-util"] }
 tempfile.workspace = true
 
 [lints]

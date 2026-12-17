@@ -31,8 +31,9 @@ pub enum ModelFormat {
 }
 
 impl ModelFormat {
-    /// Formats that llama-server cannot execute and whose own runtime (`nano-runtime`)
-    /// is not wired in yet. Such models are storable and optimizable, never loadable.
+    /// Formats that llama-server cannot execute: they run on the Jafari Neural Runtime
+    /// (`nano-runtime`, backend `jafari-runtime`) when their architecture is supported.
+    /// Whether one *model* of such a format is runnable is [`ModelSpec::runtime_pending`].
     pub fn runtime_pending(self) -> bool {
         matches!(self, ModelFormat::Safetensors | ModelFormat::Jng)
     }
@@ -129,6 +130,14 @@ pub struct ModelSpec {
 impl ModelSpec {
     pub fn has(&self, c: Capability) -> bool {
         self.capabilities.contains(&c)
+    }
+
+    /// A safetensors / `.jng` model that no backend executes: the Jafari runtime refused its
+    /// architecture or files when the model was registered (capabilities are advertised
+    /// only for what really runs, so an empty list on these formats means "not runnable").
+    /// Such models are stored, inspected, converted and merged, never loaded or routed to.
+    pub fn runtime_pending(&self) -> bool {
+        self.format.runtime_pending() && self.capabilities.is_empty()
     }
 }
 

@@ -312,7 +312,7 @@ paths = {
  "/api/v1/models": {
     "get": op("listModels","List registered models",["models"], R(ok(ref("ModelList")), *COMMON)),
     "post": op("addModel","Register a local model (job)",["models"], R(acc(), 400, 401, 403, 404, 415, 429, 503),
-        "GGUF, `.jng` or a safetensors directory (format detected); only paths inside `inference.models_dir` or `inference.allowed_dirs` (the CLI imports other paths itself). Safetensors and `.jng` models are stored, inspected, merged and converted; they are not loadable until nano-runtime (compatibility says `nano-runtime (pending)`).", body=jbody(ref("AddModel")))},
+        "GGUF, `.jng` or a safetensors directory (format detected); only paths inside `inference.models_dir` or `inference.allowed_dirs` (the CLI imports other paths itself). Safetensors and `.jng` models of the architectures the Jafari runtime runs (dense Llama / Qwen2 / Qwen3 with `tokenizer.json`) load and chat on the in-process `jafari-runtime` backend; others are stored, inspected, merged and converted, and their compatibility report names the reason.", body=jbody(ref("AddModel")))},
  "/api/v1/models/{id}": {
     "get": op("getModel","Model detail + compatibility",["models"], R(ok(ref("ModelDetail")), 401, 404, 429, 500), params=[ID]),
     "delete": op("removeModel","Unregister a model",["models"], R(ok(ref("Removed")), 401, 404, 429, 500), "Unloads it first if loaded.",

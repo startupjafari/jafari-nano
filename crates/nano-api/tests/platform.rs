@@ -31,7 +31,7 @@ fn config_json() -> Value {
     })
 }
 
-const TOKENIZER: &str = r#"{"version":"1.0","added_tokens":[{"id":0,"content":"<s>","special":true}],
+const TOKENIZER: &str = r#"{"version":"1.0","added_tokens":[{"id":0,"content":"<s>","single_word":false,"lstrip":false,"rstrip":false,"normalized":false,"special":true}],
 "model":{"type":"BPE","vocab":{"<s>":0,"a":1,"b":2,"c":3,"d":4,"ab":5,"cd":6,"abcd":7},"merges":["a b","c d","ab cd"]}}"#;
 
 fn layout() -> Vec<(String, Vec<u64>)> {
@@ -302,14 +302,17 @@ async fn search_plan_download_and_auto_register() {
     assert_eq!(d["state"], "completed", "{d}");
     assert_eq!(d["registration"], json!({ "status": "registered", "model_id": "tiny-llama" }));
 
-    // Registered with format, license and provenance; never runnable through llama-server.
+    // Registered with format, license and provenance; runnable right away on the Jafari
+    // runtime (ТЗ-3 §30 step 6) — completion only: the fixture has no chat template.
     let (s, m) = get(&h, "/api/v1/models/tiny-llama").await;
     assert_eq!(s, StatusCode::OK);
     assert_eq!(m["record"]["spec"]["format"], "safetensors");
     assert_eq!(m["record"]["install"], "downloaded");
     assert_eq!(m["record"]["spec"]["license"]["spdx"], "Apache-2.0");
-    assert_eq!(m["compatibility"]["runtime"], "nano-runtime (pending)");
-    assert_eq!(m["compatibility"]["compatible"], false);
+    assert_eq!(m["record"]["spec"]["capabilities"], json!(["completion", "streaming", "tokenize"]));
+    assert_eq!(m["compatibility"]["backend"], "jafari-runtime", "{m}");
+    assert_eq!(m["compatibility"]["compatible"], true, "{m}");
+    assert!(m["compatibility"]["warnings"][0].as_str().unwrap().contains("no chat template"), "{m}");
     let (_, p) = get(&h, "/api/v1/models/tiny-llama/provenance").await;
     assert_eq!(p["provenance"]["source"], json!({ "kind": "hub", "hub": "huggingface" }));
     assert_eq!(p["provenance"]["repo"], "test/Tiny-Llama");
@@ -318,12 +321,11 @@ async fn search_plan_download_and_auto_register() {
     let (_, files) = get(&h, "/api/v1/models/tiny-llama/files").await;
     assert_eq!(files["total_bytes"], total);
     let (s, job) = post(&h, "/api/v1/models/tiny-llama/load", json!({})).await;
-    if s == StatusCode::ACCEPTED {
-        let j = wait_job(&h, job["id"].as_str().unwrap()).await;
-        assert_eq!(j["error"]["code"], "unsupported", "{j}");
-    } else {
-        assert_eq!(job["error"]["code"], "unsupported", "{job}");
-    }
+    assert_eq!(s, StatusCode::ACCEPTED, "{job}");
+    let j = wait_job(&h, job["id"].as_str().unwrap()).await;
+    assert_eq!(j["state"], "succeeded", "{j}");
+    let (s, done) = post(&h, "/api/v1/models/tiny-llama/unload", json!({})).await;
+    assert_eq!(s, StatusCode::OK, "{done}");
 
     // A second download of the same id is refused; the list shows the finished one.
     let (s, e) = post(&h, "/api/v1/downloads", json!({ "source": "huggingface", "id": "test/Tiny-Llama" })).await;
@@ -523,7 +525,7 @@ async fn fusion_merge_and_genome_conversion_are_jobs_with_provenance() {
     let j = wait_job(&h, job["id"].as_str().unwrap()).await;
     assert_eq!(j["result"]["spec"]["sha256"], r["spec"]["sha256"], "{j}");
     let (_, rec) = get(&h, "/api/v1/hardware/recommend?model=a").await;
-    assert!(rec["notes"][0].as_str().unwrap().contains("nano-runtime (pending)"), "{rec}");
+    assert!(rec["notes"][0].as_str().unwrap().contains("Jafari runtime"), "{rec}");
     h.shutdown().await;
 }
 

@@ -567,7 +567,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "GGUF, `.jng` or a safetensors directory (format detected); only paths inside `inference.models_dir` or `inference.allowed_dirs` (the CLI imports other paths itself). Safetensors and `.jng` models are stored, inspected, merged and converted; they are not loadable until nano-runtime (compatibility says `nano-runtime (pending)`).",
+        "description": "GGUF, `.jng` or a safetensors directory (format detected); only paths inside `inference.models_dir` or `inference.allowed_dirs` (the CLI imports other paths itself). Safetensors and `.jng` models of the architectures the Jafari runtime runs (dense Llama / Qwen2 / Qwen3 with `tokenizer.json`) load and chat on the in-process `jafari-runtime` backend; others are stored, inspected, merged and converted, and their compatibility report names the reason.",
         "requestBody": {
           "required": true,
           "content": {
