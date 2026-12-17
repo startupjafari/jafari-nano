@@ -400,6 +400,29 @@ fn experiments(
                 Err(e) => eprintln!("{t}:{name}: {e}"),
             }
         }
+        // Equal-size tests of the bit allocation (H6): allocate within one family at exactly
+        // the size of its uniform encoding.
+        for (name, id) in uniform_for(t, &m) {
+            let Some(fam_name) = name.split(':').next() else { continue };
+            let Some(spec) = nano_pipeline::spec::find(&id) else { continue };
+            if !matches!(spec.family(), Family::Rtn | Family::Gptq | Family::HadamardGptq) || fam_name == "native-q4" {
+                continue;
+            }
+            let u = allocation::uniform(&p.menus, &id, Some(&sens))?;
+            match allocation::allocate_plan(&p.menus, &sens, &fam(&[spec.family()]), false, u.body_bits) {
+                Ok(plan) => configs.push((format!("{t}:alloc-eq:{fam_name}"), Some(t), plan, EmbeddingPolicy::Int8)),
+                Err(e) => eprintln!("{t}:alloc-eq:{fam_name}: {e}"),
+            }
+        }
+        // Objective test (H1): the same menu allocated by weight-space error (rel_fro², no
+        // activations) instead of predicted KL.
+        match allocation::allocate_by(&p.menus, &menu_fams, false, t, &|_, c| c.rel_fro * c.rel_fro) {
+            Ok(mut plan) => {
+                plan.predicted_kl = Some(allocation::predict(&p.menus, &plan.choice, &sens)?);
+                configs.push((format!("{t}:auto-weight-space"), Some(t), plan, EmbeddingPolicy::Int8));
+            }
+            Err(e) => eprintln!("{t}:auto-weight-space: {e}"),
+        }
         if !family_probes.is_empty() {
             match allocation::allocate_plan(&p.menus, &sens_fs, &menu_fams, false, t) {
                 Ok(plan) => configs.push((format!("{t}:jng-auto-fs"), Some(t), plan, EmbeddingPolicy::Int8)),

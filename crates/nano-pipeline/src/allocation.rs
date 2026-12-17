@@ -90,6 +90,22 @@ pub fn allocate_plan(
     native_only: bool,
     body_bits: f64,
 ) -> NanoResult<Plan> {
+    // Sensitivity folded into the distortion: it may differ per codec family.
+    let cost = |m: &TensorMenu, c: &Candidate| sens.get(&m.tensor.name, c.family) * c.out_err;
+    let mut plan = allocate_by(menus, families, native_only, body_bits, &cost)?;
+    plan.predicted_kl = Some(predict(menus, &plan.choice, sens)?);
+    Ok(plan)
+}
+
+/// Allocation with an arbitrary per-candidate cost (the experiments compare objectives,
+/// e.g. weight-space error against predicted KL). `predicted_kl` is left empty.
+pub fn allocate_by(
+    menus: &[TensorMenu],
+    families: &BTreeSet<Family>,
+    native_only: bool,
+    body_bits: f64,
+    cost: &dyn Fn(&TensorMenu, &Candidate) -> f64,
+) -> NanoResult<Plan> {
     let mut opts = Vec::with_capacity(menus.len());
     let mut ids = Vec::with_capacity(menus.len());
     let mut numel = 0u64;
@@ -99,17 +115,10 @@ pub fn allocate_plan(
             return Err(NanoError::InvalidInput(format!("{}: no allowed candidate", m.tensor.name)));
         }
         numel += m.tensor.numel();
-        // Sensitivity folded into the distortion: it may differ per codec family.
         opts.push(TensorOptions {
             name: m.tensor.name.clone(),
             sensitivity: 1.0,
-            options: allowed
-                .iter()
-                .map(|c| BitOption {
-                    bits: c.stored_bytes * 8,
-                    distortion: sens.get(&m.tensor.name, c.family) * c.out_err,
-                })
-                .collect(),
+            options: allowed.iter().map(|c| BitOption { bits: c.stored_bytes * 8, distortion: cost(m, c) }).collect(),
         });
         ids.push(allowed.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
     }
@@ -117,7 +126,7 @@ pub fn allocate_plan(
     let a = allocate(&opts, budget)?;
     let choice =
         menus.iter().zip(&a.choice).zip(&ids).map(|((m, &k), ids)| (m.tensor.name.clone(), ids[k].clone())).collect();
-    summarize(format!("allocate:{body_bits}"), menus, choice, Some(sens))
+    summarize(format!("allocate:{body_bits}"), menus, choice, None)
 }
 
 /// One repair step (ТЗ-3 §18): the `k` tensors with the largest predicted contribution
