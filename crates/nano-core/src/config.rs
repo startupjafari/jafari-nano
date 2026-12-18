@@ -348,6 +348,12 @@ pub struct ApiConfig {
     pub max_body_kb: u64,
     pub rate_limit_per_minute: u32,
     pub max_concurrent_requests: u32,
+    /// Long-lived event streams (`/api/v1/jobs/events`, `/api/v1/jobs/{id}/events`,
+    /// `/api/v1/downloads/events`) open at once. They do not hold a request slot of
+    /// `max_concurrent_requests` (they would starve ordinary requests) but have this cap.
+    pub max_event_streams: u32,
+    /// Event streams open at once per client (API key, or remote IP without a key).
+    pub max_event_streams_per_client: u32,
     pub request_timeout_secs: u64,
     pub cors_origins: Vec<String>,
     /// Serve the Web interface (the Desktop React build) at `/` (TD-050). Off by default.
@@ -368,6 +374,8 @@ impl Default for ApiConfig {
             max_body_kb: 1024,
             rate_limit_per_minute: 120,
             max_concurrent_requests: 16,
+            max_event_streams: 64,
+            max_event_streams_per_client: 8,
             request_timeout_secs: 300,
             cors_origins: Vec::new(),
             web_ui: false,
@@ -391,6 +399,49 @@ pub struct HubConfig {
     pub github_token_env: Option<String>,
     /// Timeout of one catalog API call (not of downloads).
     pub timeout_secs: u64,
+    /// An S3-compatible bucket as a model source (`[hub.bucket]`); absent = no bucket source.
+    pub bucket: Option<BucketSourceConfig>,
+}
+
+/// `[hub.bucket]`: an S3-compatible object store (AWS S3, MinIO, Jafari Storage, Ceph) as a
+/// model source. Credentials come from environment variables named here (like the other
+/// hub tokens): never in the file, never returned by the API.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct BucketSourceConfig {
+    /// Endpoint root, e.g. `http://127.0.0.1:9100` or `https://s3.eu-central-1.amazonaws.com`.
+    pub endpoint: String,
+    /// SigV4 region (`us-east-1` for MinIO / Jafari Storage defaults).
+    pub region: String,
+    /// `path` (`{endpoint}/{bucket}/{key}`) or `virtual` (`{bucket}.{host}/{key}`).
+    pub addressing: String,
+    /// Variables with the SigV4 access key id, secret access key and (temporary
+    /// credentials) session token. Both key variables set and non-empty = SigV4.
+    pub access_key_env: Option<String>,
+    pub secret_key_env: Option<String>,
+    pub session_token_env: Option<String>,
+    /// Variable with a bearer token (gateways that accept one; exclusive with SigV4).
+    pub token_env: Option<String>,
+    /// Lifetime of a presigned download URL (made for every HTTP request, never stored).
+    pub presign_expiry_secs: u64,
+    /// Allow credentials over plain HTTP to a non-loopback endpoint (trusted networks).
+    pub allow_plain_http: bool,
+}
+
+impl Default for BucketSourceConfig {
+    fn default() -> Self {
+        BucketSourceConfig {
+            endpoint: String::new(),
+            region: "us-east-1".to_string(),
+            addressing: "path".to_string(),
+            access_key_env: Some("JAFARI_NANO_S3_ACCESS_KEY_ID".to_string()),
+            secret_key_env: Some("JAFARI_NANO_S3_SECRET_ACCESS_KEY".to_string()),
+            session_token_env: Some("JAFARI_NANO_S3_SESSION_TOKEN".to_string()),
+            token_env: None,
+            presign_expiry_secs: 900,
+            allow_plain_http: false,
+        }
+    }
 }
 
 impl Default for HubConfig {
@@ -403,6 +454,7 @@ impl Default for HubConfig {
             github_api_url: "https://api.github.com".to_string(),
             github_token_env: Some("GITHUB_TOKEN".to_string()),
             timeout_secs: 30,
+            bucket: None,
         }
     }
 }
@@ -580,6 +632,8 @@ impl NanoConfig {
         }
         positive("api.max_body_kb", api.max_body_kb)?;
         positive("api.max_concurrent_requests", api.max_concurrent_requests as u64)?;
+        positive("api.max_event_streams", api.max_event_streams as u64)?;
+        positive("api.max_event_streams_per_client", api.max_event_streams_per_client as u64)?;
         positive("api.request_timeout_secs", api.request_timeout_secs)?;
 
         if let Some(t) = self.resources.threads {
@@ -697,6 +751,20 @@ impl NanoConfig {
             }
         }
         positive("hub.timeout_secs", h.timeout_secs)?;
+        if let Some(b) = &h.bucket {
+            if !(b.endpoint.starts_with("http://") || b.endpoint.starts_with("https://")) {
+                return Err(NanoError::config("hub.bucket.endpoint", "must start with http:// or https://"));
+            }
+            if !matches!(b.addressing.as_str(), "path" | "virtual") {
+                return Err(NanoError::config("hub.bucket.addressing", "must be `path` or `virtual`"));
+            }
+            if b.region.trim().is_empty() {
+                return Err(NanoError::config("hub.bucket.region", "must not be empty"));
+            }
+            if !(1..=604_800).contains(&b.presign_expiry_secs) {
+                return Err(NanoError::config("hub.bucket.presign_expiry_secs", "must be 1..=604800 (7 days)"));
+            }
+        }
         let d = &self.downloads;
         if !(1..=64).contains(&d.max_concurrent_files) {
             return Err(NanoError::config("downloads.max_concurrent_files", "must be 1..=64"));
@@ -954,6 +1022,41 @@ mod tests {
     #[test]
     fn unknown_fields_are_rejected() {
         assert!(NanoConfig::from_toml_str("[api]\nprot = 1\n").is_err());
+    }
+
+    #[test]
+    fn hub_bucket_and_event_stream_settings() {
+        let c = NanoConfig::default();
+        assert!(c.hub.bucket.is_none());
+        assert_eq!((c.api.max_event_streams, c.api.max_event_streams_per_client), (64, 8));
+        let c = NanoConfig::from_toml_str(
+            "[hub.bucket]\nendpoint = \"http://127.0.0.1:9100\"\naddressing = \"virtual\"\n[api]\nmax_event_streams = 4\n",
+        )
+        .unwrap();
+        let b = c.hub.bucket.unwrap();
+        assert_eq!((b.region.as_str(), b.addressing.as_str(), b.presign_expiry_secs), ("us-east-1", "virtual", 900));
+        assert_eq!(b.access_key_env.as_deref(), Some("JAFARI_NANO_S3_ACCESS_KEY_ID"));
+        assert_eq!(c.api.max_event_streams, 4);
+        for bad in [
+            "[hub.bucket]\nendpoint = \"ftp://x\"\n",
+            "[hub.bucket]\nendpoint = \"http://x\"\naddressing = \"dns\"\n",
+            "[hub.bucket]\nendpoint = \"http://x\"\npresign_expiry_secs = 0\n",
+            "[hub.bucket]\nendpoint = \"http://x\"\nsecret_key = \"inline secrets are not a field\"\n",
+            "[api]\nmax_event_streams_per_client = 0\n",
+        ] {
+            assert!(NanoConfig::from_toml_str(bad).is_err(), "{bad}");
+        }
+        // Env overrides reach the nested table.
+        let loaded = NanoConfig::load_with_env(
+            None,
+            env(&[
+                ("JAFARI_NANO_HUB__BUCKET__ENDPOINT", "https://s3.example.com"),
+                ("JAFARI_NANO_HUB__BUCKET__REGION", "eu-west-1"),
+            ]),
+        )
+        .unwrap();
+        let b = loaded.config.hub.bucket.unwrap();
+        assert_eq!((b.endpoint.as_str(), b.region.as_str()), ("https://s3.example.com", "eu-west-1"));
     }
 
     #[test]

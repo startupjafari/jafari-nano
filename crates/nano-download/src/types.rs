@@ -1,6 +1,6 @@
 //! Public data types: requests, persisted records, states, configuration and events.
 
-use nano_core::JobId;
+use nano_core::{JobId, ReasonDetail, ReasonParams};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::PathBuf;
@@ -131,6 +131,15 @@ impl fmt::Debug for Secret {
     }
 }
 
+/// Signs download URLs right before each HTTP request (S3 SigV4 presigned GET): the job
+/// keeps the unsigned URL (in memory and in the database) and every attempt, including a
+/// resume after a restart, gets a fresh short-lived signature. A signed URL is never stored,
+/// logged or put into an error.
+pub trait UrlSigner: Send + Sync + fmt::Debug {
+    /// The URL to request instead of `url`, or `None` when this signer does not cover it.
+    fn sign(&self, url: &reqwest::Url) -> Option<reqwest::Url>;
+}
+
 /// One file to download.
 #[derive(Debug, Clone)]
 pub struct FileRequest {
@@ -227,9 +236,22 @@ pub struct FileRecord {
     /// SHA-256 of the completed file.
     pub sha256: Option<String>,
     pub error: Option<String>,
+    /// Stable code of `error` for translation (`download.*`, `error.*`; see
+    /// [`crate::reasons::TEMPLATES`]). `None` when there is no error, or for an error
+    /// recorded by a build without codes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
+    /// Values of `error` by name.
+    #[serde(default, skip_serializing_if = "ReasonParams::is_empty")]
+    pub error_params: ReasonParams,
 }
 
 impl FileRecord {
+    /// Set (or clear) the error with its code and params.
+    pub(crate) fn set_error(&mut self, reason: Option<ReasonDetail>) {
+        (self.error, self.error_code, self.error_params) = split(reason);
+    }
+
     /// Best known size: what the server said, else what the caller expected.
     pub fn known_size(&self) -> Option<u64> {
         self.total_size.or(self.expected_size)
@@ -246,6 +268,13 @@ pub struct JobRecord {
     pub priority: i32,
     pub state: JobState,
     pub error: Option<String>,
+    /// Stable code of `error` (see [`FileRecord::error_code`]). A job that failed because
+    /// of one file carries that file's code and params plus `rel_path`, and its text is
+    /// `<rel_path>: <file error text>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
+    #[serde(default, skip_serializing_if = "ReasonParams::is_empty")]
+    pub error_params: ReasonParams,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
     pub files: Vec<FileRecord>,
@@ -255,7 +284,20 @@ pub struct JobRecord {
     pub eta_secs: Option<f64>,
 }
 
+/// `(error, error_code, error_params)` of an optional reason.
+fn split(reason: Option<ReasonDetail>) -> (Option<String>, Option<String>, ReasonParams) {
+    match reason {
+        Some(r) => (Some(r.message), Some(r.code), r.params),
+        None => (None, None, ReasonParams::new()),
+    }
+}
+
 impl JobRecord {
+    /// Set (or clear) the error with its code and params.
+    pub(crate) fn set_error(&mut self, reason: Option<ReasonDetail>) {
+        (self.error, self.error_code, self.error_params) = split(reason);
+    }
+
     pub fn bytes_done(&self) -> u64 {
         self.files.iter().map(|f| f.bytes_done).sum()
     }
@@ -342,6 +384,10 @@ pub enum DownloadEvent {
         job: JobId,
         state: JobState,
         error: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error_code: Option<String>,
+        #[serde(skip_serializing_if = "ReasonParams::is_empty")]
+        error_params: ReasonParams,
     },
     FileState {
         job: JobId,
@@ -350,6 +396,10 @@ pub enum DownloadEvent {
         state: FileState,
         reused: bool,
         error: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        error_code: Option<String>,
+        #[serde(skip_serializing_if = "ReasonParams::is_empty")]
+        error_params: ReasonParams,
     },
     Progress {
         job: JobId,

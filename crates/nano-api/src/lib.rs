@@ -16,6 +16,7 @@
 //! The spec is `docs/api/openapi.json`; a contract test keeps it equal to the route table.
 
 pub mod admin;
+pub mod agents;
 pub mod auth;
 pub mod b64;
 pub mod engine;
@@ -30,6 +31,7 @@ pub mod routes;
 pub mod server;
 pub mod services;
 pub mod state;
+pub mod streams;
 
 pub use auth::{Caller, KeyStore};
 pub use engine::{Engine, PinnedModelEngine};

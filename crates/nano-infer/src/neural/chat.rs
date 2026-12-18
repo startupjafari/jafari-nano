@@ -123,7 +123,7 @@ fn push_turn(out: &mut String, role: &str, content: &str) {
 
 /// Qwen3 keeps only the answer of earlier assistant turns (`content.split('</think>')[-1]
 /// .lstrip('\n')` in its template).
-fn strip_reasoning(content: &str) -> &str {
+pub(crate) fn strip_reasoning(content: &str) -> &str {
     match content.rfind(THINK_CLOSE) {
         Some(i) => content[i + THINK_CLOSE.len()..].trim_start_matches('\n'),
         None => content,
@@ -133,7 +133,7 @@ fn strip_reasoning(content: &str) -> &str {
 /// The literal default system prompt of a ChatML template: a string literal
 /// `<|im_start|>system\n<text><|im_end|>` whose text is not an expression (`'`, `"`, `+`,
 /// `{`, `}` would mean it is built from message content).
-fn default_system(t: &str) -> Option<String> {
+pub(crate) fn default_system(t: &str) -> Option<String> {
     let marker = "<|im_start|>system";
     for (i, _) in t.match_indices(marker) {
         let rest = &t[i + marker.len()..];

@@ -28,18 +28,22 @@ pub fn record_tier(rec: &ModelRecord) -> Option<NeuralTier> {
     rec.spec.tier.or_else(|| rec.spec.parameters.and_then(tier_for))
 }
 
-fn usable(rec: &ModelRecord) -> bool {
+/// A generative model in a runnable state, license aside.
+fn runnable(rec: &ModelRecord) -> bool {
     let generative =
         rec.spec.capabilities.is_empty() || rec.spec.has(Capability::Chat) || rec.spec.has(Capability::Completion);
     // Safetensors / .jng models run on the Jafari runtime when it accepted them at
     // registration (capabilities set); the ones it refused are never routed to.
     generative
         && !rec.spec.runtime_pending()
-        && rec.check_license().is_ok()
         && !matches!(
             rec.state,
             ModelState::Error(_) | ModelState::NotInstalled | ModelState::Downloading { .. } | ModelState::Verifying
         )
+}
+
+fn usable(rec: &ModelRecord) -> bool {
+    runnable(rec) && rec.check_license().is_ok()
 }
 
 impl ManagerCatalog {
@@ -109,6 +113,18 @@ impl ModelCatalog for ManagerCatalog {
             .filter(|l| &l.id != except && l.active_generations == 0 && l.leases == 0)
             .map(|l| l.footprint.ram_bytes())
             .sum()
+    }
+
+    fn blocked(&self) -> Vec<(ModelId, String)> {
+        let records = self.manager.registry().list().unwrap_or_default();
+        records
+            .into_iter()
+            .filter(runnable)
+            .filter_map(|r| match r.check_license() {
+                Err(nano_core::NanoError::PermissionDenied(why)) => Some((r.spec.id.clone(), why)),
+                _ => None,
+            })
+            .collect()
     }
 }
 

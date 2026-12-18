@@ -194,7 +194,7 @@ impl InferenceBackend for MockBackend {
         let fp = self.footprint(spec, limits);
         let mut blockers = Vec::new();
         if res.ram_available_bytes > 0 && fp.ram_bytes() > res.ram_available_bytes {
-            blockers.push("insufficient RAM (mock)".into());
+            blockers.push(nano_core::ReasonDetail::new("compat.mock_insufficient_ram", "insufficient RAM (mock)"));
         }
         CompatibilityReport {
             model: spec.id.clone(),
@@ -207,9 +207,12 @@ impl InferenceBackend for MockBackend {
             required_vram_bytes: 0,
             available_vram_bytes: 0,
             footprint: fp,
-            blockers,
+            blockers: nano_core::ReasonDetail::messages(&blockers),
             warnings: Vec::new(),
             recommended: Some(limits.clone()),
+            blocker_details: blockers,
+            warning_details: Vec::new(),
+            runtime_plan: None,
         }
     }
 

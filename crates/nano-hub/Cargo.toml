@@ -24,6 +24,8 @@ reqwest = { workspace = true, features = ["query"] }
 regex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# SHA-256 / HMAC-SHA256 of S3 SigV4 signing (bucket source; already in the tree).
+sha2.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }

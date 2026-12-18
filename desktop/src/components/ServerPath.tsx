@@ -1,8 +1,11 @@
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Server } from 'lucide-react';
 
+import type { NanoClient } from '../api/client';
+import type { StorageDir } from '../api/types';
 import { useConnection } from '../daemon/store';
-import { useT } from '../shared/lib/i18n';
+import { bytes } from '../lib/format';
+import { useT, type Translate } from '../shared/lib/i18n';
 import { cn } from '../shared/lib/utils';
 import { FieldError } from '../shared/ui/field-error';
 import { Input } from '../shared/ui/input';
@@ -43,10 +46,47 @@ export function ServerPath({ path, className }: { path: string; className?: stri
   );
 }
 
+/** Directory lists are shared by every path field of a screen and kept this long, ms. */
+const DIRS_TTL_MS = 30_000;
+const dirsCache = new WeakMap<NanoClient, { at: number; dirs: Promise<StorageDir[]> }>();
+
+/**
+ * The server directories where server paths are allowed (`GET /api/v1/storage/dirs`), or an
+ * empty list when the daemon does not tell: the call is admin-only (`403`) and missing on
+ * older daemons (`404`) — then the field is simply a text field.
+ */
+export function useStorageDirs(enabled = true): StorageDir[] {
+  const client = useConnection((s) => s.client);
+  const [dirs, setDirs] = useState<{ client: NanoClient; list: StorageDir[] } | null>(null);
+  useEffect(() => {
+    if (!client || !enabled) return;
+    let entry = dirsCache.get(client);
+    if (!entry || Date.now() - entry.at > DIRS_TTL_MS) {
+      entry = {
+        at: Date.now(),
+        dirs: client.storageDirs().then(
+          (r) => (Array.isArray(r.dirs) ? r.dirs : []),
+          () => [],
+        ),
+      };
+      dirsCache.set(client, entry);
+    }
+    let alive = true;
+    void entry.dirs.then((list) => {
+      if (alive) setDirs({ client, list });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [client, enabled]);
+  return dirs && dirs.client === client ? dirs.list : [];
+}
+
 /**
  * Text field for a path on the server: the label says so explicitly, the hint names the
  * server. The daemon checks that the path is absolute and inside its allowed directories
- * (`403 permission_denied` otherwise) — the UI does not pretend to know them.
+ * (`403 permission_denied` otherwise). When the daemon lists those directories (admin key),
+ * they are offered as suggestions with their free space.
  */
 export function ServerPathField({
   id,
@@ -57,6 +97,7 @@ export function ServerPathField({
   error,
   hint,
   disabled,
+  suggestDirs = true,
 }: {
   id: string;
   label: ReactNode;
@@ -67,9 +108,13 @@ export function ServerPathField({
   /** Extra line under the field (what the directory is for, the default). */
   hint?: ReactNode;
   disabled?: boolean;
+  /** Offer the server's allowed directories (`GET /api/v1/storage/dirs`) as suggestions. */
+  suggestDirs?: boolean;
 }) {
   const t = useT(componentMessages);
   const host = useServerHost();
+  const dirs = useStorageDirs(suggestDirs && !disabled);
+  const listId = dirs.length > 0 ? `${id}-dirs` : undefined;
   return (
     <div className="flex flex-col gap-2" data-server-path="">
       <Label htmlFor={id}>
@@ -87,7 +132,15 @@ export function ServerPathField({
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-hint`}
         disabled={disabled}
+        list={listId}
       />
+      {listId && (
+        <datalist id={listId} data-storage-dirs="">
+          {dirs.map((d) => (
+            <option key={d.path} value={d.path} label={dirLabel(t, d)} />
+          ))}
+        </datalist>
+      )}
       <FieldError>{error}</FieldError>
       <p id={`${id}-hint`} className="text-xs text-muted-foreground">
         {t('serverPathHint', { host })}
@@ -95,4 +148,17 @@ export function ServerPathField({
       </p>
     </div>
   );
+}
+
+/** `models directory · 12 GiB free of 100 GiB` — what a suggested directory is. */
+function dirLabel(t: Translate<typeof componentMessages.ru>, d: StorageDir): string {
+  const kindKey = `dirs.kind.${d.kind}`;
+  const parts = [
+    kindKey in componentMessages.ru ? t(kindKey as keyof typeof componentMessages.ru) : d.kind,
+  ];
+  if (!d.exists) parts.push(t('dirs.missing'));
+  else if (d.free_bytes !== null && d.total_bytes !== null)
+    parts.push(t('dirs.freeOf', { free: bytes(d.free_bytes), total: bytes(d.total_bytes) }));
+  else if (d.free_bytes !== null) parts.push(t('dirs.free', { free: bytes(d.free_bytes) }));
+  return parts.join(' · ');
 }

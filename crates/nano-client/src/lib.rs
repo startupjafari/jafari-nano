@@ -636,6 +636,142 @@ impl NanoClient {
         self.post(&format!("/api/v1/jobs/{}/cancel", encode_segment(id)), &serde_json::json!({})).await
     }
 
+    // --------------------------------------------------------------- agents / MCP
+
+    /// `GET /api/v1/tools`.
+    pub async fn tools(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/tools").await
+    }
+
+    /// `GET /api/v1/agents`.
+    pub async fn agents(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/agents").await
+    }
+
+    /// `GET /api/v1/agents/{id}`: the full definition (system prompt included).
+    pub async fn agent(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/agents/{}", encode_segment(id))).await
+    }
+
+    /// `POST /api/v1/agents` (admin key): `{id?, name, description?, model?, system_prompt?,
+    /// tools?, max_steps?, temperature?}`; the created agent.
+    pub async fn create_agent(&self, body: &serde_json::Value) -> ClientResult<serde_json::Value> {
+        self.post("/api/v1/agents", body).await
+    }
+
+    /// `PUT /api/v1/agents/{id}` (admin key): absent fields stay, `"model": null` = auto.
+    pub async fn update_agent(&self, id: &str, body: &serde_json::Value) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::PUT, &format!("/api/v1/agents/{}", encode_segment(id))).json(body)).await
+    }
+
+    /// `DELETE /api/v1/agents/{id}` (admin key).
+    pub async fn delete_agent(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::DELETE, &format!("/api/v1/agents/{}", encode_segment(id)))).await
+    }
+
+    /// `POST /api/v1/agents/{id}/runs` with `stream: false`: the finished run.
+    pub async fn run_agent(&self, id: &str, input: &str) -> ClientResult<serde_json::Value> {
+        self.post(
+            &format!("/api/v1/agents/{}/runs", encode_segment(id)),
+            &serde_json::json!({ "input": input, "stream": false }),
+        )
+        .await
+    }
+
+    /// `POST /api/v1/agents/{id}/runs` with `stream: true`: the run's events as JSON objects
+    /// with a `type` (`run` first, then `step`, `delta`, `tool_call`, `tool_result`, and one
+    /// of `final`, `error`, `cancelled`), ended by `[DONE]`. Errors before the run starts
+    /// (unknown agent, no model) are HTTP errors. Dropping the stream closes the connection,
+    /// which cancels the run on the server; [`NanoClient::cancel_agent_run`] does it
+    /// explicitly.
+    pub async fn run_agent_stream(&self, id: &str, input: &str) -> ClientResult<EventStream<serde_json::Value>> {
+        let rb = self
+            .request(Method::POST, &format!("/api/v1/agents/{}/runs", encode_segment(id)))
+            .header(reqwest::header::ACCEPT, "text/event-stream")
+            .json(&serde_json::json!({ "input": input, "stream": true }));
+        let resp = self.send(rb, true).await?;
+        Ok(sse::raw_json_events::<serde_json::Value>(resp))
+    }
+
+    /// `GET /api/v1/agents/{id}/runs`: summaries of the recent runs (newest first, up to 50).
+    pub async fn agent_runs(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/agents/{}/runs", encode_segment(id))).await
+    }
+
+    /// `GET /api/v1/agents/{id}/runs/{run}`: one run with its transcript (`events`).
+    pub async fn agent_run(&self, id: &str, run: &str) -> ClientResult<serde_json::Value> {
+        self.get(&format!("/api/v1/agents/{}/runs/{}", encode_segment(id), encode_segment(run))).await
+    }
+
+    /// `POST /api/v1/agents/{id}/runs/{run}/cancel`: `{"cancelled": bool}` (false when the
+    /// run already ended).
+    pub async fn cancel_agent_run(&self, id: &str, run: &str) -> ClientResult<serde_json::Value> {
+        self.post(
+            &format!("/api/v1/agents/{}/runs/{}/cancel", encode_segment(id), encode_segment(run)),
+            &serde_json::json!({}),
+        )
+        .await
+    }
+
+    /// `GET /api/v1/mcp`: connection info of the MCP server.
+    pub async fn mcp_info(&self) -> ClientResult<serde_json::Value> {
+        self.get("/api/v1/mcp").await
+    }
+
+    /// One MCP message to the daemon's Streamable HTTP endpoint (`POST /mcp`). HTTP errors
+    /// with a JSON-RPC body are returned as replies (the caller forwards them); only
+    /// transport failures are `Err`.
+    pub async fn mcp_post(
+        &self,
+        message: &serde_json::Value,
+        session: Option<&str>,
+        protocol: Option<&str>,
+    ) -> ClientResult<McpReply> {
+        let mut rb = self
+            .request(Method::POST, "/mcp")
+            .header(reqwest::header::ACCEPT, "application/json, text/event-stream")
+            .json(message);
+        if let Some(s) = session {
+            rb = rb.header("mcp-session-id", s);
+        }
+        if let Some(p) = protocol {
+            rb = rb.header("mcp-protocol-version", p);
+        }
+        let resp = rb.send().await.map_err(|e| ClientError::from_reqwest(e, &self.base))?;
+        let status = resp.status().as_u16();
+        let session_id = resp.headers().get("mcp-session-id").and_then(|v| v.to_str().ok()).map(str::to_string);
+        let sse = resp
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|c| c.starts_with("text/event-stream"));
+        let bytes = resp.bytes().await.map_err(|e| ClientError::from_reqwest(e, &self.base))?;
+        let body = if sse {
+            // The last `data:` event that is a JSON-RPC response.
+            String::from_utf8_lossy(&bytes)
+                .lines()
+                .filter_map(|l| l.strip_prefix("data:"))
+                .filter_map(|d| serde_json::from_str::<serde_json::Value>(d.trim()).ok())
+                .rfind(|v| v.get("id").is_some() && (v.get("result").is_some() || v.get("error").is_some()))
+        } else if bytes.is_empty() {
+            None
+        } else {
+            serde_json::from_slice(&bytes).ok()
+        };
+        Ok(McpReply { status, session_id, body })
+    }
+
+    /// `DELETE /mcp`: end an MCP session.
+    pub async fn mcp_delete(&self, session: &str) -> ClientResult<u16> {
+        let resp = self
+            .request(Method::DELETE, "/mcp")
+            .header("mcp-session-id", session)
+            .send()
+            .await
+            .map_err(|e| ClientError::from_reqwest(e, &self.base))?;
+        Ok(resp.status().as_u16())
+    }
+
     /// Poll a job until it is final (`succeeded`, `failed`, `cancelled`) or `timeout`.
     pub async fn wait_job(&self, id: &str, poll: Duration, timeout: Option<Duration>) -> ClientResult<Job> {
         let start = std::time::Instant::now();
@@ -648,6 +784,89 @@ impl NanoClient {
                 return Err(ClientError::Timeout);
             }
             tokio::time::sleep(poll).await;
+        }
+    }
+
+    /// Follow one job as Server-Sent Events (`GET /api/v1/jobs/{id}/events`): a snapshot
+    /// first, then state/progress/log events, `done` last (the stream then ends).
+    /// `last_event_id` resumes: status lines newer than it are replayed.
+    pub async fn job_events(&self, id: &str, last_event_id: Option<u64>) -> ClientResult<EventStream<JobEvent>> {
+        let mut rb = self
+            .request(Method::GET, &format!("/api/v1/jobs/{}/events", encode_segment(id)))
+            .header(reqwest::header::ACCEPT, "text/event-stream");
+        if let Some(l) = last_event_id {
+            rb = rb.header("last-event-id", l.to_string());
+        }
+        let resp = self.send(rb, true).await?;
+        Ok(sse::json_events_until_close::<JobEvent>(resp))
+    }
+
+    /// Every job visible to the key as Server-Sent Events (`GET /api/v1/jobs/events`).
+    pub async fn jobs_events(&self) -> ClientResult<EventStream<JobEvent>> {
+        let rb = self.request(Method::GET, "/api/v1/jobs/events").header(reqwest::header::ACCEPT, "text/event-stream");
+        let resp = self.send(rb, true).await?;
+        Ok(sse::json_events_until_close::<JobEvent>(resp))
+    }
+
+    /// Download events as Server-Sent Events (`GET /api/v1/downloads/events`): JSON objects
+    /// with a `type` (`snapshot` first, then `state`, `file_state`, `progress`, `removed`,
+    /// `lagged`).
+    pub async fn download_events(&self) -> ClientResult<EventStream<serde_json::Value>> {
+        let rb =
+            self.request(Method::GET, "/api/v1/downloads/events").header(reqwest::header::ACCEPT, "text/event-stream");
+        let resp = self.send(rb, true).await?;
+        Ok(sse::json_events_until_close::<serde_json::Value>(resp))
+    }
+
+    /// Follow a job until it is final: over its event stream when the daemon offers one,
+    /// else (older daemon, stream cap reached, connection lost) by polling `GET
+    /// /api/v1/jobs/{id}` every `poll`, waiting `Retry-After` when rate limited. `on_update`
+    /// sees every new state of the job.
+    pub async fn follow_job(&self, first: Job, poll: Duration, mut on_update: impl FnMut(&Job)) -> ClientResult<Job> {
+        let mut job = first;
+        on_update(&job);
+        if job.is_final() {
+            return Ok(job);
+        }
+        if let Ok(mut events) = self.job_events(&job.id, None).await {
+            while let Some(ev) = events.next().await {
+                let Ok(ev) = ev else { break };
+                match ev {
+                    JobEvent::Snapshot { job: Some(j), .. } | JobEvent::State { job: j } => job = j,
+                    JobEvent::Progress { state, progress, stage, message, .. } => {
+                        job.state = state;
+                        job.progress = progress;
+                        job.stage = stage;
+                        job.message = message;
+                    }
+                    JobEvent::Done { job: j } => {
+                        on_update(&j);
+                        return Ok(j);
+                    }
+                    _ => continue,
+                }
+                on_update(&job);
+                if job.is_final() {
+                    return Ok(job);
+                }
+            }
+        }
+        // Polling fallback.
+        loop {
+            match self.job(&job.id).await {
+                Ok(j) => {
+                    job = j;
+                    on_update(&job);
+                    if job.is_final() {
+                        return Ok(job);
+                    }
+                    tokio::time::sleep(poll).await;
+                }
+                Err(ClientError::Api { code, retry_after_secs, .. }) if code == "rate_limited" => {
+                    tokio::time::sleep(Duration::from_secs(retry_after_secs.unwrap_or(1).max(1))).await;
+                }
+                Err(e) => return Err(e),
+            }
         }
     }
 

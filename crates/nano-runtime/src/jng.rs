@@ -10,11 +10,23 @@
 //!    is `d = s`, `m = −8 s` (exact in f16; checked per group, otherwise the tensor is
 //!    decoded). The repacked matrix dequantizes to exactly the values the codec decoder
 //!    produces (tested), stays compressed in RAM and runs on the fused kernels.
-//! 2. **Everything else is decoded** (`hadamard-rtn`, asymmetric `rtn`, VQ, sparse
-//!    corrections, lossless, …) and stored in the decoded format chosen by
-//!    [`JngRunOptions::decoded`] — by default bf16 for tensors whose source dtype was bf16.
-//!    Asymmetric 4-bit `rtn` is *not* repacked: its offset `−s·z` is generally not an f16
-//!    number, and the int4 kernel keeps the offset in f16.
+//!    Every other `rtn` grid — asymmetric, 2/3/5/6/7-bit, GPTQ codes (act-order GPTQ uses
+//!    static groups and stores the plain `rtn` layout), groups that are any multiple of 8 —
+//!    and **`hadamard-rtn`** (RTN or GPTQ codes of `W Rᵀ` in a randomized Hadamard basis)
+//!    are repacked into the `qa` layout of `nano_kernels::qa`: the codes at their own bit
+//!    width, f16 scales, integer zero points, so `w = s · (q − z)` exactly as the decoder;
+//!    a rotated matrix keeps `W Rᵀ` and the runtime multiplies `R x` (FWHT of the
+//!    activation, shared by q/k/v and by gate/up, which read the same input with the same
+//!    seed) instead of rotating the weights back. Asymmetric 4-bit `rtn` does not go to
+//!    `q4gN`: its offset `−s·z` is generally not an f16 number, the int4 kernel keeps it in
+//!    f16, `qa` keeps `z` as an integer.
+//!
+//!    VQ-family tensors (`vq`/`pq`/`rvq`/`aq`, `k ≤ 12` bits per index) are likewise kept
+//!    compressed and executed natively through lookup tables ([`crate::jng_vq`]), unless
+//!    [`JngRunOptions::native_vq`] is off.
+//! 2. **Everything else is decoded** (sparse corrections, lossless, 1-bit grids, …) and
+//!    stored in the decoded format chosen by [`JngRunOptions::decoded`] — by default bf16 for
+//!    tensors whose source dtype was bf16.
 //!
 //! [`JngRunReport`] says, per tensor, which representation is used at run time and how many
 //! bytes it takes in RAM — the file size and the run-time size are different numbers
@@ -37,7 +49,7 @@ use nano_core::{NanoError, NanoResult};
 use nano_genome::Encoded;
 use nano_genome::scalar::QMatrix;
 use nano_jng::{JngReader, SectionKind, TensorMeta};
-use nano_kernels::{Format, Matrix};
+use nano_kernels::{Format, Matrix, QaMatrix, Rotation};
 use nano_tensor::{DType, HfConfig, TensorInfo, TensorSource};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -51,11 +63,17 @@ use std::time::Instant;
 pub struct JngRunOptions {
     /// Repack kernel-executable codecs (otherwise every tensor is decoded).
     pub native: bool,
+    /// With `native`: execute VQ-family tensors through the lookup-table kernel instead of
+    /// decoding them (default `true`; `false` reproduces the decode-to-bf16 behaviour).
+    pub native_vq: bool,
     /// Format of decoded tensors: `Auto` = bf16 when the source tensor was bf16, else f32.
     pub decoded: WeightMode,
     pub threads: usize,
     pub isa: Option<nano_kernels::Isa>,
     pub layer_budget_bytes: Option<u64>,
+    /// Residency policy and prefetch window under the layer budget (see [`crate::vtm`]).
+    pub layer_policy: crate::vtm::LayerPolicy,
+    pub prefetch_layers: usize,
     /// Refuse to load when the planned peak weight memory (see [`JngRunReport::peak_bytes`])
     /// is above this. `None`: the memory available now ([`available_memory_bytes`]); when
     /// that is unknown (not Linux) only the per-tensor shape checks apply.
@@ -69,10 +87,13 @@ impl Default for JngRunOptions {
     fn default() -> Self {
         Self {
             native: true,
+            native_vq: true,
             decoded: WeightMode::Auto,
             threads: 0,
             isa: None,
             layer_budget_bytes: None,
+            layer_policy: crate::vtm::LayerPolicy::PinnedStream,
+            prefetch_layers: 1,
             max_memory_bytes: None,
             cancel: None,
         }
@@ -132,7 +153,8 @@ pub struct TensorPlan {
     pub codec: String,
     /// Bits per weight in the file (this tensor's stored bytes, without shared books).
     pub file_bits: f64,
-    /// Run-time format (`q4g64`, `q8g64`, `bf16`, `f32`, or `f32-vector` for norms/biases).
+    /// Run-time format (`q4g64`, `q8g64`, `qa3g128`, `qa4g128-had` (codes in a rotated basis),
+    /// `bf16`, `f32`, or `f32-vector` for norms/biases).
     pub runtime: String,
     /// `true` when the codes were repacked without decoding.
     pub native: bool,
@@ -156,14 +178,15 @@ pub struct JngRunReport {
     pub runtime_weight_bytes: u64,
     /// Planned peak weight memory while loading: the weights that stay in RAM (all of
     /// them, or with a layer budget the resident tensors + the budget) plus the largest
-    /// f32 buffer a decode needs. Compared with [`JngRunOptions::max_memory_bytes`].
+    /// transient buffer of one tensor: f32 for a decode, one byte per code for a repack. Compared with [`JngRunOptions::max_memory_bytes`].
     pub peak_bytes: u64,
     pub open_seconds: f64,
 }
 
 /// Why `meta` cannot be repacked into a kernel format, or the format it maps to.
 pub fn native_format(meta: &TensorMeta) -> Result<Format, String> {
-    if meta.codec != nano_genome::scalar::CODEC {
+    let rotated = meta.codec == nano_genome::rotate::CODEC;
+    if meta.codec != nano_genome::scalar::CODEC && !rotated {
         return Err(format!("codec {} has no kernel layout", meta.codec));
     }
     if meta.corrections > 0 {
@@ -172,30 +195,120 @@ pub fn native_format(meta: &TensorMeta) -> Result<Format, String> {
     if meta.shape.len() != 2 {
         return Err("not a matrix".into());
     }
+    let cols = meta.shape[1] as usize;
     let p = &meta.params;
     let bits = p.get("bits").and_then(serde_json::Value::as_u64);
     let group = p.get("group").and_then(serde_json::Value::as_u64).unwrap_or(0) as usize;
     let sym = p.get("sym").and_then(serde_json::Value::as_bool).unwrap_or(false);
-    if !sym {
-        return Err("asymmetric zero point (offset −s·z is not an f16 number in general)".into());
+    if !rotated && sym {
+        let format = match bits {
+            Some(4) => Some(Format::Q4 { group }),
+            Some(8) => Some(Format::Q8 { group }),
+            _ => None,
+        };
+        if let Some(f) = format.filter(|f| f.check_cols(cols).is_ok()) {
+            return Ok(f);
+        }
     }
-    let format = match bits {
-        Some(4) => Format::Q4 { group },
-        Some(8) => Format::Q8 { group },
-        other => return Err(format!("{other:?} bits (kernels: 4 or 8)")),
+    let bits = match bits {
+        Some(b @ 2..=8) => b as u8,
+        other => return Err(format!("{other:?} bits (kernels: 2..=8)")),
     };
-    format.check_cols(meta.shape[1] as usize).map_err(|e| e.to_string())?;
+    let rot = if rotated {
+        let want = nano_genome::rotate::rotated_width(cols);
+        let got = p.get("p").and_then(serde_json::Value::as_u64);
+        if got != Some(want as u64) {
+            return Err(format!("rotated width {got:?}, expected {want}"));
+        }
+        Some(want)
+    } else {
+        None
+    };
+    let format = Format::Qa { bits, group, rot };
+    format.check_cols(cols).map_err(|e| e.to_string())?;
     Ok(format)
 }
 
-/// Repack a symmetric 4/8-bit `rtn` tensor into the kernel layout bit-exactly; `None` if
-/// its layout or values do not allow an exact repack.
+/// Rotations shared between the matrices of one model: q/k/v and gate/up read the same
+/// activation and (one seed per file) use the same `R`, so they share one instance and the
+/// runtime computes `R x` once for them.
+#[derive(Debug, Default)]
+pub struct Rotations {
+    cache: Mutex<HashMap<(usize, u64), Arc<Rotation>>>,
+}
+
+impl Rotations {
+    /// `R` for `cols` inputs and `seed`, bit-identical to `nano_genome::rotate::Rotation`.
+    pub fn get(&self, cols: usize, seed: u64) -> NanoResult<Arc<Rotation>> {
+        let mut g = self.cache.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(r) = g.get(&(cols, seed)) {
+            return Ok(r.clone());
+        }
+        let gr = nano_genome::rotate::Rotation::new(cols, seed);
+        let (pow2, m, signs, q) = gr.parts();
+        let r = Arc::new(Rotation::from_parts(cols, pow2, m, signs.to_vec(), q.to_vec())?);
+        g.insert((cols, seed), r.clone());
+        Ok(r)
+    }
+}
+
+/// Repack a tensor into a kernel layout bit-exactly; `None` if its codec or layout has no
+/// exact kernel form (it is then decoded). See the module docs.
 pub fn repack(enc: &Encoded) -> NanoResult<Option<Matrix>> {
-    if enc.codec != nano_genome::scalar::CODEC || enc.correction.is_some() || enc.shape.len() != 2 {
+    repack_with(enc, &Rotations::default())
+}
+
+/// [`repack`] with a shared rotation cache.
+pub fn repack_with(enc: &Encoded, rots: &Rotations) -> NanoResult<Option<Matrix>> {
+    if enc.correction.is_some() || enc.shape.len() != 2 {
         return Ok(None);
     }
     let (rows, cols) = (enc.shape[0] as usize, enc.shape[1] as usize);
+    if enc.codec == nano_genome::rotate::CODEC {
+        let seed = enc
+            .params
+            .get("seed")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or_else(|| NanoError::Integrity("hadamard-rtn: missing seed".into()))?;
+        let p = nano_genome::rotate::rotated_width(cols);
+        if enc.params.get("p").and_then(serde_json::Value::as_u64) != Some(p as u64) {
+            return Err(NanoError::Integrity(format!("hadamard-rtn: rotated width, expected {p}")));
+        }
+        let q = QMatrix::from_parts(&enc.params, &enc.payload, rows, p)?;
+        if qa_layout(&q).is_none() {
+            return Ok(None);
+        }
+        return repack_qa(&q, cols, Some(rots.get(cols, seed)?));
+    }
+    if enc.codec != nano_genome::scalar::CODEC {
+        return Ok(None);
+    }
     let q = QMatrix::from_parts(&enc.params, &enc.payload, rows, cols)?;
+    if let Some(m) = repack_q4q8(&q)? {
+        return Ok(Some(m));
+    }
+    repack_qa(&q, cols, None)
+}
+
+/// `(bits, group)` of a grid the `qa` kernels execute, or `None`.
+fn qa_layout(q: &QMatrix) -> Option<(u8, usize)> {
+    let group = q.cfg.group_len(q.cols);
+    nano_kernels::qa::check_layout(q.cols, q.cols, q.cfg.bits, group).ok().map(|_| (q.cfg.bits, group))
+}
+
+/// `rtn` codes (`q.cols` = stored width) as a `qa` matrix with `cols` logical inputs.
+fn repack_qa(q: &QMatrix, cols: usize, rot: Option<Arc<Rotation>>) -> NanoResult<Option<Matrix>> {
+    let Some((bits, group)) = qa_layout(q) else { return Ok(None) };
+    let scales: Vec<u16> = q.groups.iter().map(|g| g.scale_f16).collect();
+    // The decoder's zero point: implied 2^(b−1) for symmetric grids (b ≥ 2), stored otherwise.
+    let zeros: Vec<u8> = q.groups.iter().map(|g| if q.cfg.sym { 1u8 << (bits - 1) } else { g.zero_code }).collect();
+    let m = QaMatrix::from_codes(q.rows, cols, bits, group, &q.codes, scales, zeros, rot)?;
+    Ok(Some(Matrix::from_qa(m)))
+}
+
+/// Symmetric 4/8-bit `rtn` with a kernel group → `q4gN` / `q8gN`, or `None`.
+fn repack_q4q8(q: &QMatrix) -> NanoResult<Option<Matrix>> {
+    let (rows, cols) = (q.rows, q.cols);
     let group = q.cfg.group_len(cols);
     if !q.cfg.sym || q.groups.len() != rows * (cols / group.max(1)) || !cols.is_multiple_of(group) {
         return Ok(None);
@@ -356,6 +469,9 @@ struct Repacker {
     reader: Arc<JngReader>,
     plans: HashMap<String, Format>,
     cancel: Option<Arc<AtomicBool>>,
+    rotations: Rotations,
+    /// Shared VQ codebooks, converted once.
+    vq_books: crate::jng_vq::BookCache,
 }
 
 impl NativeWeights for Repacker {
@@ -368,7 +484,16 @@ impl NativeWeights for Repacker {
         if enc.shape != [rows as u64, cols as u64] {
             return Err(NanoError::Integrity(format!("{name}: shape {:?}", enc.shape)));
         }
-        repack(&enc)
+        if let Some(Format::Vq(f)) = self.plans.get(name) {
+            nano_genome::check_bounded(&enc, (rows * cols) as u64)?;
+            let shared = if all_refs_empty(&enc) {
+                Arc::new(nano_genome::SharedStore::default())
+            } else {
+                self.reader.shared_store()?
+            };
+            return crate::jng_vq::vq_matrix(&enc, *f, &shared, &self.vq_books).map(Some);
+        }
+        repack_with(&enc, &self.rotations)
     }
 
     fn planned_format(&self, name: &str) -> Option<Format> {
@@ -414,6 +539,7 @@ pub fn plan_reader(reader: &JngReader, opts: &JngRunOptions) -> NanoResult<(Hash
     // The largest f32 buffer one decode needs (decoded tensors are converted after it).
     let mut largest_decode = 0u64;
     let mut resident = 0u64; // embeddings, head, final norm: in RAM even with a layer budget
+    let mut shared_books: HashMap<String, u64> = HashMap::new(); // VQ codebook sets, counted once
     for meta in reader.tensors() {
         check_cancel(&opts.cancel)?;
         let Some(want) = expected.get(&meta.name) else {
@@ -441,10 +567,30 @@ pub fn plan_reader(reader: &JngReader, opts: &JngRunOptions) -> NanoResult<(Hash
             ("f32-vector".to_string(), false, None, 4 * nano_tensor::numel(&meta.shape))
         } else {
             let (rows, cols) = (meta.shape[0] as usize, meta.shape[1] as usize);
-            match opts.native.then(|| native_format(&meta)) {
+            let planned = |meta: &TensorMeta| {
+                if nano_genome::vq::is_vq_codec(&meta.codec) {
+                    if opts.native_vq {
+                        crate::jng_vq::vq_native_format(meta)
+                    } else {
+                        Err("native VQ execution disabled".to_string())
+                    }
+                } else {
+                    native_format(meta)
+                }
+            };
+            match opts.native.then(|| planned(&meta)) {
                 Some(Ok(f)) => {
                     if !tied_copy {
                         plans.insert(meta.name.clone(), f);
+                        if let Format::Vq(vf) = f {
+                            // The unpacked codes of the encoding live next to the matrix while
+                            // it is converted.
+                            let t = crate::jng_vq::conversion_bytes(vf, rows as u64, cols as u64);
+                            largest_decode = largest_decode.max(t);
+                            if let Some(id) = crate::jng_vq::shared_book_id(&meta) {
+                                shared_books.insert(id.to_string(), crate::jng_vq::book_bytes(vf));
+                            }
+                        }
                     }
                     (f.name(), true, None, f.bytes(rows, cols) as u64)
                 }
@@ -464,7 +610,10 @@ pub fn plan_reader(reader: &JngReader, opts: &JngRunOptions) -> NanoResult<(Hash
         };
         let skipped = tied_copy; // HF semantics: a tied head is the embedding table
         if !skipped {
-            if !native {
+            if native {
+                // A repack holds the codes one per byte next to the packed result.
+                largest_decode = largest_decode.max(2 * nano_tensor::numel(&meta.shape));
+            } else {
                 largest_decode = largest_decode.max(4 * nano_tensor::numel(&meta.shape));
             }
             if !meta.name.starts_with("model.layers.") {
@@ -481,10 +630,26 @@ pub fn plan_reader(reader: &JngReader, opts: &JngRunOptions) -> NanoResult<(Hash
             runtime_bytes: if skipped { 0 } else { bytes },
         });
     }
+    let mut ids: Vec<(String, u64)> = shared_books.into_iter().collect();
+    ids.sort();
+    for (id, bytes) in ids {
+        resident = resident.saturating_add(bytes);
+        tensors.push(TensorPlan {
+            name: format!("shared:{id}"),
+            codec: nano_genome::vq::SHARED_KIND.into(),
+            file_bits: 0.0,
+            runtime: "f32-vq-codebook".into(),
+            native: false,
+            decoded_because: None,
+            runtime_bytes: bytes,
+        });
+    }
     let report_tensors = tensors;
     let native_tensors = report_tensors.iter().filter(|t| t.native).count();
-    let decoded_tensors =
-        report_tensors.iter().filter(|t| !t.native && t.runtime_bytes > 0 && t.runtime != "f32-vector").count();
+    let decoded_tensors = report_tensors
+        .iter()
+        .filter(|t| !t.native && t.runtime_bytes > 0 && t.runtime != "f32-vector" && !t.name.starts_with("shared:"))
+        .count();
     let runtime_weight_bytes: u64 = report_tensors.iter().map(|t| t.runtime_bytes).fold(0, u64::saturating_add);
     let kept = match opts.layer_budget_bytes {
         Some(b) => runtime_weight_bytes.min(resident.saturating_add(b)),
@@ -527,12 +692,19 @@ pub fn open_reader(reader: Arc<JngReader>, opts: &JngRunOptions) -> NanoResult<(
         )));
     }
     let source: Arc<dyn TensorSource> = Arc::new(JngSource::bounded(reader.clone(), expected, opts.cancel.clone()));
-    let native: Arc<dyn NativeWeights> =
-        Arc::new(Repacker { reader: reader.clone(), plans, cancel: opts.cancel.clone() });
+    let native: Arc<dyn NativeWeights> = Arc::new(Repacker {
+        reader: reader.clone(),
+        plans,
+        cancel: opts.cancel.clone(),
+        rotations: Rotations::default(),
+        vq_books: Default::default(),
+    });
     let load = LoadOptions {
         weights: opts.decoded,
         embeddings: Some(opts.decoded),
         layer_budget_bytes: opts.layer_budget_bytes,
+        layer_policy: opts.layer_policy,
+        prefetch_layers: opts.prefetch_layers,
         threads: opts.threads,
         isa: opts.isa,
         native: Some(native),

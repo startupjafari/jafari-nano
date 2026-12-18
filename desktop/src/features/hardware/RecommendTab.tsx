@@ -3,6 +3,7 @@ import { Boxes, Calculator, Info } from 'lucide-react';
 
 import type { Estimate, Fit, RecommendResponse } from '../../api/platform';
 import { runtimePending } from '../../api/platform';
+import { useDescribeReason } from '../../api/reasons/describe';
 import { useUi } from '../../app/ui-store';
 import { useApiErrorToast } from '../../components/errors';
 import { QueryView } from '../../components/states';
@@ -206,6 +207,7 @@ function Reasoned({ value, reason }: { value: ReactNode; reason: string }) {
 
 export function RecommendationView({ r }: { r: RecommendResponse }) {
   const t = useT(hardwareMessages);
+  const describe = useDescribeReason();
   const rec = r.recommendation;
   const mem = rec.memory;
   const req = r.requirements;
@@ -229,11 +231,26 @@ export function RecommendationView({ r }: { r: RecommendResponse }) {
                     <Badge variant={FIT_VARIANT[rec.fit]}>{t(`fit.${rec.fit}`)}</Badge>
                     <EstimateBadge />
                   </span>
-                  <span className="text-xs text-muted-foreground">{rec.fit_reason}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {describe({
+                      code: rec.fit_reason_code,
+                      message: rec.fit_reason,
+                      params: rec.fit_reason_params,
+                    })}
+                  </span>
                 </span>,
               ],
               ...(rec.offload_warning
-                ? ([[t('rec.offloadWarning'), rec.offload_warning]] as [string, ReactNode][])
+                ? ([
+                    [
+                      t('rec.offloadWarning'),
+                      describe({
+                        code: rec.offload_warning_code,
+                        message: rec.offload_warning,
+                        params: rec.offload_warning_params,
+                      }),
+                    ],
+                  ] as [string, ReactNode][])
                 : []),
               [
                 t('rec.threads'),

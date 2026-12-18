@@ -13,7 +13,10 @@
 use clap::{Args, Parser, Subcommand};
 use nano_core::{NanoError, NanoResult};
 use nano_runtime::eval::{Calibrator, calibrate, compare, perplexity};
-use nano_runtime::{GenParams, LoadOptions, Model, SamplingParams, Session, TextStream, Tokenizer, WeightMode, mem};
+use nano_runtime::jng::JngRunOptions;
+use nano_runtime::{
+    GenParams, LayerPolicy, LoadOptions, Model, SamplingParams, Session, TextStream, Tokenizer, WeightMode, mem,
+};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -41,27 +44,64 @@ struct RunOpts {
     /// Kernel path: auto | avx2 | neon | scalar.
     #[arg(long, default_value = "auto")]
     isa: String,
-    /// Byte budget for decoder layers in MiB (LRU eviction, re-decode on demand).
+    /// Byte budget for decoder layers in MiB (resident + decodes in flight).
     #[arg(long)]
     budget_mb: Option<u64>,
+    /// Residency policy under the budget: pinned (pinned set + streaming window) | lru.
+    #[arg(long, default_value = "pinned")]
+    policy: String,
+    /// Streaming slots filled ahead by the prefetch worker (0 = no prefetch).
+    #[arg(long, default_value_t = 1)]
+    prefetch: usize,
+    /// `.jng` models: decode VQ tensors instead of running them on the lookup-table kernel.
+    #[arg(long)]
+    no_native_vq: bool,
     /// Also quantize embeddings / lm_head when --weights is q8/q4.
     #[arg(long)]
     quantize_embeddings: bool,
 }
 
 impl RunOpts {
+    /// A Hugging Face directory, or a `.jng` file (native repack + VQ, `--weights` = format
+    /// of decoded tensors).
     fn load(&self, dir: &Path) -> NanoResult<Model> {
         let weights = WeightMode::parse(&self.weights)?;
-        let opts = LoadOptions {
-            weights,
-            embeddings: self.quantize_embeddings.then_some(weights),
-            layer_budget_bytes: self.budget_mb.map(|m| m * 1024 * 1024),
-            threads: self.threads,
-            isa: Some(nano_kernels::Isa::parse(&self.isa)?),
-            native: None,
-        };
+        let policy = LayerPolicy::parse(&self.policy)?;
+        let budget = self.budget_mb.map(|m| m * 1024 * 1024);
+        let isa = nano_kernels::Isa::parse(&self.isa)?;
         let t = Instant::now();
-        let m = Model::open_dir(dir, &opts)?;
+        let m = if dir.extension().is_some_and(|e| e == "jng") {
+            let jo = JngRunOptions {
+                native_vq: !self.no_native_vq,
+                decoded: weights,
+                threads: self.threads,
+                isa: Some(isa),
+                layer_budget_bytes: budget,
+                layer_policy: policy,
+                prefetch_layers: self.prefetch,
+                ..JngRunOptions::default()
+            };
+            let (m, r) = nano_runtime::jng::open(dir, &jo)?;
+            eprintln!(
+                "jng: {} native / {} decoded tensors, {} MiB weights at run time",
+                r.native_tensors,
+                r.decoded_tensors,
+                r.runtime_weight_bytes >> 20
+            );
+            m
+        } else {
+            let opts = LoadOptions {
+                weights,
+                embeddings: self.quantize_embeddings.then_some(weights),
+                layer_budget_bytes: budget,
+                layer_policy: policy,
+                prefetch_layers: self.prefetch,
+                threads: self.threads,
+                isa: Some(isa),
+                native: None,
+            };
+            Model::open_dir(dir, &opts)?
+        };
         eprintln!(
             "loaded {} ({:?}, {} layers) weights={} threads={} isa={} in {:.2}s",
             dir.display(),
@@ -293,6 +333,9 @@ fn run(cli: Cli) -> NanoResult<()> {
                 threads,
                 isa: "auto".into(),
                 budget_mb: None,
+                policy: "pinned".into(),
+                prefetch: 1,
+                no_native_vq: false,
                 quantize_embeddings: false,
             };
             let to = RunOpts { weights: test_weights, ..ro.clone() };

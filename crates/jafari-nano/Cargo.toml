@@ -32,8 +32,12 @@ nano-optimize.workspace = true
 # Platform commands (license operations without a daemon, merge recipes).
 nano-license.workspace = true
 nano-fusion.workspace = true
-tokio.workspace = true
+# `mcp`: stdin/stdout of the stdio transport.
+tokio = { workspace = true, features = ["io-std"] }
 futures-util.workspace = true
+# `mcp`: the MCP stdio transport bridged to the daemon's `/mcp`.
+nano-mcp.workspace = true
+async-trait.workspace = true
 clap.workspace = true
 serde.workspace = true
 serde_json.workspace = true

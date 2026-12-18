@@ -213,7 +213,9 @@ impl Env {
             .env("APPDATA", self.path("appdata"))
             .env("JAFARI_NANO_ENGINE__DATA_DIR", self.data_dir())
             .env("NO_PROXY", "127.0.0.1,localhost")
-            .env("JAFARI_NANO_INFERENCE__RUNTIME_DIR", self.path("no-runtime"));
+            .env("JAFARI_NANO_INFERENCE__RUNTIME_DIR", self.path("no-runtime"))
+            // Human output is asserted in English whatever the locale of the machine (TD-052).
+            .env("JAFARI_NANO_LANG", "en");
         for (k, v) in &self.extra {
             c.env(k, v);
         }
@@ -232,7 +234,9 @@ impl Env {
             .env("XDG_CONFIG_HOME", self.path("config"))
             .env("JAFARI_NANO_ENGINE__DATA_DIR", self.data_dir())
             .env("NO_PROXY", "127.0.0.1,localhost")
-            .env("JAFARI_NANO_INFERENCE__RUNTIME_DIR", self.path("no-runtime"));
+            .env("JAFARI_NANO_INFERENCE__RUNTIME_DIR", self.path("no-runtime"))
+            // Human output is asserted in English whatever the locale of the machine (TD-052).
+            .env("JAFARI_NANO_LANG", "en");
         for (k, v) in &self.extra {
             c.env(k, v);
         }

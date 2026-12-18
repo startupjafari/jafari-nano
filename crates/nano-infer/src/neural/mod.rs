@@ -36,7 +36,7 @@ use chat::ChatFormat;
 use nano_core::{
     BackendCapabilities, CancellationToken, Capability, CompatibilityReport, DevicePreference, FinishReason, Footprint,
     GenOutput, GenRequest, GenStats, InferenceBackend, ModelFormat, ModelHandle, ModelSource, ModelSpec, NanoError,
-    NanoResult, ResourceSnapshot, RuntimeLimits, TokenSink,
+    NanoResult, ReasonDetail, ResourceSnapshot, RuntimeLimits, TokenSink,
 };
 use nano_runtime::jng::{JngRunOptions, JngRunReport};
 use nano_runtime::{KvCache, LoadOptions, Model, Sampler, SamplingParams, Tokenizer};
@@ -261,7 +261,7 @@ fn load_instance(
 
 /// How a `.jng` set is held at run time, for the compatibility report: native int4/int8
 /// matrices by format, decoded ones with their codecs, and the weight RAM vs the file.
-pub fn jng_notes(plan: &JngRunReport, decoded_codecs: &[String]) -> Vec<String> {
+pub fn jng_notes(plan: &JngRunReport, decoded_codecs: &[String]) -> Vec<ReasonDetail> {
     let mut formats: std::collections::BTreeMap<&str, (usize, u64)> = Default::default();
     for t in plan.tensors.iter().filter(|t| t.native) {
         let e = formats.entry(t.runtime.as_str()).or_default();
@@ -275,36 +275,53 @@ pub fn jng_notes(plan: &JngRunReport, decoded_codecs: &[String]) -> Vec<String> 
     decoded_formats.sort_unstable();
     decoded_formats.dedup();
     let mut notes = Vec::new();
-    let summary = format!(
-        ".jng weights in RAM ≈ {} MiB (file {} MiB, {:.2} bits/param)",
-        plan.runtime_weight_bytes / MIB,
-        plan.file_bytes / MIB,
-        plan.file_effective_bits
-    );
+    let (ram_mib, file_mib, bits) =
+        (plan.runtime_weight_bytes / MIB, plan.file_bytes / MIB, format!("{:.2}", plan.file_effective_bits));
+    let summary = format!(".jng weights in RAM ≈ {ram_mib} MiB (file {file_mib} MiB, {bits} bits/param)");
+    let with_summary =
+        |r: ReasonDetail| r.with("ram_mib", ram_mib).with("file_mib", file_mib).with("bits", bits.clone());
+    let codecs = decoded_codecs.join(", ");
     if plan.native_tensors > 0 {
         let f: Vec<String> = formats.iter().map(|(name, (n, b))| format!("{name} ×{n} ({} MiB)", b / MIB)).collect();
-        notes.push(format!(
-            "{summary}: {} matrices run natively on the int4/int8 kernels ({})",
-            plan.native_tensors,
-            f.join(", ")
+        let f = f.join(", ");
+        notes.push(with_summary(
+            ReasonDetail::new(
+                "jng.native_kernels",
+                format!("{summary}: {} matrices run natively on the int4/int8 kernels ({f})", plan.native_tensors),
+            )
+            .with("count", plan.native_tensors)
+            .with("formats", f),
         ));
         if !decoded.is_empty() {
-            notes.push(format!(
-                "{} matrices are decoded to {} at load ({} MiB; codecs {})",
-                decoded.len(),
-                decoded_formats.join("/"),
-                decoded_bytes / MIB,
-                decoded_codecs.join(", ")
-            ));
+            let (n, fmts, mib) = (decoded.len(), decoded_formats.join("/"), decoded_bytes / MIB);
+            notes.push(
+                ReasonDetail::new(
+                    "jng.decoded_at_load",
+                    format!("{n} matrices are decoded to {fmts} at load ({mib} MiB; codecs {codecs})"),
+                )
+                .with("count", n)
+                .with("formats", fmts)
+                .with("mib", mib)
+                .with("codecs", &codecs),
+            );
         }
     } else if decoded_codecs.iter().any(|c| c != probe::RAW_CODEC) {
-        notes.push(format!(
-            "{summary}: codecs {} are decoded to floats ({}) at load — no memory saving over the source model",
-            decoded_codecs.join(", "),
-            decoded_formats.join("/")
+        let fmts = decoded_formats.join("/");
+        notes.push(with_summary(
+            ReasonDetail::new(
+                "jng.decoded_to_floats",
+                format!(
+                    "{summary}: codecs {codecs} are decoded to floats ({fmts}) at load — no memory saving over the source model"
+                ),
+            )
+            .with("codecs", &codecs)
+            .with("formats", fmts),
         ));
     } else {
-        notes.push(format!("{summary}: weights are read as floats (bf16/f32), like the source model"));
+        notes.push(with_summary(ReasonDetail::new(
+            "jng.float_weights",
+            format!("{summary}: weights are read as floats (bf16/f32), like the source model"),
+        )));
     }
     notes
 }
@@ -383,39 +400,56 @@ impl InferenceBackend for NeuralRuntimeBackend {
     }
 
     fn compatibility(&self, spec: &ModelSpec, limits: &RuntimeLimits, res: &ResourceSnapshot) -> CompatibilityReport {
-        let mut blockers = Vec::new();
-        let mut warnings = Vec::new();
+        let mut blockers: Vec<ReasonDetail> = Vec::new();
+        let mut warnings: Vec<ReasonDetail> = Vec::new();
         let probe = self.probe(spec);
         let fp = match probe.as_ref() {
             Ok(p) => {
                 let fp = p.footprint(u64::from(limits.context_tokens));
                 if res.ram_available_bytes > 0 && fp.ram_bytes() > res.ram_available_bytes {
-                    blockers.push(format!(
-                        "insufficient RAM: needs ~{} MiB, {} MiB available",
-                        fp.ram_bytes() / MIB,
-                        res.ram_available_bytes / MIB
-                    ));
+                    blockers.push(crate::llama::insufficient_ram(fp.ram_bytes(), res.ram_available_bytes));
                 }
                 match &p.chat {
                     Ok(Some(_)) => {}
-                    Ok(None) => warnings.push("no chat template: completion only (send `prompt`)".into()),
-                    Err(e) => warnings.push(format!("chat unavailable: {e}; completion works")),
+                    Ok(None) => warnings.push(ReasonDetail::new(
+                        "compat.no_chat_template",
+                        "no chat template: completion only (send `prompt`)",
+                    )),
+                    Err(e) => warnings.push(
+                        ReasonDetail::new(
+                            "compat.chat_unavailable",
+                            format!("chat unavailable: {e}; completion works"),
+                        )
+                        .with("error", e),
+                    ),
                 }
                 if let Some(plan) = &p.jng {
                     warnings.extend(jng_notes(plan, &p.decoded_codecs));
                 }
                 if limits.context_tokens as usize > p.cfg.max_positions {
-                    warnings.push(format!("context capped at the model's {} positions", p.cfg.max_positions));
+                    warnings.push(
+                        ReasonDetail::new(
+                            "compat.context_capped",
+                            format!("context capped at the model's {} positions", p.cfg.max_positions),
+                        )
+                        .with("positions", p.cfg.max_positions),
+                    );
                 }
                 fp
             }
             Err(e) => {
-                blockers.push(format!("not runnable on the Jafari runtime: {e}"));
+                blockers.push(
+                    ReasonDetail::new("compat.not_runnable", format!("not runnable on the Jafari runtime: {e}"))
+                        .with("error", e),
+                );
                 self.footprint(spec, limits)
             }
         };
         if matches!(limits.device, DevicePreference::Gpu(_)) {
-            warnings.push("the Jafari runtime is CPU-only; the GPU is not used".into());
+            warnings.push(ReasonDetail::new(
+                "compat.cpu_only_runtime",
+                "the Jafari runtime is CPU-only; the GPU is not used",
+            ));
         }
         let mut recommended = limits.clone();
         recommended.device = DevicePreference::Cpu;
@@ -431,9 +465,12 @@ impl InferenceBackend for NeuralRuntimeBackend {
             required_vram_bytes: 0,
             available_vram_bytes: 0,
             footprint: fp,
-            blockers,
-            warnings,
+            blockers: ReasonDetail::messages(&blockers),
+            warnings: ReasonDetail::messages(&warnings),
             recommended: Some(recommended),
+            blocker_details: blockers,
+            warning_details: warnings,
+            runtime_plan: probe.as_ref().as_ref().ok().map(|p| p.runtime_plan()),
         }
     }
 

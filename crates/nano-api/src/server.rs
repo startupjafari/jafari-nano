@@ -2,14 +2,14 @@
 
 use crate::middleware;
 use crate::routes::{
-    RouteTable, admin, chat, genome, health, hub, jobs, knowledge, library, memory, models, openai, system, web,
+    RouteTable, admin, agents, chat, genome, health, hub, jobs, knowledge, library, memory, models, openai, system, web,
 };
 use crate::services::Services;
 use crate::state::{AppState, ServerOptions};
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{HeaderName, HeaderValue, Method, header};
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use nano_core::config::is_loopback;
 use nano_core::{NanoConfig, NanoError, NanoResult};
 use std::future::Future;
@@ -62,6 +62,7 @@ fn base_routes(upload_body_limit: usize) -> RouteTable {
         .add("GET", "/api/v1/license/acceptances", get(library::acceptances))
         .add("GET", "/api/v1/hardware/report", get(library::hardware_report))
         .add("GET", "/api/v1/hardware/recommend", get(library::hardware_recommend))
+        .add("GET", "/api/v1/storage/dirs", get(library::storage_dirs))
         .add("GET", "/api/v1/genome/inspect/{model}", get(genome::inspect))
         .add("POST", "/api/v1/genome/verify/{model}", post(genome::verify))
         .add("POST", "/api/v1/genome/convert", post(genome::convert))
@@ -92,10 +93,36 @@ fn base_routes(upload_body_limit: usize) -> RouteTable {
         .add("GET", "/api/v1/config", get(admin::config))
         .add("GET", "/api/v1/optimize/recommendations", get(admin::optimize_recommendations))
         .add("GET", "/api/v1/jobs", get(jobs::list))
+        .add("GET", "/api/v1/jobs/events", get(jobs::all_events))
         .add("GET", "/api/v1/jobs/{id}", get(jobs::get))
+        .add("GET", "/api/v1/jobs/{id}/events", get(jobs::job_events))
         .add("POST", "/api/v1/jobs/{id}/cancel", post(jobs::cancel))
         .add("POST", "/api/v1/requests/{id}/cancel", post(jobs::cancel_request))
+        .add("GET", "/api/v1/tools", get(agents::tools_list))
+        .add("GET", "/api/v1/agents", get(agents::agents_list))
+        .add("POST", "/api/v1/agents", post(agents::agents_create))
+        .add("GET", "/api/v1/agents/{id}", get(agents::agents_get))
+        .add("PUT", "/api/v1/agents/{id}", put(agents::agents_update))
+        .add("DELETE", "/api/v1/agents/{id}", delete(agents::agents_delete))
+        .add("POST", "/api/v1/agents/{id}/runs", post(agents::runs_create))
+        .add("GET", "/api/v1/agents/{id}/runs", get(agents::runs_list))
+        .add("GET", "/api/v1/agents/{id}/runs/{run}", get(agents::run_get))
+        .add("POST", "/api/v1/agents/{id}/runs/{run}/cancel", post(agents::run_cancel))
+        .add("GET", "/api/v1/mcp", get(agents::mcp_info))
+        .add("POST", "/mcp", post(agents::mcp_post))
+        .add("GET", "/mcp", get(agents::mcp_get))
+        .add("DELETE", "/mcp", delete(agents::mcp_delete))
         .merge(uploads)
+}
+
+/// Handlers without middleware, for in-process calls of agent and MCP tools: the caller
+/// was authenticated, rate-limited and admitted by the request that runs the tool.
+pub(crate) fn internal_router(state: &AppState) -> Router {
+    let mut table = base_routes(state.upload_limit);
+    if state.services.engine().is_some() {
+        table = table.merge(engine_routes());
+    }
+    table.into_parts().0.with_state(state.clone())
 }
 
 fn engine_routes() -> RouteTable {
@@ -125,12 +152,22 @@ fn cors(origins: &[String]) -> Option<CorsLayer> {
     Some(
         CorsLayer::new()
             .allow_origin(allow)
-            .allow_methods([Method::GET, Method::POST, Method::DELETE])
-            .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, HeaderName::from_static("x-request-id")])
+            .allow_methods([Method::GET, Method::POST, Method::PUT, Method::DELETE])
+            .allow_headers([
+                header::AUTHORIZATION,
+                header::CONTENT_TYPE,
+                HeaderName::from_static("x-request-id"),
+                HeaderName::from_static(crate::agents::mcp::SESSION_HEADER),
+                HeaderName::from_static(crate::agents::mcp::VERSION_HEADER),
+                // Resuming a job event stream (`/api/v1/jobs/{id}/events`).
+                HeaderName::from_static("last-event-id"),
+            ])
             .expose_headers([
                 HeaderName::from_static("x-request-id"),
                 header::RETRY_AFTER,
                 HeaderName::from_static(chat::IGNORED_HEADER),
+                HeaderName::from_static(agents::RUN_ID_HEADER),
+                HeaderName::from_static(crate::agents::mcp::SESSION_HEADER),
             ])
             .max_age(Duration::from_secs(600)),
     )

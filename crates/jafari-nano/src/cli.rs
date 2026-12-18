@@ -1,7 +1,7 @@
 //! The clap command tree. Each subcommand's arguments live next to its variant; the
 //! implementation lives in `commands/<group>.rs`.
 
-use clap::{ArgAction, Args, Parser, Subcommand};
+use clap::{ArgAction, Args, CommandFactory, FromArgMatches, Parser, Subcommand};
 use std::ffi::OsString;
 use std::path::PathBuf;
 
@@ -51,7 +51,8 @@ pub fn parse(args: &[OsString]) -> Result<Cli, clap::Error> {
     {
         return Ok(Cli { global, command: Command::Serve(serve) });
     }
-    Cli::try_parse_from(args)
+    let matches = crate::i18n::help::localized(Cli::command()).try_get_matches_from(args)?;
+    Cli::from_arg_matches(&matches)
 }
 
 /// Flags accepted by every command.
@@ -74,6 +75,11 @@ pub struct GlobalArgs {
     /// Overrides `logging.level`.
     #[arg(long, global = true, value_name = "FILTER")]
     pub log_level: Option<String>,
+
+    /// Language of the human output and help: kk, ru or en. Default: `JAFARI_NANO_LANG`, then
+    /// the locale (`LC_ALL`, `LC_MESSAGES`, `LANG`), then en. `--json` is never translated.
+    #[arg(long, global = true, value_enum, value_name = "LANG")]
+    pub lang: Option<crate::i18n::Lang>,
 }
 
 #[derive(Debug, Subcommand)]
@@ -98,6 +104,13 @@ pub enum Command {
     Stop(StopArgs),
     /// Is a daemon running for this data directory? Address, uptime, loaded models.
     Status,
+    /// MCP server on stdin/stdout for AI clients (Claude Desktop, Claude Code, Cursor):
+    /// a bridge to the running daemon's tools, model cards and agents.
+    Mcp,
+    /// Agents of the running daemon: list, show, run (streamed tool calls and answer), runs;
+    /// create, update, delete with an admin key.
+    #[command(subcommand)]
+    Agents(AgentsCommand),
     /// Model library: list, add, remove, inspect, load, unload, move, rename, clone, export.
     #[command(subcommand)]
     Models(ModelsCommand),
@@ -170,6 +183,89 @@ pub struct StopArgs {
     /// Kill the daemon (SIGKILL) if it has not exited after --timeout.
     #[arg(long)]
     pub force: bool,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AgentsCommand {
+    /// Agents with their model (or auto), tools and preset flag.
+    List,
+    /// Full definition of an agent, including its system prompt.
+    Show { id: String },
+    /// Run an agent: tool calls and results on stderr, the answer on stdout as it is
+    /// generated, then steps, finish reason and run id. Ctrl-C cancels the run.
+    Run(AgentRunArgs),
+    /// Recent runs of an agent (newest first); with a run id, that run's transcript.
+    Runs {
+        id: String,
+        /// Show this run: task, tool calls and results, answer or error.
+        run: Option<String>,
+        /// Show at most N runs.
+        #[arg(long, default_value_t = 20, value_parser = clap::value_parser!(u32).range(1..=50))]
+        limit: u32,
+    },
+    /// Create an agent (admin key).
+    Create(AgentCreateArgs),
+    /// Change an agent; options not given stay as they are (admin key).
+    Update(AgentUpdateArgs),
+    /// Delete an agent and its runs (admin key).
+    Delete { id: String },
+}
+
+#[derive(Debug, Args)]
+pub struct AgentRunArgs {
+    /// Agent id (`agents list`).
+    pub id: String,
+    /// The task for the agent.
+    pub input: String,
+    /// Wait for the finished run and print it at once (`--json` always does).
+    #[arg(long)]
+    pub no_stream: bool,
+}
+
+/// Fields shared by `agents create` and `agents update`.
+#[derive(Debug, Args)]
+pub struct AgentFields {
+    #[arg(long)]
+    pub description: Option<String>,
+    /// A registered chat model, or `auto` (the daemon picks one at run time).
+    #[arg(long)]
+    pub model: Option<String>,
+    /// System prompt text.
+    #[arg(long, conflicts_with = "system_prompt_file")]
+    pub system_prompt: Option<String>,
+    /// Read the system prompt from a UTF-8 file.
+    #[arg(long, value_name = "PATH")]
+    pub system_prompt_file: Option<PathBuf>,
+    /// Tools the agent may call, comma-separated (`""` = none). See `GET /api/v1/tools`.
+    #[arg(long, value_delimiter = ',', num_args = 1)]
+    pub tools: Option<Vec<String>>,
+    /// Model turns per run, 1-16.
+    #[arg(long, value_parser = clap::value_parser!(u32).range(1..=16))]
+    pub max_steps: Option<u32>,
+    /// Sampling temperature, 0-2.
+    #[arg(long)]
+    pub temperature: Option<f32>,
+}
+
+#[derive(Debug, Args)]
+pub struct AgentCreateArgs {
+    /// Display name.
+    pub name: String,
+    /// Agent id (`[a-z0-9][a-z0-9_-]*`); default: made from the name.
+    #[arg(long)]
+    pub id: Option<String>,
+    #[command(flatten)]
+    pub fields: AgentFields,
+}
+
+#[derive(Debug, Args)]
+pub struct AgentUpdateArgs {
+    pub id: String,
+    /// New display name.
+    #[arg(long)]
+    pub name: Option<String>,
+    #[command(flatten)]
+    pub fields: AgentFields,
 }
 
 #[derive(Debug, Subcommand)]
@@ -859,6 +955,56 @@ mod tests {
         ] {
             assert!(p(argv).is_ok(), "{argv:?}");
         }
+    }
+
+    #[test]
+    fn agents_commands_parse() {
+        let p = |a: &[&str]| Cli::try_parse_from(a);
+        assert!(matches!(
+            p(&["jafari-nano", "agents", "list", "--json"]).unwrap().command,
+            Command::Agents(AgentsCommand::List)
+        ));
+        let cli = p(&["jafari-nano", "agents", "show", "calculator"]).unwrap();
+        assert!(matches!(cli.command, Command::Agents(AgentsCommand::Show { ref id }) if id == "calculator"));
+        let cli =
+            p(&["jafari-nano", "--lang", "kk", "agents", "run", "calculator", "17% of 2350", "--no-stream"]).unwrap();
+        match cli.command {
+            Command::Agents(AgentsCommand::Run(a)) => {
+                assert_eq!((a.id.as_str(), a.input.as_str(), a.no_stream), ("calculator", "17% of 2350", true))
+            }
+            _ => panic!("agents run"),
+        }
+        assert!(p(&["jafari-nano", "agents", "run", "calculator"]).is_err(), "the task is required");
+        assert!(p(&["jafari-nano", "agents", "run", "calculator", "x", "--model", "m"]).is_err(), "no per-run model");
+        match p(&["jafari-nano", "agents", "runs", "calculator"]).unwrap().command {
+            Command::Agents(AgentsCommand::Runs { run: None, limit: 20, .. }) => {}
+            other => panic!("{other:?}"),
+        }
+        match p(&["jafari-nano", "agents", "runs", "calculator", "run-1", "--limit", "5"]).unwrap().command {
+            Command::Agents(AgentsCommand::Runs { run: Some(r), limit: 5, .. }) => assert_eq!(r, "run-1"),
+            other => panic!("{other:?}"),
+        }
+        assert!(p(&["jafari-nano", "agents", "runs", "c", "--limit", "51"]).is_err());
+        let cli = p(&[
+            "jafari-nano",
+            "agents",
+            "create",
+            "My agent",
+            "--id",
+            "mine",
+            "--tools",
+            "calculate",
+            "--max-steps",
+            "3",
+        ])
+        .unwrap();
+        assert!(matches!(cli.command, Command::Agents(AgentsCommand::Create(ref a)) if a.name == "My agent"));
+        assert!(p(&["jafari-nano", "agents", "create", "x", "--max-steps", "17"]).is_err(), "1-16 steps");
+        assert!(
+            p(&["jafari-nano", "agents", "update", "x", "--system-prompt", "a", "--system-prompt-file", "f"]).is_err(),
+            "one prompt source"
+        );
+        assert!(p(&["jafari-nano", "agents", "delete", "x"]).is_ok());
     }
 
     #[test]

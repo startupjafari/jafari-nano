@@ -385,6 +385,8 @@ export interface DownloadFileRecord {
   reused: boolean; // already present with the right sha256
   sha256: string | null; // of the completed file
   error: string | null;
+  error_code?: string; // stable code of `error` (api/reasons), absent when none
+  error_params?: Record<string, string>;
 }
 /** platform DownloadRef (nano-api/src/platform/mod.rs:33) — stored as JobRecord.model_ref for
  *  downloads enqueued through the API (`kind: "nano-hub"`). Other jobs may carry any JSON. */
@@ -416,6 +418,8 @@ export interface DownloadView {
   priority: number;
   state: DownloadState;
   error: string | null; // e.g. "token required ..." when paused after restart
+  error_code?: string; // stable code of `error`; a file's failure adds params.rel_path
+  error_params?: Record<string, string>;
   created_at_ms: number;
   updated_at_ms: number;
   files: DownloadFileRecord[];
@@ -457,9 +461,11 @@ export interface DownloadRemoved {
 // paused and failed downloads (back to queued).
 
 // ---- GET /api/v1/downloads/events  (routes/hub.rs:516-537) — Server-Sent Events
-// * NO `event:` field is ever written: every frame is `data: <json>\n\n`, i.e. the SSE event
-//   name is the default "message". Discriminate on `data.type`.
-// * NO initial snapshot: subscribe, then GET /api/v1/downloads to seed state.
+// * Older daemons write no `event:` field (the SSE event name is the default "message"), newer
+//   ones write `event: <type>`; the JSON always carries `type`. Discriminate on `data.type`.
+// * Snapshot: current daemons send `{"type":"snapshot",...}` first and after every `lagged`;
+//   older ones send none (subscribe, then GET /api/v1/downloads to seed state).
+// * 503 resource_exhausted (+ Retry-After) when too many event streams are open.
 // * Keep-alive: axum KeepAlive comment frames (":" line) every `sse_keep_alive` (15 s default,
 //   nano-api/src/state.rs:40); they carry no data and fire no EventSource message.
 // * `progress` is emitted every 500 ms (DownloadConfig.progress_interval,
@@ -472,7 +478,14 @@ export interface DownloadRemoved {
 /** nano-download DownloadEvent (nano-download/src/types.rs:339): internally tagged "type",
  *  snake_case; plus the synthetic `lagged` frame written by the route (routes/hub.rs:532). */
 export type DownloadEvent =
-  | { type: 'state'; job: string; state: DownloadState; error: string | null }
+  | {
+      type: 'state';
+      job: string;
+      state: DownloadState;
+      error: string | null;
+      error_code?: string;
+      error_params?: Record<string, string>;
+    }
   | {
       type: 'file_state';
       job: string;
@@ -481,6 +494,8 @@ export type DownloadEvent =
       state: DownloadFileState;
       reused: boolean;
       error: string | null;
+      error_code?: string;
+      error_params?: Record<string, string>;
     }
   | {
       type: 'progress';
@@ -491,7 +506,10 @@ export type DownloadEvent =
       eta_secs: number | null;
     }
   | { type: 'removed'; job: string }
-  | { type: 'lagged'; missed: number }; // slow client missed n events: re-read GET /api/v1/downloads
+  // Sent first and after every `lagged` by daemons that support it (older ones send none):
+  // the same shape as GET /api/v1/downloads.
+  | { type: 'snapshot'; downloads: DownloadView[]; settings: DownloadSettings }
+  | { type: 'lagged'; missed: number }; // slow client missed n events (a snapshot follows on new daemons)
 
 // =====================================================================================
 // 3. Licenses: nano-license shapes, /api/v1/license/*, 409/403 bodies
@@ -580,6 +598,7 @@ export type LicenseCondition =
 export interface LicenseReason {
   code: string;
   message: string; // English
+  params?: Record<string, string>; // values substituted into the code's template (api/reasons)
 }
 /** nano-license Verdict (nano-license/src/verdict.rs:338): internally tagged "verdict",
  *  snake_case. Ordered least → most restrictive. */
@@ -1136,6 +1155,10 @@ export interface Recommendation {
   fit: Fit;
   fit_reason: string;
   offload_warning: string | null;
+  fit_reason_code?: string; // fit.* (api/reasons); absent on older servers
+  fit_reason_params?: Record<string, string>;
+  offload_warning_code?: string; // offload.*
+  offload_warning_params?: Record<string, string>;
   threads: number;
   threads_reason: string;
   context: number; // capped at 8192 by default options
@@ -1540,9 +1563,10 @@ export interface FusionIssue {
   code: string;
   message: string;
   blocks?: MethodKind[]; // skip_serializing_if empty (always absent on warnings)
+  params?: Record<string, string>; // values for the code's template (api/reasons)
 }
 /** nano-fusion Suggestion (analysis.rs:228): internally tagged "kind", snake_case */
-export type FusionSuggestion =
+export type FusionSuggestion = (
   | {
       kind: 'knowledge_distillation';
       teacher: number;
@@ -1552,7 +1576,11 @@ export type FusionSuggestion =
     }
   | { kind: 'mixture_of_experts'; reason: string }
   | { kind: 'layer_stacking'; reason: string }
-  | { kind: 'not_possible'; reason: string };
+  | { kind: 'not_possible'; reason: string }
+) & {
+  reason_code?: string; // suggestion.* (api/reasons); absent on older servers
+  reason_params?: Record<string, string>;
+};
 /** nano-fusion CompatibilityReport (nano-fusion/src/analysis.rs:251) */
 export interface FusionCompatibilityReport {
   models: FusionModelSummary[];

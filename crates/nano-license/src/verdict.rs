@@ -7,6 +7,7 @@
 
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::fmt;
 
 /// A license (or license family) the engine knows terms for.
@@ -306,20 +307,29 @@ impl Condition {
 }
 
 /// Why something needs confirmation or is forbidden: a stable `code` (for translations and
-/// tests) plus an English message.
+/// tests), an English message and the dynamic values the message was built from
+/// (`params`, see `nano_core::reason` for the conventions). Fixed texts have no params.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Reason {
     pub code: Cow<'static, str>,
     pub message: Cow<'static, str>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, String>,
 }
 
 impl Reason {
     pub const fn fixed(code: &'static str, message: &'static str) -> Self {
-        Self { code: Cow::Borrowed(code), message: Cow::Borrowed(message) }
+        Self { code: Cow::Borrowed(code), message: Cow::Borrowed(message), params: BTreeMap::new() }
     }
 
     pub fn new(code: &'static str, message: String) -> Self {
-        Self { code: Cow::Borrowed(code), message: Cow::Owned(message) }
+        Self { code: Cow::Borrowed(code), message: Cow::Owned(message), params: BTreeMap::new() }
+    }
+
+    /// Add one param (builder style).
+    pub fn with(mut self, name: &str, value: impl ToString) -> Self {
+        self.params.insert(name.to_string(), value.to_string());
+        self
     }
 }
 

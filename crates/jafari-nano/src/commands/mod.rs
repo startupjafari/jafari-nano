@@ -2,6 +2,7 @@
 //! `cli::Command` and one arm below.
 
 pub mod admin;
+pub mod agents;
 pub mod bench;
 pub mod chat;
 pub mod config;
@@ -9,8 +10,10 @@ pub mod doctor;
 pub mod hardware;
 pub mod info;
 pub mod knowledge;
+pub mod mcp;
 pub mod models;
 pub mod platform;
+pub mod reasons;
 pub mod serve;
 pub mod version;
 
@@ -29,6 +32,8 @@ pub fn run(ctx: &Context, command: &Command) -> NanoResult<Report> {
         Command::Serve(args) => serve::serve(ctx, args),
         Command::Stop(args) => serve::stop(ctx, args),
         Command::Status => serve::status(ctx),
+        Command::Mcp => mcp::run(ctx),
+        Command::Agents(cmd) => agents::run(ctx, cmd),
         Command::Models(cmd) => models::run(ctx, cmd),
         Command::Search(args) => platform::search(ctx, args),
         Command::Pull(args) => platform::pull(ctx, args),

@@ -48,3 +48,5 @@ pub(crate) use nano_core::NanoResult;
 pub(crate) mod fixtures;
 #[cfg(test)]
 mod merge_tests;
+#[cfg(test)]
+mod reason_tests;

@@ -2,6 +2,8 @@
 //! resources, and the hardware/resource profile resolution shared by commands.
 
 use crate::cli::GlobalArgs;
+use crate::err;
+use crate::i18n::catalog::config as m;
 use nano_core::config::default_config_path;
 use nano_core::{HardwareProfile, LoadedConfig, NanoConfig, NanoError, NanoResult, ProfileLimits, ResourceProfile};
 use nano_resources::ResourceReport;
@@ -69,14 +71,14 @@ pub fn resolve_config_path(explicit: Option<&Path>) -> NanoResult<Option<PathBuf
 
 pub fn check_config_file(path: &Path, field: &str) -> NanoResult<()> {
     let meta = std::fs::metadata(path)
-        .map_err(|e| NanoError::config(field, format!("cannot read {}: {e}", path.display())))?;
+        .map_err(|e| NanoError::config(field, err!(m::CANNOT_READ, path = path.display(), error = e)))?;
     if !meta.is_file() {
-        return Err(NanoError::config(field, format!("{} is not a regular file", path.display())));
+        return Err(NanoError::config(field, err!(m::NOT_REGULAR, path = path.display())));
     }
     if meta.len() > MAX_CONFIG_BYTES {
         return Err(NanoError::config(
             field,
-            format!("{} is {} bytes; config files are limited to {MAX_CONFIG_BYTES} bytes", path.display(), meta.len()),
+            err!(m::TOO_BIG, path = path.display(), size = meta.len(), max = MAX_CONFIG_BYTES),
         ));
     }
     Ok(())

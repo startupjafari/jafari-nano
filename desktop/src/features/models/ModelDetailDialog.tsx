@@ -5,13 +5,15 @@ import {
   FileQuestion,
   Files,
   GitFork,
+  Scale,
   ScrollText,
   SlidersHorizontal,
   TriangleAlert,
 } from 'lucide-react';
 
 import type { LicenseEvaluation, LicenseOperation, LicenseProvenance } from '../../api/platform';
-import type { ModelDetail, RuntimeLimits } from '../../api/types';
+import { pairedReasons, useDescribeReason } from '../../api/reasons/describe';
+import type { ModelDetail, ModelRecord, RuntimeLimits, RuntimePlan } from '../../api/types';
 import { CombinedLicense, licenseOperationLabel } from '../../components/License';
 import { componentMessages } from '../../components/messages';
 import { ServerPath } from '../../components/ServerPath';
@@ -49,7 +51,14 @@ import {
 } from '../../shared/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../shared/ui/tabs';
 import { RuntimePendingBadge, formatName } from './FormatBadges';
-import { isEndpoint, isRuntimePending, modelFormat, stateDetail } from './library';
+import { LicenseAcceptPanel } from './LicenseAccept';
+import {
+  isEndpoint,
+  isRuntimePending,
+  modelFormat,
+  needsLicenseAcceptance,
+  stateDetail,
+} from './library';
 import { modelsMessages } from './messages';
 
 type T = Translate<typeof modelsMessages.ru>;
@@ -75,18 +84,30 @@ function installLabel(t: T, install: string): string {
   return key in modelsMessages.ru ? t(key) : install;
 }
 
-type Tab = 'overview' | 'files' | 'provenance' | 'license';
+export type DetailTab = 'overview' | 'files' | 'provenance' | 'license';
 
 /**
  * Model detail: registry record and live state, compatibility, runtime settings (overview);
  * the files with their checksums; provenance (where the weights came from, what was done to
  * them, the parents of a derived model); license identification, stored decisions and a
- * check of any operation against the license.
+ * check of any operation against the license, and the explicit acceptance of a license that
+ * holds the model back (TD-004). `onChanged` is called after a change of the registry record
+ * (an accepted license) so the list can refresh.
  */
-export function ModelDetailDialog({ id, onClose }: { id: string; onClose: () => void }) {
+export function ModelDetailDialog({
+  id,
+  onClose,
+  initialTab = 'overview',
+  onChanged,
+}: {
+  id: string;
+  onClose: () => void;
+  initialTab?: DetailTab;
+  onChanged?: () => void;
+}) {
   const t = useT(modelsMessages);
   const detail = useApi((c, signal) => c.model(id, { signal }), [id]);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useState<DetailTab>(initialTab);
   const d = detail.data;
   const local = d ? !isEndpoint(d) : true;
   return (
@@ -98,7 +119,7 @@ export function ModelDetailDialog({ id, onClose }: { id: string; onClose: () => 
         ) : !d ? (
           <LoadingBlock lines={9} />
         ) : (
-          <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+          <Tabs value={tab} onValueChange={(v) => setTab(v as DetailTab)}>
             <TabsList aria-label={t('detail.tabs')}>
               <TabsTrigger value="overview">
                 <SlidersHorizontal aria-hidden className="size-4" />
@@ -118,7 +139,7 @@ export function ModelDetailDialog({ id, onClose }: { id: string; onClose: () => 
               </TabsTrigger>
             </TabsList>
             <TabsContent value="overview" className="flex flex-col gap-6">
-              <Overview d={d} />
+              <Overview d={d} onOpenLicense={() => setTab('license')} />
             </TabsContent>
             <TabsContent value="files">
               <FilesTab id={id} />
@@ -127,7 +148,14 @@ export function ModelDetailDialog({ id, onClose }: { id: string; onClose: () => 
               <ProvenanceTab id={id} />
             </TabsContent>
             <TabsContent value="license">
-              <LicenseTab id={id} />
+              <LicenseTab
+                id={id}
+                record={d.record}
+                onAccepted={() => {
+                  detail.refetch();
+                  onChanged?.();
+                }}
+              />
             </TabsContent>
           </Tabs>
         )}
@@ -136,8 +164,9 @@ export function ModelDetailDialog({ id, onClose }: { id: string; onClose: () => 
   );
 }
 
-function Overview({ d }: { d: ModelDetail }) {
+function Overview({ d, onOpenLicense }: { d: ModelDetail; onOpenLicense: () => void }) {
   const t = useT(modelsMessages);
+  const describe = useDescribeReason();
   const sp = d.record.spec;
   const format = modelFormat(sp);
   const pending = isRuntimePending(d);
@@ -153,6 +182,18 @@ function Overview({ d }: { d: ModelDetail }) {
     !jng && sp.size_bytes && sp.parameters ? (sp.size_bytes * 8) / sp.parameters : null;
   return (
     <>
+      {needsLicenseAcceptance(d.record) && (
+        <Alert variant="warning" data-license-gate="">
+          <Scale aria-hidden />
+          <AlertTitle>{t('lic.gate.title')}</AlertTitle>
+          <AlertDescription>
+            <p>{t('lic.gate.body', { id: sp.id, license: sp.license?.name ?? t('none') })}</p>
+            <Button size="sm" variant="outline" className="mt-2" onClick={onOpenLicense}>
+              {t('lic.gate.open')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {pending && (
         <Alert variant="warning">
           <TriangleAlert aria-hidden />
@@ -302,14 +343,17 @@ function Overview({ d }: { d: ModelDetail }) {
                 ],
               ]}
             />
+            {comp.runtime_plan && <RuntimePlanBlock plan={comp.runtime_plan} />}
             {comp.blockers.length > 0 && (
               <Alert variant="destructive">
                 <CircleX aria-hidden />
                 <AlertTitle>{t('compat.blockers')}</AlertTitle>
                 <AlertDescription>
                   <ul className="list-disc pl-5">
-                    {comp.blockers.map((b) => (
-                      <li key={b}>{b}</li>
+                    {pairedReasons(comp.blockers, comp.blocker_details).map((b, i) => (
+                      <li key={i} data-reason={b.code ?? undefined}>
+                        {describe(b)}
+                      </li>
                     ))}
                   </ul>
                 </AlertDescription>
@@ -321,8 +365,10 @@ function Overview({ d }: { d: ModelDetail }) {
                 <AlertTitle>{t('compat.warnings')}</AlertTitle>
                 <AlertDescription>
                   <ul className="list-disc pl-5">
-                    {comp.warnings.map((w) => (
-                      <li key={w}>{w}</li>
+                    {pairedReasons(comp.warnings, comp.warning_details).map((w, i) => (
+                      <li key={i} data-reason={w.code ?? undefined}>
+                        {describe(w)}
+                      </li>
                     ))}
                   </ul>
                 </AlertDescription>
@@ -373,6 +419,75 @@ function Overview({ d }: { d: ModelDetail }) {
         </p>
       </section>
     </>
+  );
+}
+
+/**
+ * The built-in runtime's weight plan (`CompatibilityReport.runtime_plan`): what stays in RAM,
+ * which tensors are read as stored and which are decoded at load, per in-memory format.
+ */
+function RuntimePlanBlock({ plan }: { plan: RuntimePlan }) {
+  const t = useT(modelsMessages);
+  return (
+    <div
+      className="flex flex-col gap-2"
+      role="group"
+      data-runtime-plan=""
+      aria-label={t('plan.aria')}
+    >
+      <div className="flex flex-col gap-0.5">
+        <h4 className="text-sm font-medium">{t('plan.title')}</h4>
+        <p className="text-xs text-muted-foreground">{t('plan.subtitle')}</p>
+      </div>
+      <KeyValueList
+        className={KV_COLS}
+        items={[
+          [t('plan.weights'), bytes(plan.weights_bytes)],
+          [
+            t('plan.tensors'),
+            t('plan.tensorsValue', {
+              native: num(plan.native_tensors),
+              decoded: num(plan.decoded_tensors),
+            }),
+          ],
+          [
+            t('plan.codecs'),
+            plan.decoded_codecs.length > 0 ? (
+              <code key="c" className="font-mono text-xs">
+                {plan.decoded_codecs.join(', ')}
+              </code>
+            ) : (
+              t('none')
+            ),
+          ],
+          [t('plan.kv'), `${bytes(plan.kv_bytes_per_token)} · ${plan.kv_dtype}`],
+          [
+            t('plan.peak'),
+            plan.peak_load_bytes === null ? t('plan.unknown') : bytes(plan.peak_load_bytes),
+          ],
+        ]}
+      />
+      {plan.formats.length > 0 && (
+        <Table fixed cols={['40%', '25%', '35%']}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t('plan.format')}</TableHead>
+              <TableHead numeric>{t('plan.count')}</TableHead>
+              <TableHead numeric>{t('plan.bytes')}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {plan.formats.map((f) => (
+              <TableRow key={f.format} data-plan-format={f.format}>
+                <TableCell className="font-mono text-xs">{f.format}</TableCell>
+                <TableCell className="text-right tabular-nums">{num(f.tensors)}</TableCell>
+                <TableCell className="text-right tabular-nums">{bytes(f.bytes)}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </div>
   );
 }
 
@@ -573,13 +688,22 @@ const OPERATIONS: LicenseOperation[] = [
   'redistribute_derivative',
 ];
 
-function LicenseTab({ id }: { id: string }) {
+function LicenseTab({
+  id,
+  record,
+  onAccepted,
+}: {
+  id: string;
+  record: ModelRecord;
+  onAccepted: () => void;
+}) {
   const t = useT(modelsMessages);
   const tc = useT(componentMessages);
   const client = useConnection((s) => s.client);
   const { show } = useApiErrorToast('license-evaluate');
   const prov = useApi((c, signal) => c.modelProvenance(id, { signal }), [id]);
   const acceptances = useApi((c, signal) => c.licenseAcceptances({ signal }), []);
+  const needsAcceptance = needsLicenseAcceptance(record);
   const [operation, setOperation] = useState<LicenseOperation>('local_use');
   const [commercial, setCommercial] = useState(false);
   const [distribute, setDistribute] = useState(false);
@@ -638,7 +762,11 @@ function LicenseTab({ id }: { id: string }) {
                   [t('lic.file'), d.license_file],
                   [
                     t('lic.requiresAcceptance'),
-                    d.license ? (d.license.requires_acceptance ? t('yes') : t('no')) : null,
+                    d.license
+                      ? d.license.requires_acceptance
+                        ? `${t('yes')} · ${record.license_accepted ? t('lic.accepted') : t('lic.notAccepted')}`
+                        : t('no')
+                      : null,
                   ],
                 ]}
               />
@@ -663,6 +791,17 @@ function LicenseTab({ id }: { id: string }) {
                     ))}
                   </ul>
                 </div>
+              )}
+              {needsAcceptance && (
+                <LicenseAcceptPanel
+                  id={id}
+                  prov={d}
+                  onAccepted={() => {
+                    prov.refetch();
+                    acceptances.refetch();
+                    onAccepted();
+                  }}
+                />
               )}
               <div className="flex flex-col gap-2">
                 <p className="text-sm font-semibold">{t('lic.acceptances')}</p>

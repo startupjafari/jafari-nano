@@ -9,6 +9,7 @@
 
 use crate::ids::ModelId;
 use crate::inference::RuntimeLimits;
+use crate::reason::ReasonDetail;
 use crate::task::NeuralTier;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -190,4 +191,62 @@ pub struct CompatibilityReport {
     /// Soft risks and limitations (reduced context, license needs acceptance, ...).
     pub warnings: Vec<String>,
     pub recommended: Option<RuntimeLimits>,
+    /// `blockers` as localizable reasons (`code` + `params`), same order and length; the
+    /// `message` of each equals the string in `blockers`. Absent in reports written by
+    /// older builds.
+    #[serde(default)]
+    pub blocker_details: Vec<ReasonDetail>,
+    /// `warnings` as localizable reasons, same order and length as `warnings`.
+    #[serde(default)]
+    pub warning_details: Vec<ReasonDetail>,
+    /// How the runtime holds the weights (Jafari runtime only; `None` for backends that do
+    /// not report it). Absent from older daemons' reports.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runtime_plan: Option<RuntimePlanSummary>,
+}
+
+impl CompatibilityReport {
+    /// Append a blocker to both lists and mark the report incompatible.
+    pub fn push_blocker(&mut self, reason: ReasonDetail) {
+        self.blockers.push(reason.message.clone());
+        self.blocker_details.push(reason);
+        self.compatible = false;
+    }
+
+    /// Append a warning to both lists.
+    pub fn push_warning(&mut self, reason: ReasonDetail) {
+        self.warnings.push(reason.message.clone());
+        self.warning_details.push(reason);
+    }
+}
+
+/// Tensors and bytes of one run-time representation (`q4g32`, `q8g32`, `bf16`, `f32`,
+/// `f32-vector`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimeFormatUsage {
+    pub format: String,
+    pub tensors: u64,
+    pub bytes: u64,
+}
+
+/// Summary of the runtime's representation of a model's weights (ТЗ-3 §8): which matrices
+/// stay compressed in RAM (`native`, kernel formats) and which are decoded to floats.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuntimePlanSummary {
+    /// Weight bytes in RAM at run time.
+    pub weights_bytes: u64,
+    /// Matrices executed in a compressed kernel format.
+    pub native_tensors: u64,
+    /// Matrices decoded to `bf16`/`f32` at load.
+    pub decoded_tensors: u64,
+    /// Codecs of the decoded matrices (`.jng`; empty for float checkpoints).
+    pub decoded_codecs: Vec<String>,
+    /// Per run-time format, sorted by name.
+    pub formats: Vec<RuntimeFormatUsage>,
+    /// Peak weight memory while loading, when planned (`.jng`).
+    pub peak_load_bytes: Option<u64>,
+    /// KV-cache bytes per token (all layers, keys and values) in `kv_dtype`.
+    pub kv_bytes_per_token: u64,
+    /// Element type of the KV cache (`f32` on the Jafari runtime).
+    pub kv_dtype: String,
 }

@@ -7,9 +7,11 @@
 use crate::cli::{KnowledgeCommand, StatsCommand};
 use crate::context::Context;
 use crate::daemon::{self, from_client};
+use crate::i18n::catalog::knowledge as m;
 use crate::local::{self, to_json};
 use crate::output::{Report, Text, bytes};
 use crate::rt;
+use crate::{err, tr};
 use nano_client::NanoClient;
 use nano_core::{NanoError, NanoResult, TenantId};
 use nano_knowledge::{AddRequest, DocType, SearchOptions};
@@ -38,9 +40,10 @@ fn walk(dir: &Path) -> NanoResult<Vec<PathBuf>> {
             } else if ft.is_file() && supported(&p) {
                 out.push(p);
                 if out.len() > MAX_FILES {
-                    return Err(NanoError::ResourceExhausted(format!(
-                        "more than {MAX_FILES} files under {}",
-                        dir.display()
+                    return Err(NanoError::ResourceExhausted(err!(
+                        m::TOO_MANY_FILES,
+                        max = MAX_FILES,
+                        dir = dir.display()
                     )));
                 }
             }
@@ -90,7 +93,7 @@ async fn add_remote(c: &NanoClient, paths: &[PathBuf], collection: &str, replace
             match (job.succeeded(), job.error) {
                 (true, _) => Ok(job.result.unwrap_or_default()),
                 (false, Some(e)) => Err(NanoError::InvalidInput(e.message)),
-                (false, None) => Err(NanoError::Internal(format!("ingestion job ended as {}", job.state))),
+                (false, None) => Err(NanoError::Internal(err!(m::INGEST_ENDED, state = job.state))),
             }
         }
         .await;
@@ -144,21 +147,23 @@ pub fn run(ctx: &Context, cmd: &KnowledgeCommand) -> NanoResult<Report> {
                     None => add_local(&cfg, paths, collection, !no_replace).await?,
                 };
                 let docs = v["documents"].as_array().map_or(0, |a| a.len());
-                let mut human = format!("added {docs} document(s) to `{collection}`\n");
+                let mut human = tr!(m::ADDED, n = docs, collection = collection);
+                human.push('\n');
                 for d in v["documents"].as_array().into_iter().flatten() {
                     human.push_str(&format!(
-                        "  {:<9} {} ({} chunks)\n",
+                        "  {:<9} {} ({})\n",
                         d["status"].as_str().unwrap_or("?"),
                         d["document"]["source"].as_str().unwrap_or("?"),
-                        d["document"]["chunks"].as_u64().unwrap_or(0)
+                        tr!(m::CHUNKS, n = d["document"]["chunks"].as_u64().unwrap_or(0))
                     ));
                 }
                 let errs = v["errors"].as_array().cloned().unwrap_or_default();
                 for e in &errs {
                     human.push_str(&format!(
-                        "  failed    {}: {}\n",
+                        "  {:<9} {}: {}\n",
+                        tr!(m::FAILED),
                         e["source"].as_str().unwrap_or("?"),
-                        e["error"]["message"].as_str().unwrap_or("?")
+                        crate::i18n::localize_detail(e["error"]["message"].as_str().unwrap_or("?"))
                     ));
                 }
                 let code = if errs.is_empty() { 0 } else { 2 };
@@ -180,17 +185,18 @@ pub fn run(ctx: &Context, cmd: &KnowledgeCommand) -> NanoResult<Report> {
                 };
                 let s = &v["stats"];
                 let mut t = Text::new();
-                t.section("knowledge base")
-                    .kv("documents", s["documents"].as_u64().unwrap_or(0))
-                    .kv("chunks", s["chunks"].as_u64().unwrap_or(0))
-                    .kv("text", bytes(s["text_bytes"].as_u64().unwrap_or(0)))
-                    .kv("embedder", s["embedder"].as_str().unwrap_or("none (BM25 only)"));
+                let no_embedder = tr!(m::EMBEDDER_NONE);
+                t.section(&tr!(m::SECTION_KB))
+                    .kv(&tr!(m::DOCUMENTS), s["documents"].as_u64().unwrap_or(0))
+                    .kv(&tr!(m::CHUNKS_KEY), s["chunks"].as_u64().unwrap_or(0))
+                    .kv(&tr!(m::TEXT), bytes(s["text_bytes"].as_u64().unwrap_or(0)))
+                    .kv(&tr!(m::EMBEDDER), s["embedder"].as_str().unwrap_or(&no_embedder));
                 for d in v["documents"].as_array().into_iter().flatten() {
                     t.line(format!(
-                        "  {:<12} {} ({} chunks)",
+                        "  {:<12} {} ({})",
                         d["collection"].as_str().unwrap_or("?"),
                         d["source"].as_str().unwrap_or("?"),
-                        d["chunks"].as_u64().unwrap_or(0)
+                        tr!(m::CHUNKS, n = d["chunks"].as_u64().unwrap_or(0))
                     ));
                 }
                 Report::new(&v, t.finish())
@@ -215,16 +221,17 @@ pub fn run(ctx: &Context, cmd: &KnowledgeCommand) -> NanoResult<Report> {
                 let mut human = String::new();
                 let hits = v["hits"].as_array().cloned().unwrap_or_default();
                 if hits.is_empty() {
-                    human.push_str("no results\n");
+                    human.push_str(&tr!(m::NO_RESULTS));
+                    human.push('\n');
                 }
                 for (i, h) in hits.iter().enumerate() {
                     let text: String = h["text"].as_str().unwrap_or("").chars().take(200).collect();
                     human.push_str(&format!(
-                        "{}. {} [{}] score {}\n   {}\n",
+                        "{}. {} [{}] {}\n   {}\n",
                         i + 1,
                         h["source"].as_str().unwrap_or("?"),
                         h["collection"].as_str().unwrap_or("?"),
-                        h["score"].as_f64().map_or("-".into(), |s| format!("{s:.3}")),
+                        tr!(m::SCORE, score = h["score"].as_f64().map_or("-".into(), |s| format!("{s:.3}"))),
                         text.replace('\n', " ")
                     ));
                 }
@@ -248,19 +255,15 @@ pub fn cache(ctx: &Context, _cmd: &StatsCommand) -> NanoResult<Report> {
             }
         };
         let mut t = Text::new();
-        t.section(if v["engine"] == true {
-            "cache (engine)"
-        } else {
-            "cache (not wired to an engine yet: persisted entries; counters cover this process only)"
-        });
+        t.section(&if v["engine"] == true { tr!(m::CACHE_ENGINE) } else { tr!(m::CACHE_NO_ENGINE) });
         for l in v["layers"].as_array().into_iter().flatten() {
             t.kv(
                 l["layer"].as_str().unwrap_or("?"),
-                format!(
-                    "{} entries, {} hits, {} misses",
-                    l["entries"].as_u64().unwrap_or(0),
-                    l["hits"].as_u64().unwrap_or(0),
-                    l["misses"].as_u64().unwrap_or(0)
+                tr!(
+                    m::CACHE_LINE,
+                    entries = l["entries"].as_u64().unwrap_or(0),
+                    hits = l["hits"].as_u64().unwrap_or(0),
+                    misses = l["misses"].as_u64().unwrap_or(0)
                 ),
             );
         }
@@ -279,7 +282,7 @@ pub fn memory(ctx: &Context, _cmd: &StatsCommand) -> NanoResult<Report> {
             }
         };
         let mut t = Text::new();
-        t.section("session memory");
+        t.section(&tr!(m::SECTION_MEMORY));
         if let Some(o) = v.as_object() {
             for (k, val) in o {
                 t.kv(k, val);

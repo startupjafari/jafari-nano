@@ -7,7 +7,11 @@
 //! - Exit codes come from `NanoError::exit_code()`; a report may carry its own (e.g.
 //!   `doctor` with failed checks).
 //! - Write errors (closed pipe: `| head`) are ignored instead of panicking.
+//! - Human text is localized (TD-052); `--json` output and the JSON error body stay English.
 
+use crate::i18n::catalog::ui;
+use crate::i18n::localize_detail;
+use crate::tr;
 use nano_core::{NanoError, NanoResult};
 use serde::Serialize;
 use std::fmt::{Display, Write as _};
@@ -87,8 +91,55 @@ pub fn print_error(e: &NanoError, json: bool) {
         let _ = writeln!(out, "{}", serde_json::to_string_pretty(&body).unwrap_or_default());
         let _ = out.flush();
     } else {
-        let _ = writeln!(std::io::stderr().lock(), "error: {e}");
+        let _ = writeln!(std::io::stderr().lock(), "{}", tr!(ui::ERROR_PREFIX, message = human_error(e)));
     }
+}
+
+/// The error in the current language: the frame by error code, the detail localized when
+/// this process produced it (`err!`), otherwise as it came (daemon, libraries, OS).
+pub fn human_error(e: &NanoError) -> String {
+    let d = |s: &str| localize_detail(s);
+    match e {
+        NanoError::Config { field, message } => tr!(ui::ERR_CONFIG, field = field, message = d(message)),
+        NanoError::InvalidInput(s) => tr!(ui::ERR_INVALID_INPUT, detail = d(s)),
+        NanoError::NotApplicable { reason } => tr!(ui::ERR_NOT_APPLICABLE, detail = d(reason)),
+        NanoError::NotFound { kind, id } => tr!(ui::ERR_NOT_FOUND, kind = kind_label(kind), id = d(id)),
+        NanoError::ResourceExhausted(s) => tr!(ui::ERR_RESOURCE, detail = d(s)),
+        NanoError::Unsupported(s) => tr!(ui::ERR_UNSUPPORTED, detail = d(s)),
+        NanoError::Backend { backend, message } => tr!(ui::ERR_BACKEND, backend = backend, detail = d(message)),
+        NanoError::Timeout(0) => tr!(ui::ERR_TIMEOUT_UNKNOWN),
+        NanoError::Timeout(ms) => tr!(ui::ERR_TIMEOUT, ms = ms),
+        NanoError::Cancelled => tr!(ui::ERR_CANCELLED),
+        NanoError::Integrity(s) => tr!(ui::ERR_INTEGRITY, detail = d(s)),
+        NanoError::PermissionDenied(s) => tr!(ui::ERR_PERMISSION, detail = d(s)),
+        NanoError::RateLimited { retry_after_ms } => tr!(ui::ERR_RATE_LIMITED, ms = retry_after_ms),
+        NanoError::NotReady(s) => tr!(ui::ERR_NOT_READY, detail = d(s)),
+        NanoError::Io(io) => tr!(ui::ERR_IO, detail = io),
+        NanoError::Internal(s) => tr!(ui::ERR_INTERNAL, detail = d(s)),
+    }
+}
+
+/// `NotFound` kinds in the current language (unknown kinds as they are).
+pub fn kind_label(kind: &str) -> String {
+    let m = match kind {
+        "model" => ui::KIND_MODEL,
+        "job" => ui::KIND_JOB,
+        "request" => ui::KIND_REQUEST,
+        "route" => ui::KIND_ROUTE,
+        "document" => ui::KIND_DOCUMENT,
+        "collection" => ui::KIND_COLLECTION,
+        "embedder" => ui::KIND_EMBEDDER,
+        "runtime" => ui::KIND_RUNTIME,
+        "file" => ui::KIND_FILE,
+        "resource" => ui::KIND_RESOURCE,
+        "download" => ui::KIND_DOWNLOAD,
+        "session" => ui::KIND_SESSION,
+        "api key" | "key" => ui::KIND_KEY,
+        "agent" => ui::KIND_AGENT,
+        "run" => ui::KIND_RUN,
+        other => return other.to_string(),
+    };
+    tr!(m)
 }
 
 /// clap parse failures: help/version go through clap; usage errors become
@@ -119,51 +170,74 @@ pub fn clap_error(e: &clap::Error, json: bool) -> i32 {
     }
 }
 
-/// Small builder for aligned human output.
+#[derive(Debug)]
+enum Line {
+    Text(String),
+    Kv(String, String),
+}
+
+/// Small builder for aligned human output. Keys are aligned to the longest one (at least
+/// 22 columns): translated labels have other lengths than the English ones.
 #[derive(Debug)]
 pub struct Text {
-    buf: String,
-    width: usize,
+    lines: Vec<Line>,
 }
+
+const MIN_KEY_WIDTH: usize = 22;
 
 impl Text {
     pub fn new() -> Self {
-        Text { buf: String::new(), width: 22 }
+        Text { lines: Vec::new() }
     }
 
     pub fn section(&mut self, title: &str) -> &mut Self {
-        if !self.buf.is_empty() {
-            self.buf.push('\n');
+        if !self.lines.is_empty() {
+            self.lines.push(Line::Text(String::new()));
         }
-        let _ = writeln!(self.buf, "{title}");
+        self.lines.push(Line::Text(title.to_string()));
         self
     }
 
     pub fn kv(&mut self, key: &str, value: impl Display) -> &mut Self {
-        let _ = writeln!(self.buf, "  {:<w$} {value}", format!("{key}:"), w = self.width);
+        self.lines.push(Line::Kv(format!("{key}:"), value.to_string()));
         self
     }
 
     pub fn line(&mut self, text: impl Display) -> &mut Self {
-        let _ = writeln!(self.buf, "{text}");
+        self.lines.push(Line::Text(text.to_string()));
         self
     }
 
     pub fn finish(&mut self) -> String {
-        std::mem::take(&mut self.buf)
+        let lines = std::mem::take(&mut self.lines);
+        let w = lines
+            .iter()
+            .filter_map(|l| if let Line::Kv(k, _) = l { Some(k.chars().count()) } else { None })
+            .max()
+            .unwrap_or(0)
+            .max(MIN_KEY_WIDTH);
+        let mut buf = String::new();
+        for l in lines {
+            let _ = match l {
+                Line::Text(t) => writeln!(buf, "{t}"),
+                Line::Kv(k, v) => writeln!(buf, "  {k:<w$} {v}"),
+            };
+        }
+        buf
     }
 }
 
-/// `1.95 GiB`, `512.0 MiB`, `4.0 KiB`.
+/// `1.95 GiB`, `512.0 MiB`, `4.0 KiB` (IEC units in the current language, as in Desktop).
 pub fn bytes(n: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "KiB", "MiB", "GiB", "TiB"];
+    let units = [ui::UNIT_B, ui::UNIT_KIB, ui::UNIT_MIB, ui::UNIT_GIB, ui::UNIT_TIB].map(|u| u.s());
+    const UNITS_LEN: usize = 5;
     let mut v = n as f64;
     let mut unit = 0;
-    while v >= 1024.0 && unit < UNITS.len() - 1 {
+    while v >= 1024.0 && unit < UNITS_LEN - 1 {
         v /= 1024.0;
         unit += 1;
     }
-    if unit == 0 { format!("{n} B") } else { format!("{v:.2} {}", UNITS[unit]) }
+    if unit == 0 { format!("{n} {}", units[0]) } else { format!("{v:.2} {}", units[unit]) }
 }
 
 pub fn opt_bytes(n: Option<u64>, none: &str) -> String {

@@ -3,7 +3,9 @@
 //! `docs/api/openapi.json` in both directions.
 
 pub mod admin;
+pub mod agents;
 pub mod chat;
+pub mod chat_tools;
 pub mod genome;
 pub mod health;
 pub mod hub;

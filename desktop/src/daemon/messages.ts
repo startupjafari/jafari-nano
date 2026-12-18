@@ -73,7 +73,7 @@ export const daemonMessages = defineMessages({
     starting: 'Демон іске қосылуда…',
     connecting: 'Қосылуда…',
     offline: 'Демонмен байланыс жоқ',
-    intro: 'Интерфейс — {cmd} HTTP API клиенті: модельдерді тек демон жүктейді.',
+    intro: 'Интерфейс — {cmd} HTTP API клиенті: модельдерді жадқа тек демон жүктейді.',
     introWeb: 'Интерфейс Jafari Nano {host} серверінен ашылды және онымен тікелей жұмыс істейді.',
     corsTitle: 'Демон Desktop origin-іне рұқсат бермейді',
     corsBody: 'Ол Desktop-тан іске қосылмаған. {file} файлына қосып, демонды қайта іске қосыңыз:',

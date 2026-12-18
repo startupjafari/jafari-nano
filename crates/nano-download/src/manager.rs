@@ -11,9 +11,10 @@ use crate::space;
 use crate::store;
 use crate::types::{
     DownloadConfig, DownloadEvent, DownloadRequest, FileRecord, FileState, JobRecord, JobState, OnComplete, Secret,
+    UrlSigner,
 };
 use crate::worker::{self, FileTask, Outcome};
-use nano_core::{JobId, NanoError, NanoResult};
+use nano_core::{JobId, NanoError, NanoResult, ReasonDetail};
 use rusqlite::Connection;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
@@ -93,10 +94,19 @@ pub(crate) struct Inner {
     pub(crate) limiter: RateLimiter,
     pub(crate) client: reqwest::Client,
     hook: RwLock<Option<Arc<dyn OnComplete>>>,
+    signer: RwLock<Option<Arc<dyn UrlSigner>>>,
     /// Bumped whenever a worker or a completion hook finishes.
     quiesce: watch::Sender<u64>,
     stop: CancellationToken,
     rt: tokio::runtime::Handle,
+}
+
+impl Inner {
+    /// The URL one HTTP request of a file goes to: signed when a signer covers it.
+    pub(crate) fn request_url(&self, url: &reqwest::Url) -> reqwest::Url {
+        let signer = self.signer.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        signer.and_then(|s| s.sign(url)).unwrap_or_else(|| url.clone())
+    }
 }
 
 impl std::fmt::Debug for Inner {
@@ -149,7 +159,13 @@ fn derive_active_state(rec: &JobRecord) -> JobState {
 }
 
 fn state_event(rec: &JobRecord) -> DownloadEvent {
-    DownloadEvent::State { job: rec.id.clone(), state: rec.state, error: rec.error.clone() }
+    DownloadEvent::State {
+        job: rec.id.clone(),
+        state: rec.state,
+        error: rec.error.clone(),
+        error_code: rec.error_code.clone(),
+        error_params: rec.error_params.clone(),
+    }
 }
 
 fn file_event(job: &JobId, f: &FileRecord) -> DownloadEvent {
@@ -160,6 +176,8 @@ fn file_event(job: &JobId, f: &FileRecord) -> DownloadEvent {
         state: f.state,
         reused: f.reused,
         error: f.error.clone(),
+        error_code: f.error_code.clone(),
+        error_params: f.error_params.clone(),
     }
 }
 
@@ -254,7 +272,10 @@ impl DownloadManager {
                     rec.state = JobState::Queued;
                 } else {
                     rec.state = JobState::Paused;
-                    rec.error = Some("interrupted by a restart".into());
+                    rec.set_error(Some(ReasonDetail::new(
+                        "download.interrupted_by_restart",
+                        "interrupted by a restart",
+                    )));
                 }
                 changed = true;
             }
@@ -263,7 +284,10 @@ impl DownloadManager {
                 rec.files.iter().any(|f| f.needs_auth && f.state != FileState::Completed) && rec.state.is_working();
             if needs_token {
                 rec.state = JobState::Paused;
-                rec.error = Some("token required: supply the access token again and resume".into());
+                rec.set_error(Some(ReasonDetail::new(
+                    "download.token_required",
+                    "token required: supply the access token again and resume",
+                )));
                 changed = true;
             }
             if changed {
@@ -311,6 +335,7 @@ impl DownloadManager {
             events,
             client,
             hook: RwLock::new(None),
+            signer: RwLock::new(None),
             quiesce: watch::Sender::new(0),
             stop: CancellationToken::new(),
             rt,
@@ -324,6 +349,11 @@ impl DownloadManager {
     /// library).
     pub fn set_on_complete(&self, hook: Arc<dyn OnComplete>) {
         *self.inner.hook.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(hook);
+    }
+
+    /// Sign URLs per request ([`UrlSigner`]); `None` removes the signer.
+    pub fn set_url_signer(&self, signer: Option<Arc<dyn UrlSigner>>) {
+        *self.inner.signer.write().unwrap_or_else(std::sync::PoisonError::into_inner) = signer;
     }
 
     pub fn subscribe(&self) -> broadcast::Receiver<DownloadEvent> {
@@ -392,6 +422,8 @@ impl DownloadManager {
                 reused: false,
                 sha256: None,
                 error: None,
+                error_code: None,
+                error_params: Default::default(),
             });
         }
         let now = store::now_ms();
@@ -403,6 +435,8 @@ impl DownloadManager {
             priority: req.priority,
             state: JobState::Queued,
             error: None,
+            error_code: None,
+            error_params: Default::default(),
             created_at_ms: now,
             updated_at_ms: now,
             files,
@@ -467,7 +501,7 @@ impl DownloadManager {
                         return Err(NanoError::NotReady("the job is finishing".into()));
                     }
                     e.rec.state = JobState::Paused;
-                    e.rec.error = None;
+                    e.rec.set_error(None);
                     touch(&mut e.rec);
                     store::update_job(conn, &e.rec)?;
                     e.cancel.cancel();
@@ -493,8 +527,15 @@ impl DownloadManager {
                 JobState::Paused | JobState::Failed => {
                     let missing = e.missing_tokens();
                     if !missing.is_empty() {
-                        let msg = format!("token required for {}", missing.join(", "));
-                        e.rec.error = Some(format!("{msg}: supply the access token again and resume"));
+                        let files = missing.join(", ");
+                        let msg = format!("token required for {files}");
+                        e.rec.set_error(Some(
+                            ReasonDetail::new(
+                                "download.token_required_files",
+                                format!("{msg}: supply the access token again and resume"),
+                            )
+                            .with("files", files),
+                        ));
                         touch(&mut e.rec);
                         store::update_job(conn, &e.rec)?;
                         return Err(NanoError::PermissionDenied(msg));
@@ -502,12 +543,12 @@ impl DownloadManager {
                     for f in &mut e.rec.files {
                         if f.state == FileState::Failed {
                             f.state = FileState::Pending;
-                            f.error = None;
+                            f.set_error(None);
                             store::update_file(conn, &e.rec.id, f)?;
                         }
                     }
                     e.rec.state = JobState::Queued;
-                    e.rec.error = None;
+                    e.rec.set_error(None);
                     touch(&mut e.rec);
                     store::update_job(conn, &e.rec)?;
                     let _ = self.inner.events.send(state_event(&e.rec));
@@ -535,7 +576,7 @@ impl DownloadManager {
                 _ => {}
             }
             e.rec.state = JobState::Cancelled;
-            e.rec.error = None;
+            e.rec.set_error(None);
             touch(&mut e.rec);
             store::update_job(conn, &e.rec)?;
             e.cancel.cancel();
@@ -827,7 +868,7 @@ impl Inner {
                             f.total_size = Some(size);
                             f.sha256 = Some(sha256);
                             f.reused = reused;
-                            f.error = None;
+                            f.set_error(None);
                         }
                         Outcome::Stopped { bytes_done } => {
                             if let Some(b) = bytes_done {
@@ -835,14 +876,17 @@ impl Inner {
                             }
                             f.state = FileState::Pending;
                         }
-                        Outcome::Failed { message, bytes_done } => {
+                        Outcome::Failed { reason, bytes_done } => {
                             if let Some(b) = bytes_done {
                                 f.bytes_done = b;
                             }
                             f.state = FileState::Failed;
-                            tracing::warn!(job = %job, file = %f.rel_path, "download failed: {message}");
-                            fail_job = Some(format!("{}: {message}", f.rel_path));
-                            f.error = Some(message);
+                            tracing::warn!(job = %job, file = %f.rel_path, "download failed: {}", reason.message);
+                            // The job error is the file error prefixed with the file name.
+                            let mut job_reason = reason.clone().with("rel_path", &f.rel_path);
+                            job_reason.message = format!("{}: {}", f.rel_path, reason.message);
+                            fail_job = Some(job_reason);
+                            f.set_error(Some(reason));
                         }
                     }
                     if job_state == JobState::Cancelled && f.state != FileState::Completed {
@@ -853,9 +897,9 @@ impl Inner {
                     events.push(file_event(job, f));
                 }
                 if !*shutting_down {
-                    if let Some(msg) = fail_job.filter(|_| job_state.is_working()) {
+                    if let Some(reason) = fail_job.filter(|_| job_state.is_working()) {
                         e.rec.state = JobState::Failed;
-                        e.rec.error = Some(msg);
+                        e.rec.set_error(Some(reason));
                         e.cancel.cancel();
                         e.cancel = CancellationToken::new();
                     } else {
@@ -928,14 +972,14 @@ impl Inner {
                         .sum();
                     if let Err(err) = space::ensure_free(&e.rec.dest_dir, remaining, self.cfg.free_space_margin) {
                         e.rec.state = JobState::Failed;
-                        e.rec.error = Some(err.to_string());
+                        e.rec.set_error(Some(err));
                         touch(&mut e.rec);
                         log_db(store::update_job(conn, &e.rec));
                         events.push(state_event(&e.rec));
                         continue;
                     }
                     e.rec.state = JobState::Running;
-                    e.rec.error = None;
+                    e.rec.set_error(None);
                     e.last_tick = None;
                     e.last_bytes = e.rec.bytes_done();
                     e.rec.speed_bps = None;
@@ -950,13 +994,13 @@ impl Inner {
                     Err(err) => {
                         // Only reachable with a hand-edited database.
                         f.state = FileState::Failed;
-                        f.error = Some(err.to_string());
+                        f.set_error(Some(ReasonDetail::from_error(&err)));
                         log_db(store::update_file(conn, &e.rec.id, f));
                         continue;
                     }
                 };
                 f.state = FileState::Downloading;
-                f.error = None;
+                f.set_error(None);
                 log_db(store::update_file(conn, &e.rec.id, f));
                 events.push(file_event(&e.rec.id, f));
                 let live = Arc::new(AtomicU64::new(f.bytes_done));
@@ -996,7 +1040,10 @@ impl Inner {
                 // A panic in the worker must not leak a concurrency slot.
                 let outcome = match tokio::spawn(worker::run(inner.clone(), task)).await {
                     Ok(o) => o,
-                    Err(e) => Outcome::Failed { message: format!("internal error: {e}"), bytes_done: None },
+                    Err(e) => Outcome::Failed {
+                        reason: ReasonDetail::from_error(&NanoError::Internal(e.to_string())),
+                        bytes_done: None,
+                    },
                 };
                 inner.file_finished(&job, idx, outcome);
             });
@@ -1017,7 +1064,7 @@ impl Inner {
                 let Some(e) = st.jobs.get(id.as_str()) else { return };
                 let mut rec = e.snapshot();
                 rec.state = JobState::Completed;
-                rec.error = None;
+                rec.set_error(None);
                 rec
             };
             let hook = inner.hook.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
@@ -1038,7 +1085,7 @@ impl Inner {
                 jobs.get_mut(id.as_str()).map(|e| {
                     e.finalizing = false;
                     e.rec.state = JobState::Completed;
-                    e.rec.error = None;
+                    e.rec.set_error(None);
                     touch(&mut e.rec);
                     log_db(store::update_job(conn, &e.rec));
                     state_event(&e.rec)

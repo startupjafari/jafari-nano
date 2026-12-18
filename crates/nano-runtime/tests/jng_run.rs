@@ -34,8 +34,8 @@ fn bf<'a>(v: impl Iterator<Item = f32> + 'a) -> Vec<f32> {
     v.map(|x| half::bf16::from_f32(x).to_f32()).collect()
 }
 
-/// Which codec each tensor gets: covers every repack rule (sym 4/8 → native; asym,
-/// rotated and lossless → decoded).
+/// Which codec each tensor gets: covers every repack rule (sym 4/8 → `q4gN`/`q8gN`; asym
+/// and rotated → `qa`; lossless → decoded).
 fn codec_for(name: &str) -> Box<dyn TensorCodec> {
     let rtn = |bits, group, sym| Box::new(Rtn { cfg: RtnConfig::new(bits, group, sym) }) as Box<dyn TensorCodec>;
     if name.contains("q_proj") || name.contains("k_proj") {
@@ -109,6 +109,8 @@ fn repacked_tensors_decode_bit_exactly_and_the_rest_is_decoded() {
                 assert_eq!(back.len(), decoded.len());
                 // Bit-identical except the sign of zero: the codec computes `s·(q−8)`
                 // (−0 for a negative scale), the kernel `s·q + (−8s)` (+0); both are 0.
+                // (`qa` rotated by a pure 64-wide Hadamard: same FWHT and sign arithmetic as
+                // the decoder, so bit-identical too.)
                 for (a, b) in back.iter().zip(&decoded) {
                     assert!(a.to_bits() == b.to_bits() || (*a == 0.0 && *b == 0.0), "{}: {a} vs {b}", meta.name);
                 }
@@ -116,8 +118,9 @@ fn repacked_tensors_decode_bit_exactly_and_the_rest_is_decoded() {
             None => assert!(jng::native_format(&meta).is_err(), "{} should be repackable", meta.name),
         }
     }
-    // q, k, v, up per layer (2 layers) + embeddings + lm_head.
-    assert_eq!(native, 4 * 2 + 2);
+    // q, k, v, o (asym → qa), gate (hadamard → qa), up per layer (2 layers) + embeddings +
+    // lm_head; only the lossless down_proj is decoded.
+    assert_eq!(native, 6 * 2 + 2);
 
     let (model, report) = open(&path, &JngRunOptions { threads: 1, ..JngRunOptions::default() }).unwrap();
     assert_eq!(report.native_tensors, native);
@@ -125,9 +128,11 @@ fn repacked_tensors_decode_bit_exactly_and_the_rest_is_decoded() {
     assert_eq!(plan("model.layers.0.self_attn.q_proj.weight").runtime, "q4g32");
     assert_eq!(plan("model.layers.0.self_attn.v_proj.weight").runtime, "q8g32");
     assert_eq!(plan("model.layers.0.mlp.up_proj.weight").runtime, "q4g64");
-    let o = plan("model.layers.0.self_attn.o_proj.weight");
-    assert!(!o.native && o.runtime == "bf16" && o.decoded_because.unwrap().contains("asymmetric"));
-    assert!(!plan("model.layers.1.mlp.gate_proj.weight").native);
+    assert_eq!(plan("model.layers.0.self_attn.o_proj.weight").runtime, "qa4g32");
+    let g = plan("model.layers.1.mlp.gate_proj.weight");
+    assert!(g.native && g.runtime == "qa4g32-had", "{g:?}");
+    let d = plan("model.layers.0.mlp.down_proj.weight");
+    assert!(!d.native && d.runtime == "bf16" && d.decoded_because.unwrap().contains("no kernel layout"));
     assert_eq!(report.runtime_weight_bytes, report.tensors.iter().map(|t| t.runtime_bytes).sum::<u64>());
     assert_eq!(report.file_bytes, std::fs::metadata(&path).unwrap().len());
 
@@ -140,8 +145,8 @@ fn repacked_tensors_decode_bit_exactly_and_the_rest_is_decoded() {
     let ids = [3u32, 17, 42, 5, 96, 0, 11];
     let a = model.next_logits(&ids, &mut model.new_cache(16).unwrap()).unwrap();
     let b = dense.next_logits(&ids, &mut dense.new_cache(16).unwrap()).unwrap();
-    // `o_proj`/`down` are bf16 in `model` (decoded, rounded) and f32 in `dense`, so the
-    // difference also contains bf16 rounding of those decoded weights.
+    // `down` is bf16 in `model` (decoded, rounded) and f32 in `dense`, so the difference
+    // also contains bf16 rounding of those decoded weights.
     let scale = b.iter().fold(0f32, |m, v| m.max(v.abs()));
     for (x, y) in a.iter().zip(&b) {
         assert!((x - y).abs() <= 2e-2 * scale, "{x} vs {y}");

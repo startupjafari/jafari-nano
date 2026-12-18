@@ -1,10 +1,10 @@
 import type { DownloadEvent, DownloadState, DownloadView } from './platform';
 
 /**
- * Live state of the download queue: a snapshot from `GET /api/v1/downloads` folded with the
- * events of `GET /api/v1/downloads/events`. The daemon sends no snapshot on the stream, and a
- * slow client gets a `lagged` frame instead of the events it missed — both are answered by a
- * fresh `GET` (`resync`), never by guessing.
+ * Live state of the download queue: the events of `GET /api/v1/downloads/events` folded into
+ * a list. Current daemons start the stream (and follow every `lagged`) with a `snapshot` of the
+ * whole queue; older ones send none, and the list is seeded and repaired by a fresh
+ * `GET /api/v1/downloads` (`resync`), never by guessing.
  *
  * Pure: `(state, event) → state`, so it is tested without a network and used by a React
  * reducer as is.
@@ -15,14 +15,26 @@ export interface DownloadsState {
   order: string[];
   /** A full `GET /api/v1/downloads` is needed: an event named an unknown download, or `lagged`. */
   resync: boolean;
+  /**
+   * The open stream sends snapshots itself (one arrived since it opened): a `lagged` frame is
+   * then answered by the server, not by a `GET`.
+   */
+  streamSnapshots: boolean;
 }
 
-export const EMPTY_DOWNLOADS: DownloadsState = { byId: {}, order: [], resync: false };
+export const EMPTY_DOWNLOADS: DownloadsState = {
+  byId: {},
+  order: [],
+  resync: false,
+  streamSnapshots: false,
+};
 
 export type DownloadsAction =
   | { type: 'snapshot'; downloads: DownloadView[] }
   | { type: 'event'; event: DownloadEvent }
-  | { type: 'upsert'; download: DownloadView };
+  | { type: 'upsert'; download: DownloadView }
+  /** A new stream connection: until it sends a snapshot, it is treated as an older daemon. */
+  | { type: 'opened' };
 
 /** States in which the daemon reports live speed/ETA (`progress` every 500 ms). */
 export const ACTIVE_DOWNLOAD_STATES: readonly DownloadState[] = ['queued', 'running', 'verifying'];
@@ -42,11 +54,10 @@ function upsert(s: DownloadsState, d: DownloadView): DownloadsState {
 
 export function downloadsReducer(s: DownloadsState, a: DownloadsAction): DownloadsState {
   switch (a.type) {
-    case 'snapshot': {
-      const byId: Record<string, DownloadView> = {};
-      for (const d of a.downloads) byId[d.id] = d;
-      return { byId, order: a.downloads.map((d) => d.id), resync: false };
-    }
+    case 'snapshot':
+      return replaceAll(s, a.downloads);
+    case 'opened':
+      return { ...s, streamSnapshots: false };
     case 'upsert':
       return upsert(s, a.download);
     case 'event':
@@ -54,8 +65,16 @@ export function downloadsReducer(s: DownloadsState, a: DownloadsAction): Downloa
   }
 }
 
+function replaceAll(s: DownloadsState, downloads: DownloadView[]): DownloadsState {
+  const byId: Record<string, DownloadView> = {};
+  for (const d of downloads) byId[d.id] = d;
+  return { ...s, byId, order: downloads.map((d) => d.id), resync: false };
+}
+
 function applyEvent(s: DownloadsState, e: DownloadEvent): DownloadsState {
-  if (e.type === 'lagged') return { ...s, resync: true };
+  if (e.type === 'snapshot') return { ...replaceAll(s, e.downloads), streamSnapshots: true };
+  // A daemon that sends snapshots follows `lagged` with one; an older one needs a GET.
+  if (e.type === 'lagged') return s.streamSnapshots ? s : { ...s, resync: true };
   if (e.type === 'removed') {
     if (!(e.job in s.byId)) return s;
     const byId = { ...s.byId };
@@ -72,6 +91,8 @@ function applyEvent(s: DownloadsState, e: DownloadEvent): DownloadsState {
         ...d,
         state: e.state,
         error: e.error,
+        error_code: e.error_code,
+        error_params: e.error_params,
         // Speed and ETA are live values: they mean nothing once the download stopped.
         speed_bps: e.state === 'running' || e.state === 'verifying' ? d.speed_bps : null,
         eta_secs: e.state === 'running' || e.state === 'verifying' ? d.eta_secs : null,
@@ -83,7 +104,15 @@ function applyEvent(s: DownloadsState, e: DownloadEvent): DownloadsState {
     case 'file_state': {
       const files = d.files.map((f) =>
         f.index === e.index
-          ? { ...f, state: e.state, reused: e.reused, error: e.error, rel_path: e.rel_path }
+          ? {
+              ...f,
+              state: e.state,
+              reused: e.reused,
+              error: e.error,
+              error_code: e.error_code,
+              error_params: e.error_params,
+              rel_path: e.rel_path,
+            }
           : f,
       );
       return { ...s, byId: { ...s.byId, [d.id]: { ...d, files } } };

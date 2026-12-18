@@ -184,14 +184,21 @@ mod tests {
         assert!(is_alive(me));
         assert!(proc_mem(me).unwrap().rss_bytes > 0);
         assert!(cpu_ticks(me).is_some());
-        // Burn some CPU and check the ns counter moves.
+        // Burn CPU until the ns counter moves past its start. It sums the *live* threads,
+        // so another test thread exiting meanwhile can take its share out of the sum:
+        // keep burning (bounded) instead of measuring once.
         let a = cpu_ns(me).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let mut x = 0u64;
-        for i in 0..20_000_000u64 {
-            x = x.wrapping_mul(31).wrapping_add(i);
+        let mut moved = false;
+        while !moved && std::time::Instant::now() < deadline {
+            for i in 0..5_000_000u64 {
+                x = x.wrapping_mul(31).wrapping_add(i);
+            }
+            moved = cpu_ns(me).unwrap() > a;
         }
         std::hint::black_box(x);
-        assert!(cpu_ns(me).unwrap() > a);
+        assert!(moved, "cpu_ns did not grow within 5 s of busy work");
         assert!(!has_stopped(me));
         assert!(has_stopped(u32::MAX - 1));
         assert!(tree_mem(me).unwrap().rss_bytes >= proc_mem(me).unwrap().rss_bytes / 2);

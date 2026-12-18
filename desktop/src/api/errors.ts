@@ -23,6 +23,11 @@ export class NanoApiError extends Error {
    * admin, path outside the allowed dirs) has no `license`.
    */
   readonly license: Combined | null;
+  /**
+   * How long the server asked to wait before repeating (`Retry-After` of a `429 rate_limited`
+   * or `503 resource_exhausted`), ms. `null` when the response had no usable header.
+   */
+  readonly retryAfterMs: number | null;
 
   constructor(
     code: string,
@@ -32,6 +37,7 @@ export class NanoApiError extends Error {
       retryable?: boolean;
       requestId?: string | null;
       license?: Combined | null;
+      retryAfterMs?: number | null;
     } = {},
   ) {
     super(message);
@@ -41,15 +47,27 @@ export class NanoApiError extends Error {
     this.retryable = opts.retryable ?? false;
     this.requestId = opts.requestId ?? null;
     this.license = opts.license ?? null;
+    this.retryAfterMs = opts.retryAfterMs ?? null;
   }
 
-  static fromWire(w: WireError, status: number | null, license?: Combined | null): NanoApiError {
+  static fromWire(
+    w: WireError,
+    status: number | null,
+    license?: Combined | null,
+    retryAfterMs?: number | null,
+  ): NanoApiError {
     return new NanoApiError(w.code, w.message, {
       status,
       retryable: w.retryable ?? false,
       requestId: w.request_id ?? null,
       license: license ?? null,
+      retryAfterMs: retryAfterMs ?? null,
     });
+  }
+
+  /** The server throttled the caller (`429 rate_limited`): wait and repeat. */
+  get isRateLimited(): boolean {
+    return this.code === 'rate_limited' || this.status === 429;
   }
 
   /** The license asks the user to confirm: repeat with `accept_license: true` after showing it. */
@@ -66,6 +84,19 @@ export class NanoApiError extends Error {
   get isNotMounted(): boolean {
     return this.status === 404 && this.code === 'not_found' && /route/i.test(this.message);
   }
+}
+
+/**
+ * `Retry-After` (RFC 9110 §10.2.3): delay-seconds or an HTTP-date. Returns ms, or `null` when
+ * the header is absent or malformed. A date in the past is 0.
+ */
+export function parseRetryAfter(value: string | null, now: number = Date.now()): number | null {
+  if (value === null) return null;
+  const v = value.trim();
+  if (/^\d+$/.test(v)) return Number(v) * 1000;
+  const at = Date.parse(v);
+  if (Number.isNaN(at)) return null;
+  return Math.max(0, at - now);
 }
 
 export function isWireErrorEnvelope(v: unknown): v is { error: WireError } {

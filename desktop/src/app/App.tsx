@@ -17,6 +17,9 @@ import { useUi } from './ui-store';
  * Sections are loaded on first visit (one chunk each): the Overview opens at once, the rest of
  * the bundle is not parsed until needed — the Web UI (TD-050) loads over the network.
  */
+const AgentsView = lazy(() =>
+  import('../features/agents/AgentsView').then((m) => ({ default: m.AgentsView })),
+);
 const ApiView = lazy(() => import('../features/api/ApiView').then((m) => ({ default: m.ApiView })));
 const BenchmarkView = lazy(() =>
   import('../features/benchmark/BenchmarkView').then((m) => ({ default: m.BenchmarkView })),
@@ -66,6 +69,7 @@ const VIEWS: Record<SectionId, React.ComponentType> = {
   downloads: DownloadsView,
   optimization: OptimizationView,
   fusion: FusionView,
+  agents: AgentsView,
   runtimes: RuntimesView,
   hardware: HardwareView,
   benchmark: BenchmarkView,

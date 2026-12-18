@@ -5,9 +5,11 @@
 use crate::cli::{ChatArgs, GenArgs, ModeArg, RunArgs};
 use crate::context::Context;
 use crate::daemon::{self, from_client};
+use crate::i18n::catalog::chat as m;
 use crate::local;
 use crate::output::{Report, emit_line};
 use crate::rt;
+use crate::{err, tr, tr_en};
 use futures_util::StreamExt;
 use nano_api::Services;
 use nano_client::{ChatMessage, ChatRequest, NanoClient, NanoOptions};
@@ -38,8 +40,8 @@ impl Target {
 
     fn via(&self) -> String {
         match self {
-            Target::Daemon { address, .. } => format!("daemon {address}"),
-            Target::Local(_) => "in-process".into(),
+            Target::Daemon { address, .. } => tr!(m::VIA_DAEMON, address = address),
+            Target::Local(_) => tr!(m::VIA_LOCAL),
         }
     }
 
@@ -153,7 +155,7 @@ async fn ask(
                     }
                 }
             }
-            let last = last.ok_or_else(|| NanoError::Internal("stream ended without a final chunk".into()))?;
+            let last = last.ok_or_else(|| NanoError::Internal(err!(m::NO_FINAL_CHUNK)))?;
             let nano = last.nano.clone().unwrap_or(Value::Null);
             if let Some(final_text) = nano["final_output"].as_str() {
                 text = final_text.to_string();
@@ -162,7 +164,7 @@ async fn ask(
                 text,
                 model: Some(last.model.clone()),
                 request_id,
-                via: format!("daemon {address}"),
+                via: tr_en!(m::VIA_DAEMON, address = address),
                 finish_reason: last.finish_reason().map(str::to_string),
                 provenance: nano["provenance"].clone(),
                 stats: nano["stats"].clone(),
@@ -170,7 +172,7 @@ async fn ask(
             })
         }
         Target::Local(services) => {
-            let engine = services.engine().cloned().ok_or_else(|| NanoError::Unsupported("no engine".into()))?;
+            let engine = services.engine().cloned().ok_or_else(|| NanoError::Unsupported(err!(m::NO_ENGINE)))?;
             let req = Request {
                 id: RequestId::new(request_id.clone()),
                 tenant: TenantId::local(),
@@ -227,7 +229,7 @@ async fn ask(
                 text: full,
                 model: resp.provenance.model.as_ref().map(|m| m.0.clone()),
                 request_id,
-                via: "in-process".into(),
+                via: tr_en!(m::VIA_LOCAL),
                 finish_reason: resp.finish_reason.map(|f| {
                     match f {
                         nano_core::FinishReason::Stop => "stop",
@@ -247,64 +249,82 @@ async fn ask(
 fn explain(a: &Answer) -> String {
     let p = &a.provenance;
     let s = &a.stats;
-    let mut out = String::from("\n--\n");
-    out.push_str(&format!(
-        "route:       {} (executor {}{})\n",
-        p["route"].as_str().unwrap_or("?"),
-        p["executor"].as_str().unwrap_or("?"),
-        p["model"].as_str().map(|m| format!(", model {m}")).unwrap_or_default()
+    let mut rows: Vec<(String, String)> = Vec::new();
+    rows.push((
+        tr!(m::ROUTE),
+        tr!(
+            m::ROUTE_VALUE,
+            route = p["route"].as_str().unwrap_or("?"),
+            executor = p["executor"].as_str().unwrap_or("?"),
+            model = p["model"].as_str().map(|x| tr!(m::ROUTE_MODEL, model = x)).unwrap_or_default()
+        ),
     ));
     match p["decision"].as_object() {
         Some(d) => {
-            out.push_str(&format!(
-                "decision:    {} (class {}, confidence {}, by {})\n",
-                d.get("route").and_then(|v| v.as_str()).unwrap_or("?"),
-                d.get("class").map(|v| v.to_string()).unwrap_or_default().trim_matches('"'),
-                d.get("confidence").and_then(|v| v.as_f64()).map_or("?".into(), |c| format!("{c:.2}")),
-                d.get("decided_by").and_then(|v| v.as_str()).unwrap_or("?"),
+            rows.push((
+                tr!(m::DECISION),
+                tr!(
+                    m::DECISION_VALUE,
+                    route = d.get("route").and_then(|v| v.as_str()).unwrap_or("?"),
+                    class = d.get("class").map(|v| v.to_string()).unwrap_or_default().trim_matches('"'),
+                    confidence = d.get("confidence").and_then(|v| v.as_f64()).map_or("?".into(), |c| format!("{c:.2}")),
+                    by = d.get("decided_by").and_then(|v| v.as_str()).unwrap_or("?")
+                ),
             ));
             if let Some(reasons) = d.get("reasons").and_then(|r| r.as_array()) {
                 for r in reasons {
-                    out.push_str(&format!("  reason:    {}\n", r.as_str().unwrap_or("")));
+                    rows.push((format!("  {}", tr!(m::REASON)), r.as_str().unwrap_or("").to_string()));
                 }
             }
         }
-        None if p["cache_layer"].is_string() => {
-            out.push_str("decision:    none (answered from the cache before routing)\n")
-        }
-        None => out.push_str("decision:    none (no router attached; model pinned)\n"),
+        None if p["cache_layer"].is_string() => rows.push((tr!(m::DECISION), tr!(m::DECISION_CACHE))),
+        None => rows.push((tr!(m::DECISION), tr!(m::DECISION_PINNED))),
     }
     if let Some(cl) = p["cache_layer"].as_str() {
-        out.push_str(&format!("cache:       {cl} hit\n"));
+        rows.push((tr!(m::CACHE), tr!(m::CACHE_HIT, layer = cl)));
     }
     for e in p["escalations"].as_array().into_iter().flatten() {
-        out.push_str(&format!(
-            "escalation:  {} -> {} ({})\n",
-            e["from"].as_str().unwrap_or("?"),
-            e["to"].as_str().unwrap_or("?"),
-            e["reason"].as_str().unwrap_or("")
+        rows.push((
+            tr!(m::ESCALATION),
+            format!(
+                "{} -> {} ({})",
+                e["from"].as_str().unwrap_or("?"),
+                e["to"].as_str().unwrap_or("?"),
+                e["reason"].as_str().unwrap_or("")
+            ),
         ));
     }
     if p["degraded"] == true {
-        out.push_str("degraded:    yes (resource pressure)\n");
+        rows.push((tr!(m::DEGRADED), tr!(m::DEGRADED_YES)));
     }
-    let f = |v: &Value| v.as_f64().map_or("-".to_string(), |x| format!("{x:.0} ms"));
-    out.push_str(&format!(
-        "stats:       total {}, ttft {}, {} prompt + {} completion tokens{}\n",
-        f(&s["total_ms"]),
-        f(&s["ttft_ms"]),
-        s["prompt_tokens"].as_u64().unwrap_or(0),
-        s["completion_tokens"].as_u64().unwrap_or(0),
-        s["decode_tokens_per_s"].as_f64().map(|t| format!(", {t:.1} tok/s")).unwrap_or_default()
+    let f =
+        |v: &Value| v.as_f64().map_or("-".to_string(), |x| tr!(crate::i18n::catalog::ui::MS, n = format!("{x:.0}")));
+    rows.push((
+        tr!(m::STATS),
+        tr!(
+            m::STATS_VALUE,
+            total = f(&s["total_ms"]),
+            ttft = f(&s["ttft_ms"]),
+            prompt = s["prompt_tokens"].as_u64().unwrap_or(0),
+            completion = s["completion_tokens"].as_u64().unwrap_or(0),
+            speed =
+                s["decode_tokens_per_s"].as_f64().map(|t| tr!(m::SPEED, value = format!("{t:.1}"))).unwrap_or_default()
+        ),
     ));
-    out.push_str(&format!("via:         {}\n", a.via));
+    rows.push((tr!(m::VIA), a.via.clone()));
+    // Labels are aligned to the longest one (translations differ in length).
+    let w = rows.iter().map(|(k, _)| k.chars().count() + 1).max().unwrap_or(0).max(12);
+    let mut out = String::from("\n--\n");
+    for (k, v) in rows {
+        out.push_str(&format!("{:<w$} {v}\n", format!("{k}:")));
+    }
     out
 }
 
 pub fn run(ctx: &Context, args: &RunArgs) -> NanoResult<Report> {
     let cfg = ctx.config()?.config.clone();
     if args.text.trim().is_empty() {
-        return Err(NanoError::InvalidInput("the request text is empty".into()));
+        return Err(NanoError::InvalidInput(err!(m::EMPTY_REQUEST)));
     }
     let json = ctx.json;
     rt::block_on(async move {
@@ -356,9 +376,8 @@ pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
         let target = Target::open(&cfg, &args.gen_args).await?;
         if !json {
             eprintln!(
-                "jafari-nano chat ({}, model {}). /reset clears the history, /exit or Ctrl-D quits, Ctrl-C cancels an answer.",
-                target.via(),
-                args.gen_args.model.as_deref().unwrap_or("auto")
+                "{}",
+                tr!(m::BANNER, via = target.via(), model = args.gen_args.model.as_deref().unwrap_or("auto"))
             );
         }
         let mut history: Vec<ChatMessage> = Vec::new();
@@ -386,7 +405,7 @@ pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
                     "/reset" => {
                         history.retain(|m| m.role == "system");
                         if !json {
-                            println!("(history cleared)");
+                            println!("{}", tr!(m::HISTORY_CLEARED));
                         }
                         continue;
                     }
@@ -408,7 +427,7 @@ pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
                         if json {
                             emit_line(&serde_json::json!({ "cancelled": true }), "", true)?;
                         } else {
-                            println!("\n(cancelled)");
+                            println!("\n{}", tr!(m::CANCELLED));
                         }
                     }
                     Err(e) => {
