@@ -234,14 +234,17 @@ mod tests {
 
     #[test]
     fn part_path_stays_inside_the_job_dir() {
-        let dest = Path::new("/data/models/x");
+        // An absolute path on every OS ("/data/..." is not absolute on Windows).
+        let root = std::env::temp_dir();
+        let dest = root.join("models").join("x");
+        let dest = dest.as_path();
         let job = JobId::new(uuid::Uuid::new_v4().to_string());
         let p = part_path(dest, &job, "onnx\\model.onnx").unwrap();
         assert!(p.starts_with(job_partial_dir(dest, &job)));
         assert!(p.to_string_lossy().ends_with("model.onnx.part"));
         assert!(is_job_partial_dir(&job_partial_dir(dest, &job)));
-        assert!(!is_job_partial_dir(Path::new("/data/models/x")));
-        assert!(!is_job_partial_dir(Path::new("/data/.jafari-partial/not-a-uuid")));
+        assert!(!is_job_partial_dir(dest));
+        assert!(!is_job_partial_dir(&root.join(PARTIAL_DIR).join("not-a-uuid")));
     }
 
     #[test]

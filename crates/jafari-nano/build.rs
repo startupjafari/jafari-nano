@@ -10,7 +10,7 @@
 //!   symbol names change between builds (crate disambiguators, back-references, ThinLTO
 //!   suffixes); a stale entry matches nothing and only costs RSS.
 //! - `-z keep-text-section-prefix`: functions LLVM marks cold (panic and error paths) go to
-//!   `.text.unlikely`, away from code that runs.
+//!   `.text.unlikely`, away from code that runs; a listed one still goes to `.text.jn_hot`.
 //! - `-z pack-relative-relocs` (DT_RELR): the ~45k relative relocations of the
 //!   position-independent executable become a ~15 KiB bitmap instead of a ~1 MiB
 //!   `.rela.dyn` table that the dynamic loader reads on every start. The linker records a
@@ -60,7 +60,12 @@ fn linker_script(list: &str) -> String {
             s.push_str("    *(\n");
             open = true;
         } else if open {
-            let _ = writeln!(s, "      .text.{line}\n      .text.{line}.llvm.*");
+            // A function LLVM marked cold sits in `.text.unlikely.<symbol>`
+            // (`keep-text-section-prefix`); one the daemon calls belongs here all the same.
+            let _ = writeln!(
+                s,
+                "      .text.{line}\n      .text.{line}.llvm.*\n      .text.unlikely.{line}\n      .text.unlikely.{line}.llvm.*"
+            );
         }
     }
     if open {
