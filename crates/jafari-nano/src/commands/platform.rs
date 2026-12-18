@@ -24,7 +24,7 @@ use nano_core::{CancellationToken, ModelId, NanoConfig, NanoError, NanoResult};
 use nano_infer::ModelRegistry;
 use nano_license::UseContext;
 use serde_json::{Value, json};
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -54,16 +54,30 @@ fn to_value<T: serde::Serialize>(v: &T) -> NanoResult<Value> {
     local::to_json(v)
 }
 
+/// When the last plain progress line was printed (stderr not a terminal).
+static LAST_PLAIN_STATUS: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+
+/// Progress on stderr: one line redrawn in place on a terminal; in a log or a pipe, plain
+/// lines at most every 5 s (no escape codes, no flood).
 fn status_line(json: bool, line: &str) {
-    if !json {
-        let mut e = std::io::stderr();
+    if json {
+        return;
+    }
+    let mut e = std::io::stderr();
+    if e.is_terminal() {
         let _ = write!(e, "\r\x1b[2K{line}");
         let _ = e.flush();
+        return;
+    }
+    let mut last = LAST_PLAIN_STATUS.lock().unwrap_or_else(|p| p.into_inner());
+    if last.is_none_or(|t| t.elapsed() >= Duration::from_secs(5)) {
+        *last = Some(std::time::Instant::now());
+        let _ = writeln!(e, "{line}");
     }
 }
 
 fn end_status(json: bool) {
-    if !json {
+    if !json && std::io::stderr().is_terminal() {
         eprintln!();
     }
 }
