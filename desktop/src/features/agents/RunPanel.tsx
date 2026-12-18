@@ -35,7 +35,7 @@ import {
   transcriptStatus,
   type Transcript,
 } from './transcript';
-import { TurnView, type TurnPhase } from './Transcript';
+import { TurnView, type TurnPhase } from './TranscriptView';
 
 interface Turn {
   key: number;
