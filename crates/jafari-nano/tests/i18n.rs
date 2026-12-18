@@ -99,7 +99,10 @@ fn errors_raised_by_the_cli_show_the_translated_detail() {
     assert_eq!(out.status.code(), Some(3));
     assert_eq!(stderr(&out), format!("ошибка: неверная конфигурация в `--config`: {d} — не обычный файл\n"));
     let out = env.run(&["--lang", "kk", "--json", "--config", &d, "info"], &[]);
-    assert!(stdout(&out).contains(&format!("{d} is not a regular file")), "JSON stays English: {}", stdout(&out));
+    // Compare the parsed message: JSON escapes the `\\` of a Windows path.
+    let v: serde_json::Value = serde_json::from_str(&stdout(&out)).unwrap();
+    let message = v["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.ends_with(&format!("{d} is not a regular file")), "JSON stays English: {}", stdout(&out));
 }
 
 #[test]
