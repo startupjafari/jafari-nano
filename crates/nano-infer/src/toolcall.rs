@@ -710,7 +710,14 @@ pub fn parse(format: &ToolFormat, text: &str, known: &[&str]) -> Parsed {
                 None => (after, ""),
             };
             let block_end = start + CALL_OPEN.len() + inner.len() + (after.len() - inner.len() - next.len());
-            match calls_from_json_text(inner, known) {
+            // A block the model closed with the end tag but whose JSON lacks only its last
+            // closing braces (small models drop one): close it and parse again. A block cut
+            // by the length limit has no end tag and stays text.
+            let closed = after.contains(CALL_CLOSE);
+            let parsed = calls_from_json_text(inner, known).or_else(|| {
+                closed.then(|| close_unbalanced_json(inner)).flatten().and_then(|t| calls_from_json_text(&t, known))
+            });
+            match parsed {
                 Some(found) if calls.len() + found.len() <= MAX_TOOL_CALLS => calls.extend(found),
                 _ => push_segment(&mut content, &rest[start..block_end]),
             }
@@ -723,6 +730,39 @@ pub fn parse(format: &ToolFormat, text: &str, known: &[&str]) -> Parsed {
         content = text.trim().to_string();
     }
     Parsed { content, tool_calls: calls }
+}
+
+/// `text` with the closing `}`/`]` it lacks at the end, or `None` when nothing is missing,
+/// a string is left open, or the brackets do not match (then it is not a truncated object).
+fn close_unbalanced_json(text: &str) -> Option<String> {
+    let t = text.trim();
+    let mut stack = Vec::new();
+    let (mut in_str, mut esc) = (false, false);
+    for c in t.chars() {
+        if in_str {
+            match (esc, c) {
+                (true, _) => esc = false,
+                (false, '\\') => esc = true,
+                (false, '"') => in_str = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => in_str = true,
+            '{' => stack.push('}'),
+            '[' => stack.push(']'),
+            '}' | ']' if stack.pop() != Some(c) => return None,
+            _ => {}
+        }
+        if stack.len() > 64 {
+            return None;
+        }
+    }
+    if in_str || stack.is_empty() || !t.starts_with('{') {
+        return None;
+    }
+    Some(t.to_string() + &stack.iter().rev().collect::<String>())
 }
 
 /// Append a trimmed content segment; segments are joined with a new line.
@@ -864,6 +904,35 @@ mod tests {
             Turn::assistant("", vec![call]),
             Turn::tool("call_1", "get_weather", "{\"temp\": -5}"),
         ]
+    }
+
+    /// A closed `<tool_call>` block whose object lacks its last brace (seen from
+    /// Qwen2.5-0.5B-Instruct Q4_K_M) is repaired; a block cut by the length limit (no end
+    /// tag), mismatched brackets or an open string stay text.
+    #[test]
+    fn closed_call_missing_a_brace_is_repaired() {
+        let f = ToolFormat::detect(Some(QWEN25_TEMPLATE_SNIPPET));
+        let known = ["get_weather"];
+        let p = parse(
+            &f,
+            "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Almaty}\"}\n</tool_call>",
+            &known,
+        );
+        assert_eq!(p.tool_calls.len(), 1, "{p:?}");
+        assert_eq!(p.tool_calls[0].arguments, json!({"city": "Almaty}"}));
+        assert!(p.content.is_empty());
+        let cut = "<tool_call>\n{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Almaty\"}";
+        assert!(parse(&f, cut, &known).tool_calls.is_empty(), "no end tag: not repaired");
+        for bad in [
+            "{\"name\": \"get_weather\", \"arguments\": {\"city\": \"Alm]",
+            "{\"name\": \"get_weather\", \"arguments\": [}",
+        ] {
+            let t = format!("<tool_call>\n{bad}\n</tool_call>");
+            assert!(parse(&f, &t, &known).tool_calls.is_empty(), "{bad}");
+        }
+        assert_eq!(close_unbalanced_json("{\"a\": [1, {\"b\": 2}"), Some("{\"a\": [1, {\"b\": 2}]}".into()));
+        assert_eq!(close_unbalanced_json("{\"a\": 1}"), None, "nothing missing");
+        assert_eq!(close_unbalanced_json("{\"a\": \"x"), None, "open string");
     }
 
     #[test]
