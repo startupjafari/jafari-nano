@@ -39,6 +39,7 @@ import {
 import { Textarea } from '../../shared/ui/textarea';
 import { ToggleSwitch } from '../../shared/ui/toggle-switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
+import { Markdown } from './Markdown';
 import { MessageMeta } from './MessageMeta';
 import { playgroundMessages } from './messages';
 import { withNodes } from './rich';
@@ -472,7 +473,7 @@ function Bubble({
       {(m.content || m.status === 'streaming') && (
         <div
           className={cn(
-            'max-w-[95%] self-start rounded-xl bg-card px-3 py-2 whitespace-pre-wrap',
+            'max-w-[95%] self-start rounded-xl bg-card px-3 py-2',
             m.status === 'error'
               ? 'ring-1 ring-destructive/40'
               : m.status === 'cancelled'
@@ -480,7 +481,9 @@ function Bubble({
                 : 'ring-1 ring-foreground/10',
           )}
         >
-          {m.content || (
+          {m.content ? (
+            <Markdown text={m.content} />
+          ) : (
             <span className="animate-pulse text-muted-foreground motion-reduce:animate-none">
               …
             </span>
