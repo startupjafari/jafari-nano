@@ -278,7 +278,11 @@ pub fn download_view(p: &Platform, rec: &JobRecord) -> serde_json::Value {
     v["model_id"] = serde_json::json!(r.as_ref().map(|r| r.model_id.clone()));
     v["bytes_done"] = serde_json::json!(rec.bytes_done());
     v["total_bytes"] = serde_json::json!(rec.total_bytes());
-    v["registration"] = serde_json::json!(p.registration(rec));
+    // The completion hook registers the model while the job is still `verifying`; the
+    // outcome is shown with the final state only, so a client never sees "registered"
+    // on an unfinished download.
+    let registration = (rec.state == nano_download::JobState::Completed).then(|| p.registration(rec)).flatten();
+    v["registration"] = serde_json::json!(registration);
     v
 }
 
