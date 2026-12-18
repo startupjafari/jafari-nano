@@ -49,6 +49,10 @@ export const playgroundMessages = defineMessages({
     stoppedEarly: 'Генерация остановлена до начала ответа.',
     errorPartial: 'Ответ прерван ошибкой',
     errorNone: 'Ответ не получен',
+    licenseTitle: 'Нужно принять лицензию модели',
+    licenseHint:
+      'Модель не отвечает, пока не принята её лицензия. Откройте условия, примите их и повторите вопрос.',
+    licenseOpen: 'Условия: {name}',
     code: 'код: {code}',
     'meta.noRoute': 'маршрут не сообщён',
     'meta.cache': 'кэш: {layer}',
@@ -118,6 +122,10 @@ export const playgroundMessages = defineMessages({
     stoppedEarly: 'Generation stopped before the answer started.',
     errorPartial: 'The answer was interrupted by an error',
     errorNone: 'No answer received',
+    licenseTitle: 'The model license needs to be accepted',
+    licenseHint:
+      'A model does not answer until its license is accepted. Open the terms, accept them and ask again.',
+    licenseOpen: 'Terms: {name}',
     code: 'code: {code}',
     'meta.noRoute': 'route not reported',
     'meta.cache': 'cache: {layer}',
@@ -187,6 +195,10 @@ export const playgroundMessages = defineMessages({
     stoppedEarly: 'Генерация жауап басталмай тұрып тоқтатылды.',
     errorPartial: 'Жауап қатемен үзілді',
     errorNone: 'Жауап алынбады',
+    licenseTitle: 'Модель лицензиясын қабылдау қажет',
+    licenseHint:
+      'Лицензиясы қабылданбайынша модель жауап бермейді. Шарттарды ашып, қабылдаңыз да, сұрақты қайталаңыз.',
+    licenseOpen: 'Шарттары: {name}',
     code: 'код: {code}',
     'meta.noRoute': 'маршрут хабарланбады',
     'meta.cache': 'кэш: {layer}',

@@ -4,6 +4,7 @@ import {
   Info,
   MessageSquare,
   Plus,
+  Scale,
   Scissors,
   Send,
   Square,
@@ -14,6 +15,7 @@ import {
 
 import { NanoApiError, describeError } from '../../api/errors';
 import type { ChatMessage, Mode } from '../../api/types';
+import { useUi } from '../../app/ui-store';
 import { Page } from '../../components/Page';
 import { Unavailable } from '../../components/states';
 import { useConnection } from '../../daemon/store';
@@ -88,6 +90,12 @@ export function PlaygroundView() {
   // registered model must be named.
   const routing = ready?.capabilities.router === true;
   const modelIds = (models.data ?? []).map((m) => m.record.spec.id);
+  // Models the router skips until their license is accepted (TD-004): a refusal for this
+  // reason offers their terms instead of the daemon's English detail.
+  const licensePending: LicensePending[] = (models.data ?? [])
+    .filter((m) => m.record.spec.license?.requires_acceptance && !m.record.license_accepted)
+    .map((m) => ({ id: m.record.spec.id, name: m.record.spec.display_name || m.record.spec.id }));
+  const openModel = useUi((s) => s.openModel);
   const effectiveModel = routing || model !== 'auto' ? model : (modelIds[0] ?? null);
   const canSend = chat && !!client && effectiveModel !== null;
   const canStart = canSend && !streaming;
@@ -370,6 +378,8 @@ export function PlaygroundView() {
                       // Only the latest answer continues: the request carries the whole history.
                       onContinue={i === all.length - 1 ? continueAnswer : undefined}
                       continueDisabled={!canStart}
+                      licensePending={licensePending}
+                      onOpenLicense={(id) => openModel(id, 'license')}
                     />
                   ))
                 )}
@@ -417,15 +427,26 @@ export function PlaygroundView() {
   );
 }
 
+/** A model waiting for its license to be accepted. */
+interface LicensePending {
+  id: string;
+  name: string;
+}
+
 function Bubble({
   m,
   onContinue,
   continueDisabled = false,
+  licensePending = [],
+  onOpenLicense,
 }: {
   m: PlayMessage;
   /** Set on the latest message only: «Продолжить» under an answer cut by the length limit. */
   onContinue?: () => void;
   continueDisabled?: boolean;
+  /** Models blocked by an unaccepted license; a `permission_denied` answer offers their terms. */
+  licensePending?: LicensePending[];
+  onOpenLicense?: (id: string) => void;
 }) {
   const t = useT(playgroundMessages);
   if (m.role === 'user') {
@@ -438,6 +459,8 @@ function Bubble({
     );
   }
   const truncated = m.status === 'done' && m.meta?.finishReason === 'length';
+  const licenseBlocked =
+    m.error?.code === 'permission_denied' && licensePending.length > 0 && !!onOpenLicense;
   const tokens = m.meta?.usage?.completion_tokens || m.meta?.nano?.stats?.completion_tokens || 0;
   return (
     <div
@@ -499,7 +522,28 @@ function Bubble({
           <AlertTitle>{m.content ? t('stoppedPartial') : t('stoppedEarly')}</AlertTitle>
         </Alert>
       )}
-      {m.status === 'error' && (
+      {m.status === 'error' && licenseBlocked && (
+        <Alert variant="warning" className={NOTICE} data-error="" data-license-required="">
+          <Scale />
+          <AlertTitle>{t('licenseTitle')}</AlertTitle>
+          <AlertDescription>
+            <p>{t('licenseHint')}</p>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {licensePending.map((p) => (
+                <Button
+                  key={p.id}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onOpenLicense?.(p.id)}
+                >
+                  {t('licenseOpen', { name: p.name })}
+                </Button>
+              ))}
+            </div>
+          </AlertDescription>
+        </Alert>
+      )}
+      {m.status === 'error' && !licenseBlocked && (
         <Alert variant="destructive" className={NOTICE} data-error="">
           <TriangleAlert />
           <AlertTitle className="break-words">

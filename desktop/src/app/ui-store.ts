@@ -28,7 +28,13 @@ interface UiState {
   sidebarCollapsed: boolean;
   theme: ThemeChoice;
   language: Locale;
+  /**
+   * A model card another section asked to open (e.g. the Playground's license notice); the
+   * Models section opens it and clears the request.
+   */
+  modelRequest: { id: string; tab: 'overview' | 'license' } | null;
   go: (s: SectionId) => void;
+  openModel: (id: string, tab: 'overview' | 'license') => void;
   toggleSidebar: () => void;
   setTheme: (t: ThemeChoice) => void;
   setLanguage: (l: Locale) => void;
@@ -46,6 +52,7 @@ export const useUi = create<UiState>((set) => ({
   sidebarCollapsed: readJson<boolean>(SIDEBAR_KEY, false),
   theme: readJson<ThemeChoice>(THEME_KEY, 'system'),
   language: initialLanguage(),
+  modelRequest: null,
   go(section) {
     writeJson(SECTION_KEY, section);
     // A history entry per section: in the Web UI (TD-050) the browser's Back returns to the
@@ -53,6 +60,10 @@ export const useUi = create<UiState>((set) => ({
     if (typeof history !== 'undefined' && location.hash !== `#/${section}`)
       history.pushState(null, '', `#/${section}`);
     set({ section });
+  },
+  openModel(id, tab) {
+    set({ modelRequest: { id, tab } });
+    useUi.getState().go('models');
   },
   toggleSidebar() {
     set((s) => {
