@@ -140,7 +140,7 @@ export const optimizationMessages = defineMessages({
     'profile.balanced.about':
       '4,25 бита тела, все кодеки, эмбеддинги int8. SmolLM2: KL 0,072, ppl × 1,08. Файл примерно в 3 раза меньше, но рантайм декодирует почти все тензоры в bf16 — RAM как у bf16 (217 против 257 МиБ весов).',
     'profile.maximum-performance.about':
-      '4,5 бита, только кодирования, которые исполняют int4/int8-ядра. SmolLM2: веса 88 против 257 МиБ, decode +56 % ток/CPU·с, KL 0,089; Qwen2.5-0.5B: +68 %, KL 0,075.',
+      '4,5 бита, только кодирования, которые исполняют int4/int8-ядра. SmolLM2: веса 86 против 257 МиБ, decode +47 % ток/CPU·с, KL 0,055; Qwen2.5-0.5B: +45 %, KL 0,052.',
     'profile.maximum-compression.about':
       '3 бита тела — самый маленький файл, для скачивания и хранения. Потеря качества заметна: KL ≈ 0,4, ppl × 1,5. Экономии RAM нет — тензоры декодируются в bf16.',
     'profile.auto.about':
@@ -438,7 +438,7 @@ export const optimizationMessages = defineMessages({
     'profile.balanced.about':
       '4.25 body bits, all codecs, int8 embeddings. SmolLM2: KL 0.072, ppl × 1.08. The file is about 3× smaller, but the runtime decodes almost every tensor to bf16 — RAM as bf16 (217 vs 257 MiB of weights).',
     'profile.maximum-performance.about':
-      '4.5 bits, only encodings executed by the int4/int8 kernels. SmolLM2: weights 88 vs 257 MiB, decode +56 % tok/CPU·s, KL 0.089; Qwen2.5-0.5B: +68 %, KL 0.075.',
+      '4.5 bits, only encodings executed by the int4/int8 kernels. SmolLM2: weights 86 vs 257 MiB, decode +47 % tok/CPU·s, KL 0.055; Qwen2.5-0.5B: +45 %, KL 0.052.',
     'profile.maximum-compression.about':
       '3 body bits — the smallest file, for download and storage. The quality loss is noticeable: KL ≈ 0.4, ppl × 1.5. No RAM saving — tensors are decoded to bf16.',
     'profile.auto.about':
@@ -740,7 +740,7 @@ export const optimizationMessages = defineMessages({
     'profile.balanced.about':
       'Денеде 4,25 бит, барлық кодектер, эмбеддингтер int8. SmolLM2: KL 0,072, ppl × 1,08. Файл шамамен 3 есе кіші, бірақ орындау ортасы тензорлардың барлығына жуығын bf16-ға декодтайды — RAM bf16 сияқты (салмақтар 217 МиБ, бастапқыда 257).',
     'profile.maximum-performance.about':
-      '4,5 бит, тек int4/int8 ядролары орындайтын кодтаулар. SmolLM2: салмақтар 88 МиБ (бастапқыда 257), decode +56 % ток/CPU·с, KL 0,089; Qwen2.5-0.5B: +68 %, KL 0,075.',
+      '4,5 бит, тек int4/int8 ядролары орындайтын кодтаулар. SmolLM2: салмақтар 86 МиБ (бастапқыда 257), decode +47 % ток/CPU·с, KL 0,055; Qwen2.5-0.5B: +45 %, KL 0,052.',
     'profile.maximum-compression.about':
       'Денеде 3 бит — ең кіші файл, жүктеп алу мен сақтау үшін. Сапа айтарлықтай төмендейді: KL ≈ 0,4, ppl × 1,5. RAM үнемделмейді — тензорлар bf16-ға декодталады.',
     'profile.auto.about':

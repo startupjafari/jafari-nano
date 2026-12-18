@@ -507,7 +507,7 @@ describe('Optimization screen — multi-stage optimization', () => {
     const card = container.querySelector('[data-profile="maximum-performance"]');
     expect(card).toHaveTextContent('4,5 бит тела');
     expect(card).toHaveTextContent('только int4/int8-ядра');
-    expect(card).toHaveTextContent('88 против 257 МиБ');
+    expect(card).toHaveTextContent('86 против 257 МиБ');
     expect(card).toHaveTextContent('квантование, изменение весов, создание производной модели');
     expect(container.querySelector('[data-custom]')).toBeNull();
     expect(screen.queryByLabelText('Биты тела на вес')).toBeNull();
