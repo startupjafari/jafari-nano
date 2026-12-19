@@ -125,7 +125,8 @@ fn rag_messages(req: &NormalizedRequest, chunks: &[Citation]) -> Vec<Message> {
     let task =
         if ru { format!("{docs}\n\nВопрос: {}", req.text) } else { format!("{docs}\n\nQuestion: {}", req.text) };
     match msgs.iter().rposition(|m| m.role == Role::User) {
-        Some(i) => msgs[i] = Message::user(task),
+        // Only the text changes: anything else the message carries stays with it.
+        Some(i) => msgs[i].content = task,
         None => msgs.push(Message::user(task)),
     }
     let mut out = vec![Message::system(system)];
@@ -239,7 +240,8 @@ fn attachment_messages_for(request: &Request, language: Language, text: &str) ->
         format!("{block}\n\n{REMINDER_EN}\nQuestion: {text}")
     };
     match msgs.iter().rposition(|m| m.role == Role::User) {
-        Some(i) => msgs[i] = Message::user(task),
+        // Only the text changes: anything else the message carries stays with it.
+        Some(i) => msgs[i].content = task,
         None => msgs.push(Message::user(task)),
     }
     let mut out = vec![Message::system(system)];
