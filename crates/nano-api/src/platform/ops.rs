@@ -760,7 +760,12 @@ pub fn hardware_report(bandwidth: bool, disk: Option<PathBuf>) -> nano_resources
 
 /// Can this machine run `model`, and with which settings? For formats without a runtime
 /// yet, the answer is about memory only (noted).
-pub fn recommend_for(registry: &ModelRegistry, id: &ModelId, context: Option<u32>) -> NanoResult<serde_json::Value> {
+pub fn recommend_for(
+    registry: &ModelRegistry,
+    id: &ModelId,
+    context: Option<u32>,
+    vision_max_side_px: u32,
+) -> NanoResult<serde_json::Value> {
     let rec = registry.get(id)?;
     let s = &rec.spec;
     let weight_bytes = s.size_bytes.unwrap_or(0);
@@ -781,11 +786,9 @@ pub fn recommend_for(registry: &ModelRegistry, id: &ModelId, context: Option<u32
     };
     // An enabled vision projector is loaded with the model: its weights and the image
     // encoder's compute buffer (docs/platform/vision.md) count as weights here.
-    let est = nano_infer::EstimatorParams::default();
+    let est = nano_infer::EstimatorParams { vision_max_side_px, ..Default::default() };
     let projector = s.projector.as_ref().filter(|_| s.vision_ready());
-    let projector_bytes = projector.map_or(0, |p| {
-        p.size_bytes + est.projector_compute_base_bytes + p.size_bytes * est.projector_compute_pct / 100
-    });
+    let projector_bytes = projector.map_or(0, |p| p.size_bytes + est.projector_compute_bytes(p.pixels_per_token));
     let weight_bytes = weight_bytes + projector_bytes;
     let req = nano_resources::ModelRequirements {
         params: s.parameters.unwrap_or(0),

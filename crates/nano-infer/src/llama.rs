@@ -115,6 +115,7 @@ impl LlamaServerConfig {
         }
         c.ubatch_size = c.ubatch_size.min(c.batch_size);
         c.vision_max_side_px = cfg.vision.max_side_px;
+        c.estimator.vision_max_side_px = cfg.vision.max_side_px;
         c
     }
 

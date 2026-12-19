@@ -197,6 +197,7 @@ impl ManagerConfig {
             load_timeout: Duration::from_secs(i.load_timeout_secs),
             allow_remote: i.allow_remote,
             vision: cfg.vision.enabled_for_budget(limits.ram_budget_mb),
+            estimator: EstimatorParams { vision_max_side_px: cfg.vision.max_side_px, ..EstimatorParams::default() },
             ..ManagerConfig::new(limits)
         }
     }
