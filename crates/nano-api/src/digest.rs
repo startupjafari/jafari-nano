@@ -824,6 +824,13 @@ pub async fn prepare(services: &Services, tenant: &TenantId, id: &str, body: Dig
             "`instruction` is longer than {MAX_INSTRUCTION_CHARS} characters"
         )));
     }
+    // The document first: a wrong id is a 404 whether or not a model is installed.
+    let store = services.knowledge().await?;
+    let (st, t, id) = (store.clone(), tenant.clone(), id.to_string());
+    let doc = crate::routes::blocking(move || st.document_spans(&t, &id)).await?;
+    if doc.spans.is_empty() {
+        return Err(NanoError::InvalidInput("the document has no indexed text".into()));
+    }
     if services.local_backend.is_none() {
         return Err(NanoError::NotReady(
             services.runtime_note.clone().unwrap_or_else(|| "no local inference backend".into()),
@@ -831,12 +838,6 @@ pub async fn prepare(services: &Services, tenant: &TenantId, id: &str, body: Dig
     }
     let mode = body.mode.unwrap_or(services.config.engine.default_mode);
     let model = pick_model(services, body.model, mode)?;
-    let store = services.knowledge().await?;
-    let (st, t, id) = (store.clone(), tenant.clone(), id.to_string());
-    let doc = crate::routes::blocking(move || st.document_spans(&t, &id)).await?;
-    if doc.spans.is_empty() {
-        return Err(NanoError::InvalidInput("the document has no indexed text".into()));
-    }
     let spec = DigestSpec {
         instruction,
         mode,

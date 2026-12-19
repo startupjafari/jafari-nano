@@ -183,6 +183,7 @@
 |---|---|---|
 | `GET /api/v1/knowledge`, `/knowledge/search`, `POST /knowledge/documents` | обзор, поиск; добавление (JSON или raw-файл) | добавление создаёт задачу |
 | `DELETE /api/v1/knowledge/documents/{id}` | удалить документ | |
+| `POST /api/v1/knowledge/documents/{id}/digest` | прочитать документ целиком локальной моделью (map-reduce): `{instruction?, mode?, lang?, model?}` | задача `knowledge_digest`: прогресс в `details`, итог `{text, parts, tokens_in, tokens_out, elapsed_ms, …}`; отмена — `POST /jobs/{id}/cancel`; см. [long-documents.md](../platform/long-documents.md) |
 | `GET /api/v1/knowledge/collections`, `DELETE .../collections/{name}` | коллекции | 404, если коллекция пуста |
 | `GET /api/v1/cache/stats`, `/memory/stats` | счётчики кэша и памяти движка | |
 | `GET /api/v1/memory/sessions`, `GET/DELETE .../sessions/{id}` | сессии памяти и их сообщения | |

@@ -59,7 +59,7 @@ static LAST_PLAIN_STATUS: std::sync::Mutex<Option<std::time::Instant>> = std::sy
 
 /// Progress on stderr: one line redrawn in place on a terminal; in a log or a pipe, plain
 /// lines at most every 5 s (no escape codes, no flood).
-fn status_line(json: bool, line: &str) {
+pub(crate) fn status_line(json: bool, line: &str) {
     if json {
         return;
     }
@@ -76,7 +76,7 @@ fn status_line(json: bool, line: &str) {
     }
 }
 
-fn end_status(json: bool) {
+pub(crate) fn end_status(json: bool) {
     if !json && std::io::stderr().is_terminal() {
         eprintln!();
     }

@@ -38,7 +38,6 @@ impl Lang {
     #[cfg(test)]
     pub const ALL: [Lang; 3] = [Lang::Kk, Lang::Ru, Lang::En];
 
-    #[cfg(test)]
     pub fn code(self) -> &'static str {
         match self {
             Lang::Kk => "kk",

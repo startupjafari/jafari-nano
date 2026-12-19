@@ -30,4 +30,25 @@ crate::messages! {
         kk: "жазба: {entries}, сәйкестік: {hits}, сәйкессіздік: {misses}",
     }
     SECTION_MEMORY { en: "session memory", ru: "память сессий", kk: "сессия жады" }
+    DIGEST_LOADING { en: "loading the model {model}", ru: "загрузка модели {model}", kk: "{model} моделі жүктелуде" }
+    DIGEST_PLANNING { en: "planning the parts", ru: "разбиение на части", kk: "бөліктерге бөлу" }
+    DIGEST_MAP { en: "reading part {n} of {parts}", ru: "чтение части {n} из {parts}", kk: "{parts} бөліктің {n}-бөлігі оқылуда" }
+    DIGEST_REDUCE {
+        en: "merging notes (level {level}), call {n} of {total}",
+        ru: "сведение заметок (уровень {level}), вызов {n} из {total}",
+        kk: "жазбаларды біріктіру ({level}-деңгей), {total} шақырудың {n}-і",
+    }
+    DIGEST_FINAL { en: "writing the answer", ru: "формирование ответа", kk: "жауап жазылуда" }
+    DIGEST_ETA { en: "about {eta} left", ru: "осталось ≈ {eta}", kk: "≈ {eta} қалды" }
+    DIGEST_SUMMARY {
+        en: "{parts} part(s), {calls} model call(s), {tokens_in} tokens read, {tokens_out} written, {elapsed}, model {model}",
+        ru: "частей: {parts}, вызовов модели: {calls}, прочитано токенов: {tokens_in}, написано: {tokens_out}, {elapsed}, модель {model}",
+        kk: "бөлік: {parts}, модель шақыруы: {calls}, оқылған токен: {tokens_in}, жазылғаны: {tokens_out}, {elapsed}, модель {model}",
+    }
+    DIGEST_TRUNCATED {
+        en: "note: {n} call(s) hit their output limit; some notes may be incomplete",
+        ru: "примечание: вызовов, упёршихся в лимит вывода: {n}; часть заметок может быть неполной",
+        kk: "ескерту: шығыс шегіне жеткен шақырулар: {n}; кейбір жазбалар толық болмауы мүмкін",
+    }
+    DIGEST_CANCELLED { en: "reading cancelled", ru: "чтение отменено", kk: "оқу тоқтатылды" }
 }
