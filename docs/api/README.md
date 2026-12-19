@@ -42,6 +42,8 @@
 {"error": {"code": "resource_exhausted", "message": "...", "retryable": true, "type": "server_error", "request_id": "..."}}
 ```
 
+Некоторые ошибки несут ещё `reason` — `{code, message, params}` для перевода на клиенте (ошибки ввода изображений `vision.*`, см. ниже); `message` от этого не меняется.
+
 Каждый ответ несёт `X-Request-Id`. Свой id можно передать в запросе: 1–128 символов `[A-Za-z0-9._:-]`.
 
 | `code` | HTTP | `retryable` | Когда |
@@ -81,7 +83,8 @@
 
 - **Поддерживается:** `model`, `messages` (system/developer/user/assistant, текст или текстовые parts), `stream`, `stream_options.include_usage`, `max_tokens` / `max_completion_tokens`, `user`.
 - **Tool calling (ТЗ-3 §23):** `tools` (тип `function`, до 64), `tool_choice` (`auto` | `none` | `required` | `{"type":"function","function":{"name"}}`), `parallel_tool_calls`, сообщения `assistant` с `tool_calls` и `tool` с `tool_call_id`. Нужна **закреплённая** локальная модель (llama-server или Jafari runtime); `model: auto` → `unsupported`. Инструменты рендерятся в коде под семейство модели (Hermes `<tool_call>` для ChatML/Qwen, JSON Llama 3, generic), вызовы разбираются из ответа: `message.tool_calls`, `finish_reason: "tool_calls"`, в стриме — `delta.tool_calls` (каждый вызов целиком одним чанком; разметка вызова в `delta.content` не попадает). С `tools` применяются `temperature`, `top_p`, `seed`, `stop`. `strict` при генерации не навязывается (аргументы должны быть JSON-объектом). Формат — в `nano.tool_format`. Подробно: [agents-mcp.md](../platform/agents-mcp.md).
-- **Отказ `unsupported`:** `n > 1`, устаревшие `functions`/`function_call`, `logprobs`, нетекстовый контент, `response_format` кроме `text`.
+- **Изображения (TD-053):** части `{"type":"image_url","image_url":{"url":"data:image/png;base64,..."}}` в сообщениях `user` для модели со зрением (`capabilities.vision` в `/api/v1/models`, `vision` в `nano.capabilities` у `/v1/models`). Только `data:` URL (ссылки не скачиваются), PNG/JPEG/WebP по сигнатуре, до `[vision] max_images` (4) штук по `[vision] max_image_mb` (10 МБ); сервер поворачивает по EXIF, удаляет метаданные и уменьшает до `[vision] max_side_px`. `model: auto` выбирает модель со зрением; закреплённая без зрения → `400` с `error.reason.code` `vision.*`. С `tools` изображения пока не принимаются. В ответе `nano.images` — что сделано с каждым. Лимит тела этого маршрута увеличен на размер изображений. Подробно: [vision.md](../platform/vision.md).
+- **Отказ `unsupported`:** `n > 1`, устаревшие `functions`/`function_call`, `logprobs`, нетекстовый контент кроме изображений, `response_format` кроме `text`.
 - **Принимается, но не применяется** (сэмплинг выбирает движок по маршруту): `temperature`, `top_p`, `stop`, `seed`, `*_penalty`, `logit_bias`. Список таких параметров приходит в заголовке `X-Nano-Ignored-Params` и в `nano.ignored_params`.
 - **Расширение `nano`** в запросе: `mode` (`fast` | `standard` | `deep`), `collections` (RAG по базе знаний), `session_id` (память сессии), `use_memory`, `force_route`, `allow_neural`, `max_latency_ms`.
 
@@ -131,7 +134,8 @@
 | Метод и путь | Что | Примечание |
 |---|---|---|
 | `GET /api/v1/system`, `/hardware` | статус daemon'а, профиль, лимиты; железо | |
-| `GET/POST /api/v1/models`, `GET/DELETE /api/v1/models/{id}`, `POST .../load`, `.../unload` | реестр моделей | `POST` и `load` создают задачу; `POST` и `DELETE` — admin |
+| `GET/POST /api/v1/models`, `GET/DELETE /api/v1/models/{id}`, `POST .../load`, `.../unload` | реестр моделей | `POST` и `load` создают задачу; `POST` и `DELETE` — admin; `POST` принимает `projector` (mmproj) |
+| `POST /api/v1/models/{id}/vision` | зрение GGUF-модели: `enabled`, связать `projector`, `unlink` | admin; несовпавший загруженный экземпляр выгружается |
 | `GET /api/v1/runtimes`, `/runtimes/status` | рантаймы llama.cpp, супервизор | |
 
 **Библиотека моделей (ТЗ-3)** — форматы GGUF, safetensors (каталог), `.jng`. Пути в запросах — пути **сервера** внутри `inference.models_dir`, `inference.allowed_dirs` или `downloads.dir`; иначе `403`.
