@@ -34,6 +34,53 @@ pub struct NanoConfig {
     pub hub: HubConfig,
     /// Download Manager (ТЗ-3 §6).
     pub downloads: DownloadsConfig,
+    /// Image input for vision models (`mmproj`). Absent in old files.
+    pub vision: VisionConfig,
+}
+
+/// Image input (docs/platform/vision.md). Images arrive as `data:` URLs in chat requests,
+/// are checked by signature, decoded within limits, turned upright (EXIF), stripped of
+/// metadata, downscaled to `max_side_px` and re-encoded before a model sees them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct VisionConfig {
+    /// Load linked projectors (`mmproj`) with their models. `None` = automatic: on when the
+    /// engine's RAM budget is at least [`VisionConfig::AUTO_MIN_BUDGET_MB`] (off on hardware
+    /// profiles A1/A, 2 GB, where a projector does not fit next to a model). `false` saves
+    /// the projector's RAM everywhere; `true` forces it on (doctor warns on small budgets).
+    pub enabled: Option<bool>,
+    /// Largest accepted image file (decoded `data:` URL payload), MiB.
+    pub max_image_mb: u64,
+    /// Images per request, at most.
+    pub max_images: u32,
+    /// Longest side after downscaling, pixels (image tokens grow with its square).
+    pub max_side_px: u32,
+    /// Largest accepted image before downscaling, megapixels (decompression bombs).
+    pub max_megapixels: u32,
+}
+
+impl Default for VisionConfig {
+    fn default() -> Self {
+        VisionConfig { enabled: None, max_image_mb: 10, max_images: 4, max_side_px: 768, max_megapixels: 40 }
+    }
+}
+
+impl VisionConfig {
+    /// Smallest engine RAM budget (MiB) at which `enabled = None` turns vision on. Profiles
+    /// A1/A have 1400; B has 3000 (2100 with the low-resource policy).
+    pub const AUTO_MIN_BUDGET_MB: u64 = 2048;
+
+    /// Whether projectors are loaded under an engine RAM budget of `ram_budget_mb`.
+    pub fn enabled_for_budget(&self, ram_budget_mb: u64) -> bool {
+        self.enabled.unwrap_or(ram_budget_mb >= Self::AUTO_MIN_BUDGET_MB)
+    }
+
+    /// Bytes of a chat request body that may carry `max_images` images as base64 `data:`
+    /// URLs (4/3 of the files) next to `base_limit` bytes of text.
+    pub fn request_body_limit(&self, base_limit: usize) -> usize {
+        let images = (self.max_image_mb as usize).saturating_mul(1024 * 1024).saturating_mul(self.max_images as usize);
+        base_limit.saturating_add(images.saturating_mul(4) / 3).saturating_add(64 * 1024)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -706,6 +753,22 @@ impl NanoConfig {
             }
         }
 
+        let v = &self.vision;
+        positive("vision.max_image_mb", v.max_image_mb)?;
+        if v.max_image_mb > 64 {
+            return Err(NanoError::config("vision.max_image_mb", "must be <= 64"));
+        }
+        positive("vision.max_images", v.max_images as u64)?;
+        if v.max_images > 16 {
+            return Err(NanoError::config("vision.max_images", "must be <= 16"));
+        }
+        if !(64..=4096).contains(&v.max_side_px) {
+            return Err(NanoError::config("vision.max_side_px", "must be in 64..=4096"));
+        }
+        if !(1..=200).contains(&v.max_megapixels) {
+            return Err(NanoError::config("vision.max_megapixels", "must be in 1..=200"));
+        }
+
         let r = &self.router;
         unit("router.algorithmic_min_confidence", r.algorithmic_min_confidence)?;
         unit("router.min_confidence", r.min_confidence)?;
@@ -1074,6 +1137,23 @@ mod tests {
     fn custom_profile_requires_limits() {
         let e = NanoConfig::from_toml_str("[engine]\nresource_profile = \"custom\"\n").unwrap_err();
         assert!(e.to_string().contains("resources.custom"));
+    }
+
+    #[test]
+    fn vision_defaults_follow_the_ram_budget() {
+        let v = VisionConfig::default();
+        assert!(!v.enabled_for_budget(HardwareProfile::A.limits().ram_budget_mb));
+        assert!(!v.enabled_for_budget(HardwareProfile::A1.limits().ram_budget_mb));
+        assert!(v.enabled_for_budget(HardwareProfile::B.limits().ram_budget_mb));
+        let forced = VisionConfig { enabled: Some(true), ..VisionConfig::default() };
+        assert!(forced.enabled_for_budget(1400));
+        let off = VisionConfig { enabled: Some(false), ..VisionConfig::default() };
+        assert!(!off.enabled_for_budget(12000));
+        assert!(v.request_body_limit(1 << 20) > 4 * 10 * (1 << 20));
+        let bad = NanoConfig::from_toml_str("[vision]\nmax_side_px = 10\n");
+        assert!(matches!(bad, Err(NanoError::Config { field, .. }) if field == "vision.max_side_px"));
+        let ok = NanoConfig::from_toml_str("[vision]\nenabled = false\nmax_side_px = 512\n").unwrap();
+        assert_eq!((ok.vision.enabled, ok.vision.max_side_px), (Some(false), 512));
     }
 
     #[test]

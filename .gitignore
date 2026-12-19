@@ -26,3 +26,4 @@ __pycache__/
 # Packaging: Tauri sidecar copies and staging (scripts/release/*)
 /desktop/src-tauri/binaries/
 /dist/
+/.tmp/
