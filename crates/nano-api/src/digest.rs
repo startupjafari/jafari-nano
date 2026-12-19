@@ -326,11 +326,11 @@ impl Prompts<'_> {
     fn task(&self, from: &str) -> String {
         match &self.spec.instruction {
             Some(i) => format!("Using only {from}, do the following: {}\nWrite in {}.", i.trim(), self.lang()),
+            // Plain sentences: on 0.8B a detailed format spec was echoed back as text.
             None => format!(
-                "Using only {from}, summarize the whole document. First one or two sentences on what it is. Then \
-                 the main events or points from the beginning to the end as 6 to 10 bullet points of one sentence \
-                 each, in order; the last bullet must cover the end of the document. Then one sentence on how it \
-                 ends or what it concludes. Write in {}.",
+                "Using only {from}, summarize the document itself. Begin with one or two sentences saying what it is \
+                 about. Then list its main events or points in order as bullet points, from the beginning to the \
+                 very end. Finish with one sentence on how it ends. Write in {}.",
                 self.lang()
             ),
         }
@@ -342,7 +342,7 @@ impl Prompts<'_> {
             Message {
                 role: Role::User,
                 content: format!(
-                    "Notes on the whole document \"{}\" ({total} parts), in order.\n{}\n{}",
+                    "These notes were taken while reading the document \"{}\" from beginning to end ({total} parts).\n{}\n{}",
                     self.source(),
                     self.notes_block(notes),
                     self.task("these notes")
