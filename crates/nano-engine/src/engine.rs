@@ -403,7 +403,8 @@ impl Engine {
 
     fn exact_key(&self, req: &NormalizedRequest, mem: Option<&MemoryContext>) -> Option<ExactKey> {
         let cache = self.p.cache.as_ref()?;
-        if !cache.exact().enabled() || req.request.force_route.is_some() {
+        // An answer about an image depends on the image, which no cache key covers.
+        if !cache.exact().enabled() || req.request.force_route.is_some() || req.request.has_images() {
             return None;
         }
         Some(ExactKey::for_request(req, &CacheScope::tenant(&req.request.tenant), &self.answer_context(req, mem)))
@@ -444,7 +445,7 @@ impl Engine {
         replans: &mut u32,
     ) -> NanoResult<Response> {
         let req = normalize(request, &self.p.limits);
-        if req.text.trim().is_empty() {
+        if req.text.trim().is_empty() && !req.request.has_images() {
             return Err(NanoError::InvalidInput("the request has no user message text".into()));
         }
         let deadline = t0 + Duration::from_millis(req.budget.max_latency_ms);
@@ -469,6 +470,7 @@ impl Engine {
         if let (Some(cache), Some(emb)) = (&self.p.cache, &self.p.embedder)
             && cache.semantic().enabled()
             && req.request.force_route.is_none()
+            && !req.request.has_images()
         {
             let scope = CacheScope::tenant(&req.request.tenant);
             let q = SemanticQuery { request: &req, class: decision.class, scope: &scope, context: &ctx_hash };
@@ -622,6 +624,7 @@ impl Engine {
         if let (Some(cache), Some(emb)) = (&self.p.cache, &self.p.embedder)
             && cache.semantic().enabled()
             && req.request.force_route.is_none()
+            && !req.request.has_images()
         {
             let scope = CacheScope::tenant(&req.request.tenant);
             let q = SemanticQuery { request: &req, class: decision_now.class, scope: &scope, context: &ctx_hash };

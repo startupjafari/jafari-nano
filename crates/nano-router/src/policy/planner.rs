@@ -639,11 +639,17 @@ impl Planner for AdaptivePlanner {
         let budget = &req.budget;
         let mut reasons = vec![format!("{CLASS_MARK}{class}"), format!("mode: {}", budget.mode.as_str())];
         let avail = &self.settings.availability;
-        let direct_only = d.decided_by.starts_with(REPLAN_PREFIX);
+        let replanned = d.decided_by.starts_with(REPLAN_PREFIX);
+        // Images: the model answers directly from the conversation it was sent. A
+        // program-aided or RAG plan rewrites the prompt as text and would drop the picture.
+        let direct_only = replanned || req.request.has_images();
         let no_table = table_does_not_apply(d, req);
         let no_table = no_table.as_deref();
-        if direct_only {
+        if replanned {
             reasons.push(format!("re-planned after NotApplicable ({})", &d.decided_by[REPLAN_PREFIX.len()..]));
+        }
+        if req.request.has_images() {
+            reasons.push("images: direct answer by a vision model (no program-aided or RAG rewrite)".into());
         }
         match d.route {
             RouteKind::Cache => Err(NanoError::InvalidInput("CACHE is not a plannable route".into())),
