@@ -6,7 +6,7 @@
 //! - OpenAI-compatible: `GET /v1/models`, `POST /v1/embeddings`, and — with an engine —
 //!   `POST /v1/chat/completions`, `POST /v1/completions` (SSE streaming);
 //! - native `/api/v1/*`: system, hardware, models, runtimes, router stats, benchmark,
-//!   knowledge, cache, memory, jobs, request cancellation.
+//!   knowledge, chat attachments, cache, memory, jobs, request cancellation.
 //!
 //! Security defaults: loopback bind (a non-loopback bind is refused unless explicitly
 //! allowed *and* authenticated), hashed API keys ([`auth`]), per-client token buckets
@@ -17,6 +17,7 @@
 
 pub mod admin;
 pub mod agents;
+pub mod attachments;
 pub mod auth;
 pub mod b64;
 pub mod engine;

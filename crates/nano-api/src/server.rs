@@ -2,7 +2,8 @@
 
 use crate::middleware;
 use crate::routes::{
-    RouteTable, admin, agents, chat, genome, health, hub, jobs, knowledge, library, memory, models, openai, system, web,
+    RouteTable, admin, agents, chat, chat_attachments, genome, health, hub, jobs, knowledge, library, memory, models,
+    openai, system, web,
 };
 use crate::services::Services;
 use crate::state::{AppState, ServerOptions};
@@ -22,6 +23,7 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 fn base_routes(upload_body_limit: usize) -> RouteTable {
     let uploads = RouteTable::default()
         .add("POST", "/api/v1/knowledge/documents", post(knowledge::add_documents))
+        .add("POST", "/api/v1/chat/attachments", post(chat_attachments::upload))
         .map(|r| r.layer(DefaultBodyLimit::max(upload_body_limit)));
     RouteTable::default()
         .add("GET", "/health", get(health::health))
@@ -78,6 +80,7 @@ fn base_routes(upload_body_limit: usize) -> RouteTable {
         .add("DELETE", "/api/v1/knowledge/documents/{id}", delete(knowledge::delete_document))
         .add("GET", "/api/v1/knowledge/collections", get(knowledge::collections))
         .add("DELETE", "/api/v1/knowledge/collections/{name}", delete(knowledge::delete_collection))
+        .add("DELETE", "/api/v1/chat/attachments/{id}", delete(chat_attachments::delete))
         .add("GET", "/api/v1/cache/stats", get(system::cache_stats))
         .add("GET", "/api/v1/memory/stats", get(system::memory_stats))
         .add("GET", "/api/v1/memory/sessions", get(memory::sessions))
@@ -264,6 +267,7 @@ impl ApiServer {
         let state = self.state.clone();
         let token = state.shutdown.clone();
         let reaper = state.services.models.spawn_idle_reaper();
+        let attachment_cleanup = crate::attachments::spawn_cleanup(state.services.clone(), token.clone());
         // Interrupted downloads continue (restart recovery) without waiting for a client.
         state.services.platform.start_downloads().await;
         tokio::spawn({
@@ -311,6 +315,7 @@ impl ApiServer {
         if let Some(r) = reaper {
             r.abort();
         }
+        attachment_cleanup.abort();
         let t1 = Instant::now();
         state.services.shutdown().await;
         let unload_ms = t1.elapsed().as_millis() as u64;

@@ -45,5 +45,26 @@ crate::messages! {
     }
     HISTORY_CLEARED { en: "(history cleared)", ru: "(история очищена)", kk: "(тарих тазаланды)" }
     CANCELLED { en: "(cancelled)", ru: "(отменено)", kk: "(болдырылмады)" }
+    ATTACHED {
+        en: "attached {name}: {tokens} tokens, {kind}",
+        ru: "прикреплён {name}: {tokens} токенов, {kind}",
+        kk: "тіркелді {name}: {tokens} токен, {kind}",
+    }
+    KIND_INLINE { en: "goes to the model whole", ru: "уйдёт в модель целиком", kk: "модельге толық жіберіледі" }
+    KIND_INDEXED {
+        en: "too long for the prompt: the fragments relevant to each question go to the model",
+        ru: "не помещается в промпт: в модель уйдут фрагменты, подходящие к каждому вопросу",
+        kk: "промптқа сыймайды: модельге әр сұраққа сай фрагменттер жіберіледі",
+    }
+    ATTACH_TOO_LARGE {
+        en: "`{path}` is {size} bytes; knowledge.max_file_mb allows {limit}",
+        ru: "`{path}` — {size} байт; knowledge.max_file_mb разрешает {limit}",
+        kk: "`{path}` — {size} байт; knowledge.max_file_mb {limit} рұқсат етеді",
+    }
+    ATTACH_NOT_FILE {
+        en: "`{path}` is not a readable file",
+        ru: "`{path}` — не файл или не читается",
+        kk: "`{path}` — файл емес немесе оқылмайды",
+    }
     NO_FINAL_CHUNK { en: "stream ended without a final chunk", ru: "поток завершился без финального фрагмента", kk: "ағын соңғы фрагментсіз аяқталды" }
 }

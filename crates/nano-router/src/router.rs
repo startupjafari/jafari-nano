@@ -26,6 +26,9 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Instant;
 
+/// `decided_by` of a request with attached files (they decide the route, see
+/// [`detect::attachments`]).
+pub const ATTACHMENTS: &str = "detector:attachments";
 /// `decided_by` of a decision taken while the classifier is unsure (`p < min_confidence`).
 pub const FALLBACK: &str = "fallback";
 /// `decided_by` of a follow-up turn classified together with the previous user message.
@@ -165,17 +168,23 @@ impl NanoRouter {
         let mut reasons = Vec::new();
 
         // Stage 1.
-        let stage1: Option<(TaskClass, String, String)> =
-            if let Some(d) = detect::algorithmic(req, self.clock.as_deref()) {
-                Some((d.class, format!("detector:{}", d.handler), d.reason))
-            } else if let Some((class, why)) = detect::retrieval(req) {
-                Some((class, "detector:retrieval".into(), why))
-            } else {
-                detect::code_fence(&req.text)
-                    .map(|lang| (TaskClass::Code, "detector:code_fence".into(), format!("fenced `{lang}` code block")))
-            };
+        let stage1: Option<(TaskClass, String, String)> = if let Some((class, why)) = detect::attachments(req) {
+            Some((class, ATTACHMENTS.into(), why))
+        } else if let Some(d) = detect::algorithmic(req, self.clock.as_deref()) {
+            Some((d.class, format!("detector:{}", d.handler), d.reason))
+        } else if let Some((class, why)) = detect::retrieval(req) {
+            Some((class, "detector:retrieval".into(), why))
+        } else {
+            detect::code_fence(&req.text)
+                .map(|lang| (TaskClass::Code, "detector:code_fence".into(), format!("fenced `{lang}` code block")))
+        };
 
         let (class, confidence, mut route, decided_by) = match stage1 {
+            Some((class, by, why)) if by == ATTACHMENTS => {
+                // The API already put the attached content in the request: no retrieval step.
+                reasons.push(why);
+                (class, 1.0, RouteKind::Neural, by)
+            }
             Some((class, by, why)) => {
                 reasons.push(why);
                 let (route, note) = class_route(class, &self.avail);

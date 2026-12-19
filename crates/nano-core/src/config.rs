@@ -229,6 +229,9 @@ pub struct KnowledgeConfig {
     pub dense_floor: f32,
     /// Weight of the BM25 list in RRF fusion (1.0 = plain RRF).
     pub bm25_weight: f32,
+    /// Lifetime of a chat attachment (service collection `_chat`) after its last upload or
+    /// use; expired attachments are deleted by the daemon's periodic cleanup.
+    pub chat_attachment_ttl_secs: u64,
 }
 
 impl Default for KnowledgeConfig {
@@ -247,6 +250,7 @@ impl Default for KnowledgeConfig {
             max_chunks: None,
             dense_floor: 0.30,
             bm25_weight: 1.0,
+            chat_attachment_ttl_secs: 24 * 3600,
         }
     }
 }
@@ -712,6 +716,7 @@ impl NanoConfig {
 
         let k = &self.knowledge;
         positive("knowledge.max_file_mb", k.max_file_mb)?;
+        positive("knowledge.chat_attachment_ttl_secs", k.chat_attachment_ttl_secs)?;
         positive("knowledge.chunk_tokens", k.chunk_tokens as u64)?;
         positive("knowledge.pdf_timeout_secs", k.pdf_timeout_secs)?;
         if k.pdf_max_memory_mb < 64 {

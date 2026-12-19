@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 import type { Mode, NanoExtension, Usage } from '../../api/types';
 import { readJson, writeJson } from '../../lib/storage';
+import type { MessageAttachment } from './attachments';
 
 /**
  * Playground sessions: the user's own conversations, kept on this device (localStorage)
@@ -29,7 +30,21 @@ export interface PlayMessage {
   status: 'done' | 'streaming' | 'error' | 'cancelled';
   error?: { code: string; message: string };
   meta?: PlayMeta;
+  /** Files and images attached to a user message (names, sizes, server ids; no image data). */
+  attachments?: MessageAttachment[];
+  /** An assistant message that is a «read the whole file» job (`…/digest`). */
+  digest?: PlayDigest;
   createdAt: number;
+}
+
+/** Progress of a «read the whole file» job shown as an assistant message. */
+export interface PlayDigest {
+  jobId: string;
+  documentId: string;
+  name: string;
+  /** 0..1, `null` = unknown. */
+  progress: number | null;
+  note: string | null;
 }
 
 export interface PlaySession {

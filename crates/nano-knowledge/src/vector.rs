@@ -115,13 +115,18 @@ impl VectorSet {
     }
 
     /// The `pool` chunk ids whose sketches score best against `query`, restricted to
-    /// `collections` (empty = all), best first. Ties keep row order.
+    /// `collections` (empty = all but the service collections), best first. Ties keep row order.
     pub fn preselect(&self, query: &QVec, pool: usize, collections: &[String]) -> Vec<i64> {
         if pool == 0 || self.is_empty() || query.data.len() != self.dim || query.scale == 0.0 {
             return Vec::new();
         }
+        // Empty = every collection except the service ones (`_chat`, ...), which are only
+        // searched when named (crate::store::is_service_collection).
         let allowed: Option<Vec<bool>> = if collections.is_empty() {
-            None
+            self.collections
+                .iter()
+                .any(|c| crate::store::is_service_collection(c))
+                .then(|| self.collections.iter().map(|c| !crate::store::is_service_collection(c)).collect())
         } else {
             Some(self.collections.iter().map(|c| collections.contains(c)).collect())
         };

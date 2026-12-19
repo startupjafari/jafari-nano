@@ -111,8 +111,14 @@ impl Engine for PinnedModelEngine {
         let t0 = Instant::now();
         let lease = self.models.acquire(&id, &cancel).await?;
         let backend = lease.handle().backend.clone();
+        // Attached files go into the prompt as a delimited data block, as the engine does.
+        let messages = if req.attachments.is_empty() {
+            req.messages.clone()
+        } else {
+            nano_engine::prompt::attachment_prompt(&req)
+        };
         let gen_req = GenRequest {
-            messages: req.messages.clone(),
+            messages,
             prompt: None,
             params: GenParams {
                 max_tokens: req.overrides.max_output_tokens.unwrap_or(self.default_max_tokens),
@@ -127,11 +133,12 @@ impl Engine for PinnedModelEngine {
             return Err(NanoError::Cancelled);
         }
         let s = out.stats;
+        let citations = nano_engine::prompt::attachment_citations(&req);
         Ok(Response {
             id: req.id,
             output: Output::Text(out.text),
             finish_reason: Some(out.finish_reason),
-            citations: Vec::new(),
+            citations,
             provenance: Provenance {
                 route: RouteKind::Neural,
                 executor: backend,

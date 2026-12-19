@@ -7,10 +7,12 @@ use nano_algo::common::Module;
 use nano_core::config::RouterConfig;
 use nano_core::normalize::normalize;
 use nano_core::{
-    HardwareProfile, Message, NormalizedRequest, Request, ResourceSnapshot, RouteKind, Router, TaskClass, TenantId,
+    Attachment, Citation, HardwareProfile, Message, NormalizedRequest, Request, ResourceSnapshot, RouteKind, Router,
+    TaskClass, TenantId,
 };
 use nano_router::{
-    Availability, CONTEXT, FALLBACK, NanoRouter, UNSURE_REASON, algorithmic_handler, class_route, is_algorithmic,
+    ATTACHMENTS, Availability, CONTEXT, FALLBACK, NanoRouter, UNSURE_REASON, algorithmic_handler, class_route,
+    is_algorithmic,
 };
 use std::collections::BTreeSet;
 
@@ -37,6 +39,47 @@ fn detector_decisions_are_certain_and_explained() {
     assert_eq!(algorithmic_handler(&d), "arith");
     assert!(d.reasons.iter().any(|x| x.starts_with("complexity")), "{:?}", d.reasons);
     assert!(!d.alternatives.is_empty(), "Stage 2 alternatives are reported even when a detector decides");
+}
+
+fn with_attachment(text: &str, whole: bool) -> NormalizedRequest {
+    let mut r = Request::prompt(text);
+    r.attachments.push(Attachment {
+        document_id: "doc_1".into(),
+        name: "notes.txt".into(),
+        whole,
+        excerpts: vec![Citation {
+            document_id: "doc_1".into(),
+            source: "notes.txt".into(),
+            chunk_id: "doc_1#0".into(),
+            text: "Выручка за май: 120 000.".into(),
+            start: 0,
+            end: 10,
+            score: 1.0,
+        }],
+    });
+    normalize(r, &HardwareProfile::B.limits())
+}
+
+#[test]
+fn attached_files_go_to_a_model_whatever_the_question() {
+    let r = router(avail());
+    // Arithmetic, a plain question and a knowledge-base cue: with an attachment, all are
+    // answered by a model from the file (no Algorithmic Engine, no knowledge-base search).
+    for (text, whole) in [
+        ("Сколько будет 19 * 13? Ответь только числом.", true),
+        ("О чём этот файл?", false),
+        ("Что сказано в документах про выручку?", false),
+        ("summarize", true),
+    ] {
+        let d = r.decide(&with_attachment(text, whole));
+        assert_eq!(d.route, RouteKind::Neural, "{text}");
+        assert_eq!(d.class, TaskClass::DocQa, "{text}");
+        assert_eq!(d.decided_by, ATTACHMENTS, "{text}");
+        assert_eq!(d.confidence, 1.0);
+        assert!(d.reasons[0].contains("1 attached file(s)"), "{:?}", d.reasons);
+    }
+    // Without attachments the same arithmetic stays algorithmic.
+    assert_eq!(r.decide(&req("Сколько будет 19 * 13? Ответь только числом.")).route, RouteKind::Algorithmic);
 }
 
 #[test]

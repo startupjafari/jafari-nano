@@ -16,7 +16,7 @@ use crate::extract::pdf::PdfExtractor;
 use crate::extract::{DocType, ExtractLimits, ExtractedDoc, Heading, detect, extract_non_pdf};
 use crate::paths::{PathPolicy, read_limited, resolve, walk};
 use crate::search::{Reranker, SearchHit, SearchMode, SearchOptions, SearchResults, rrf_weighted};
-use crate::vector::{QVec, VectorSet, from_blob, quantize, rank_exact, to_blob};
+use crate::vector::{QVec, VectorSet, dot_i8, from_blob, quantize, rank_exact, to_blob};
 use nano_core::config::KnowledgeConfig;
 use nano_core::{EmbedKind, Embedder, NanoError, NanoResult, TenantId};
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
@@ -30,6 +30,14 @@ use std::time::Instant;
 
 const SCHEMA_VERSION: &str = "1";
 pub const DEFAULT_COLLECTION: &str = "default";
+/// Service collection of chat attachments (TTL, hidden from knowledge-base lists).
+pub const CHAT_COLLECTION: &str = "_chat";
+
+/// Service collections start with `_` (e.g. [`CHAT_COLLECTION`]). A search without named
+/// collections skips them, so a chat attachment never answers a knowledge-base question.
+pub fn is_service_collection(name: &str) -> bool {
+    name.starts_with('_')
+}
 
 /// BM25 candidates are first ranked inside FTS5 with this many times `limit` rows,
 /// then filtered by tenant/collection (exact fallback when that is not enough).
@@ -820,16 +828,32 @@ impl KnowledgeStore {
             m => m,
         };
 
+        // Restricted to documents: their internal ids (none of the tenant's → no hits).
+        let docs = if opts.documents.is_empty() { None } else { Some(self.document_rows(tenant, &opts.documents)?) };
+        if docs.as_ref().is_some_and(Vec::is_empty) {
+            return Ok(SearchResults {
+                hits: Vec::new(),
+                mode,
+                reranked: false,
+                bm25_ms: 0.0,
+                dense_ms: 0.0,
+                total_ms: ms(t0),
+            });
+        }
+
         let tb = Instant::now();
-        let bm25: Vec<(i64, f32)> = if mode != SearchMode::Dense {
-            self.bm25_candidates(tenant, query, &opts.collections, candidates)?
-        } else {
-            Vec::new()
+        let bm25: Vec<(i64, f32)> = match (&docs, mode) {
+            (_, SearchMode::Dense) => Vec::new(),
+            (Some(d), _) => self.bm25_in_documents(query, d, candidates)?,
+            (None, _) => self.bm25_candidates(tenant, query, &opts.collections, candidates)?,
         };
         let bm25_ms = ms(tb);
         let td = Instant::now();
         let dense: Vec<(i64, f32)> = if mode != SearchMode::Bm25 {
-            let mut d = self.dense_candidates(tenant, query, &opts.collections, candidates)?;
+            let mut d = match &docs {
+                Some(d) => self.dense_in_documents(query, d, candidates)?,
+                None => self.dense_candidates(tenant, query, &opts.collections, candidates)?,
+            };
             d.retain(|&(_, s)| s > opts.min_dense_score);
             d
         } else {
@@ -920,7 +944,7 @@ impl KnowledgeStore {
                     owner.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(db)?;
                 if let Some((t, c)) = row
                     && t == tenant.as_str()
-                    && (collections.is_empty() || collections.contains(&c))
+                    && (if collections.is_empty() { !is_service_collection(&c) } else { collections.contains(&c) })
                 {
                     out.push((id, s as f32));
                     if out.len() == limit {
@@ -1060,6 +1084,140 @@ impl KnowledgeStore {
         self.vectors.lock().unwrap_or_else(|e| e.into_inner()).values().map(|v| v.bytes()).sum()
     }
 
+    /// Internal ids of the tenant's documents among `uids` (unknown ids are skipped).
+    fn document_rows(&self, tenant: &TenantId, uids: &[String]) -> NanoResult<Vec<i64>> {
+        let conn = self.conn();
+        let mut st = conn.prepare_cached("SELECT id FROM kn_documents WHERE tenant = ?1 AND uid = ?2").map_err(db)?;
+        let mut out = Vec::with_capacity(uids.len());
+        for u in uids {
+            if let Some(id) =
+                st.query_row(params![tenant.as_str(), u], |r| r.get::<_, i64>(0)).optional().map_err(db)?
+                && !out.contains(&id)
+            {
+                out.push(id);
+            }
+        }
+        Ok(out)
+    }
+
+    /// BM25 inside the given documents (exact: one joined query).
+    fn bm25_in_documents(&self, query: &str, docs: &[i64], limit: usize) -> NanoResult<Vec<(i64, f32)>> {
+        let conn = self.conn();
+        let terms = self.prune_common_terms(&conn, query_terms(query, 32))?;
+        let Some(q) = fts_query(&terms) else { return Ok(Vec::new()) };
+        let ph = (0..docs.len()).map(|i| format!("?{}", i + 2)).collect::<Vec<_>>().join(",");
+        let sql = format!(
+            "SELECT c.id, bm25(kn_fts) AS s FROM kn_fts JOIN kn_chunks c ON c.id = kn_fts.rowid
+             WHERE kn_fts MATCH ?1 AND c.doc_id IN ({ph}) ORDER BY s LIMIT {limit}"
+        );
+        let mut st = conn.prepare(&sql).map_err(db)?;
+        let mut args: Vec<rusqlite::types::Value> = vec![q.into()];
+        args.extend(docs.iter().map(|&d| rusqlite::types::Value::from(d)));
+        st.query_map(params_from_iter(args), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32)))
+            .map_err(db)?
+            .collect::<Result<_, _>>()
+            .map_err(db)
+    }
+
+    /// Exact dense scores over every chunk of the given documents (no sketch pre-selection:
+    /// a document has at most tens of thousands of chunks, scored row by row).
+    fn dense_in_documents(&self, query: &str, docs: &[i64], limit: usize) -> NanoResult<Vec<(i64, f32)>> {
+        let Some(emb) = &self.embedder else { return Ok(Vec::new()) };
+        let qv = emb.embed(&[query], EmbedKind::Query)?;
+        let Some(qv) = qv.into_iter().next() else { return Ok(Vec::new()) };
+        let q = quantize(&qv);
+        let conn = self.conn();
+        let mut st = conn
+            .prepare_cached("SELECT id, vec, vec_scale FROM kn_chunks WHERE doc_id = ?1 AND vec IS NOT NULL")
+            .map_err(db)?;
+        let mut scored: Vec<(i64, f32)> = Vec::new();
+        for &d in docs {
+            let mut rows = st.query([d]).map_err(db)?;
+            while let Some(r) = rows.next().map_err(db)? {
+                let id: i64 = r.get(0).map_err(db)?;
+                let blob = r.get_ref(1).map_err(db)?.as_blob().map_err(|e| db(e.into()))?;
+                if blob.len() != q.data.len() {
+                    continue;
+                }
+                let scale = r.get::<_, f64>(2).map_err(db)? as f32;
+                let v: Vec<i8> = blob.iter().map(|&x| x as i8).collect();
+                scored.push((id, dot_i8(&q.data, &v) as f32 * q.scale * scale));
+            }
+        }
+        scored.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        scored.truncate(limit);
+        Ok(scored)
+    }
+
+    /// The first `per_doc` chunks (document order) of each of the given documents: what a
+    /// question about a whole file ("what is this about?") falls back to when the search
+    /// finds nothing specific.
+    pub fn leading_hits(&self, tenant: &TenantId, uids: &[String], per_doc: usize) -> NanoResult<Vec<SearchHit>> {
+        let docs = self.document_rows(tenant, uids)?;
+        let ids: Vec<i64> = {
+            let conn = self.conn();
+            let mut st =
+                conn.prepare_cached("SELECT id FROM kn_chunks WHERE doc_id = ?1 ORDER BY ord LIMIT ?2").map_err(db)?;
+            let mut ids = Vec::new();
+            for d in docs {
+                let rows: Vec<i64> = st
+                    .query_map(params![d, per_doc as i64], |r| r.get(0))
+                    .map_err(db)?
+                    .collect::<Result<_, _>>()
+                    .map_err(db)?;
+                ids.extend(rows);
+            }
+            ids
+        };
+        let mut rows = self.fetch_hits(tenant, &ids)?;
+        Ok(ids.iter().filter_map(|id| rows.remove(id)).collect())
+    }
+
+    /// Mark a document as used now (`updated_at`): a re-attached duplicate keeps its TTL
+    /// counted from the latest upload. Returns the new timestamp.
+    pub fn touch(&self, tenant: &TenantId, id: &str) -> NanoResult<i64> {
+        let now = now_secs();
+        let n = self
+            .conn()
+            .execute(
+                "UPDATE kn_documents SET updated_at = ?3 WHERE tenant = ?1 AND uid = ?2",
+                params![tenant.as_str(), id, now],
+            )
+            .map_err(db)?;
+        if n == 0 {
+            return Err(NanoError::NotFound { kind: "document", id: id.to_string() });
+        }
+        Ok(now)
+    }
+
+    /// Delete every document of `collection` (all tenants) last updated before `before`
+    /// (unix seconds): TTL cleanup of service collections. Returns the number removed.
+    pub fn purge_older_than(&self, collection: &str, before: i64) -> NanoResult<u64> {
+        let mut conn = self.conn();
+        let tx = conn.transaction().map_err(db)?;
+        let rows: Vec<(i64, String)> = {
+            let mut st = tx
+                .prepare("SELECT id, tenant FROM kn_documents WHERE collection = ?1 AND updated_at < ?2")
+                .map_err(db)?;
+            st.query_map(params![collection, before], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(db)?
+                .collect::<Result<_, _>>()
+                .map_err(db)?
+        };
+        for (id, _) in &rows {
+            delete_doc_rows(&tx, *id)?;
+        }
+        tx.commit().map_err(db)?;
+        drop(conn);
+        let mut tenants: Vec<&str> = rows.iter().map(|(_, t)| t.as_str()).collect();
+        tenants.sort_unstable();
+        tenants.dedup();
+        for t in tenants {
+            self.invalidate_vectors(t);
+        }
+        Ok(rows.len() as u64)
+    }
+
     fn fetch_hits(&self, tenant: &TenantId, ids: &[i64]) -> NanoResult<HashMap<i64, SearchHit>> {
         if ids.is_empty() {
             return Ok(HashMap::new());
@@ -1181,10 +1339,11 @@ fn insert_chunks(
     Ok(())
 }
 
-/// `AND c.collection IN (?n, ...)` with values; empty = no filter.
+/// `AND c.collection IN (?n, ...)` with values; empty = every non-service collection.
 fn collection_filter(collections: &[String], first: usize) -> (String, Vec<String>) {
     if collections.is_empty() {
-        return (String::new(), Vec::new());
+        // Service collections (`_chat`, ...) are searched only when named.
+        return ("AND substr(c.collection, 1, 1) <> '_'".to_string(), Vec::new());
     }
     let ph = (0..collections.len()).map(|i| format!("?{}", first + i)).collect::<Vec<_>>().join(",");
     (format!("AND c.collection IN ({ph})"), collections.to_vec())

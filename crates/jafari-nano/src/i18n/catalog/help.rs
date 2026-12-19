@@ -798,6 +798,11 @@ help! {
         ru: "Коллекции знаний для ответа (маршруты поиска)",
         kk: "Жауап беруге арналған білім жинақтары (іздеу маршруттары)",
     }
+    "chat::attach" {
+        en: "Attach a file (txt, md, html, docx, pdf) to every message; repeatable",
+        ru: "Прикрепить файл (txt, md, html, docx, pdf) к каждому сообщению; можно повторять",
+        kk: "Әр хабарламаға файл (txt, md, html, docx, pdf) тіркеу; қайталауға болады",
+    }
     "chat::local" {
         en: "Never use the daemon; run in this process",
         ru: "Не использовать демон; выполнять в этом процессе",
@@ -837,6 +842,11 @@ help! {
         en: "Knowledge collections to answer from (retrieval routes)",
         ru: "Коллекции знаний для ответа (маршруты поиска)",
         kk: "Жауап беруге арналған білім жинақтары (іздеу маршруттары)",
+    }
+    "run::attach" {
+        en: "Attach a file (txt, md, html, docx, pdf) to every message; repeatable",
+        ru: "Прикрепить файл (txt, md, html, docx, pdf) к каждому сообщению; можно повторять",
+        kk: "Әр хабарламаға файл (txt, md, html, docx, pdf) тіркеу; қайталауға болады",
     }
     "run::local" {
         en: "Never use the daemon; run in this process",

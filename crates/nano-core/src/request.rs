@@ -53,6 +53,25 @@ pub struct Request {
     pub stream: bool,
     /// Use memory for this request (false = stateless).
     pub use_memory: bool,
+    /// Files attached to the request (chat attachments), already resolved by the API.
+    /// Non-empty → the router sends the request to a model with this content in the
+    /// prompt as untrusted data, whatever the question says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<Attachment>,
+}
+
+/// A file attached to a request: the whole extracted text (fits the mode's context) or the
+/// fragments most relevant to the request (it does not).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Attachment {
+    /// Knowledge document id (`doc_...`) of the uploaded file.
+    pub document_id: String,
+    /// File name shown to the model and the user.
+    pub name: String,
+    /// `true`: `excerpts` is the whole text (one entry); `false`: selected fragments.
+    pub whole: bool,
+    /// Text of the file (untrusted data) with its position in the extracted document.
+    pub excerpts: Vec<Citation>,
 }
 
 impl Request {
@@ -70,6 +89,7 @@ impl Request {
             collections: Vec::new(),
             stream: false,
             use_memory: false,
+            attachments: Vec::new(),
         }
     }
 

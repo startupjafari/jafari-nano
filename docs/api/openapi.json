@@ -53,6 +53,9 @@
       "name": "engine"
     },
     {
+      "name": "chat"
+    },
+    {
       "name": "benchmark"
     },
     {
@@ -1229,6 +1232,148 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/chat/attachments": {
+      "post": {
+        "operationId": "uploadAttachment",
+        "summary": "Attach a file to chat messages",
+        "tags": [
+          "chat"
+        ],
+        "responses": {
+          "201": {
+            "description": "Stored and indexed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachmentInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          },
+          "501": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "The raw file is the body (txt, md, html, docx, pdf; the type is detected from the content). It is stored in the caller's hidden service collection `_chat` (not listed or searched as knowledge unless `_chat` is named) and deleted after the TTL. Images are refused (`unsupported`): they go in the message as `image_url` parts.",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "File name with its extension (path components are stripped)."
+          },
+          {
+            "name": "mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fast",
+                "standard",
+                "deep"
+              ]
+            },
+            "description": "Mode `kind` is reported for (default `engine.default_mode`)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chat/attachments/{id}": {
+      "delete": {
+        "operationId": "deleteAttachment",
+        "summary": "Delete a chat attachment",
+        "tags": [
+          "chat"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "deleted": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "deleted"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Only attachments (documents of `_chat`) of the caller's tenant.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
       }
     },
     "/api/v1/cache/stats": {
@@ -7521,10 +7666,95 @@
           },
           "max_latency_ms": {
             "type": "integer"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "description": "Chat attachment ids (`POST /api/v1/chat/attachments`). Their text goes into the prompt as untrusted data: whole when it fits the mode's budget, otherwise the fragments of these files most relevant to the question. The request is answered by a model (`doc_qa`) whatever the question says."
           }
         },
-        "description": "Jafari Nano extension: router controls.",
+        "description": "Jafari Nano extension: router controls and chat attachments.",
         "additionalProperties": false
+      },
+      "AttachmentInfo": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Document id to send in `nano.attachments`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "bytes": {
+            "type": "integer"
+          },
+          "tokens": {
+            "type": "integer",
+            "description": "Estimated tokens of the extracted text."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "inline",
+              "indexed"
+            ],
+            "description": "For `mode` without history: `inline` = the whole text goes to the model; `indexed` = only fragments relevant to each question. Each chat request decides again."
+          },
+          "expires_at": {
+            "type": "integer",
+            "description": "Unix seconds; moves forward on every use (`knowledge.chat_attachment_ttl_secs`, default 24 h)."
+          },
+          "doc_type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "markdown",
+              "html",
+              "docx",
+              "pdf"
+            ]
+          },
+          "chunks": {
+            "type": "integer"
+          },
+          "text_bytes": {
+            "type": "integer"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "fast",
+              "standard",
+              "deep"
+            ]
+          },
+          "inline_limit": {
+            "type": "integer",
+            "description": "Largest attachment (tokens) that goes inline in `mode`: context − answer − 500."
+          },
+          "duplicate": {
+            "type": "boolean",
+            "description": "The same content was already attached; the existing document is reused."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "bytes",
+          "tokens",
+          "kind",
+          "expires_at",
+          "doc_type",
+          "chunks",
+          "text_bytes",
+          "mode",
+          "inline_limit",
+          "duplicate"
+        ]
       },
       "ToolCall": {
         "type": "object",
