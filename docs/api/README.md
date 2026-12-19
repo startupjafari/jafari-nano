@@ -83,7 +83,7 @@
 - **Tool calling (ТЗ-3 §23):** `tools` (тип `function`, до 64), `tool_choice` (`auto` | `none` | `required` | `{"type":"function","function":{"name"}}`), `parallel_tool_calls`, сообщения `assistant` с `tool_calls` и `tool` с `tool_call_id`. Нужна **закреплённая** локальная модель (llama-server или Jafari runtime); `model: auto` → `unsupported`. Инструменты рендерятся в коде под семейство модели (Hermes `<tool_call>` для ChatML/Qwen, JSON Llama 3, generic), вызовы разбираются из ответа: `message.tool_calls`, `finish_reason: "tool_calls"`, в стриме — `delta.tool_calls` (каждый вызов целиком одним чанком; разметка вызова в `delta.content` не попадает). С `tools` применяются `temperature`, `top_p`, `seed`, `stop`. `strict` при генерации не навязывается (аргументы должны быть JSON-объектом). Формат — в `nano.tool_format`. Подробно: [agents-mcp.md](../platform/agents-mcp.md).
 - **Отказ `unsupported`:** `n > 1`, устаревшие `functions`/`function_call`, `logprobs`, нетекстовый контент, `response_format` кроме `text`.
 - **Принимается, но не применяется** (сэмплинг выбирает движок по маршруту): `temperature`, `top_p`, `stop`, `seed`, `*_penalty`, `logit_bias`. Список таких параметров приходит в заголовке `X-Nano-Ignored-Params` и в `nano.ignored_params`.
-- **Расширение `nano`** в запросе: `mode` (`fast` | `standard` | `deep`), `collections` (RAG по базе знаний), `session_id` (память сессии), `use_memory`, `force_route`, `allow_neural`, `max_latency_ms`.
+- **Расширение `nano`** в запросе: `mode` (`fast` | `standard` | `deep`), `collections` (RAG по базе знаний), `session_id` (память сессии), `use_memory`, `force_route`, `allow_neural`, `max_latency_ms`, `attachments` (до 8 id из `POST /api/v1/chat/attachments`: текст файла уходит в модель как недоверенные данные — целиком, если помещается в бюджет режима, иначе подходящие к вопросу фрагменты; маршрут — всегда модель, `decided_by: detector:attachments`; вместе с `tools` → `unsupported`).
 
   В ответе: `nano.provenance` (route, executor, model, decision, escalations, degraded, cache_layer), `nano.stats` (total/ttft/queue ms, токены, tok/s, cpu_ms), `nano.request_id`.
 - `/v1/embeddings` — встроенный статический эмбеддер (`model: "static"`), если он установлен. Иначе `unsupported`.
@@ -184,6 +184,8 @@
 | `GET /api/v1/knowledge`, `/knowledge/search`, `POST /knowledge/documents` | обзор, поиск; добавление (JSON или raw-файл) | добавление создаёт задачу |
 | `DELETE /api/v1/knowledge/documents/{id}` | удалить документ | |
 | `GET /api/v1/knowledge/collections`, `DELETE .../collections/{name}` | коллекции | 404, если коллекция пуста |
+| `POST /api/v1/chat/attachments?name=…&mode=…` | вложение к сообщениям чата (raw-файл: txt/md/html/docx/pdf) → `{id, name, bytes, tokens, kind: inline\|indexed, expires_at, …}`, 201 | скрытая коллекция `_chat`, TTL 24 ч от последнего использования; изображения — 501 (их шлют частями `image_url`). Id передаётся в `nano.attachments` чата. См. [chat-attachments.md](../platform/chat-attachments.md) |
+| `DELETE /api/v1/chat/attachments/{id}` | удалить вложение | только документы `_chat` своего tenant'а, иначе 404 |
 | `GET /api/v1/cache/stats`, `/memory/stats` | счётчики кэша и памяти движка | |
 | `GET /api/v1/memory/sessions`, `GET/DELETE .../sessions/{id}` | сессии памяти и их сообщения | |
 | `GET /api/v1/memory/facts`, `DELETE .../facts/{id}`, `POST /api/v1/memory/clear` | факты; очистка памяти tenant'а | |

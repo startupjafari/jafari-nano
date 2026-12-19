@@ -9,6 +9,7 @@
 //!   model (OpenAI function calling);
 //! - refused with `unsupported`: `n > 1`, legacy `functions`/`function_call`, `logprobs`,
 //!   non-text content, `response_format` other than `text`;
+//! - Nano extension `nano.attachments`: ids of chat attachments ([`crate::attachments`]);
 //! - accepted but not applied (the engine picks sampling per route): `temperature`,
 //!   `top_p`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logit_bias`.
 //!   They are listed in the `X-Nano-Ignored-Params` header and in `nano.ignored_params`.
@@ -47,6 +48,10 @@ pub struct NanoExt {
     pub force_route: Option<RouteKind>,
     pub allow_neural: Option<bool>,
     pub max_latency_ms: Option<u64>,
+    /// Chat attachments (`POST /api/v1/chat/attachments` ids): their text goes into the
+    /// prompt as untrusted data (whole, or the fragments relevant to the question).
+    #[serde(default)]
+    pub attachments: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -242,6 +247,7 @@ fn build_request(
         collections: nano.collections,
         stream,
         use_memory: nano.use_memory,
+        attachments: Vec::new(),
     })
 }
 
@@ -316,6 +322,9 @@ pub async fn chat_completions(
         ("logit_bias", req.logit_bias.is_some()),
     ]);
     if super::chat_tools::wants_tools(&req) {
+        if !req.nano.attachments.is_empty() {
+            return Err(unsupported("`nano.attachments` together with `tools`"));
+        }
         return super::chat_tools::tool_chat(s, caller_of(caller), rid.map(|r| r.0.0), permit.map(|p| p.0), req).await;
     }
     let caller = caller_of(caller);
@@ -324,8 +333,11 @@ pub async fn chat_completions(
     let messages = convert_messages(req.messages)?;
     let max_tokens = req.max_completion_tokens.or(req.max_tokens);
     let default_mode = s.services.config.engine.default_mode;
-    let request =
-        build_request(&request_id, &caller, messages, pinned.clone(), max_tokens, req.stream, req.nano, default_mode)?;
+    let mut nano = req.nano;
+    let attached = std::mem::take(&mut nano.attachments);
+    let mut request =
+        build_request(&request_id, &caller, messages, pinned.clone(), max_tokens, req.stream, nano, default_mode)?;
+    crate::attachments::resolve(&s.services, &mut request, &attached).await?;
     let include_usage = req.stream_options.is_some_and(|o| o.include_usage);
     run(s, Prepared { request, kind: ChunkKind::Chat, include_usage, ignored, pinned }, permit.map(|p| p.0)).await
 }
@@ -368,16 +380,19 @@ pub async fn completions(
     let request_id = rid.map(|r| r.0.0).unwrap_or_else(|| RequestId::random().0);
     let pinned = pinned_model(&s, req.model)?;
     let default_mode = s.services.config.engine.default_mode;
-    let request = build_request(
+    let mut nano = req.nano;
+    let attached = std::mem::take(&mut nano.attachments);
+    let mut request = build_request(
         &request_id,
         &caller,
         vec![Message::user(prompt)],
         pinned.clone(),
         req.max_tokens,
         req.stream,
-        req.nano,
+        nano,
         default_mode,
     )?;
+    crate::attachments::resolve(&s.services, &mut request, &attached).await?;
     let include_usage = req.stream_options.is_some_and(|o| o.include_usage);
     run(s, Prepared { request, kind: ChunkKind::Text, include_usage, ignored, pinned }, permit.map(|p| p.0)).await
 }

@@ -1,5 +1,8 @@
 //! Knowledge: `/api/v1/knowledge`, `/api/v1/knowledge/documents`, `/api/v1/knowledge/search`.
 //!
+//! Service collections (`_chat`: chat attachments) are left out of the lists and of searches
+//! without a named collection; naming one (`?collection=_chat`) shows it.
+//!
 //! Every operation is scoped to the caller's tenant (API key → tenant; local access →
 //! `local`). Documents are untrusted data (ARCHITECTURE §10): the store extracts them with
 //! size and decompression limits, PDFs in a child process.
@@ -14,6 +17,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use nano_core::{NanoError, TenantId};
+use nano_knowledge::store::is_service_collection;
 use nano_knowledge::{AddRequest, DocumentInfo, KnowledgeStats, PathPolicy, SearchMode, SearchOptions, SearchResults};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -48,8 +52,15 @@ pub async fn overview(
     let tenant = caller_of(caller).tenant;
     let store = s.services.knowledge().await?;
     let t = tenant.clone();
-    let (stats, mut documents) =
+    let explicit = q.collection.is_some();
+    let (mut stats, mut documents) =
         blocking(move || Ok((store.stats(Some(&t))?, store.list(&t, q.collection.as_deref())?))).await?;
+    if !explicit {
+        // Service collections (chat attachments) are listed only when asked for by name;
+        // the totals still count them (disk use is real).
+        documents.retain(|d| !is_service_collection(&d.collection));
+        stats.collections.retain(|(c, _)| !is_service_collection(c));
+    }
     let total_documents = documents.len();
     documents.truncate(q.limit.clamp(1, 10_000));
     Ok(axum::Json(KnowledgeOverview { tenant: tenant.0, stats, documents, total_documents }))
@@ -288,7 +299,12 @@ pub async fn collections(
     let store = s.services.knowledge().await?;
     let t = tenant.clone();
     let stats = blocking(move || store.stats(Some(&t))).await?;
-    let collections = stats.collections.into_iter().map(|(name, documents)| Collection { name, documents }).collect();
+    let collections = stats
+        .collections
+        .into_iter()
+        .filter(|(name, _)| !is_service_collection(name))
+        .map(|(name, documents)| Collection { name, documents })
+        .collect();
     Ok(axum::Json(Collections { tenant: tenant.0, collections }))
 }
 
