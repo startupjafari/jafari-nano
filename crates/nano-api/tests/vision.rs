@@ -132,12 +132,22 @@ async fn models_without_vision_refuse_images_with_a_reason() {
     let (s, _) = post(&h, &json!({"model": "vis", "messages": [msg]})).await;
     assert_eq!(s, 200);
 
+    // The Hardware Analyzer counts the projector while vision is on.
+    let rec: Json =
+        h.http().get(h.url("/api/v1/hardware/recommend?model=vis")).send().await.unwrap().json().await.unwrap();
+    let projector = rec["vision"]["projector_bytes"].as_u64().unwrap();
+    assert!(rec["vision"]["included_bytes"].as_u64().unwrap() > projector, "{rec}");
+    assert!(rec["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("vision projector")), "{rec}");
+
     // Loaded with vision, then switched off: the daemon unloads the instance.
     let off = c
         .set_model_vision("vis", &nano_client::VisionChange { enabled: Some(false), ..Default::default() })
         .await
         .unwrap();
     assert_eq!(off["unloaded"], true, "{off}");
+    let rec: Json =
+        h.http().get(h.url("/api/v1/hardware/recommend?model=vis")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(rec["vision"]["included_bytes"], 0, "vision off costs nothing: {rec}");
     h.shutdown().await;
 }
 
