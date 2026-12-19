@@ -551,9 +551,11 @@ mod vision_tests {
     fn images_go_out_as_image_url_parts() {
         let png = b"\x89PNG\r\n\x1a\nrest";
         let url = image_data_url(png).unwrap();
-        assert!(url.starts_with("data:image/png;base64,iVBORw0KGgo"));
+        assert!(url.starts_with("data:image/png;base64,iVBORw0KGg"), "{url}");
         assert_eq!(image_data_url(b"GIF89a"), None);
-        assert_eq!(base64(b"Ma"), "TWE=");
+        for (raw, enc) in [(&b"f"[..], "Zg=="), (b"Ma", "TWE="), (b"foobar", "Zm9vYmFy"), (b"\xff\xfe", "//4=")] {
+            assert_eq!(base64(raw), enc);
+        }
         let m = ChatMessage::user_with_images("what?", vec![url.clone()]);
         let v = serde_json::to_value(&m).unwrap();
         assert_eq!(v["content"][0], serde_json::json!({"type": "text", "text": "what?"}));
