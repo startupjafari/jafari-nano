@@ -60,6 +60,7 @@ import {
   stateDetail,
 } from './library';
 import { modelsMessages } from './messages';
+import { VisionPanel } from './Vision';
 
 type T = Translate<typeof modelsMessages.ru>;
 
@@ -139,7 +140,14 @@ export function ModelDetailDialog({
               </TabsTrigger>
             </TabsList>
             <TabsContent value="overview" className="flex flex-col gap-6">
-              <Overview d={d} onOpenLicense={() => setTab('license')} />
+              <Overview
+                d={d}
+                onOpenLicense={() => setTab('license')}
+                onChanged={() => {
+                  detail.refetch();
+                  onChanged?.();
+                }}
+              />
             </TabsContent>
             <TabsContent value="files">
               <FilesTab id={id} />
@@ -164,7 +172,15 @@ export function ModelDetailDialog({
   );
 }
 
-function Overview({ d, onOpenLicense }: { d: ModelDetail; onOpenLicense: () => void }) {
+function Overview({
+  d,
+  onOpenLicense,
+  onChanged,
+}: {
+  d: ModelDetail;
+  onOpenLicense: () => void;
+  onChanged: () => void;
+}) {
   const t = useT(modelsMessages);
   const describe = useDescribeReason();
   const sp = d.record.spec;
@@ -265,6 +281,8 @@ function Overview({ d, onOpenLicense }: { d: ModelDetail; onOpenLicense: () => v
           [t('field.lastError'), d.record.last_error ?? t('none')],
         ]}
       />
+
+      <VisionPanel m={d} onChanged={onChanged} />
 
       <section className="flex flex-col gap-3" aria-label={t('compat.aria')}>
         <div className="flex items-center gap-2">

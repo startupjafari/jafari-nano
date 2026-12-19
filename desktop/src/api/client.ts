@@ -297,6 +297,24 @@ export class NanoClient {
     );
   }
 
+  /** Switch image input, link or unlink the vision projector (admin). */
+  setModelVision(
+    id: string,
+    change: {
+      enabled?: boolean;
+      projector?: string;
+      accept_license?: boolean;
+      unlink?: boolean;
+      delete_file?: boolean;
+    },
+  ) {
+    return this.json<ModelStatus & { unloaded: boolean }>(
+      'POST',
+      `/api/v1/models/${encodeURIComponent(id)}/vision`,
+      change,
+    );
+  }
+
   // ------------------------------------------------------------ runtimes
 
   runtimes(opts?: RequestOptions) {

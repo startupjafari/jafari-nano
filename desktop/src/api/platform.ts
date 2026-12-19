@@ -778,8 +778,11 @@ export interface ModelSpecWire {
     | 'streaming'
     | 'grammar'
     | 'gpu_offload'
+    | 'vision'
   )[];
   license: CoreLicense | null;
+  /** Linked vision projector (nano-core ProjectorSpec); absent when none. */
+  projector?: import('./types').ProjectorSpec;
 }
 /** nano-infer MeasuredFootprint (nano-infer/src/footprint.rs:116) */
 export interface MeasuredFootprint {
