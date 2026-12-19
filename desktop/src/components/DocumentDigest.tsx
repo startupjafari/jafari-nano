@@ -151,9 +151,12 @@ export function DigestStatus({
             {' · '}
             {t('digest.tokens', { tokens_in: num(r.tokens_in), tokens_out: num(r.tokens_out) })}
           </p>
-          {r.truncated_calls > 0 && (
+          {r.answer_truncated && <p className="text-xs text-warning">{t('digest.answerCut')}</p>}
+          {r.truncated_calls > (r.answer_truncated ? 1 : 0) && (
             <p className="text-xs text-warning">
-              {t('digest.truncated', { count: r.truncated_calls })}
+              {t('digest.truncated', {
+                count: r.truncated_calls - (r.answer_truncated ? 1 : 0),
+              })}
             </p>
           )}
           <p className="text-xs text-muted-foreground">{t('digest.untrusted')}</p>

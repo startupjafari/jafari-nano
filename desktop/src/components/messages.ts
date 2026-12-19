@@ -95,6 +95,8 @@ export const componentMessages = defineMessages({
     'digest.tokens': 'Прочитано токенов: {tokens_in}, написано: {tokens_out}',
     'digest.truncated':
       'Ответов, упёршихся в лимит длины: {count}. Часть заметок может быть неполной.',
+    'digest.answerCut':
+      'Ответ упёрся в лимит длины и обрезан по последнему законченному предложению.',
     'digest.copy': 'Копировать',
     'digest.copied': 'Скопировано',
     'digest.cancelled': 'Чтение остановлено.',
@@ -193,6 +195,8 @@ export const componentMessages = defineMessages({
     'digest.tokens': 'Tokens read: {tokens_in}, written: {tokens_out}',
     'digest.truncated':
       'Answers that hit their length limit: {count}. Some notes may be incomplete.',
+    'digest.answerCut':
+      'The answer hit its length limit and was cut at its last complete sentence.',
     'digest.copy': 'Copy',
     'digest.copied': 'Copied',
     'digest.cancelled': 'Reading stopped.',
@@ -293,6 +297,7 @@ export const componentMessages = defineMessages({
     'digest.tokens': 'Оқылған токен: {tokens_in}, жазылғаны: {tokens_out}',
     'digest.truncated':
       'Ұзындық шегіне жеткен жауаптар: {count}. Кейбір жазбалар толық болмауы мүмкін.',
+    'digest.answerCut': 'Жауап ұзындық шегіне жетіп, соңғы аяқталған сөйлемде қысқартылды.',
     'digest.copy': 'Көшіру',
     'digest.copied': 'Көшірілді',
     'digest.cancelled': 'Оқу тоқтатылды.',

@@ -5102,6 +5102,10 @@
           "truncated_calls": {
             "type": "integer"
           },
+          "answer_truncated": {
+            "type": "boolean",
+            "description": "The answer hit its cap and was cut back to its last full sentence."
+          },
           "cut_parts": {
             "type": "integer"
           },

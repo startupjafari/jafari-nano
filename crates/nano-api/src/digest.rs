@@ -198,6 +198,8 @@ pub struct DigestResult {
     pub budgets: Budgets,
     /// Calls whose output hit its cap (notes may be incomplete).
     pub truncated_calls: usize,
+    /// The answer itself hit its cap; it is cut back to its last full sentence.
+    pub answer_truncated: bool,
     /// Parts whose text had to be cut to fit the context (a single oversized chunk).
     pub cut_parts: usize,
     pub call_stats: Vec<CallStat>,
@@ -325,9 +327,10 @@ impl Prompts<'_> {
         match &self.spec.instruction {
             Some(i) => format!("Using only {from}, do the following: {}\nWrite in {}.", i.trim(), self.lang()),
             None => format!(
-                "Using only {from}, write a coherent summary of the whole document in at most about 400 words: what \
-                 it is about, what happens or is argued from beginning to end, and how it ends or what it \
-                 concludes. Write in {}.",
+                "Using only {from}, summarize the whole document. First one or two sentences on what it is. Then \
+                 the main events or points from the beginning to the end as 6 to 10 bullet points of one sentence \
+                 each, in order; the last bullet must cover the end of the document. Then one sentence on how it \
+                 ends or what it concludes. Write in {}.",
                 self.lang()
             ),
         }
@@ -395,6 +398,30 @@ fn strip_block_tags(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// An answer cut at its token cap ends mid-sentence: drop the unfinished sentence when at
+/// least half of the text remains (otherwise keep it as is).
+fn trim_to_sentence(text: &str) -> String {
+    let t = text.trim_end();
+    let mut cut = None;
+    for (i, c) in t.char_indices() {
+        if matches!(c, '.' | '!' | '?' | '…' | '。') {
+            let after = &t[i + c.len_utf8()..];
+            if after.is_empty()
+                || after.starts_with(char::is_whitespace)
+                || after.starts_with(['"', '»', '”', ')', '*'])
+            {
+                let end = i + c.len_utf8();
+                let end = end + after.len() - after.trim_start_matches(['"', '»', '”', ')', '*']).len();
+                cut = Some(end);
+            }
+        }
+    }
+    match cut {
+        Some(end) if end * 2 >= t.len() => t[..end].to_string(),
+        _ => t.to_string(),
+    }
 }
 
 /// Cut `text` to about `keep` of `have` tokens (at a char boundary, then at the last
@@ -753,6 +780,8 @@ impl<'a> Digest<'a> {
     }
 
     fn finish(&mut self, text: String, parts: usize, levels: usize, budgets: Budgets) -> DigestResult {
+        let answer_truncated = self.stats.last().is_some_and(|s| s.truncated);
+        let text = if answer_truncated { trim_to_sentence(&text) } else { text };
         self.progress.phase = "done";
         self.progress.eta_ms = Some(0);
         self.progress.total = self.progress.done;
@@ -769,6 +798,7 @@ impl<'a> Digest<'a> {
             mode: self.spec.mode,
             budgets,
             truncated_calls: self.stats.iter().filter(|s| s.truncated).count(),
+            answer_truncated,
             cut_parts: self.cut_parts,
             call_stats: std::mem::take(&mut self.stats),
         }
@@ -1147,7 +1177,7 @@ mod tests {
         assert!(small.final_input + 300 + small.answer as usize + SAFETY_TOKENS <= 2048, "{small:?}");
         let fast = Budgets::new(Mode::Fast, 8192, 300).unwrap();
         assert_eq!((fast.window, fast.note, fast.answer), (3072, 192, 640));
-        assert_eq!((fast.merge, fast.reduce, fast.final_input), (384, 1152, 8192 - 300 - 768 - SAFETY_TOKENS));
+        assert_eq!((fast.merge, fast.reduce, fast.final_input), (384, 1152, 8192 - 300 - 640 - SAFETY_TOKENS));
         assert!(Budgets::new(Mode::Fast, 512, 300).is_err());
     }
 
@@ -1207,6 +1237,19 @@ mod tests {
         let m2 = Fake { out_tokens: 200, tick: Duration::from_micros(300), ..Fake::new(2048) };
         let (r2, _) = run(&m2, &src, &spec(Mode::Standard, Some("list the ships"))).await;
         assert_eq!(r2.unwrap().call_stats.iter().map(|c| c.phase).collect::<Vec<_>>(), phases);
+    }
+
+    #[test]
+    fn a_cut_answer_ends_at_its_last_full_sentence() {
+        assert_eq!(trim_to_sentence("One. Two «quoted»! Three is cut mid"), "One. Two «quoted»!");
+        assert_eq!(trim_to_sentence("He said \"stop.\" Then the rab"), "He said \"stop.\"");
+        assert_eq!(trim_to_sentence("Версия 1.5 вышла. И пото"), "Версия 1.5 вышла.");
+        // Too little would remain: keep the text.
+        assert_eq!(
+            trim_to_sentence("A. Then a very long unfinished sentence"),
+            "A. Then a very long unfinished sentence"
+        );
+        assert_eq!(trim_to_sentence("No sentence end"), "No sentence end");
     }
 
     #[test]

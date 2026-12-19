@@ -647,6 +647,8 @@ export interface DigestResult {
   model: string;
   mode: string;
   truncated_calls: number;
+  /** The answer hit its length cap and was cut back to its last full sentence. */
+  answer_truncated?: boolean;
   cut_parts: number;
   document?: { id: string; source: string; collection: string; chunks: number; text_bytes: number };
   instruction?: string | null;

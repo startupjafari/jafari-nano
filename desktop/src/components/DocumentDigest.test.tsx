@@ -41,7 +41,8 @@ const result: DigestResult = {
   elapsed_ms: 130_000,
   model: 'qwen3.5-0.8b',
   mode: 'fast',
-  truncated_calls: 1,
+  truncated_calls: 2,
+  answer_truncated: true,
   cut_parts: 0,
 };
 
@@ -80,6 +81,7 @@ describe('DigestStatus', () => {
     expect(container.querySelector('img')).toBeNull();
     expect(screen.getByText(/4 части · 6 вызовов модели/)).toBeInTheDocument();
     expect(screen.getByText(/лимит длины: 1/)).toBeInTheDocument();
+    expect(screen.getByText(/последнему законченному предложению/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Отменить' })).toBeNull();
   });
 
