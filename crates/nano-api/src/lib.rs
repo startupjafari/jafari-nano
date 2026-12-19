@@ -19,6 +19,7 @@ pub mod admin;
 pub mod agents;
 pub mod auth;
 pub mod b64;
+pub mod digest;
 pub mod engine;
 pub mod error;
 pub mod jobs;

@@ -523,6 +523,13 @@ impl NanoClient {
         self.json(rb).await
     }
 
+    /// Read a whole document with a local model (job `knowledge_digest`): follow it with
+    /// [`NanoClient::follow_job`]; progress is in `Job::details`, the answer in
+    /// `result.text`.
+    pub async fn digest_document(&self, id: &str, req: &DigestRequest) -> ClientResult<Job> {
+        self.post(&format!("/api/v1/knowledge/documents/{}/digest", encode_segment(id)), req).await
+    }
+
     pub async fn search(&self, query: &str, k: usize, collection: Option<&str>) -> ClientResult<serde_json::Value> {
         let mut q = vec![("q", query.to_string()), ("k", k.to_string())];
         if let Some(c) = collection {
@@ -833,11 +840,14 @@ impl NanoClient {
                 let Ok(ev) = ev else { break };
                 match ev {
                     JobEvent::Snapshot { job: Some(j), .. } | JobEvent::State { job: j } => job = j,
-                    JobEvent::Progress { state, progress, stage, message, .. } => {
+                    JobEvent::Progress { state, progress, stage, message, details, .. } => {
                         job.state = state;
                         job.progress = progress;
                         job.stage = stage;
                         job.message = message;
+                        if details.is_some() {
+                            job.details = details;
+                        }
                     }
                     JobEvent::Done { job: j } => {
                         on_update(&j);

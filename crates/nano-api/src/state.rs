@@ -163,6 +163,9 @@ pub struct StateInner {
     pub body_limit: usize,
     /// Upload limit of `POST /api/v1/knowledge/documents` (`knowledge.max_file_mb`).
     pub upload_limit: usize,
+    /// Job lane of `knowledge_digest`: one whole-document reading at a time, apart from the
+    /// shared job slots (a digest runs for minutes and must not hold up ingestion).
+    pub digest_lane: Arc<Semaphore>,
     pub process: ProcessMonitor,
     pub options: ServerOptions,
     /// Web interface build served at `/` (`api.web_ui = true` and a build was found).
@@ -206,6 +209,7 @@ impl AppState {
             request_timeout: options.request_timeout.unwrap_or(Duration::from_secs(api.request_timeout_secs)),
             body_limit: (api.max_body_kb as usize).saturating_mul(1024),
             upload_limit: (cfg.knowledge.max_file_mb as usize).saturating_mul(1024 * 1024),
+            digest_lane: Arc::new(Semaphore::new(1)),
             process: ProcessMonitor::new(),
             options,
             web_dir: if api.web_ui { crate::routes::web::web_dir(&cfg) } else { None },

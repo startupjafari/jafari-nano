@@ -61,7 +61,7 @@ schemas = {
     "request_id": nul(S)}, ["code","message","retryable","type"])}, ["error"]),
  "Health": obj({"status": {"type":"string","enum":["ok"]}, "version": S, "uptime_secs": I}, ["status","version","uptime_secs"]),
  "Ready": obj({"ready": B, "status": {"type":"string","description":"`ready`, `not_ready` or `shutting_down`."},
-    "capabilities": obj({"chat": {"type":"boolean","description":"chat/completion endpoints are mounted"}, "router": {"type":"boolean","description":"`model: auto` is served by the Nano Router; otherwise only pinned models"}, "local_inference": B, "embeddings": B, "auth_required": B}, ["chat","router","local_inference","embeddings","auth_required"]),
+    "capabilities": obj({"chat": {"type":"boolean","description":"chat/completion endpoints are mounted"}, "router": {"type":"boolean","description":"`model: auto` is served by the Nano Router; otherwise only pinned models"}, "local_inference": B, "embeddings": B, "knowledge_digest": {"type":"boolean","description":"`POST /api/v1/knowledge/documents/{id}/digest` is available (a local backend exists)"}, "auth_required": B}, ["chat","router","local_inference","embeddings","knowledge_digest","auth_required"]),
     "notes": arr(S)}, ["ready","status","capabilities","notes"]),
  "ErrorBody": obj({"code": S, "message": S, "retryable": B}, ["code","message","retryable"]),
  "ReasonParams": {"type":"object","additionalProperties": S,
@@ -74,13 +74,37 @@ schemas = {
     "properties": {"compatible": B, "blockers": arr(S), "warnings": arr(S),
         "blocker_details": arr(ref("Reason")), "warning_details": arr(ref("Reason")),
         "runtime_plan": ref("RuntimePlan")}},
- "Job": obj({"id": S, "kind": {"type":"string","description":"`benchmark_run`, `knowledge_ingest`, `model_add`, `model_load`."},
+ "Job": obj({"id": S, "kind": {"type":"string","description":"`benchmark_run`, `knowledge_ingest`, `knowledge_digest`, `model_add`, `model_load`, ..."},
     "state": {"type":"string","enum":["queued","running","succeeded","failed","cancelled"]},
     "progress": nul({"type":"number","minimum":0,"maximum":1}), "message": nul(S),
     "created_at": I, "started_at": nul(I), "finished_at": nul(I), "cancel_requested": B,
     "result": {"description":"Kind-specific result (only when succeeded)."}, "error": nul(ref("ErrorBody")),
-    "stage": ref("JobStage")},
+    "stage": ref("JobStage"),
+    "details": {"type":"object","description":"Job-specific progress, only on jobs that report it. `knowledge_digest`: `DigestProgress`."}},
     ["id","kind","state","created_at","cancel_requested"]),
+ "DigestRequest": obj({
+    "instruction": nul({"type":"string","maxLength":2000,"description":"The task for the whole document (e.g. a question); absent = a summary."}),
+    "mode": nul({"type":"string","enum":["fast","standard","deep"],"description":"Part sizes and the default model tier; default `engine.default_mode`. `deep` reads like `standard` (thinking stays off)."}),
+    "lang": nul({"type":"string","enum":["kk","ru","en"],"default":"en","description":"Language of the notes and the answer."}),
+    "model": nul({"type":"string","description":"A registered model id; default: the router's model for the mode's tier."})},
+    extra=False),
+ "DigestProgress": obj({
+    "phase": {"type":"string","enum":["loading","planning","map","reduce","final","done","cancelled"]},
+    "done": {"type":"integer","description":"Finished model calls."}, "total": {"type":"integer","description":"Expected calls (grows when a part is split)."},
+    "parts": {"type":"integer","description":"Map parts of the document."}, "level": {"type":"integer","description":"Current reduce level."},
+    "elapsed_ms": I, "eta_ms": nul({"type":"integer","description":"Estimated time left at this job's measured speed."}),
+    "tokens_in": I, "tokens_out": I, "model": S,
+    "cancel": obj({"at": {"type":"string","enum":["between_calls","decode","prefill_waited","prefill"]},
+                   "runtime_restarted": nul(B), "stop_ms": I}, ["at","stop_ms"],
+                  desc="Set when cancelled: where the cancel landed and whether the runtime was killed and restarted to stop it (R-38).")},
+    ["phase","done","total"], desc="`details` of a `knowledge_digest` job."),
+ "DigestResult": obj({"text": S, "parts": I, "calls": I, "levels": I, "tokens_in": I, "tokens_out": I, "elapsed_ms": I,
+    "model": S, "mode": S, "budgets": {"type":"object"}, "truncated_calls": I, "cut_parts": I,
+    "call_stats": arr(obj({"phase": {"type":"string","enum":["direct","map","reduce","final"]}, "prompt_tokens": I,
+                           "completion_tokens": I, "ms": I, "ttft_ms": I, "truncated": B})),
+    "document": obj({"id": S, "source": S, "collection": S, "chunks": I, "text_bytes": I}),
+    "instruction": nul(S), "lang": S},
+    ["text","parts","calls","tokens_in","tokens_out","elapsed_ms","model"], desc="`result` of a `knowledge_digest` job."),
  "JobStage": obj({"name": S, "index": I, "count": I, "fraction": {"type":"number","minimum":0,"maximum":1}}, ["name","index","count","fraction"],
     desc="Only on multi-stage jobs (`genome_optimize`): the current stage; the job's `progress` is `(index + fraction) / count`."),
  "JobList": obj({"jobs": arr(ref("Job"))}, ["jobs"]),
@@ -376,7 +400,7 @@ schemas = {
 
 ok = lambda s, d="OK": {"200": jresp(s, d)}
 JOB_EVENTS = ("Frames carry `event:` (= `type`), `id:` (daemon-wide sequence; replayed log lines have none) and `data:` JSON with `type`: "
-              "`snapshot`, `state` (`job`), `progress` (`id`, `state`, `progress`, `stage`, `message`), `log` (`id`, `seq`, `ts`, `line`), "
+              "`snapshot`, `state` (`job`), `progress` (`id`, `state`, `progress`, `stage`, `message`, `details` when the job reports them), `log` (`id`, `seq`, `ts`, `line`), "
               "`done` (`job`, final state), `lagged` (`missed`; a fresh `snapshot` follows). Keep-alive comments every 15 s.")
 STREAM_CAP = ("Event streams do not take a request slot; they are capped by `api.max_event_streams` (total) and "
               "`api.max_event_streams_per_client` (per key or IP): beyond either, `503 resource_exhausted` with `Retry-After` (fall back to polling).")
@@ -508,6 +532,10 @@ paths = {
     "delete": op("mcpDelete","End an MCP session",["agents"], R({"204": {"description": "Ended."}, "400": jresp(ref("JsonRpc"), "Missing session."),
         "404": jresp(ref("JsonRpc"), "Unknown session.")}, 401, 403),
         params=[{"name":"mcp-session-id","in":"header","required":True,"schema":S}])},
+ "/api/v1/knowledge/documents/{id}/digest": {"post": op("digestDocument","Read a whole document with a local model (job)",["knowledge"],
+        R({"202": jresp(ref("Job"), "Accepted: job `knowledge_digest`; `details` is a `DigestProgress`, `result` a `DigestResult`.")}, 400, 401, 404, 415, 429, 503),
+        "Map-reduce over the document's chunks (any collection of the caller's tenant): parts sized to the model's context → notes → ordered (hierarchical) merge → the answer, following `instruction` when given. One digest runs at a time; others stay `queued`. Documents needing more than `knowledge.digest_max_parts` parts fail with `resource_exhausted`. Cancel with `POST /api/v1/jobs/{id}/cancel` (between calls: immediate; see `details.cancel`). 503 `not_ready`: no local backend or no installed model.",
+        params=[ID], body=jbody(ref("DigestRequest")))},
  "/api/v1/knowledge/documents/{id}": {"delete": op("deleteDocument","Delete a document",["knowledge"], R(ok(ref("DocumentInfo")), 401, 404, 429, 500),
         "Removes the document with its chunks and vectors (caller's tenant). Returns what was deleted.", params=[ID])},
  "/api/v1/knowledge/collections": {"get": op("listCollections","Collections of the caller's tenant",["knowledge"], R(ok(ref("Collections")), *COMMON))},

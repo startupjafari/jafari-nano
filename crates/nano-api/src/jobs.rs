@@ -73,6 +73,10 @@ pub struct JobInfo {
     /// Multi-stage jobs (`genome_optimize`): the current stage. Absent for other jobs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stage: Option<JobStage>,
+    /// Job-specific progress details (`knowledge_digest`: parts done/total, ETA). Absent
+    /// for jobs that do not report any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
     #[serde(skip)]
     pub tenant: Option<TenantId>,
 }
@@ -118,6 +122,7 @@ pub struct JobProgress {
     pub progress: Option<f32>,
     pub stage: Option<JobStage>,
     pub message: Option<String>,
+    pub details: Option<serde_json::Value>,
 }
 
 /// What changed.
@@ -156,10 +161,16 @@ impl JobEvent {
         match &self.kind {
             JobEventKind::State(j) => serde_json::json!({ "type": "state", "job": j }),
             JobEventKind::Done(j) => serde_json::json!({ "type": "done", "job": j }),
-            JobEventKind::Progress(p) => serde_json::json!({
-                "type": "progress", "id": p.id, "state": p.state, "progress": p.progress,
-                "stage": p.stage, "message": p.message,
-            }),
+            JobEventKind::Progress(p) => {
+                let mut v = serde_json::json!({
+                    "type": "progress", "id": p.id, "state": p.state, "progress": p.progress,
+                    "stage": p.stage, "message": p.message,
+                });
+                if let Some(d) = &p.details {
+                    v["details"] = d.clone();
+                }
+                v
+            }
             JobEventKind::Log(l) => serde_json::json!({
                 "type": "log", "id": self.job, "seq": l.seq, "ts": l.ts, "line": l.line,
             }),
@@ -229,6 +240,19 @@ impl JobCtx {
         });
     }
 
+    /// Report progress with job-specific `details` (replaces the previous details).
+    pub fn progress_details(&self, fraction: Option<f32>, message: Option<String>, details: serde_json::Value) {
+        self.jobs.update(&self.id, |i| {
+            if let Some(f) = fraction {
+                i.progress = Some(f.clamp(0.0, 1.0));
+            }
+            if message.is_some() {
+                i.message = message;
+            }
+            i.details = Some(details);
+        });
+    }
+
     /// Add a status line to the job's log without changing its `message`.
     pub fn log(&self, line: impl Into<String>) {
         self.jobs.log(&self.id, line.into());
@@ -281,7 +305,8 @@ impl JobsShared {
     fn update(&self, id: &JobId, f: impl FnOnce(&mut JobInfo)) {
         let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         let Some(e) = g.jobs.get_mut(id) else { return };
-        let before = (e.info.state, e.info.cancel_requested, e.info.progress, e.info.stage.clone());
+        let before =
+            (e.info.state, e.info.cancel_requested, e.info.progress, e.info.stage.clone(), e.info.details.clone());
         let old_message = e.info.message.clone();
         f(&mut e.info);
         let info = e.info.clone();
@@ -294,13 +319,18 @@ impl JobsShared {
             self.publish(&mut g, id, tenant, JobEventKind::Done(info));
         } else if info.state != before.0 || info.cancel_requested != before.1 {
             self.publish(&mut g, id, tenant, JobEventKind::State(info));
-        } else if info.progress != before.2 || info.stage != before.3 || new_message.is_some() {
+        } else if info.progress != before.2
+            || info.stage != before.3
+            || info.details != before.4
+            || new_message.is_some()
+        {
             let p = JobProgress {
                 id: id.clone(),
                 state: info.state,
                 progress: info.progress,
                 stage: info.stage,
                 message: info.message,
+                details: info.details,
             };
             self.publish(&mut g, id, tenant, JobEventKind::Progress(p));
         }
@@ -396,6 +426,25 @@ impl Jobs {
         F: FnOnce(JobCtx) -> Fut + Send + 'static,
         Fut: Future<Output = JobOutcome> + Send + 'static,
     {
+        let permits = self.shared.permits.clone();
+        self.spawn_in(kind, tenant, permits, body)
+    }
+
+    /// Like [`Jobs::spawn`], but the job waits for a slot of its own `lane` instead of the
+    /// shared `max_running` slots: a long job of one kind (reading a whole document with a
+    /// model takes minutes) must not hold up ingestion or model loads. It still counts
+    /// towards `max_pending`.
+    pub fn spawn_in<F, Fut>(
+        &self,
+        kind: &str,
+        tenant: Option<TenantId>,
+        lane: Arc<Semaphore>,
+        body: F,
+    ) -> NanoResult<JobInfo>
+    where
+        F: FnOnce(JobCtx) -> Fut + Send + 'static,
+        Fut: Future<Output = JobOutcome> + Send + 'static,
+    {
         let id = JobId::random();
         let cancel = CancellationToken::new();
         let info = JobInfo {
@@ -411,6 +460,7 @@ impl Jobs {
             result: None,
             error: None,
             stage: None,
+            details: None,
             tenant,
         };
         {
@@ -434,7 +484,7 @@ impl Jobs {
             let permit = tokio::select! {
                 biased;
                 _ = cancel.cancelled() => None,
-                p = shared.permits.clone().acquire_owned() => p.ok(),
+                p = lane.acquire_owned() => p.ok(),
             };
             let Some(_permit) = permit else {
                 finish(&shared, &id, Err(NanoError::Cancelled));
