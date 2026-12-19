@@ -1,7 +1,7 @@
 //! # nano-router — Nano Router (Phase 4) and Adaptive Compute policy (Phase 6)
 //!
-//! - [`detect`]: Stage 1 detectors (Algorithmic Engine grammars, explicit knowledge-base
-//!   requests, fenced code) with confidence 1.0.
+//! - [`detect`]: Stage 1 detectors (attached files, Algorithmic Engine grammars, explicit
+//!   knowledge-base requests, fenced code) with confidence 1.0.
 //! - [`classifier`]: Stage 2 — a linear model over hashed character/word n-grams with a
 //!   temperature-calibrated softmax (TD-016); [`train`] trains it offline.
 //! - [`router::NanoRouter`]: implements `nano_core::Router`; explainable decisions
@@ -30,6 +30,6 @@ pub use policy::{
     AdaptivePlanner, CatalogModel, ModelCatalog, PlannerSettings, QualityCostTable, REPLAN_PREFIX, StaticCatalog,
 };
 pub use router::{
-    Availability, CONTEXT, FALLBACK, NanoRouter, UNSURE_REASON, algorithmic_handler, class_route, is_algorithmic,
-    neural_route,
+    ATTACHMENTS, Availability, CONTEXT, FALLBACK, NanoRouter, UNSURE_REASON, algorithmic_handler, class_route,
+    is_algorithmic, neural_route,
 };

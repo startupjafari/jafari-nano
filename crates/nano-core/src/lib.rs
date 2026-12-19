@@ -38,7 +38,7 @@ pub use model::{
 pub use plan::{Citation, ExecutionPlan, Output, RouteDecision, Step, StepKind, StepOutput, Verdict};
 pub use profile::{HardwareProfile, ProfileLimits, ResourceProfile};
 pub use reason::{ReasonDetail, ReasonParams};
-pub use request::{ExecStats, Message, NormalizedRequest, Provenance, Request, Response, Role};
+pub use request::{Attachment, ExecStats, Message, NormalizedRequest, Provenance, Request, Response, Role};
 pub use resources::{CpuInfo, DevicePreference, GpuApi, GpuInfo, GpuVendor, ResourceSnapshot};
 pub use task::{Language, Mode, NeuralTier, RouteKind, TaskClass};
 pub use tokio_util::sync::CancellationToken;
