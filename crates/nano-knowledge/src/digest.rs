@@ -135,30 +135,37 @@ pub fn plan_groups(tokens: &[usize], budget: usize) -> Vec<Range<usize>> {
     out
 }
 
-/// Number of model calls for a document of `parts` parts: the map calls, every reduce
-/// call of every level, and the final call. One part = one call (the text itself is
-/// answered directly). `note_tokens` is the expected size of one note.
-pub fn estimate_calls(parts: usize, note_tokens: usize, reduce_budget: usize) -> usize {
-    match parts {
-        0 => 0,
-        1 => 1,
-        _ => parts + reduce_calls(parts, note_tokens, reduce_budget),
+/// Calls after the map step: notes (`note_tokens`, in order) are merged in ordered groups
+/// of at most `group_budget` tokens, each group into one note of about `merged_tokens`,
+/// level after level, until all notes fit `final_budget`; then one final call. Every
+/// level at least halves the number of notes, so this terminates.
+pub fn merge_calls(note_tokens: &[usize], group_budget: usize, merged_tokens: usize, final_budget: usize) -> usize {
+    let mut tokens = note_tokens.to_vec();
+    let mut calls = 0;
+    loop {
+        if tokens.len() <= 1 || tokens.iter().sum::<usize>() <= final_budget {
+            return calls + 1;
+        }
+        let groups = plan_groups(&tokens, group_budget).len();
+        calls += groups;
+        tokens = vec![merged_tokens.max(1); groups];
     }
 }
 
-/// Reduce calls (including the final one) for `notes` notes of `note_tokens` each.
-pub fn reduce_calls(notes: usize, note_tokens: usize, reduce_budget: usize) -> usize {
-    let mut n = notes;
-    let mut calls = 0;
-    while n > 1 {
-        let groups = plan_groups(&vec![note_tokens.max(1); n], reduce_budget).len();
-        calls += groups;
-        if groups == 1 {
-            break;
-        }
-        n = groups;
+/// All calls for a document of `parts` parts (map + merges + final); one part is
+/// answered directly with one call.
+pub fn estimate_calls(
+    parts: usize,
+    note_tokens: usize,
+    group_budget: usize,
+    merged_tokens: usize,
+    final_budget: usize,
+) -> usize {
+    match parts {
+        0 => 0,
+        1 => 1,
+        _ => parts + merge_calls(&vec![note_tokens; parts], group_budget, merged_tokens, final_budget),
     }
-    if notes == 1 { 1 } else { calls }
 }
 
 #[cfg(test)]
@@ -245,13 +252,15 @@ mod tests {
     #[test]
     fn hierarchical_reduce_call_count() {
         // 1 part: answered directly.
-        assert_eq!(estimate_calls(1, 200, 3000), 1);
-        // 10 notes of 200 fit one reduce of 3000: 10 map + 1 final.
-        assert_eq!(estimate_calls(10, 200, 3000), 11);
-        // 100 notes, 15 per group: 7 groups, then 1 final: 100 + 7 + 1.
-        assert_eq!(estimate_calls(100, 200, 3000), 108);
-        // Deep tree terminates: 10_000 notes with 2 per group.
-        let c = estimate_calls(10_000, 1000, 1500);
+        assert_eq!(estimate_calls(1, 200, 3000, 400, 7000), 1);
+        // 10 notes of 200 fit the final call: 10 map + 1 final.
+        assert_eq!(estimate_calls(10, 200, 1200, 400, 7000), 11);
+        // 100 notes of 200 = 20 000 > 7 000: groups of 6 → 17 merges of 400 = 6 800 → final.
+        assert_eq!(estimate_calls(100, 200, 1200, 400, 7000), 100 + 17 + 1);
+        // Two levels when the merged notes still do not fit.
+        assert_eq!(merge_calls(&[200; 100], 1200, 400, 3000), 17 + 6 + 1);
+        // Deep tree terminates even when merges do not shrink the text.
+        let c = estimate_calls(10_000, 1000, 1500, 1000, 1500);
         assert!(c > 10_000 && c < 20_100, "{c}");
     }
 }

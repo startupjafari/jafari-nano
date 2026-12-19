@@ -2292,6 +2292,9 @@
           "401": {
             "$ref": "#/components/responses/Error"
           },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
           "404": {
             "$ref": "#/components/responses/Error"
           },
@@ -2305,7 +2308,7 @@
             "$ref": "#/components/responses/Error"
           }
         },
-        "description": "Map-reduce over the document's chunks (any collection of the caller's tenant): parts sized to the model's context → notes → ordered (hierarchical) merge → the answer, following `instruction` when given. One digest runs at a time; others stay `queued`. Documents needing more than `knowledge.digest_max_parts` parts fail with `resource_exhausted`. Cancel with `POST /api/v1/jobs/{id}/cancel` (between calls: immediate; see `details.cancel`). 503 `not_ready`: no local backend or no installed model.",
+        "description": "Map-reduce over the document's chunks (any collection of the caller's tenant): parts sized to the model's context → notes → ordered (hierarchical) merge → the answer, following `instruction` when given. One digest runs at a time; others stay `queued`. Documents needing more than `knowledge.digest_max_parts` parts fail with `resource_exhausted`. Cancel with `POST /api/v1/jobs/{id}/cancel` (between calls: immediate; see `details.cancel`). 403 `permission_denied`: the requested model's license needs acceptance. 503 `not_ready`: no local backend or no installed model.",
         "parameters": [
           {
             "name": "id",
