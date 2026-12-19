@@ -40,6 +40,7 @@ fn model(p: ModelProfile) -> ModelProfile {
         tier: p.tier,
         capabilities: vec![],
         license: None,
+        projector: None,
     };
     ModelProfile { spec: Some(spec), ..p }
 }

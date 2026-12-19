@@ -105,6 +105,24 @@ pub fn llama_like_gguf() -> Vec<u8> {
         .build()
 }
 
+/// A vision projector (`mmproj`) GGUF producing `dim`-wide embeddings (128 pairs it with
+/// [`llama_like_gguf`]); Qwen3-VL-like geometry: 32 pixels per image token.
+pub fn projector_gguf(dim: u32, license: &str) -> Vec<u8> {
+    GgufBuilder::default()
+        .str("general.architecture", "clip")
+        .str("general.type", "mmproj")
+        .str("general.basename", "Tiny-VL")
+        .str("general.license", license)
+        .bool("clip.has_vision_encoder", true)
+        .u32("clip.vision.projection_dim", dim)
+        .u32("clip.vision.image_size", 768)
+        .u32("clip.vision.patch_size", 16)
+        .u32("clip.vision.spatial_merge_size", 2)
+        .str("clip.projector_type", "qwen3vl_merger")
+        .tensor("v.patch_embd.weight", &[16, 16, 3, 64])
+        .build()
+}
+
 /// Write a synthetic GGUF model into `dir` and return its path.
 pub fn write_synthetic_model(dir: &Path, name: &str) -> PathBuf {
     let p = dir.join(name);

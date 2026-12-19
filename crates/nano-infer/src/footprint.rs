@@ -34,6 +34,10 @@ pub struct EstimatorParams {
     pub per_slot_bytes: u64,
     /// Margin applied on top of a measured peak.
     pub measured_margin_pct: u64,
+    /// Vision projector (`mmproj`, when loaded): image encoder compute buffer, fixed part.
+    pub projector_compute_base_bytes: u64,
+    /// Vision projector: compute buffer proportional to the projector file, in percent.
+    pub projector_compute_pct: u64,
 }
 
 impl Default for EstimatorParams {
@@ -46,6 +50,8 @@ impl Default for EstimatorParams {
             margin_pct: 10,
             per_slot_bytes: 8 * MIB,
             measured_margin_pct: 10,
+            projector_compute_base_bytes: 96 * MIB,
+            projector_compute_pct: 25,
         }
     }
 }
@@ -77,7 +83,12 @@ pub fn estimate(spec: &ModelSpec, limits: &RuntimeLimits, gpu_layers: u32, p: &E
     } else {
         0
     };
-    let weights = file + repack;
+    // A vision projector is loaded as stored (F16/BF16 are not repacked), plus the image
+    // encoder's compute buffer (docs/platform/vision.md: measured on Qwen3.5 0.8B/2B).
+    let projector = spec.projector.as_ref().filter(|_| spec.vision_ready()).map_or(0, |p| p.size_bytes);
+    let projector_compute =
+        if projector > 0 { p.projector_compute_base_bytes + projector * p.projector_compute_pct / 100 } else { 0 };
+    let weights = file + repack + projector;
     // Fallback when metadata did not allow computing KV/token: ~1/4096 of the weights per
     // token (Qwen3-0.6B: 92 KiB estimated vs 112 KiB real) — marked as estimate anyway.
     let kv_per_token = spec.kv_bytes_per_token.unwrap_or(file / 4096);
@@ -85,7 +96,8 @@ pub fn estimate(spec: &ModelSpec, limits: &RuntimeLimits, gpu_layers: u32, p: &E
     let kv = kv_per_token.saturating_mul(u64::from(limits.context_tokens)) * num / den;
     let compute = p.compute_base_bytes
         + file * p.compute_weight_pct / 100
-        + u64::from(limits.parallel_slots.saturating_sub(1)) * p.per_slot_bytes;
+        + u64::from(limits.parallel_slots.saturating_sub(1)) * p.per_slot_bytes
+        + projector_compute;
     let cache_ram = limits.cache_ram_mb.saturating_mul(MIB);
     let margin = (weights + kv + compute) * p.margin_pct / 100;
     let overhead = p.runtime_base_bytes + cache_ram + margin;
@@ -152,6 +164,13 @@ pub fn limits_key(limits: &RuntimeLimits) -> String {
     )
 }
 
+/// Key of measured footprints: [`limits_key`] plus `-mmproj` when the vision projector is
+/// loaded (a load with and without it are measured separately).
+pub fn footprint_key(spec: &ModelSpec, limits: &RuntimeLimits) -> String {
+    let k = limits_key(limits);
+    if spec.vision_ready() { format!("{k}-mmproj") } else { k }
+}
+
 /// Replace the estimate's total with the measured peak (+ margin) while keeping the
 /// component split informative. The prompt cache (`--cache-ram`) grows after load, so it
 /// is added on top of the measurement. Returns the estimate unchanged when nothing was
@@ -209,6 +228,7 @@ mod tests {
             tier: None,
             capabilities: vec![],
             license: None,
+            projector: None,
         }
     }
 
@@ -226,6 +246,39 @@ mod tests {
             ram_limit_bytes: None,
             load_timeout_ms: 60_000,
         }
+    }
+
+    pub(crate) fn projector(size_mib: u64, enabled: bool) -> nano_core::ProjectorSpec {
+        nano_core::ProjectorSpec {
+            file: "mmproj.gguf".into(),
+            path: "/mmproj.gguf".into(),
+            sha256: String::new(),
+            size_bytes: size_mib * MIB,
+            name: None,
+            projector_type: None,
+            image_size: None,
+            pixels_per_token: Some(32),
+            license: None,
+            enabled,
+            mtime_ns: 0,
+            inode: 0,
+            owned: false,
+        }
+    }
+
+    #[test]
+    fn an_enabled_projector_adds_its_weights_and_compute_and_its_own_key() {
+        let p = EstimatorParams::default();
+        let l = limits(4096, true);
+        let base = spec(1222, 24_576);
+        let off = ModelSpec { projector: Some(projector(637, false)), ..base.clone() };
+        let on = ModelSpec { projector: Some(projector(637, true)), ..base.clone() };
+        let (b, f, n) = (estimate(&base, &l, 0, &p), estimate(&off, &l, 0, &p), estimate(&on, &l, 0, &p));
+        assert_eq!(b, f, "a switched-off projector costs nothing");
+        assert_eq!(n.weights_bytes - b.weights_bytes, 637 * MIB);
+        assert_eq!(n.compute_bytes - b.compute_bytes, 96 * MIB + 637 * MIB / 4);
+        assert_eq!(footprint_key(&off, &l), limits_key(&l));
+        assert_eq!(footprint_key(&on, &l), format!("{}-mmproj", limits_key(&l)));
     }
 
     #[test]

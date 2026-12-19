@@ -61,6 +61,22 @@ fn role(r: Role) -> &'static str {
     }
 }
 
+/// One chat message on the OpenAI wire: plain text, or (with images) content parts — the
+/// text first, then each image as a `data:` URL `image_url` part.
+fn message_json(m: &nano_core::Message) -> Value {
+    if m.images.is_empty() {
+        return json!({"role": role(m.role), "content": m.content});
+    }
+    let mut parts = Vec::with_capacity(m.images.len() + 1);
+    if !m.content.is_empty() {
+        parts.push(json!({"type": "text", "text": m.content}));
+    }
+    for img in &m.images {
+        parts.push(json!({"type": "image_url", "image_url": {"url": img.data_url()}}));
+    }
+    json!({"role": role(m.role), "content": parts})
+}
+
 /// Which non-standard request fields a server accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Dialect {
@@ -118,7 +134,7 @@ pub(crate) fn chat_body(req: &GenRequest, model: Option<&str>, dialect: Dialect)
     if let Some(m) = model {
         b.insert("model".into(), json!(m));
     }
-    let msgs: Vec<Value> = req.messages.iter().map(|m| json!({"role": role(m.role), "content": m.content})).collect();
+    let msgs: Vec<Value> = req.messages.iter().map(message_json).collect();
     b.insert("messages".into(), Value::Array(msgs));
     b.insert("max_tokens".into(), json!(req.params.max_tokens));
     b.insert("stream_options".into(), json!({"include_usage": true}));
@@ -383,6 +399,23 @@ mod tests {
         assert_eq!(b["n_predict"], 512);
         assert_eq!(b["seed"], 7);
         assert_eq!(b["prompt"], "1, 2,");
+    }
+
+    #[test]
+    fn images_become_image_url_parts_after_the_text() {
+        let img = nano_core::ImagePart { media_type: "image/png".into(), data: "AAAA".into(), width: 1, height: 1 };
+        let mut r = req();
+        r.messages = vec![Message::system("s"), Message::user_with_images("what is it?", vec![img.clone()])];
+        let b = chat_body(&r, None, Dialect::LlamaServer);
+        assert_eq!(b["messages"][0]["content"], "s", "text-only messages stay plain strings");
+        let parts = b["messages"][1]["content"].as_array().unwrap();
+        assert_eq!(parts[0], json!({"type": "text", "text": "what is it?"}));
+        assert_eq!(parts[1], json!({"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}));
+        // An image without text: only the image part.
+        r.messages = vec![Message::user_with_images("", vec![img])];
+        let b = chat_body(&r, None, Dialect::LlamaServer);
+        assert_eq!(b["messages"][0]["content"].as_array().unwrap().len(), 1);
+        assert!(!format!("{:?}", r.messages[0]).contains("AAAA"), "Debug never dumps image bytes");
     }
 
     /// Chat sampling (interactive answers): every sampler setting reaches the server.
