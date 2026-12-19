@@ -216,9 +216,13 @@ pub async fn upload(
         let duplicate = out.status == AddStatus::Duplicate;
         let doc = out.document;
         let used_at = if duplicate { store.touch(&tenant, &doc.id)? } else { doc.updated_at };
-        let tokens = HeuristicTokenCounter.count(&store.document_text(&tenant, &doc.id)?) as u64;
+        let text = store.document_text(&tenant, &doc.id)?;
+        let tokens = HeuristicTokenCounter.count(&text) as u64;
+        // The same test as a chat request without history makes (prompt form included).
+        let inline = quoted_tokens(&HeuristicTokenCounter, &text) <= limit;
+        drop(text);
         Ok(AttachmentInfo {
-            kind: if tokens <= limit as u64 { AttachmentKind::Inline } else { AttachmentKind::Indexed },
+            kind: if inline { AttachmentKind::Inline } else { AttachmentKind::Indexed },
             id: doc.id,
             name: doc.source,
             bytes: len,
@@ -301,6 +305,12 @@ struct Plan {
     dense_floor: f32,
 }
 
+/// Tokens a text costs in the prompt: its own, the `> ` the prompt puts before every line,
+/// and the `<file …>` wrapper.
+fn quoted_tokens(counter: &HeuristicTokenCounter, text: &str) -> usize {
+    counter.count(text) + text.matches('\n').count() + 1 + FRAGMENT_OVERHEAD
+}
+
 fn select(
     store: &KnowledgeStore,
     tenant: &TenantId,
@@ -325,7 +335,7 @@ fn select(
         let maybe = d.text_bytes <= (avail as u64).saturating_mul(MAX_BYTES_PER_TOKEN);
         let t = if maybe {
             let text = store.document_text(tenant, &d.id)?;
-            let n = counter.count(&text) + FRAGMENT_OVERHEAD;
+            let n = quoted_tokens(&counter, &text);
             (n <= avail).then_some((text, n))
         } else {
             None
@@ -403,7 +413,7 @@ fn fragments(
         if chosen.iter().any(|c| c.chunk_id == h.chunk_id) {
             return;
         }
-        let cost = counter.count(&h.text) + FRAGMENT_OVERHEAD;
+        let cost = quoted_tokens(&counter, &h.text);
         // The first fragment always goes in, even when one chunk exceeds the budget.
         if chosen.is_empty() || *used + cost <= budget {
             *used += cost;
