@@ -305,6 +305,25 @@ pub enum ModelsCommand {
     /// Move the files to another directory or drive (inside the models dir or
     /// `inference.allowed_dirs`).
     Move { id: String, destination: PathBuf },
+    /// Image input of a GGUF model: show, switch on/off, link or unlink its projector.
+    Vision {
+        id: String,
+        /// `on` or `off` (the projector stays linked; off saves its memory).
+        #[arg(value_enum)]
+        state: Option<OnOffArg>,
+        /// Link this vision projector (`mmproj-*.gguf`) in place.
+        #[arg(long, value_name = "FILE")]
+        mmproj: Option<PathBuf>,
+        /// Accept a projector license that differs from the model's.
+        #[arg(long)]
+        accept_license: bool,
+        /// Forget the projector.
+        #[arg(long, conflicts_with_all = ["state", "mmproj"])]
+        unlink: bool,
+        /// With `--unlink`: also delete the projector file if the registry owns it.
+        #[arg(long, requires = "unlink")]
+        delete_file: bool,
+    },
     /// Copy a model out to `<destination>/<id>/`.
     Export {
         id: String,
@@ -420,6 +439,12 @@ pub enum LicenseCommand {
     Accept(LicenseOpArgs),
     /// Stored license decisions.
     List,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum OnOffArg {
+    On,
+    Off,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -639,6 +664,13 @@ pub struct ModelsAddArgs {
     /// Neural tier the router may use it for.
     #[arg(long, value_enum)]
     pub tier: Option<TierArg>,
+    /// Vision projector (`mmproj-*.gguf`) to link to the model (image input). A directory
+    /// import links the one it contains.
+    #[arg(long, value_name = "FILE")]
+    pub mmproj: Option<PathBuf>,
+    /// Accept a projector license that differs from the model's.
+    #[arg(long)]
+    pub accept_projector_license: bool,
 }
 
 #[derive(Debug, Subcommand)]
@@ -677,6 +709,10 @@ pub struct GenArgs {
     /// Never use the daemon; run in this process.
     #[arg(long)]
     pub local: bool,
+    /// Attach an image (PNG, JPEG or WebP) to the first message; repeatable. Needs a model
+    /// with vision (`models vision`).
+    #[arg(long = "image", value_name = "FILE")]
+    pub images: Vec<PathBuf>,
 }
 
 #[derive(Debug, Args)]

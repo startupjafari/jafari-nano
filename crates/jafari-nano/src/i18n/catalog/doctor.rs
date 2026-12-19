@@ -122,6 +122,31 @@ crate::messages! {
         kk: "{summary}: RAM бюджеті осы процестің жадынан асады",
     }
     HOST_WIDE { en: " (host-wide)", ru: " (по всему хосту)", kk: " (бүкіл хост бойынша)" }
+    VISION_ON {
+        en: "image input on: images up to {side} px on the long side, {images} per request, {mb} MB each",
+        ru: "ввод изображений включён: длинная сторона до {side} пикс., до {images} в запросе, до {mb} МБ каждое",
+        kk: "сурет енгізу қосулы: ұзын жағы {side} пиксельге дейін, сұрауда {images} суретке дейін, әрқайсысы {mb} МБ-қа дейін",
+    }
+    VISION_OFF_CONFIG {
+        en: "image input off ([vision] enabled = false)",
+        ru: "ввод изображений выключен ([vision] enabled = false)",
+        kk: "сурет енгізу өшірулі ([vision] enabled = false)",
+    }
+    VISION_AUTO_OFF {
+        en: "image input off: the engine RAM budget {budget} MB is below {min} MB (a vision projector needs about 0.3–1 GB more)",
+        ru: "ввод изображений выключен: бюджет RAM движка {budget} МБ меньше {min} МБ (визуальному проектору нужно ещё около 0,3–1 ГБ)",
+        kk: "сурет енгізу өшірулі: қозғалтқыштың RAM бюджеті {budget} МБ, бұл {min} МБ-тан аз (көру проекторына шамамен тағы 0,3–1 ГБ қажет)",
+    }
+    VISION_FORCED_LOW {
+        en: "image input forced on with an engine RAM budget of {budget} MB (below {min} MB): a vision projector needs about 0.3–1 GB more and loads may fail",
+        ru: "ввод изображений принудительно включён при бюджете RAM движка {budget} МБ (меньше {min} МБ): визуальному проектору нужно ещё около 0,3–1 ГБ, загрузка может не пройти",
+        kk: "сурет енгізу қозғалтқыштың RAM бюджеті {budget} МБ болғанда ({min} МБ-тан аз) мәжбүрлі қосылған: көру проекторына шамамен тағы 0,3–1 ГБ қажет, жүктеу сәтсіз болуы мүмкін",
+    }
+    HINT_VISION_OFF {
+        en: "set [vision] enabled = false (or remove it: auto) on this machine; models still answer text",
+        ru: "задайте [vision] enabled = false (или удалите параметр: авто) на этой машине; текстовые ответы останутся",
+        kk: "осы машинада [vision] enabled = false орнатыңыз (немесе параметрді алып тастаңыз: авто); мәтіндік жауаптар қалады",
+    }
     LOAD_NOISY {
         en: "1-minute load {load}{scope} vs {usable} usable cores: latency and benchmark numbers will be noisy",
         ru: "нагрузка за 1 минуту {load}{scope} (доступно ядер: {usable}): задержки и результаты бенчмарков будут зашумлены",

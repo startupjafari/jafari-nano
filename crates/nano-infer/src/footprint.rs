@@ -34,6 +34,29 @@ pub struct EstimatorParams {
     pub per_slot_bytes: u64,
     /// Margin applied on top of a measured peak.
     pub measured_margin_pct: u64,
+    /// Vision projector (`mmproj`, when loaded): image encoder compute buffer, fixed part.
+    pub projector_compute_base_bytes: u64,
+    /// Vision projector: compute buffer per image token of the largest accepted image
+    /// (a square of `vision_max_side_px`; the encoder's attention grows with the image).
+    pub projector_bytes_per_image_token: u64,
+    /// `[vision] max_side_px`: the largest image the encoder sees.
+    pub vision_max_side_px: u32,
+}
+
+/// Calibrated on Qwen3.5 0.8B/2B + mmproj-F16, llama.cpp b12859, CPU (docs/platform/vision.md
+/// §2): the encoder buffer measured 87–106 MiB for a 512 px square, 174–197 MiB at 768 px and
+/// 291–345 MiB at 1024 px; this formula gives 122 / 227 / 372 MiB for the token caps
+/// 289 / 625 / 1089.
+const PROJECTOR_COMPUTE_BASE_MIB: u64 = 32;
+const PROJECTOR_KIB_PER_IMAGE_TOKEN: u64 = 320;
+
+impl EstimatorParams {
+    /// Image encoder compute buffer for a projector with `pixels_per_token` (None: 14, the
+    /// densest common geometry) at [`EstimatorParams::vision_max_side_px`].
+    pub fn projector_compute_bytes(&self, pixels_per_token: Option<u32>) -> u64 {
+        let tokens = crate::llama::image_token_cap(self.vision_max_side_px, pixels_per_token.unwrap_or(14));
+        self.projector_compute_base_bytes + u64::from(tokens) * self.projector_bytes_per_image_token
+    }
 }
 
 impl Default for EstimatorParams {
@@ -46,6 +69,9 @@ impl Default for EstimatorParams {
             margin_pct: 10,
             per_slot_bytes: 8 * MIB,
             measured_margin_pct: 10,
+            projector_compute_base_bytes: PROJECTOR_COMPUTE_BASE_MIB * MIB,
+            projector_bytes_per_image_token: PROJECTOR_KIB_PER_IMAGE_TOKEN * 1024,
+            vision_max_side_px: nano_core::config::VisionConfig::default().max_side_px,
         }
     }
 }
@@ -77,7 +103,12 @@ pub fn estimate(spec: &ModelSpec, limits: &RuntimeLimits, gpu_layers: u32, p: &E
     } else {
         0
     };
-    let weights = file + repack;
+    // A vision projector is loaded as stored (F16/BF16 are not repacked), plus the image
+    // encoder's compute buffer (docs/platform/vision.md: measured on Qwen3.5 0.8B/2B).
+    let linked = spec.projector.as_ref().filter(|_| spec.vision_ready());
+    let projector = linked.map_or(0, |pr| pr.size_bytes);
+    let projector_compute = linked.map_or(0, |pr| p.projector_compute_bytes(pr.pixels_per_token));
+    let weights = file + repack + projector;
     // Fallback when metadata did not allow computing KV/token: ~1/4096 of the weights per
     // token (Qwen3-0.6B: 92 KiB estimated vs 112 KiB real) — marked as estimate anyway.
     let kv_per_token = spec.kv_bytes_per_token.unwrap_or(file / 4096);
@@ -85,7 +116,8 @@ pub fn estimate(spec: &ModelSpec, limits: &RuntimeLimits, gpu_layers: u32, p: &E
     let kv = kv_per_token.saturating_mul(u64::from(limits.context_tokens)) * num / den;
     let compute = p.compute_base_bytes
         + file * p.compute_weight_pct / 100
-        + u64::from(limits.parallel_slots.saturating_sub(1)) * p.per_slot_bytes;
+        + u64::from(limits.parallel_slots.saturating_sub(1)) * p.per_slot_bytes
+        + projector_compute;
     let cache_ram = limits.cache_ram_mb.saturating_mul(MIB);
     let margin = (weights + kv + compute) * p.margin_pct / 100;
     let overhead = p.runtime_base_bytes + cache_ram + margin;
@@ -152,6 +184,13 @@ pub fn limits_key(limits: &RuntimeLimits) -> String {
     )
 }
 
+/// Key of measured footprints: [`limits_key`] plus `-mmproj` when the vision projector is
+/// loaded (a load with and without it are measured separately).
+pub fn footprint_key(spec: &ModelSpec, limits: &RuntimeLimits) -> String {
+    let k = limits_key(limits);
+    if spec.vision_ready() { format!("{k}-mmproj") } else { k }
+}
+
 /// Replace the estimate's total with the measured peak (+ margin) while keeping the
 /// component split informative. The prompt cache (`--cache-ram`) grows after load, so it
 /// is added on top of the measurement. Returns the estimate unchanged when nothing was
@@ -209,6 +248,7 @@ mod tests {
             tier: None,
             capabilities: vec![],
             license: None,
+            projector: None,
         }
     }
 
@@ -226,6 +266,42 @@ mod tests {
             ram_limit_bytes: None,
             load_timeout_ms: 60_000,
         }
+    }
+
+    pub(crate) fn projector(size_mib: u64, enabled: bool) -> nano_core::ProjectorSpec {
+        nano_core::ProjectorSpec {
+            file: "mmproj.gguf".into(),
+            path: "/mmproj.gguf".into(),
+            sha256: String::new(),
+            size_bytes: size_mib * MIB,
+            name: None,
+            projector_type: None,
+            image_size: None,
+            pixels_per_token: Some(32),
+            license: None,
+            enabled,
+            mtime_ns: 0,
+            inode: 0,
+            owned: false,
+        }
+    }
+
+    #[test]
+    fn an_enabled_projector_adds_its_weights_and_compute_and_its_own_key() {
+        let p = EstimatorParams::default();
+        let l = limits(4096, true);
+        let base = spec(1222, 24_576);
+        let off = ModelSpec { projector: Some(projector(637, false)), ..base.clone() };
+        let on = ModelSpec { projector: Some(projector(637, true)), ..base.clone() };
+        let (b, f, n) = (estimate(&base, &l, 0, &p), estimate(&off, &l, 0, &p), estimate(&on, &l, 0, &p));
+        assert_eq!(b, f, "a switched-off projector costs nothing");
+        assert_eq!(n.weights_bytes - b.weights_bytes, 637 * MIB);
+        // 768 px, 32 px per token: (24 + 1)² = 625 tokens.
+        assert_eq!(n.compute_bytes - b.compute_bytes, 32 * MIB + 625 * 320 * 1024);
+        let small = EstimatorParams { vision_max_side_px: 512, ..p };
+        assert_eq!(estimate(&on, &l, 0, &small).compute_bytes - b.compute_bytes, 32 * MIB + 289 * 320 * 1024);
+        assert_eq!(footprint_key(&off, &l), limits_key(&l));
+        assert_eq!(footprint_key(&on, &l), format!("{}-mmproj", limits_key(&l)));
     }
 
     #[test]

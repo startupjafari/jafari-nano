@@ -57,6 +57,7 @@ fn decode<T: DeserializeOwned>(payload: &str, error_envelopes: bool) -> ClientRe
             retryable: env.error.retryable,
             request_id: env.error.request_id,
             retry_after_secs: None,
+            reason: env.error.reason,
         });
     }
     serde_json::from_value(v).map(Item::Value).map_err(|e| ClientError::Decode(e.to_string()))

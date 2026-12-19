@@ -20,6 +20,8 @@ export interface WireError {
   retryable?: boolean;
   type?: string;
   request_id?: string;
+  /** Localizable form of `message` (`{code, message, params}`), e.g. `vision.*` errors. */
+  reason?: { code: string; message: string; params?: Record<string, string> };
 }
 
 export interface ErrorEnvelope {
@@ -218,6 +220,20 @@ export interface ModelSpec {
   tier: NeuralTier | null;
   capabilities: string[];
   license?: { spdx?: string | null; name: string; requires_acceptance?: boolean } | null;
+  /** Linked vision projector (`mmproj-*.gguf`, GGUF models only). */
+  projector?: ProjectorSpec | null;
+}
+
+export interface ProjectorSpec {
+  file: string;
+  sha256: string;
+  size_bytes: number;
+  name?: string | null;
+  projector_type?: string | null;
+  image_size?: number | null;
+  pixels_per_token?: number | null;
+  /** Switched on for image input (off saves the projector's memory). */
+  enabled: boolean;
 }
 
 export interface ModelRecord {
@@ -267,12 +283,33 @@ export interface LoadedInfo {
   active_generations: number;
   leases: number;
   pid: number | null;
+  /** Loaded with its vision projector (absent on older servers). */
+  vision?: boolean;
+}
+
+/** Why a model with a projector does not accept images now. */
+export type VisionOffReason = 'disabled' | 'disabled_globally' | 'not_loaded_with_projector';
+
+export interface VisionStatus {
+  projector: string;
+  projector_bytes: number;
+  /** The model's switch. */
+  enabled: boolean;
+  /** `[vision] enabled` (auto: on from a 2 GiB engine RAM budget). */
+  globally_enabled: boolean;
+  /** The loaded instance does not match the setting: it changes at the next load. */
+  reload_required: boolean;
+  reason: VisionOffReason | null;
 }
 
 export interface ModelStatus {
   record: ModelRecord;
   state: ModelState;
   loaded: LoadedInfo | null;
+  /** What the model accepts now (absent on older servers). */
+  capabilities?: { vision: boolean };
+  /** Only for models with a linked projector. */
+  vision?: VisionStatus | null;
 }
 
 export interface CompatibilityReport {

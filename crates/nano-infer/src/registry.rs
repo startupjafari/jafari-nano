@@ -150,6 +150,12 @@ pub struct ImportOptions {
     /// SHA-256 already verified for these files (relative path → hex), e.g. by the
     /// Download Manager a moment ago: they are not read a second time.
     pub known_hashes: std::collections::BTreeMap<String, String>,
+    /// Vision projector (`mmproj`) to link to a GGUF model, placed with the same mode.
+    /// `None`: a directory import links the projector it holds, if one fits; a single
+    /// file import links none.
+    pub projector: Option<PathBuf>,
+    /// Accept a projector license that differs from the model's (see [`crate::projector`]).
+    pub accept_projector_license: bool,
 }
 
 /// File identity captured when the hash was computed.
@@ -362,6 +368,7 @@ pub fn spec_from_gguf(id: ModelId, path: &Path, size: u64, sha256: String, s: &g
         tier: tier_for(s.parameters),
         capabilities: caps,
         license: Some(license::classify(s.license.as_deref(), s.license_name.as_deref(), s.license_link.as_deref())),
+        projector: None,
     }
 }
 
@@ -486,6 +493,39 @@ impl ModelRegistry {
         }
         // Validate the format (headers) before copying anything.
         let set = ModelSet::detect(&canonical, opts.format)?;
+        if set.format == ModelFormat::Gguf && crate::projector::is_projector_file(&set.main) {
+            return Err(NanoError::InvalidInput(format!(
+                "{} is a vision projector (mmproj), not a model: link it to its model (--mmproj)",
+                set.main.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+            )));
+        }
+        // The projector to link: checked (format, pairing, license) before anything is placed.
+        let projector = match &opts.projector {
+            Some(p) if set.format != ModelFormat::Gguf => {
+                return Err(NanoError::Unsupported(format!(
+                    "{}: vision projectors are for GGUF models only",
+                    p.display()
+                )));
+            }
+            Some(p) => {
+                let c = p
+                    .canonicalize()
+                    .map_err(|e| NanoError::InvalidInput(format!("cannot resolve {}: {e}", p.display())))?;
+                if restricted && !self.inside_allowed(&c) {
+                    return Err(NanoError::PermissionDenied(format!(
+                        "{} is outside the models directory and the allowed directories",
+                        c.display()
+                    )));
+                }
+                let meta = crate::projector::read_meta(&c)?;
+                crate::projector::check_pair(&meta, crate::projector::model_embedding_length(&set.main), &c)?;
+                Some((c, true))
+            }
+            None if set.format == ModelFormat::Gguf && canonical.is_dir() => {
+                crate::projector::find_in_dir(&canonical, &set.main).map(|p| (p, false))
+            }
+            None => None,
+        };
         if restricted {
             for (_, f) in &set.files {
                 let c = f.canonicalize()?;
@@ -582,6 +622,26 @@ impl ModelRegistry {
             .map_err(db_err)?;
             library::write_extra(&conn, &id, &extra)?;
         }
+        if let Some((p, explicit)) = projector {
+            let rel = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let link = crate::projector::LinkOptions {
+                mode: opts.mode,
+                restrict_sources: restricted,
+                known_sha256: opts.known_hashes.get(&rel).cloned(),
+                accept_license: opts.accept_projector_license,
+                adopt: opts.adopt_as.is_some_and(InstallMode::owns_file),
+            };
+            if let Err(e) = self.link_projector(&id, &p, &link) {
+                if explicit {
+                    // The model stays registered (its files are placed); the caller learns
+                    // why vision is missing and may link again.
+                    return Err(NanoError::InvalidInput(format!(
+                        "model `{id}` was registered, but its projector was not linked: {e}"
+                    )));
+                }
+                tracing::warn!(model = %id, "projector found next to the model was not linked: {e}");
+            }
+        }
         self.get(&id)
     }
 
@@ -662,6 +722,7 @@ impl ModelRegistry {
             capabilities: vec![Capability::Chat, Capability::Completion, Capability::Streaming],
             // Terms of a provider are the user's responsibility; not a model license.
             license: None,
+            projector: None,
         };
         let ts = now_secs();
         self.conn()?
@@ -748,6 +809,9 @@ impl ModelRegistry {
     /// the models directory and the allowed directories).
     pub fn remove(&self, id: &ModelId, delete_file: bool) -> NanoResult<()> {
         let rec = self.get(id)?;
+        if delete_file && let Some(p) = &rec.spec.projector {
+            self.delete_projector_file(id, p);
+        }
         if delete_file
             && rec.install.owns_file()
             && let Some(p) = &rec.path

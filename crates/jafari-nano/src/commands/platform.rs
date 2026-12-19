@@ -110,6 +110,7 @@ async fn follow(c: &NanoClient, job: Job, json: bool) -> NanoResult<Value> {
         retryable: false,
         request_id: None,
         retry_after_secs: None,
+        reason: None,
     }))
 }
 
@@ -524,7 +525,8 @@ pub fn hardware(_ctx: &Context, cmd: &HardwareCommand, cfg: &NanoConfig) -> Nano
             Report::new(&r, t.finish())
         }
         HardwareCommand::Recommend { model, context } => {
-            let v = ops::recommend_for(&*registry(cfg)?, &ModelId::new(model.clone()), *context)?;
+            let v =
+                ops::recommend_for(&*registry(cfg)?, &ModelId::new(model.clone()), *context, cfg.vision.max_side_px)?;
             let r = &v["recommendation"];
             let mut t = Text::new();
             let reason = crate::commands::reasons::from_code(

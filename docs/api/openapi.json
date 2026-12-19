@@ -766,6 +766,82 @@
         ]
       }
     },
+    "/api/v1/models/{id}/vision": {
+      "post": {
+        "operationId": "modelVision",
+        "summary": "Image input of a GGUF model: switch, link or unlink its projector",
+        "tags": [
+          "models"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ModelStatus"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "unloaded": {
+                          "type": "boolean",
+                          "description": "The loaded instance no longer matched and was unloaded."
+                        }
+                      },
+                      "required": [
+                        "unloaded"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Admin only: an admin API key, or unauthenticated loopback access when `api.require_auth = false` (403 otherwise). Off saves the projector's memory. A loaded model whose instance no longer matches is unloaded (the next request loads it with the new setting). docs/platform/vision.md.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisionChange"
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/runtimes": {
       "get": {
         "operationId": "runtimes",
@@ -4758,6 +4834,10 @@
                   "string",
                   "null"
                 ]
+              },
+              "reason": {
+                "$ref": "#/components/schemas/Reason",
+                "description": "Localizable form of `message` when the server has one (image input: `vision.*`, docs/platform/vision.md)."
               }
             },
             "required": [
@@ -5222,7 +5302,8 @@
         "description": "Registry record + lifecycle state (+ runtime info when loaded).",
         "properties": {
           "record": {
-            "type": "object"
+            "type": "object",
+            "description": "`spec.projector` (GGUF): the linked vision projector (file, sha256, size_bytes, projector_type, pixels_per_token, license, enabled)."
           },
           "state": {
             "type": "object",
@@ -5232,6 +5313,29 @@
             "type": [
               "object",
               "null"
+            ],
+            "description": "`vision`: loaded with its projector."
+          },
+          "capabilities": {
+            "type": "object",
+            "properties": {
+              "vision": {
+                "type": "boolean",
+                "description": "Accepts images now (a linked, enabled projector; vision not off globally)."
+              }
+            },
+            "required": [
+              "vision"
+            ]
+          },
+          "vision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisionStatus"
+              },
+              {
+                "type": "null"
+              }
             ]
           }
         },
@@ -5239,6 +5343,90 @@
           "record",
           "state"
         ]
+      },
+      "VisionStatus": {
+        "type": "object",
+        "properties": {
+          "projector": {
+            "type": "string"
+          },
+          "projector_bytes": {
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "globally_enabled": {
+            "type": "boolean",
+            "description": "`[vision] enabled` (auto: on from a 2 GiB engine RAM budget)."
+          },
+          "reload_required": {
+            "type": "boolean",
+            "description": "The loaded instance does not match the setting; it changes at the next load."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "disabled",
+              "disabled_globally",
+              "not_loaded_with_projector"
+            ]
+          }
+        },
+        "required": [
+          "projector",
+          "projector_bytes",
+          "enabled",
+          "globally_enabled",
+          "reload_required",
+          "reason"
+        ],
+        "description": "Only for models with a linked vision projector."
+      },
+      "VisionChange": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "projector": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Server path of a `mmproj-*.gguf` inside the models directory or `inference.allowed_dirs`; must pair with the model (embedding width) and pass the license check."
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "copy",
+              "hardlink",
+              "move",
+              "in_place"
+            ],
+            "default": "in_place"
+          },
+          "accept_license": {
+            "type": "boolean"
+          },
+          "unlink": {
+            "type": "boolean"
+          },
+          "delete_file": {
+            "type": "boolean",
+            "description": "With `unlink`: also delete the projector if Nano owns it."
+          }
+        },
+        "additionalProperties": false
       },
       "ModelList": {
         "type": "object",
@@ -5446,6 +5634,16 @@
               "standard",
               "deep"
             ]
+          },
+          "projector": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GGUF: a vision projector (`mmproj-*.gguf`) to link, a server path like `path`. A directory import links the one it holds."
+          },
+          "accept_projector_license": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -7882,21 +8080,57 @@
               {
                 "type": "array",
                 "items": {
-                  "type": "object",
-                  "properties": {
-                    "type": {
-                      "type": "string",
-                      "enum": [
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "text"
+                          ]
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "type",
                         "text"
                       ]
                     },
-                    "text": {
-                      "type": "string"
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "image_url"
+                          ]
+                        },
+                        "image_url": {
+                          "type": "object",
+                          "properties": {
+                            "url": {
+                              "type": "string",
+                              "description": "`data:image/png|jpeg|webp;base64,...` only (no links). Checked by signature, EXIF-rotated, stripped of metadata and downscaled to `[vision] max_side_px`."
+                            },
+                            "detail": {
+                              "type": "string",
+                              "description": "Accepted, not applied."
+                            }
+                          },
+                          "required": [
+                            "url"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "image_url"
+                      ],
+                      "description": "User messages only, at most `[vision] max_images` per request, each up to `[vision] max_image_mb`; needs a model with vision (`capabilities.vision`). Errors: 400/413 with `error.reason.code` `vision.*`."
                     }
-                  },
-                  "required": [
-                    "type",
-                    "text"
                   ]
                 }
               },
@@ -8111,6 +8345,44 @@
               "generic"
             ],
             "description": "Requests with `tools`: how tools were rendered for the model."
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "format": {
+                  "type": "string",
+                  "enum": [
+                    "png",
+                    "jpeg",
+                    "webp"
+                  ]
+                },
+                "input_bytes": {
+                  "type": "integer"
+                },
+                "original_width": {
+                  "type": "integer"
+                },
+                "original_height": {
+                  "type": "integer"
+                },
+                "width": {
+                  "type": "integer"
+                },
+                "height": {
+                  "type": "integer"
+                },
+                "output_bytes": {
+                  "type": "integer"
+                },
+                "prepare_ms": {
+                  "type": "number"
+                }
+              },
+              "description": "What was done to an input image before the model saw it."
+            }
           }
         }
       },
@@ -9030,7 +9302,7 @@
                 },
                 "nano": {
                   "type": "object",
-                  "description": "kind (router|llm|embedder), state, tier, dimension."
+                  "description": "kind (router|llm|embedder), state, tier, dimension, capabilities (`vision` while the model accepts images)."
                 }
               },
               "required": [

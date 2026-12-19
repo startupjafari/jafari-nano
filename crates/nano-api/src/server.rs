@@ -40,6 +40,7 @@ fn base_routes(upload_body_limit: usize) -> RouteTable {
         .add("DELETE", "/api/v1/models/{id}", delete(models::remove))
         .add("POST", "/api/v1/models/{id}/load", post(models::load))
         .add("POST", "/api/v1/models/{id}/unload", post(models::unload))
+        .add("POST", "/api/v1/models/{id}/vision", post(models::vision))
         .add("GET", "/api/v1/models/{id}/files", get(library::files))
         .add("GET", "/api/v1/models/{id}/provenance", get(library::provenance))
         .add("POST", "/api/v1/models/{id}/rename", post(library::rename))
@@ -123,14 +124,23 @@ fn base_routes(upload_body_limit: usize) -> RouteTable {
 pub(crate) fn internal_router(state: &AppState) -> Router {
     let mut table = base_routes(state.upload_limit);
     if state.services.engine().is_some() {
-        table = table.merge(engine_routes());
+        table = table.merge(engine_routes(chat_body_limit(state)));
     }
     table.into_parts().0.with_state(state.clone())
 }
 
-fn engine_routes() -> RouteTable {
-    RouteTable::default()
+/// Chat requests may carry `[vision] max_images` images as base64 `data:` URLs on top of
+/// the usual text body (`api.max_body_kb`).
+fn chat_body_limit(state: &AppState) -> usize {
+    state.services.config.vision.request_body_limit(state.body_limit)
+}
+
+fn engine_routes(chat_body_limit: usize) -> RouteTable {
+    let chat = RouteTable::default()
         .add("POST", "/v1/chat/completions", post(chat::chat_completions))
+        .map(|r| r.layer(DefaultBodyLimit::max(chat_body_limit)));
+    RouteTable::default()
+        .merge(chat)
         .add("POST", "/v1/completions", post(chat::completions))
         .add("GET", "/api/v1/router/stats", get(chat::router_stats))
         .add("GET", "/api/v1/stats", get(chat::engine_stats))
@@ -139,7 +149,7 @@ fn engine_routes() -> RouteTable {
 /// Every route the full API can mount (used by the OpenAPI contract test).
 pub fn all_routes() -> Vec<(&'static str, &'static str)> {
     let mut v = base_routes(1).routes().to_vec();
-    v.extend_from_slice(engine_routes().routes());
+    v.extend_from_slice(engine_routes(1).routes());
     v
 }
 
@@ -200,7 +210,7 @@ impl ApiServer {
         let upload_body = state.upload_limit.saturating_mul(4) / 3 + 64 * 1024;
         let mut table = base_routes(upload_body);
         if state.services.engine().is_some() {
-            table = table.merge(engine_routes());
+            table = table.merge(engine_routes(chat_body_limit(&state)));
         }
         let (router, routes) = table.into_parts();
         let st = state.clone();

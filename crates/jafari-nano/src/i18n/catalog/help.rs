@@ -358,6 +358,16 @@ help! {
         ru: "Уровень нейросети, для которого маршрутизатор может её использовать",
         kk: "Маршрутизатор оны қолдана алатын нейрожелі деңгейі",
     }
+    "models add::mmproj" {
+        en: "Vision projector (`mmproj-*.gguf`) to link to the model (image input). A directory import links the one it contains",
+        ru: "Визуальный проектор (`mmproj-*.gguf`), который нужно связать с моделью (ввод изображений). При импорте каталога связывается тот, что в нём лежит",
+        kk: "Модельге байланыстырылатын көру проекторы (`mmproj-*.gguf`) (сурет енгізу). Каталогты импорттағанда ішіндегі проектор байланыстырылады",
+    }
+    "models add::accept_projector_license" {
+        en: "Accept a projector license that differs from the model's",
+        ru: "Принять лицензию проектора, если она отличается от лицензии модели",
+        kk: "Модель лицензиясынан өзгеше болса да, проектор лицензиясын қабылдау",
+    }
     "models remove" {
         en: "Unregister a model (unloads it first when the daemon has it loaded)",
         ru: "Снять модель с регистрации (сначала выгружает, если она загружена в демоне)",
@@ -412,6 +422,36 @@ help! {
         en: "Move the files to another directory or drive (inside the models dir or `inference.allowed_dirs`)",
         ru: "Перенести файлы в другой каталог или на другой диск (внутри каталога моделей или `inference.allowed_dirs`)",
         kk: "Файлдарды басқа каталогқа немесе дискіге жылжыту (модельдер каталогы немесе `inference.allowed_dirs` ішінде)",
+    }
+    "models vision" {
+        en: "Image input of a GGUF model: show, switch on/off, link or unlink its projector",
+        ru: "Ввод изображений для модели GGUF: показать, включить/выключить, связать или отвязать её проектор",
+        kk: "GGUF моделіне сурет енгізу: көрсету, қосу/өшіру, проекторын байланыстыру немесе ажырату",
+    }
+    "models vision::state" {
+        en: "`on` or `off` (the projector stays linked; off saves its memory)",
+        ru: "`on` или `off` (проектор остаётся связанным; off экономит его память)",
+        kk: "`on` немесе `off` (проектор байланыста қалады; off оның жадын үнемдейді)",
+    }
+    "models vision::mmproj" {
+        en: "Link this vision projector (`mmproj-*.gguf`) in place",
+        ru: "Связать этот визуальный проектор (`mmproj-*.gguf`) на месте",
+        kk: "Осы көру проекторын (`mmproj-*.gguf`) орнында байланыстыру",
+    }
+    "models vision::accept_license" {
+        en: "Accept a projector license that differs from the model's",
+        ru: "Принять лицензию проектора, если она отличается от лицензии модели",
+        kk: "Модель лицензиясынан өзгеше болса да, проектор лицензиясын қабылдау",
+    }
+    "models vision::unlink" {
+        en: "Forget the projector",
+        ru: "Отвязать проектор",
+        kk: "Проекторды ажырату",
+    }
+    "models vision::delete_file" {
+        en: "With `--unlink`: also delete the projector file if the registry owns it",
+        ru: "С `--unlink`: также удалить файл проектора, если им владеет реестр",
+        kk: "`--unlink` бірге: проектор файлы тізілімге тиесілі болса, оны да жою",
     }
     "models export" {
         en: "Copy a model out to `<destination>/<id>/`",
@@ -517,6 +557,16 @@ help! {
         en: "Neural tier the router may use it for",
         ru: "Уровень нейросети, для которого маршрутизатор может её использовать",
         kk: "Маршрутизатор оны қолдана алатын нейрожелі деңгейі",
+    }
+    "import::mmproj" {
+        en: "Vision projector (`mmproj-*.gguf`) to link to the model (image input). A directory import links the one it contains",
+        ru: "Визуальный проектор (`mmproj-*.gguf`), который нужно связать с моделью (ввод изображений). При импорте каталога связывается тот, что в нём лежит",
+        kk: "Модельге байланыстырылатын көру проекторы (`mmproj-*.gguf`) (сурет енгізу). Каталогты импорттағанда ішіндегі проектор байланыстырылады",
+    }
+    "import::accept_projector_license" {
+        en: "Accept a projector license that differs from the model's",
+        ru: "Принять лицензию проектора, если она отличается от лицензии модели",
+        kk: "Модель лицензиясынан өзгеше болса да, проектор лицензиясын қабылдау",
     }
     "downloads" {
         en: "Downloads of the running daemon: list, pause, resume, cancel, settings",
@@ -808,6 +858,11 @@ help! {
         ru: "Не использовать демон; выполнять в этом процессе",
         kk: "Демонды қолданбау; осы процесте орындау",
     }
+    "chat::images" {
+        en: "Attach an image (PNG, JPEG or WebP) to the first message; repeatable. Needs a model with vision (`models vision`)",
+        ru: "Приложить изображение (PNG, JPEG или WebP) к первому сообщению; можно несколько раз. Нужна модель со зрением (`models vision`)",
+        kk: "Бірінші хабарламаға сурет (PNG, JPEG немесе WebP) тіркеу; бірнеше рет беруге болады. Көру мүмкіндігі бар модель қажет (`models vision`)",
+    }
     "chat::system" {
         en: "System prompt",
         ru: "Системный промпт",
@@ -852,6 +907,11 @@ help! {
         en: "Never use the daemon; run in this process",
         ru: "Не использовать демон; выполнять в этом процессе",
         kk: "Демонды қолданбау; осы процесте орындау",
+    }
+    "run::images" {
+        en: "Attach an image (PNG, JPEG or WebP) to the first message; repeatable. Needs a model with vision (`models vision`)",
+        ru: "Приложить изображение (PNG, JPEG или WebP) к первому сообщению; можно несколько раз. Нужна модель со зрением (`models vision`)",
+        kk: "Бірінші хабарламаға сурет (PNG, JPEG немесе WebP) тіркеу; бірнеше рет беруге болады. Көру мүмкіндігі бар модель қажет (`models vision`)",
     }
     "run::stream" {
         en: "Print tokens as they are generated",

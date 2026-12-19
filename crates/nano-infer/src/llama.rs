@@ -95,6 +95,8 @@ pub struct LlamaServerConfig {
     /// Directory for the short-lived API key files; `None` = a private dir under TMPDIR.
     pub state_dir: Option<PathBuf>,
     pub estimator: EstimatorParams,
+    /// `[vision] max_side_px`: caps `--image-max-tokens` of instances with a projector.
+    pub vision_max_side_px: u32,
 }
 
 impl LlamaServerConfig {
@@ -112,6 +114,8 @@ impl LlamaServerConfig {
             c.ubatch_size = u;
         }
         c.ubatch_size = c.ubatch_size.min(c.batch_size);
+        c.vision_max_side_px = cfg.vision.max_side_px;
+        c.estimator.vision_max_side_px = cfg.vision.max_side_px;
         c
     }
 
@@ -130,6 +134,7 @@ impl LlamaServerConfig {
             parent_death_signal: true,
             state_dir: None,
             estimator: EstimatorParams::default(),
+            vision_max_side_px: nano_core::config::VisionConfig::default().max_side_px,
         }
     }
 }
@@ -201,6 +206,8 @@ struct Instance {
     limits: RuntimeLimits,
     device_args: Vec<String>,
     embeddings: bool,
+    /// Vision projector (`--mmproj`) and the image token cap; `None` = `--no-mmproj`.
+    mmproj: Option<(PathBuf, u32)>,
     api_key: String,
     phase: watch::Sender<InstancePhase>,
     proc: Mutex<Option<ChildProc>>,
@@ -610,7 +617,26 @@ fn server_args(cfg: &LlamaServerConfig, inst: &Instance, port: u16, key_file: &P
     if inst.embeddings {
         a.push("--embeddings".into());
     }
+    match &inst.mmproj {
+        Some((path, max_tokens)) => a.extend([
+            "--mmproj".into(),
+            path.display().to_string(),
+            // CPU like the model (the device args decide for the model only).
+            "--no-mmproj-offload".into(),
+            "--image-max-tokens".into(),
+            max_tokens.to_string(),
+        ]),
+        // Explicit: never fetch or auto-load a projector.
+        None => a.push("--no-mmproj".into()),
+    }
     a
+}
+
+/// Image tokens a `max_side`-pixel image can take with `pixels_per_token` pixels per token
+/// side (Qwen-VL: 16-px patches merged 2×2 → 32), one row/column of margin for rounding.
+pub fn image_token_cap(max_side: u32, pixels_per_token: u32) -> u32 {
+    let per_side = max_side.div_ceil(pixels_per_token.max(1)) + 1;
+    per_side.saturating_mul(per_side)
 }
 
 /// Environment passed to runtime children: a short allowlist, nothing else (no API keys,
@@ -1034,6 +1060,8 @@ impl InferenceBackend for LlamaServerBackend {
             Capability::Tokenize,
             Capability::Streaming,
             Capability::Grammar,
+            // For models with a linked projector (`--mmproj`).
+            Capability::Vision,
         ];
         if !gpu_apis.is_empty() {
             capabilities.push(Capability::GpuOffload);
@@ -1218,6 +1246,16 @@ impl InferenceBackend for LlamaServerBackend {
         let device_args = self.device_args(&choice)?;
         let embeddings =
             spec.has(Capability::Embeddings) && !spec.has(Capability::Chat) && !spec.has(Capability::Completion);
+        // Only a projector the Model Manager verified and left switched on.
+        let mmproj = spec.projector.as_ref().filter(|_| spec.vision_ready()).map(|p| {
+            // Unknown geometry: 14-px tokens (the smallest common patch) over-count, never under.
+            (p.path.clone(), image_token_cap(self.shared.cfg.vision_max_side_px, p.pixels_per_token.unwrap_or(14)))
+        });
+        if let Some((p, _)) = &mmproj
+            && !p.is_file()
+        {
+            return Err(NanoError::NotFound { kind: "vision projector", id: p.display().to_string() });
+        }
         let n = self.next_id.fetch_add(1, Ordering::Relaxed);
         let key = format!("{}#{n}", spec.id);
         let mut resolved = limits.clone();
@@ -1230,6 +1268,7 @@ impl InferenceBackend for LlamaServerBackend {
             limits: resolved.clone(),
             device_args,
             embeddings,
+            mmproj,
             api_key: random_key(),
             phase,
             proc: Mutex::new(None),
@@ -1382,6 +1421,7 @@ mod tests {
             limits,
             device_args: vec!["-ngl".into(), "0".into(), "--device".into(), "none".into()],
             embeddings: false,
+            mmproj: None,
             api_key: "k".into(),
             phase,
             proc: Mutex::new(None),
@@ -1442,6 +1482,15 @@ mod tests {
             assert!(joined.contains(expected), "missing `{expected}` in `{joined}`");
         }
         assert!(!joined.contains("--api-key k"), "key must not be on the command line");
+        assert!(joined.contains("--no-mmproj") && !joined.contains("--mmproj "), "no projector unless linked");
+        let mut v = inst(limits());
+        v.mmproj = Some(("/models/m.mmproj.gguf".into(), image_token_cap(768, 32)));
+        let joined = server_args(&cfg, &v, 1, Path::new("/k/key")).join(" ");
+        assert!(
+            joined.contains("--mmproj /models/m.mmproj.gguf --no-mmproj-offload --image-max-tokens 625"),
+            "{joined}"
+        );
+        assert!(!joined.contains("--no-mmproj "));
         let mut l = limits();
         l.no_repack = false;
         l.kv_cache_type = None;

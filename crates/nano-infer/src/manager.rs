@@ -151,6 +151,8 @@ pub struct ManagerConfig {
     pub estimator: EstimatorParams,
     /// How long `unload` waits for in-flight generations after cancelling them.
     pub unload_drain: Duration,
+    /// Load linked vision projectors (`[vision] enabled`, automatic by RAM budget).
+    pub vision: bool,
 }
 
 impl ManagerConfig {
@@ -173,6 +175,7 @@ impl ManagerConfig {
             allow_remote: false,
             estimator: EstimatorParams::default(),
             unload_drain: Duration::from_secs(5),
+            vision: true,
         }
     }
 
@@ -193,6 +196,8 @@ impl ManagerConfig {
             kv_cache_type: i.kv_cache_type.clone(),
             load_timeout: Duration::from_secs(i.load_timeout_secs),
             allow_remote: i.allow_remote,
+            vision: cfg.vision.enabled_for_budget(limits.ram_budget_mb),
+            estimator: EstimatorParams { vision_max_side_px: cfg.vision.max_side_px, ..EstimatorParams::default() },
             ..ManagerConfig::new(limits)
         }
     }
@@ -232,6 +237,8 @@ struct Slot {
     load_ms: u64,
     /// Cancels in-flight generations on a forced unload.
     cancel: CancellationToken,
+    /// Loaded with its vision projector (image input works on this instance).
+    vision: bool,
 }
 
 impl Slot {
@@ -278,6 +285,8 @@ pub struct LoadedInfo {
     pub active_generations: u32,
     pub leases: u32,
     pub pid: Option<u32>,
+    /// Loaded with its vision projector.
+    pub vision: bool,
 }
 
 /// Registry record + live state.
@@ -286,6 +295,33 @@ pub struct ModelStatus {
     pub record: ModelRecord,
     pub state: ModelState,
     pub loaded: Option<LoadedInfo>,
+    /// What the model can do right now (effective, after global switches).
+    pub capabilities: StatusCapabilities,
+    /// Vision projector of the model; `None` when none is linked.
+    pub vision: Option<VisionStatus>,
+}
+
+/// Effective capabilities of a registered model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct StatusCapabilities {
+    /// Image input is accepted: loaded with its projector, or (not loaded) it would be.
+    pub vision: bool,
+}
+
+/// The linked projector and why image input is (not) available.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct VisionStatus {
+    pub projector: String,
+    pub projector_bytes: u64,
+    /// The per-model switch.
+    pub enabled: bool,
+    /// `[vision] enabled` resolved for this machine (automatic by RAM budget).
+    pub globally_enabled: bool,
+    /// The loaded instance differs from the switches: unload/load to apply them.
+    pub reload_required: bool,
+    /// Why image input is off (`disabled` for the model, `disabled_globally`,
+    /// `not_loaded_with_projector`), `None` when it is on.
+    pub reason: Option<&'static str>,
 }
 
 #[derive(Debug)]
@@ -595,19 +631,64 @@ impl ModelManager {
         Ok(limits)
     }
 
-    /// Resolved spec of a registry record (local path re-validated).
+    /// Resolved spec of a registry record (local path re-validated). The projector is
+    /// switched off in the copy when vision is disabled globally.
     fn resolved_spec(&self, rec: &ModelRecord) -> NanoResult<ModelSpec> {
         let mut spec = rec.spec.clone();
         if rec.install != InstallMode::Endpoint {
             let path = self.inner.registry.resolve_local_path(rec)?;
             spec.source = ModelSource::Local { path };
         }
+        if !self.inner.cfg.vision
+            && let Some(p) = spec.projector.as_mut()
+        {
+            p.enabled = false;
+        }
         Ok(spec)
+    }
+
+    /// Image input of a record right now (see [`StatusCapabilities::vision`]).
+    fn vision_status(
+        &self,
+        rec: &ModelRecord,
+        loaded: Option<&LoadedInfo>,
+    ) -> (StatusCapabilities, Option<VisionStatus>) {
+        let Some(p) = rec.spec.projector.as_ref() else { return (StatusCapabilities::default(), None) };
+        let wanted = rec.spec.vision_ready() && self.inner.cfg.vision;
+        let now = match loaded {
+            Some(l) => l.vision,
+            None => wanted,
+        };
+        let reason = if now {
+            None
+        } else if !p.enabled {
+            Some("disabled")
+        } else if !self.inner.cfg.vision {
+            Some("disabled_globally")
+        } else {
+            Some("not_loaded_with_projector")
+        };
+        let status = VisionStatus {
+            projector: p.file.clone(),
+            projector_bytes: p.size_bytes,
+            enabled: p.enabled,
+            globally_enabled: self.inner.cfg.vision,
+            reload_required: loaded.is_some_and(|l| l.vision != wanted),
+            reason,
+        };
+        (StatusCapabilities { vision: now }, Some(status))
+    }
+
+    /// Whether `id` accepts images now (loaded with its projector, or would be loaded so).
+    pub fn accepts_images(&self, id: &ModelId) -> NanoResult<bool> {
+        let rec = self.inner.registry.get(id)?;
+        let loaded = self.slot(id).map(|s| self.info(&s));
+        Ok(self.vision_status(&rec, loaded.as_ref()).0.vision)
     }
 
     fn footprint_for(&self, spec: &ModelSpec, entry: &BackendEntry, limits: &RuntimeLimits) -> NanoResult<Footprint> {
         let est = entry.backend.footprint(spec, limits);
-        let measured = self.inner.registry.measured_footprint(&spec.id, &footprint::limits_key(limits))?;
+        let measured = self.inner.registry.measured_footprint(&spec.id, &footprint::footprint_key(spec, limits))?;
         Ok(footprint::refine(est, measured.as_ref(), limits, &self.inner.cfg.estimator))
     }
 
@@ -773,7 +854,7 @@ impl ModelManager {
             other => return Err(NanoError::NotReady(format!("`{id}` is {other:?}"))),
         }
         rec.check_license()?;
-        let spec = self.resolved_spec(&rec)?;
+        let mut spec = self.resolved_spec(&rec)?;
         if spec.runtime_pending() {
             // Not runnable on the Jafari runtime (decided at registration): say why, and
             // do not mark the model as failed — nothing is wrong with its files.
@@ -803,6 +884,30 @@ impl ModelManager {
             tokio::task::spawn_blocking(move || reg.verify(&mid, policy))
                 .await
                 .map_err(|e| NanoError::Internal(format!("verify task: {e}")))??;
+        }
+        // The projector too; a missing or changed one loads the model without vision
+        // (text still works) and says why.
+        if spec.vision_ready() {
+            let reg = inner.registry.clone();
+            let r = rec.clone();
+            let checked = tokio::task::spawn_blocking(move || reg.verified_projector(&r))
+                .await
+                .map_err(|e| NanoError::Internal(format!("verify task: {e}")))?;
+            match checked {
+                Ok(Some(path)) => {
+                    if let Some(p) = spec.projector.as_mut() {
+                        p.path = path;
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    tracing::warn!(model = %id, "loading without vision: {e}");
+                    let _ = inner.registry.set_last_error(id, Some(&format!("vision projector: {e}")));
+                    if let Some(p) = spec.projector.as_mut() {
+                        p.enabled = false;
+                    }
+                }
+            }
         }
         let mut snap = inner.snapshots.snapshot();
         let limits = self.plan_limits(&spec, &entry, &snap)?;
@@ -857,8 +962,10 @@ impl ModelManager {
         if matches!(rec.state, ModelState::Error(_)) {
             let _ = inner.registry.set_state(id, &ModelState::Ready);
         }
-        let _ = inner.registry.set_last_error(id, None);
-        let key = footprint::limits_key(&handle.limits);
+        if !(rec.spec.vision_ready() && inner.cfg.vision) || spec.vision_ready() {
+            let _ = inner.registry.set_last_error(id, None);
+        }
+        let key = footprint::footprint_key(&spec, &handle.limits);
         let mut slot_fp = fp;
         if let Some(pid) = entry.introspect.as_ref().and_then(|i| i.pid(&handle))
             && let Some(m) = proc_stats::tree_mem(pid)
@@ -891,6 +998,7 @@ impl ModelManager {
             loaded_at: Instant::now(),
             load_ms,
             cancel: CancellationToken::new(),
+            vision: spec.vision_ready(),
         });
         inner.slots.lock().map_err(|_| NanoError::Internal("slots poisoned".into()))?.insert(id.clone(), slot.clone());
         Ok(slot)
@@ -1018,7 +1126,17 @@ impl ModelManager {
             active_generations: s.active.load(Ordering::SeqCst),
             leases: s.leases.load(Ordering::SeqCst),
             pid: s.pid(),
+            vision: s.vision,
         }
+    }
+
+    /// Registry + live state of one model.
+    pub fn status(&self, id: &ModelId) -> NanoResult<ModelStatus> {
+        let record = self.inner.registry.get(id)?;
+        let state = self.state(id)?;
+        let loaded = self.slot(id).map(|s| self.info(&s));
+        let (capabilities, vision) = self.vision_status(&record, loaded.as_ref());
+        Ok(ModelStatus { record, state, loaded, capabilities, vision })
     }
 
     /// Live state: runtime state when loaded/loading, else the registry state.
@@ -1047,7 +1165,8 @@ impl ModelManager {
             .map(|record| {
                 let state = self.state(&record.spec.id)?;
                 let loaded = self.slot(&record.spec.id).map(|s| self.info(&s));
-                Ok(ModelStatus { record, state, loaded })
+                let (capabilities, vision) = self.vision_status(&record, loaded.as_ref());
+                Ok(ModelStatus { record, state, loaded, capabilities, vision })
             })
             .collect()
     }

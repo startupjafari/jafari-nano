@@ -760,7 +760,12 @@ pub fn hardware_report(bandwidth: bool, disk: Option<PathBuf>) -> nano_resources
 
 /// Can this machine run `model`, and with which settings? For formats without a runtime
 /// yet, the answer is about memory only (noted).
-pub fn recommend_for(registry: &ModelRegistry, id: &ModelId, context: Option<u32>) -> NanoResult<serde_json::Value> {
+pub fn recommend_for(
+    registry: &ModelRegistry,
+    id: &ModelId,
+    context: Option<u32>,
+    vision_max_side_px: u32,
+) -> NanoResult<serde_json::Value> {
     let rec = registry.get(id)?;
     let s = &rec.spec;
     let weight_bytes = s.size_bytes.unwrap_or(0);
@@ -779,6 +784,12 @@ pub fn recommend_for(registry: &ModelRegistry, id: &ModelId, context: Option<u32
         Some(p) => (p.weights_bytes, Some(p.kv_bytes_per_token())),
         None => (weight_bytes, s.kv_bytes_per_token),
     };
+    // An enabled vision projector is loaded with the model: its weights and the image
+    // encoder's compute buffer (docs/platform/vision.md) count as weights here.
+    let est = nano_infer::EstimatorParams { vision_max_side_px, ..Default::default() };
+    let projector = s.projector.as_ref().filter(|_| s.vision_ready());
+    let projector_bytes = projector.map_or(0, |p| p.size_bytes + est.projector_compute_bytes(p.pixels_per_token));
+    let weight_bytes = weight_bytes + projector_bytes;
     let req = nano_resources::ModelRequirements {
         params: s.parameters.unwrap_or(0),
         active_params: None,
@@ -804,11 +815,26 @@ pub fn recommend_for(registry: &ModelRegistry, id: &ModelId, context: Option<u32
     if kv_bytes_per_token.is_none() {
         notes.push("KV cache size unknown (no config); context estimate ignores it".to_string());
     }
+    if let Some(p) = projector {
+        notes.push(format!(
+            "includes the vision projector {} ({} MiB + {} MiB image encoder buffer); switch vision off for this \
+             model to save it",
+            p.file,
+            p.size_bytes >> 20,
+            (projector_bytes - p.size_bytes) >> 20
+        ));
+    }
     Ok(serde_json::json!({
         "model": id,
         "format": s.format,
         "requirements": req,
         "kv_dtype": if runtime.is_some() { "f32" } else { "f16" },
+        "vision": s.projector.as_ref().map(|p| serde_json::json!({
+            "projector": p.file,
+            "enabled": p.enabled,
+            "projector_bytes": p.size_bytes,
+            "included_bytes": projector_bytes,
+        })),
         "recommendation": r,
         "notes": notes,
     }))

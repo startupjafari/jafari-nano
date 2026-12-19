@@ -4,6 +4,7 @@ import { Badge } from '../../shared/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
 import { FORMAT_NAMES, isRuntimePending, modelFormat } from './library';
 import { modelsMessages } from './messages';
+import { VisionBadge } from './Vision';
 
 type T = Translate<typeof modelsMessages.ru>;
 
@@ -23,6 +24,7 @@ export function FormatCell({ m }: { m: ModelStatus }) {
         {formatName(t, format)}
       </Badge>
       {isRuntimePending(m) && <RuntimePendingBadge />}
+      <VisionBadge m={m} />
     </span>
   );
 }

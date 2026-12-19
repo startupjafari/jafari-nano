@@ -258,6 +258,13 @@ fn valid_id(id: &str) -> bool {
     id.len() <= 64 && id.starts_with("doc_") && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+/// Prompt tokens an image takes in a Qwen3.5 vision prompt: one token per 32×32 px patch
+/// plus the image's own markers (measured on 0.8B/2B: 512² → 283, 768² → 603, 1024² → 1051;
+/// docs/platform/vision.md). Attachments get what is left after the images.
+pub fn image_tokens(img: &nano_core::ImagePart) -> usize {
+    (img.width.div_ceil(32) as usize) * (img.height.div_ceil(32) as usize) + 32
+}
+
 /// Put the attachments `ids` into `req.attachments`: whole texts where they fit the
 /// request's prompt budget (mode, answer length, history), the most relevant fragments of
 /// the others. Unknown, foreign, non-attachment and expired ids are `not_found`.
@@ -285,8 +292,9 @@ pub async fn resolve(services: &Services, req: &mut Request, ids: &[String]) -> 
     let budget = Budget::for_mode(req.mode, &services.limits).narrowed(&req.overrides);
     let counter = HeuristicTokenCounter;
     let history: usize = req.messages.iter().map(|m| counter.count(&m.content) + 4).sum();
+    let images: usize = req.messages.iter().flat_map(|m| m.images.iter()).map(image_tokens).sum();
     let plan = Plan {
-        available: inline_budget(&budget).saturating_sub(history),
+        available: inline_budget(&budget).saturating_sub(history).saturating_sub(images),
         ttl: cfg.chat_attachment_ttl_secs,
         bm25_weight: cfg.bm25_weight,
         dense_floor: cfg.dense_floor,
@@ -450,6 +458,11 @@ mod tests {
         let std = inline_budget(&Budget::for_mode(Mode::Standard, &l));
         assert_eq!(std, 4096 - 1024 - 500, "Standard: context 4096, answer 1024, reserve 500");
         assert_eq!(inline_budget(&Budget::for_mode(Mode::Fast, &l)), 2048 - 512 - 500);
+        let img =
+            |w, h| nano_core::ImagePart { media_type: "image/png".into(), data: String::new(), width: w, height: h };
+        assert_eq!(image_tokens(&img(768, 768)), 24 * 24 + 32, "≈ 603 measured");
+        assert_eq!(image_tokens(&img(1024, 1024)), 32 * 32 + 32, "≈ 1051 measured");
+        assert_eq!(image_tokens(&img(768, 432)), 24 * 14 + 32);
         // Profile B caps Deep at the same 4096-token window, and Deep also reserves thinking:
         // less room for files than Standard. A profile with an 8K window gives Deep more.
         assert_eq!(inline_budget(&Budget::for_mode(Mode::Deep, &l)), 4096 - 1536 - 1024 - 500);

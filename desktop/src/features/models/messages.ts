@@ -136,6 +136,27 @@ export const modelsMessages = defineMessages({
     'field.layers': 'Слоёв',
     'field.tier': 'Уровень',
     'field.capabilities': 'Возможности',
+    'vision.badge': 'Зрение',
+    'vision.badgeOff': 'Зрение выкл.',
+    'vision.hintOn':
+      'Модель принимает изображения: проектор {file} ({size}) загружается вместе с ней.',
+    'vision.hintOff':
+      'Проектор {file} связан, но ввод изображений выключен — его память ({size}) не тратится.',
+    'vision.hintGlobal':
+      'Ввод изображений выключен на этом сервере: [vision] enabled = false или бюджет памяти меньше 2 ГиБ.',
+    'vision.hintNotLoaded':
+      'Модель загружена без проектора (см. последнюю ошибку): выгрузите и загрузите её снова.',
+    'vision.title': 'Зрение (ввод изображений)',
+    'vision.projector': 'Проектор',
+    'vision.projectorSize': 'Размер проектора',
+    'vision.switch': 'Принимать изображения',
+    'vision.switchHint':
+      'Выключение экономит память проектора и буфера кодировщика изображений. Загруженная модель будет выгружена и при следующем запросе загрузится с новой настройкой.',
+    'vision.reload':
+      'Загруженный экземпляр работает со старой настройкой: она применится при следующей загрузке.',
+    'vision.enabled': 'Зрение для {id} включено',
+    'vision.disabled': 'Зрение для {id} выключено',
+    'vision.unloaded': 'Модель выгружена: следующий запрос загрузит её с новой настройкой.',
     'field.license': 'Лицензия',
     'field.added': 'Добавлена',
     'field.lastError': 'Последняя ошибка',
@@ -401,6 +422,26 @@ export const modelsMessages = defineMessages({
     'field.layers': 'Layers',
     'field.tier': 'Tier',
     'field.capabilities': 'Capabilities',
+    'vision.badge': 'Vision',
+    'vision.badgeOff': 'Vision off',
+    'vision.hintOn': 'The model accepts images: the projector {file} ({size}) is loaded with it.',
+    'vision.hintOff':
+      'The projector {file} is linked, but image input is off: its memory ({size}) is not used.',
+    'vision.hintGlobal':
+      'Image input is off on this server: [vision] enabled = false or the RAM budget is below 2 GiB.',
+    'vision.hintNotLoaded':
+      'The model is loaded without its projector (see the last error): unload and load it again.',
+    'vision.title': 'Vision (image input)',
+    'vision.projector': 'Projector',
+    'vision.projectorSize': 'Projector size',
+    'vision.switch': 'Accept images',
+    'vision.switchHint':
+      'Switching off saves the memory of the projector and the image encoder buffer. A loaded model is unloaded and the next request loads it with the new setting.',
+    'vision.reload':
+      'The loaded instance still runs with the old setting: it changes at the next load.',
+    'vision.enabled': 'Vision for {id} is on',
+    'vision.disabled': 'Vision for {id} is off',
+    'vision.unloaded': 'The model was unloaded: the next request loads it with the new setting.',
     'field.license': 'License',
     'field.added': 'Added',
     'field.lastError': 'Last error',
@@ -663,6 +704,27 @@ export const modelsMessages = defineMessages({
     'field.layers': 'Қабаттар',
     'field.tier': 'Деңгей',
     'field.capabilities': 'Мүмкіндіктер',
+    'vision.badge': 'Көру',
+    'vision.badgeOff': 'Көру өшірулі',
+    'vision.hintOn':
+      'Модель суреттерді қабылдайды: {file} проекторы ({size}) онымен бірге жүктеледі.',
+    'vision.hintOff':
+      '{file} проекторы байланыстырылған, бірақ сурет енгізу өшірулі — оның жады ({size}) жұмсалмайды.',
+    'vision.hintGlobal':
+      'Бұл серверде сурет енгізу өшірулі: [vision] enabled = false немесе жад бюджеті 2 ГиБ-тан аз.',
+    'vision.hintNotLoaded':
+      'Модель проекторсыз жүктелген (соңғы қатені қараңыз): оны жадтан шығарып, қайта жүктеңіз.',
+    'vision.title': 'Көру (сурет енгізу)',
+    'vision.projector': 'Проектор',
+    'vision.projectorSize': 'Проектор өлшемі',
+    'vision.switch': 'Суреттерді қабылдау',
+    'vision.switchHint':
+      'Өшіру проектор мен сурет кодтаушы буферінің жадын үнемдейді. Жүктелген модель жадтан шығарылады, келесі сұрау оны жаңа баптаумен жүктейді.',
+    'vision.reload':
+      'Жүктелген данасы ескі баптаумен жұмыс істеп тұр: ол келесі жүктеуде қолданылады.',
+    'vision.enabled': '{id} үшін көру қосылды',
+    'vision.disabled': '{id} үшін көру өшірілді',
+    'vision.unloaded': 'Модель жадтан шығарылды: келесі сұрау оны жаңа баптаумен жүктейді.',
     'field.license': 'Лицензия',
     'field.added': 'Қосылған',
     'field.lastError': 'Соңғы қате',

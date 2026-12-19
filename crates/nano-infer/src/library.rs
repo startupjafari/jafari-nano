@@ -99,6 +99,8 @@ impl ModelSet {
                 .iter()
                 .filter(|(n, _)| ext_is(Path::new(n), "gguf") && !n.to_ascii_lowercase().contains("mmproj"))
                 .map(|(_, p)| p)
+                // Projectors are recognised by content too (any file name).
+                .filter(|p| !crate::projector::is_projector_file(p))
                 .collect();
             if files.iter().any(|(n, _)| n == "config.json") && has("safetensors") {
                 ModelFormat::Safetensors
@@ -322,6 +324,7 @@ fn base_spec(id: &ModelId, format: ModelFormat, main: &Path, sha: String, size: 
         // safetensors / `.jng` the Jafari runtime decides in `build_spec`.
         capabilities: Vec::new(),
         license: None,
+        projector: None,
     }
 }
 

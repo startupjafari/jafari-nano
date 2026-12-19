@@ -142,6 +142,7 @@ mod tests {
             tier: None,
             capabilities: vec![],
             license: None,
+            projector: None,
         }
     }
 

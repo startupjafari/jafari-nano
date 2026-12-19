@@ -14,6 +14,7 @@ import {
   fitReasonMessages,
   fusionReasonMessages,
   licenseReasonMessages,
+  visionReasonMessages,
 } from './messages';
 
 /*
@@ -45,6 +46,7 @@ const CATALOGS: readonly Messages<Dict>[] = [
   compatReasonMessages,
   fitReasonMessages,
   downloadReasonMessages,
+  visionReasonMessages,
 ];
 
 function lookup(locale: Locale, key: string): string | undefined {

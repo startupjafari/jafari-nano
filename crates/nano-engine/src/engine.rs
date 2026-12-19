@@ -403,7 +403,12 @@ impl Engine {
 
     fn exact_key(&self, req: &NormalizedRequest, mem: Option<&MemoryContext>) -> Option<ExactKey> {
         let cache = self.p.cache.as_ref()?;
-        if !cache.exact().enabled() || req.request.force_route.is_some() || !req.request.attachments.is_empty() {
+        // An answer about an attached file or image depends on it, which no cache key covers.
+        if !cache.exact().enabled()
+            || req.request.force_route.is_some()
+            || !req.request.attachments.is_empty()
+            || req.request.has_images()
+        {
             return None;
         }
         Some(ExactKey::for_request(req, &CacheScope::tenant(&req.request.tenant), &self.answer_context(req, mem)))
@@ -444,7 +449,7 @@ impl Engine {
         replans: &mut u32,
     ) -> NanoResult<Response> {
         let req = normalize(request, &self.p.limits);
-        if req.text.trim().is_empty() {
+        if req.text.trim().is_empty() && !req.request.has_images() {
             return Err(NanoError::InvalidInput("the request has no user message text".into()));
         }
         let deadline = t0 + Duration::from_millis(req.budget.max_latency_ms);
@@ -467,7 +472,8 @@ impl Engine {
 
         // Semantic cache (needs the class; only when enabled and an embedder is wired). Never
         // with attachments: the answer depends on the files, not only on the question.
-        let cacheable = req.request.force_route.is_none() && req.request.attachments.is_empty();
+        let cacheable =
+            req.request.force_route.is_none() && req.request.attachments.is_empty() && !req.request.has_images();
         if let (Some(cache), Some(emb)) = (&self.p.cache, &self.p.embedder)
             && cache.semantic().enabled()
             && cacheable
