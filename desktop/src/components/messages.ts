@@ -69,6 +69,39 @@ export const componentMessages = defineMessages({
     'license.confirmCheck': 'Я прочитал(а) условия и принимаю их для этой операции',
     'license.confirmOk': 'Принять и продолжить',
     'license.forbiddenTitle': 'Лицензия запрещает операцию',
+    'digest.title': 'Прочитать целиком: {source}',
+    'digest.action': 'Прочитать целиком',
+    'digest.intro':
+      'Модель прочитает весь документ по частям, сведёт заметки и ответит. Это долго: на процессоре — минуты на каждые 100 КБ текста.',
+    'digest.instruction': 'Что сделать с документом',
+    'digest.instructionPlaceholder':
+      'Пусто — краткое содержание. Например: перечисли все даты и события',
+    'digest.mode': 'Режим',
+    'digest.mode.fast': 'Быстро',
+    'digest.mode.standard': 'Качественно',
+    'digest.start': 'Читать',
+    'digest.again': 'Ещё раз',
+    'digest.phase.loading': 'Загрузка модели {model}',
+    'digest.phase.planning': 'Разбиение на части',
+    'digest.phase.map': 'Чтение части {n} из {parts}',
+    'digest.phase.reduce': 'Сведение заметок (уровень {level})',
+    'digest.phase.final': 'Формирование ответа',
+    'digest.phase.queued': 'Ждёт очереди: другой документ ещё читается',
+    'digest.calls': 'Вызов модели {done} из {total}',
+    'digest.eta': 'Осталось ≈ {eta}',
+    'digest.result': 'Результат',
+    'digest.stats':
+      '{parts, plural, one {# часть} few {# части} many {# частей} other {# части}} · {calls} вызовов модели · {elapsed} · {model}',
+    'digest.tokens': 'Прочитано токенов: {tokens_in}, написано: {tokens_out}',
+    'digest.truncated':
+      'Ответов, упёршихся в лимит длины: {count}. Часть заметок может быть неполной.',
+    'digest.copy': 'Копировать',
+    'digest.copied': 'Скопировано',
+    'digest.cancelled': 'Чтение остановлено.',
+    'digest.cancelledRestart':
+      'Чтение остановлено посреди обработки текста: среда выполнения модели перезапущена (≈ 1 с).',
+    'digest.untrusted':
+      'Ответ составлен моделью по тексту документа; проверяйте важные факты по самому документу.',
   },
   en: {
     loading: 'Loading',
@@ -135,6 +168,38 @@ export const componentMessages = defineMessages({
     'license.confirmCheck': 'I have read the terms and accept them for this operation',
     'license.confirmOk': 'Accept and continue',
     'license.forbiddenTitle': 'The license forbids the operation',
+    'digest.title': 'Read in full: {source}',
+    'digest.action': 'Read in full',
+    'digest.intro':
+      'The model reads the whole document part by part, merges its notes and answers. This is slow: on a CPU, minutes per 100 KB of text.',
+    'digest.instruction': 'What to do with the document',
+    'digest.instructionPlaceholder': 'Empty: a summary. For example: list all dates and events',
+    'digest.mode': 'Mode',
+    'digest.mode.fast': 'Fast',
+    'digest.mode.standard': 'Thorough',
+    'digest.start': 'Read',
+    'digest.again': 'Again',
+    'digest.phase.loading': 'Loading the model {model}',
+    'digest.phase.planning': 'Splitting into parts',
+    'digest.phase.map': 'Reading part {n} of {parts}',
+    'digest.phase.reduce': 'Merging notes (level {level})',
+    'digest.phase.final': 'Writing the answer',
+    'digest.phase.queued': 'Waiting: another document is being read',
+    'digest.calls': 'Model call {done} of {total}',
+    'digest.eta': 'About {eta} left',
+    'digest.result': 'Result',
+    'digest.stats':
+      '{parts, plural, one {# part} other {# parts}} · {calls} model calls · {elapsed} · {model}',
+    'digest.tokens': 'Tokens read: {tokens_in}, written: {tokens_out}',
+    'digest.truncated':
+      'Answers that hit their length limit: {count}. Some notes may be incomplete.',
+    'digest.copy': 'Copy',
+    'digest.copied': 'Copied',
+    'digest.cancelled': 'Reading stopped.',
+    'digest.cancelledRestart':
+      'Reading stopped while the model was processing text: the model runtime was restarted (≈ 1 s).',
+    'digest.untrusted':
+      'The answer was written by the model from the document; check important facts against the document itself.',
   },
   kk: {
     loading: 'Жүктелуде',
@@ -202,5 +267,38 @@ export const componentMessages = defineMessages({
     'license.confirmCheck': 'Шарттарды оқыдым және осы операция үшін қабылдаймын',
     'license.confirmOk': 'Қабылдау және жалғастыру',
     'license.forbiddenTitle': 'Лицензия операцияға тыйым салады',
+    'digest.title': 'Толық оқу: {source}',
+    'digest.action': 'Толық оқу',
+    'digest.intro':
+      'Модель бүкіл құжатты бөліктермен оқып, жазбаларын біріктіріп, жауап береді. Бұл ұзаққа созылады: процессорда әр 100 КБ мәтінге бірнеше минут.',
+    'digest.instruction': 'Құжатпен не істеу керек',
+    'digest.instructionPlaceholder':
+      'Бос — қысқаша мазмұн. Мысалы: барлық күндер мен оқиғаларды атап шық',
+    'digest.mode': 'Режим',
+    'digest.mode.fast': 'Жылдам',
+    'digest.mode.standard': 'Мұқият',
+    'digest.start': 'Оқу',
+    'digest.again': 'Қайтадан',
+    'digest.phase.loading': '{model} моделі жүктелуде',
+    'digest.phase.planning': 'Бөліктерге бөлу',
+    'digest.phase.map': '{parts} бөліктің {n}-бөлігі оқылуда',
+    'digest.phase.reduce': 'Жазбаларды біріктіру ({level}-деңгей)',
+    'digest.phase.final': 'Жауап жазылуда',
+    'digest.phase.queued': 'Кезекте: басқа құжат әлі оқылуда',
+    'digest.calls': 'Модельді шақыру: {total} ішінен {done}',
+    'digest.eta': '≈ {eta} қалды',
+    'digest.result': 'Нәтиже',
+    'digest.stats':
+      '{parts, plural, one {# бөлік} other {# бөлік}} · модель {calls} рет шақырылды · {elapsed} · {model}',
+    'digest.tokens': 'Оқылған токен: {tokens_in}, жазылғаны: {tokens_out}',
+    'digest.truncated':
+      'Ұзындық шегіне жеткен жауаптар: {count}. Кейбір жазбалар толық болмауы мүмкін.',
+    'digest.copy': 'Көшіру',
+    'digest.copied': 'Көшірілді',
+    'digest.cancelled': 'Оқу тоқтатылды.',
+    'digest.cancelledRestart':
+      'Оқу модель мәтінді өңдеп жатқанда тоқтатылды: модельдің орындау ортасы қайта іске қосылды (≈ 1 с).',
+    'digest.untrusted':
+      'Жауапты модель құжат мәтіні бойынша жазды; маңызды фактілерді құжаттың өзінен тексеріңіз.',
   },
 });

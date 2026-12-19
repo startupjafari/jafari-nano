@@ -37,6 +37,7 @@ import type {
 import { readSse } from './sse';
 import type {
   AddDocumentRequest,
+  DigestRequest,
   AddModelRequest,
   BenchList,
   BenchRunRequest,
@@ -332,6 +333,15 @@ export class NanoClient {
 
   addDocument(req: AddDocumentRequest) {
     return this.json<Job>('POST', '/api/v1/knowledge/documents', req);
+  }
+
+  /** Read a whole document with a local model: a `knowledge_digest` job. */
+  digestDocument(id: string, req: DigestRequest = {}) {
+    return this.json<Job>(
+      'POST',
+      `/api/v1/knowledge/documents/${encodeURIComponent(id)}/digest`,
+      req,
+    );
   }
 
   /** Raw upload of a file (any supported format) as the request body. */
