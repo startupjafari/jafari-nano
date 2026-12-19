@@ -229,11 +229,15 @@ pub struct NanoOptions {
     pub allow_neural: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_latency_ms: Option<u64>,
+    /// Chat attachment ids ([`crate::NanoClient::upload_attachment`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<String>,
 }
 
 impl NanoOptions {
     fn is_empty(&self) -> bool {
-        self.mode.is_none()
+        self.attachments.is_empty()
+            && self.mode.is_none()
             && self.collections.is_empty()
             && self.session_id.is_none()
             && !self.use_memory

@@ -523,6 +523,31 @@ impl NanoClient {
         self.json(rb).await
     }
 
+    /// Attach a file to chat messages (`POST /api/v1/chat/attachments`): returns its id,
+    /// size in tokens and whether it goes inline in `mode` (`fast`/`standard`/`deep`).
+    pub async fn upload_attachment(
+        &self,
+        name: &str,
+        bytes: Vec<u8>,
+        mode: Option<&str>,
+    ) -> ClientResult<serde_json::Value> {
+        let mut q = vec![("name", name.to_string())];
+        if let Some(m) = mode {
+            q.push(("mode", m.to_string()));
+        }
+        let rb = self
+            .request(Method::POST, "/api/v1/chat/attachments")
+            .query(&q)
+            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+            .body(bytes);
+        self.json(rb).await
+    }
+
+    /// `DELETE /api/v1/chat/attachments/{id}`.
+    pub async fn delete_attachment(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::DELETE, &format!("/api/v1/chat/attachments/{}", encode_segment(id)))).await
+    }
+
     pub async fn search(&self, query: &str, k: usize, collection: Option<&str>) -> ClientResult<serde_json::Value> {
         let mut q = vec![("q", query.to_string()), ("k", k.to_string())];
         if let Some(c) = collection {

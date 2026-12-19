@@ -671,6 +671,9 @@ pub struct GenArgs {
     /// Knowledge collections to answer from (retrieval routes).
     #[arg(long = "collection", value_name = "NAME")]
     pub collections: Vec<String>,
+    /// Attach a file (txt, md, html, docx, pdf) to every message; repeatable.
+    #[arg(long = "attach", value_name = "FILE")]
+    pub attach: Vec<PathBuf>,
     /// Never use the daemon; run in this process.
     #[arg(long)]
     pub local: bool,
