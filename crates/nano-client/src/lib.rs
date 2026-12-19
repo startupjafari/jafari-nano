@@ -52,6 +52,8 @@ pub enum ClientError {
         retryable: bool,
         request_id: Option<String>,
         retry_after_secs: Option<u64>,
+        /// Localizable form of `message` (`{code, message, params}`), when the server sent one.
+        reason: Option<serde_json::Value>,
     },
     /// The daemon could not be reached (not running, wrong address, firewall).
     #[error("cannot connect to {url}: {message}")]
@@ -307,6 +309,12 @@ impl NanoClient {
 
     pub async fn unload_model(&self, id: &str) -> ClientResult<serde_json::Value> {
         self.post(&format!("/api/v1/models/{}/unload", encode_segment(id)), &serde_json::json!({})).await
+    }
+
+    /// Switch image input of a GGUF model, link or unlink its projector (admin). The answer
+    /// is the model status plus `unloaded` (a loaded instance that no longer matched).
+    pub async fn set_model_vision(&self, id: &str, change: &VisionChange) -> ClientResult<serde_json::Value> {
+        self.post(&format!("/api/v1/models/{}/vision", encode_segment(id)), change).await
     }
 
     // ------------------------------------------------------------------ library (ТЗ-3)
@@ -989,6 +997,7 @@ async fn api_error(resp: reqwest::Response) -> ClientError {
             retryable: env.error.retryable,
             request_id: env.error.request_id.or(header_id),
             retry_after_secs,
+            reason: env.error.reason,
         },
         Err(_) => ClientError::Api {
             status,
@@ -997,6 +1006,7 @@ async fn api_error(resp: reqwest::Response) -> ClientError {
             retryable: status >= 500,
             request_id: header_id,
             retry_after_secs,
+            reason: None,
         },
     }
 }

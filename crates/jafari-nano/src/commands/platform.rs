@@ -110,6 +110,7 @@ async fn follow(c: &NanoClient, job: Job, json: bool) -> NanoResult<Value> {
         retryable: false,
         request_id: None,
         retry_after_secs: None,
+        reason: None,
     }))
 }
 

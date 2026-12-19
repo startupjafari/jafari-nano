@@ -3,7 +3,7 @@
 //! process: the file belongs to the invoking user, and the registry is shared (SQLite), so
 //! a running daemon sees the new model at once.
 
-use crate::cli::{ImportModeArg, ModelsAddArgs, ModelsCommand, RuntimesCommand, TierArg};
+use crate::cli::{ImportModeArg, ModelsAddArgs, ModelsCommand, OnOffArg, RuntimesCommand, TierArg};
 use crate::context::Context;
 use crate::daemon::{self, from_client};
 use crate::i18n::catalog::{daemon as dm, models as m, ui};
@@ -121,6 +121,8 @@ fn add(ctx: &Context, a: &ModelsAddArgs) -> NanoResult<Report> {
         license: None,
         tier: a.tier.map(tier),
         restrict_sources: false,
+        projector: a.mmproj.clone(),
+        accept_projector_license: a.accept_projector_license,
         ..Default::default()
     };
     let rec = mgr.registry().add_local(&a.path, &opts)?;
@@ -130,6 +132,10 @@ fn add(ctx: &Context, a: &ModelsAddArgs) -> NanoResult<Report> {
         quant = rec.spec.quantization.as_deref().unwrap_or("?"),
         size = opt_bytes(rec.spec.size_bytes, "?")
     );
+    if let Some(p) = &rec.spec.projector {
+        human.push('\n');
+        human.push_str(&tr!(m::VISION_PROJECTOR_LINKED, file = p.file));
+    }
     if rec.check_license().is_err() {
         human.push('\n');
         human.push_str(&tr!(m::LICENSE_NEEDS_ACCEPTANCE, id = rec.spec.id));
@@ -152,6 +158,16 @@ pub fn run(ctx: &Context, cmd: &ModelsCommand) -> NanoResult<Report> {
         | ModelsCommand::Clone { .. }
         | ModelsCommand::Move { .. }
         | ModelsCommand::Export { .. } => super::platform::models(ctx, cmd),
+        ModelsCommand::Vision { id, state, mmproj, accept_license, unlink, delete_file } => {
+            let change = VisionChange {
+                state: *state,
+                mmproj: mmproj.as_deref(),
+                accept_license: *accept_license,
+                unlink: *unlink,
+                delete_file: *delete_file,
+            };
+            vision(&cfg, id, &change)
+        }
         ModelsCommand::AcceptLicense { id } => {
             let mgr = local::registry_manager(&cfg)?;
             let id = ModelId::new(id.clone());
@@ -213,6 +229,88 @@ async fn remote(c: &nano_client::NanoClient, cmd: &ModelsCommand) -> NanoResult<
         }
         _ => unreachable_cmd(),
     }
+}
+
+struct VisionChange<'a> {
+    state: Option<OnOffArg>,
+    mmproj: Option<&'a std::path::Path>,
+    accept_license: bool,
+    unlink: bool,
+    delete_file: bool,
+}
+
+/// `models vision`: changes the shared registry in this process (like `models add`: the
+/// projector file belongs to the invoking user), then unloads the model from a running
+/// daemon whose instance no longer matches.
+fn vision(cfg: &nano_core::NanoConfig, id: &str, c: &VisionChange<'_>) -> NanoResult<Report> {
+    let mgr = local::registry_manager(cfg)?;
+    let id = ModelId::new(id);
+    let reg = mgr.registry();
+    reg.get(&id)?;
+    let changed = c.unlink || c.mmproj.is_some() || c.state.is_some();
+    let unloaded = rt::block_on(async {
+        let daemon = if changed { daemon::connect(cfg).await? } else { None };
+        let loaded_with_vision = match (&daemon, c.unlink) {
+            (Some((client, _)), true) => {
+                client.model(id.as_str()).await.map_err(from_client)?["loaded"]["vision"] == true
+            }
+            _ => false,
+        };
+        if c.unlink {
+            reg.unlink_projector(&id, c.delete_file)?;
+        }
+        if let Some(p) = c.mmproj {
+            let opts = nano_infer::projector::LinkOptions {
+                mode: ImportMode::InPlace,
+                restrict_sources: false,
+                accept_license: c.accept_license,
+                ..Default::default()
+            };
+            reg.link_projector(&id, p, &opts)?;
+        }
+        if let Some(s) = c.state {
+            reg.set_vision_enabled(&id, s == OnOffArg::On)?;
+        }
+        let Some((client, _)) = daemon else { return Ok::<_, NanoError>(false) };
+        let v = client.model(id.as_str()).await.map_err(from_client)?;
+        if loaded_with_vision || v["vision"]["reload_required"] == true {
+            client.unload_model(id.as_str()).await.map_err(from_client)?;
+            return Ok(true);
+        }
+        Ok(false)
+    })??;
+    let status = mgr.status(&id)?;
+    let mut human = match (&status.record.spec.projector, &status.vision) {
+        (Some(p), Some(v)) => {
+            let state = if status.capabilities.vision || (v.enabled && v.globally_enabled) {
+                tr!(m::VISION_ON)
+            } else if !v.globally_enabled {
+                tr!(m::VISION_OFF_GLOBALLY)
+            } else {
+                tr!(m::VISION_OFF)
+            };
+            let mut s =
+                tr!(m::VISION_STATE, id = id, state = state, file = p.file, size = opt_bytes(Some(p.size_bytes), "?"));
+            if v.reload_required && !unloaded {
+                s.push('\n');
+                s.push_str(&tr!(m::VISION_RELOAD));
+            }
+            s
+        }
+        _ if c.unlink => tr!(m::VISION_UNLINKED, id = id),
+        _ => tr!(m::VISION_NONE, id = id),
+    };
+    if unloaded {
+        human.push('\n');
+        human.push_str(&tr!(m::VISION_UNLOADED, id = id));
+    }
+    let v = serde_json::json!({
+        "id": id,
+        "capabilities": status.capabilities,
+        "vision": status.vision,
+        "unloaded": unloaded,
+    });
+    Report::new(&v, human)
 }
 
 fn unreachable_cmd() -> NanoResult<Report> {

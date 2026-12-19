@@ -38,6 +38,16 @@ crate::messages! {
     VIA { en: "via", ru: "через", kk: "арқылы" }
     EMPTY_REQUEST { en: "the request text is empty", ru: "текст запроса пуст", kk: "сұрау мәтіні бос" }
     NO_ENGINE { en: "no engine", ru: "нет движка", kk: "қозғалтқыш жоқ" }
+    IMAGE_UNREADABLE {
+        en: "cannot read the image {path}: {error}",
+        ru: "не удалось прочитать изображение {path}: {error}",
+        kk: "{path} суретін оқу мүмкін болмады: {error}",
+    }
+    IMAGE_FORMAT {
+        en: "{path} is not a PNG, JPEG or WebP image",
+        ru: "{path} — не изображение PNG, JPEG или WebP",
+        kk: "{path} — PNG, JPEG немесе WebP суреті емес",
+    }
     BANNER {
         en: "jafari-nano chat ({via}, model {model}). /reset clears the history, /exit or Ctrl-D quits, Ctrl-C cancels an answer.",
         ru: "jafari-nano chat ({via}, модель {model}). /reset очищает историю, /exit или Ctrl-D — выход, Ctrl-C отменяет ответ.",

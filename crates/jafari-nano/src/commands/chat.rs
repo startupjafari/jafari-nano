@@ -81,6 +81,60 @@ fn mode(m: ModeArg) -> Mode {
     }
 }
 
+/// `data:` URLs of the `--image` files (format checked by signature here, everything else by
+/// the server or [`nano_api::vision::prepare`]).
+fn image_urls(paths: &[std::path::PathBuf]) -> NanoResult<Vec<String>> {
+    paths
+        .iter()
+        .map(|p| {
+            let path = p.display().to_string();
+            let bytes = std::fs::read(p)
+                .map_err(|e| NanoError::InvalidInput(err!(m::IMAGE_UNREADABLE, path = path, error = e)))?;
+            nano_client::image_data_url(&bytes)
+                .ok_or_else(|| NanoError::InvalidInput(err!(m::IMAGE_FORMAT, path = path)))
+        })
+        .collect()
+}
+
+/// An API error of the in-process path; a `vision.*` reason is shown in the user's language.
+fn api_error(e: nano_api::error::ApiError) -> NanoError {
+    match &e.reason {
+        Some(r) => {
+            let localized =
+                serde_json::to_value(r).map_or_else(|_| r.message.clone(), |v| crate::commands::reasons::text(&v));
+            NanoError::InvalidInput(crate::i18n::remember(r.message.clone(), localized))
+        }
+        None => e.error,
+    }
+}
+
+/// Engine messages of the in-process path: images validated and re-encoded like the API does.
+fn local_messages(cfg: &NanoConfig, messages: &[ChatMessage]) -> NanoResult<Vec<Message>> {
+    let limits = nano_api::vision::ImageLimits::from(&cfg.vision);
+    messages
+        .iter()
+        .map(|m| {
+            let images = m
+                .images
+                .iter()
+                .map(|url| {
+                    let bytes = nano_api::vision::parse_data_url(url, limits.max_bytes).map_err(api_error)?;
+                    nano_api::vision::prepare(&bytes, &limits).map(|(part, _)| part).map_err(api_error)
+                })
+                .collect::<NanoResult<Vec<_>>>()?;
+            Ok(Message {
+                role: match m.role.as_str() {
+                    "system" => Role::System,
+                    "assistant" => Role::Assistant,
+                    _ => Role::User,
+                },
+                content: m.content.clone(),
+                images,
+            })
+        })
+        .collect()
+}
+
 fn new_request_id() -> String {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
     format!("cli-{}-{nanos:x}", std::process::id())
@@ -173,24 +227,20 @@ async fn ask(
         }
         Target::Local(services) => {
             let engine = services.engine().cloned().ok_or_else(|| NanoError::Unsupported(err!(m::NO_ENGINE)))?;
+            let messages = local_messages(cfg, messages)?;
+            let mode = args.mode.map(mode).unwrap_or(cfg.engine.default_mode);
+            let mut model = args.model.clone().filter(|m| m != "auto").map(ModelId::new);
+            if messages.iter().any(|m| !m.images.is_empty()) {
+                model = Some(nano_api::vision::choose_model(&services.models, model, mode).map_err(api_error)?);
+            }
             let req = Request {
                 id: RequestId::new(request_id.clone()),
                 tenant: TenantId::local(),
                 session: None,
-                messages: messages
-                    .iter()
-                    .map(|m| Message {
-                        role: match m.role.as_str() {
-                            "system" => Role::System,
-                            "assistant" => Role::Assistant,
-                            _ => Role::User,
-                        },
-                        content: m.content.clone(),
-                    })
-                    .collect(),
-                mode: args.mode.map(mode).unwrap_or(cfg.engine.default_mode),
+                messages,
+                mode,
                 overrides: BudgetOverrides { max_output_tokens: args.max_tokens, ..Default::default() },
-                model: args.model.clone().map(ModelId::new),
+                model,
                 force_route: None,
                 collections: args.collections.clone(),
                 stream: true,
@@ -327,10 +377,12 @@ pub fn run(ctx: &Context, args: &RunArgs) -> NanoResult<Report> {
         return Err(NanoError::InvalidInput(err!(m::EMPTY_REQUEST)));
     }
     let json = ctx.json;
+    let images = image_urls(&args.gen_args.images)?;
     rt::block_on(async move {
         let target = Target::open(&cfg, &args.gen_args).await?;
         let printer = Printer { enabled: args.stream, json };
-        let res = ask(&target, &cfg, &[ChatMessage::new("user", args.text.clone())], &args.gen_args, &printer).await;
+        let message = ChatMessage::user_with_images(args.text.clone(), images);
+        let res = ask(&target, &cfg, &[message], &args.gen_args, &printer).await;
         target.close().await;
         let answer = res?;
         let mut human = if args.stream { String::new() } else { answer.text.clone() };
@@ -372,6 +424,8 @@ fn stdin_lines() -> tokio::sync::mpsc::Receiver<String> {
 pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
     let cfg = ctx.config()?.config.clone();
     let json = ctx.json;
+    // `--image` files go with the first message (they stay in the history after it).
+    let mut images = image_urls(&args.gen_args.images)?;
     rt::block_on(async move {
         let target = Target::open(&cfg, &args.gen_args).await?;
         if !json {
@@ -411,7 +465,7 @@ pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
                     }
                     _ => {}
                 }
-                history.push(ChatMessage::new("user", text.to_string()));
+                history.push(ChatMessage::user_with_images(text.to_string(), std::mem::take(&mut images)));
                 match ask(&target, &cfg, &history, &args.gen_args, &printer).await {
                     Ok(a) => {
                         turns += 1;
@@ -423,7 +477,8 @@ pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
                         history.push(ChatMessage::new("assistant", a.text));
                     }
                     Err(NanoError::Cancelled) => {
-                        history.pop();
+                        // The images go with the next message again.
+                        images = history.pop().map(|m| m.images).unwrap_or_default();
                         if json {
                             emit_line(&serde_json::json!({ "cancelled": true }), "", true)?;
                         } else {
@@ -431,7 +486,7 @@ pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
                         }
                     }
                     Err(e) => {
-                        history.pop();
+                        images = history.pop().map(|m| m.images).unwrap_or_default();
                         crate::output::print_error(&e, json);
                     }
                 }

@@ -38,6 +38,39 @@ crate::messages! {
     }
     LICENSE_ACCEPTED_ID { en: "license of `{id}` accepted", ru: "лицензия `{id}` принята", kk: "`{id}` лицензиясы қабылданды" }
     REMOVED { en: "removed `{id}`", ru: "удалена `{id}`", kk: "`{id}` жойылды" }
+    VISION_NONE {
+        en: "`{id}` has no vision projector (link one: jafari-nano models vision {id} --mmproj <mmproj-*.gguf>)",
+        ru: "у `{id}` нет визуального проектора (связать: jafari-nano models vision {id} --mmproj <mmproj-*.gguf>)",
+        kk: "`{id}` моделінде көру проекторы жоқ (байланыстыру: jafari-nano models vision {id} --mmproj <mmproj-*.gguf>)",
+    }
+    VISION_STATE {
+        en: "vision of `{id}`: {state} (projector {file}, {size})",
+        ru: "зрение `{id}`: {state} (проектор {file}, {size})",
+        kk: "`{id}` көру мүмкіндігі: {state} (проектор {file}, {size})",
+    }
+    VISION_ON { en: "on", ru: "включено", kk: "қосулы" }
+    VISION_OFF { en: "off", ru: "выключено", kk: "өшірулі" }
+    VISION_OFF_GLOBALLY {
+        en: "off for this machine (`[vision] enabled`; auto: on from a 2 GiB engine RAM budget)",
+        ru: "выключено на этой машине (`[vision] enabled`; авто: включено при бюджете памяти движка от 2 ГиБ)",
+        kk: "осы машинада өшірулі (`[vision] enabled`; авто: қозғалтқыш жады бюджеті 2 ГиБ-тан бастап қосылады)",
+    }
+    VISION_RELOAD {
+        en: "the loaded instance still runs with the old setting; it changes at the next load",
+        ru: "загруженный экземпляр работает со старой настройкой; она применится при следующей загрузке",
+        kk: "жүктелген данасы ескі баптаумен жұмыс істеп тұр; ол келесі жүктеуде қолданылады",
+    }
+    VISION_UNLINKED { en: "projector of `{id}` unlinked", ru: "проектор `{id}` отвязан", kk: "`{id}` проекторы ажыратылды" }
+    VISION_UNLOADED {
+        en: "the daemon unloaded `{id}`: the next request loads it with the new setting",
+        ru: "демон выгрузил `{id}`: следующий запрос загрузит её с новой настройкой",
+        kk: "демон `{id}` моделін жадтан шығарды: келесі сұрау оны жаңа баптаумен жүктейді",
+    }
+    VISION_PROJECTOR_LINKED {
+        en: "vision projector {file} linked",
+        ru: "визуальный проектор {file} связан",
+        kk: "{file} көру проекторы байланыстырылды",
+    }
     REMOVED_UNLOADED { en: "removed `{id}` (unloaded first)", ru: "удалена `{id}` (сначала выгружена)", kk: "`{id}` жойылды (алдымен жадтан шығарылды)" }
     LOADED { en: "loaded `{id}` in {ms} ms (pid {pid})", ru: "`{id}` загружена в память за {ms} мс (pid {pid})", kk: "`{id}` {ms} мс ішінде жадқа жүктелді (pid {pid})" }
     UNLOADED { en: "unloaded `{id}`", ru: "`{id}` выгружена", kk: "`{id}` жадтан шығарылды" }
