@@ -78,7 +78,7 @@ pub struct ApiError {
     pub error: NanoError,
     pub status: Option<StatusCode>,
     pub retry_after_secs: Option<u64>,
-    pub reason: Option<nano_core::ReasonDetail>,
+    pub reason: Option<Box<nano_core::ReasonDetail>>,
 }
 
 impl ApiError {
@@ -97,7 +97,7 @@ impl ApiError {
 
     /// Attach the localizable reason of this error (its `message` should equal the error text).
     pub fn with_reason(mut self, reason: nano_core::ReasonDetail) -> Self {
-        self.reason = Some(reason);
+        self.reason = Some(Box::new(reason));
         self
     }
 
@@ -133,7 +133,7 @@ impl ApiError {
                 retryable: self.error.is_retryable(),
                 kind: openai_type(code, status),
                 request_id,
-                reason: self.reason.clone(),
+                reason: self.reason.as_deref().cloned(),
             },
         }
     }

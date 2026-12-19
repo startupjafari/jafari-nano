@@ -70,7 +70,8 @@ async fn an_image_reaches_the_vision_model_downscaled() {
     let url = data_url("image/png", &png(2000, 1000));
     // `auto` picks the model that accepts images.
     let (s, v) =
-        post(&h, &json!({"model": "auto", "messages": [image_message("what is this?", &[url.clone()])]})).await;
+        post(&h, &json!({"model": "auto", "messages": [image_message("what is this?", std::slice::from_ref(&url))]}))
+            .await;
     assert_eq!(s, 200, "{v}");
     assert_eq!(v["model"], "vis");
     assert_eq!(v["choices"][0]["message"]["content"], "Mock vision: 1 image(s): 768x384 image/png");
