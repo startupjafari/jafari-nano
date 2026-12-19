@@ -18,6 +18,7 @@
 pub mod analyze;
 pub mod chunk;
 pub mod context;
+pub mod digest;
 pub mod executor;
 pub mod extract;
 pub mod paths;
@@ -34,4 +35,7 @@ pub use paths::PathPolicy;
 pub use search::{
     DEFAULT_BM25_WEIGHT, Reranker, SearchHit, SearchMode, SearchOptions, SearchResults, rrf, rrf_weighted,
 };
-pub use store::{AddOutcome, AddRequest, AddStatus, DocumentInfo, KnowledgeStats, KnowledgeStore, StoreOptions};
+pub use store::{
+    AddOutcome, AddRequest, AddStatus, ChunkSpan, DocumentInfo, DocumentSpans, KnowledgeStats, KnowledgeStore,
+    StoreOptions,
+};

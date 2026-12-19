@@ -13,7 +13,7 @@
 use crate::analyze::{analyze, fts_query, query_terms};
 use crate::chunk::{ChunkParams, HeuristicTokenCounter, TokenCounter, chunk};
 use crate::extract::pdf::PdfExtractor;
-use crate::extract::{DocType, ExtractLimits, ExtractedDoc, Heading, detect, extract_non_pdf};
+use crate::extract::{DocType, ExtractLimits, ExtractedDoc, Heading, detect, extract_non_pdf, extract_non_pdf_owned};
 use crate::paths::{PathPolicy, read_limited, resolve, walk};
 use crate::search::{Reranker, SearchHit, SearchMode, SearchOptions, SearchResults, rrf_weighted};
 use crate::vector::{QVec, VectorSet, from_blob, quantize, rank_exact, to_blob};
@@ -233,16 +233,56 @@ struct ReindexRow {
     headings: String,
 }
 
-/// Prepared chunk rows for insertion.
+/// Prepared chunk rows for insertion. The chunk text is not copied here: it is
+/// `doc.text[start..end]`, sliced when the row is written (one copy of a large document
+/// less at the peak).
 struct PreparedChunk {
     ord: usize,
     start: usize,
     end: usize,
     heading: String,
     tokens: usize,
-    text: String,
     stem: String,
     vec: Option<QVec>,
+}
+
+/// Bytes to ingest: borrowed (copied only where a format needs it) or owned (text
+/// formats decode the buffer in place and free it before chunking).
+enum Input<'a> {
+    Borrowed(&'a [u8]),
+    Owned(Vec<u8>),
+}
+
+impl Input<'_> {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Input::Borrowed(b) => b,
+            Input::Owned(v) => v,
+        }
+    }
+}
+
+/// Position of one stored chunk (no text): what [`KnowledgeStore::document_spans`]
+/// returns for reading a whole document part by part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChunkSpan {
+    /// Row id of the chunk (used to read a run of chunks back).
+    pub id: i64,
+    pub ord: usize,
+    /// Byte range in the document's extracted text (chunks overlap).
+    pub start: usize,
+    pub end: usize,
+    /// Estimated tokens of the chunk text (the store's token counter).
+    pub tokens: usize,
+}
+
+/// A document with the positions of its chunks, in order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentSpans {
+    pub info: DocumentInfo,
+    /// Row id of the document (reads of its chunks are checked against it).
+    pub doc_row: i64,
+    pub spans: Vec<ChunkSpan>,
 }
 
 impl KnowledgeStore {
@@ -379,7 +419,7 @@ impl KnowledgeStore {
     ) -> NanoResult<AddOutcome> {
         let resolved = resolve(path, policy)?;
         let bytes = read_limited(&resolved, self.max_file_bytes())?;
-        self.add_inner(tenant, collection, &resolved.display, &bytes, true)
+        self.add_inner(tenant, collection, &resolved.display, Input::Owned(bytes), true)
     }
 
     /// Ingest every supported file under a directory. Per-file results; one bad file
@@ -397,7 +437,7 @@ impl KnowledgeStore {
             .into_iter()
             .map(|f| {
                 let r = read_limited(&f, self.max_file_bytes())
-                    .and_then(|bytes| self.add_inner(tenant, collection, &f.display, &bytes, true));
+                    .and_then(|bytes| self.add_inner(tenant, collection, &f.display, Input::Owned(bytes), true));
                 (f.display, r)
             })
             .collect())
@@ -406,7 +446,22 @@ impl KnowledgeStore {
     /// Ingest a document given as bytes (uploads). The type is detected from content.
     pub fn add_bytes(&self, req: &AddRequest<'_>) -> NanoResult<AddOutcome> {
         let source = sanitize_source(req.source);
-        self.add_inner(req.tenant, req.collection, &source, req.bytes, req.replace_same_source)
+        self.add_inner(req.tenant, req.collection, &source, Input::Borrowed(req.bytes), req.replace_same_source)
+    }
+
+    /// [`add_bytes`](Self::add_bytes) taking ownership of the buffer: text documents are
+    /// decoded in place and the raw bytes are freed before chunking, which lowers the peak
+    /// memory of a large upload (`docs/platform/long-documents.md`).
+    pub fn add_bytes_owned(
+        &self,
+        tenant: &TenantId,
+        collection: &str,
+        source: &str,
+        bytes: Vec<u8>,
+        replace_same_source: bool,
+    ) -> NanoResult<AddOutcome> {
+        let source = sanitize_source(source);
+        self.add_inner(tenant, collection, &source, Input::Owned(bytes), replace_same_source)
     }
 
     fn add_inner(
@@ -414,10 +469,12 @@ impl KnowledgeStore {
         tenant: &TenantId,
         collection: &str,
         source: &str,
-        bytes: &[u8],
+        input: Input<'_>,
         replace: bool,
     ) -> NanoResult<AddOutcome> {
         let t0 = Instant::now();
+        let bytes = input.bytes();
+        let raw_len = bytes.len();
         validate_collection(collection)?;
         if tenant.as_str().is_empty() {
             return Err(NanoError::InvalidInput("empty tenant".into()));
@@ -436,9 +493,10 @@ impl KnowledgeStore {
         self.check_quota(tenant, collection, source, bytes.len() as u64, replace)?;
 
         let kind = detect(bytes, source)?;
-        let doc = match kind {
-            DocType::Pdf => self.opts.pdf.extract(bytes)?,
-            other => extract_non_pdf(other, bytes, &self.opts.limits)?,
+        let doc = match (kind, input) {
+            (DocType::Pdf, input) => self.opts.pdf.extract(input.bytes())?,
+            (other, Input::Owned(v)) => extract_non_pdf_owned(other, v, &self.opts.limits)?,
+            (other, Input::Borrowed(b)) => extract_non_pdf(other, b, &self.opts.limits)?,
         };
         if doc.text.trim().is_empty() {
             return Err(NanoError::InvalidInput(format!("`{source}` contains no text")));
@@ -480,7 +538,7 @@ impl KnowledgeStore {
                 source,
                 kind.as_str(),
                 hash,
-                bytes.len() as i64,
+                raw_len as i64,
                 doc.title,
                 doc.text,
                 headings_json,
@@ -490,7 +548,7 @@ impl KnowledgeStore {
         )
         .map_err(db)?;
         let doc_id = tx.last_insert_rowid();
-        insert_chunks(&tx, doc_id, tenant.as_str(), collection, &prepared)?;
+        insert_chunks(&tx, doc_id, tenant.as_str(), collection, &doc.text, &prepared)?;
         tx.commit().map_err(db)?;
         drop(conn);
         self.invalidate_vectors(tenant.as_str());
@@ -502,7 +560,7 @@ impl KnowledgeStore {
             source: source.to_string(),
             doc_type: kind,
             content_hash: hash,
-            raw_bytes: bytes.len() as u64,
+            raw_bytes: raw_len as u64,
             text_bytes: doc.text.len() as u64,
             chunks: prepared.len() as u64,
             title: doc.title,
@@ -545,16 +603,17 @@ impl KnowledgeStore {
         Ok(())
     }
 
-    /// Chunk, stem and embed (outside the DB lock).
+    /// Chunk, stem and embed (outside the DB lock). Embedding inputs are built one batch
+    /// at a time (not for the whole document at once).
     fn prepare_chunks(&self, doc: &ExtractedDoc, source: &str) -> NanoResult<Vec<PreparedChunk>> {
         let chunks = chunk(doc, self.chunk_params(), self.opts.token_counter.as_ref());
         let title = doc.title.as_deref().unwrap_or("");
         let mut out: Vec<PreparedChunk> = chunks
             .into_iter()
             .map(|c| {
-                let text = doc.text[c.start..c.end].to_string();
+                let text = &doc.text[c.start..c.end];
                 // Contextual header: title/heading words make chunks findable by topic.
-                let header = context_header(title, source, &c.heading_path, &text);
+                let header = context_header(title, source, &c.heading_path, text);
                 let stem = analyze(&format!("{header}\n{text}"));
                 PreparedChunk {
                     ord: c.ord,
@@ -562,7 +621,6 @@ impl KnowledgeStore {
                     end: c.end,
                     heading: c.heading_path,
                     tokens: c.tokens,
-                    text,
                     stem,
                     vec: None,
                 }
@@ -571,19 +629,22 @@ impl KnowledgeStore {
         if self.dense_ready()
             && let Some(emb) = &self.embedder
         {
-            let inputs: Vec<String> = out
-                .iter()
-                .map(|c| format!("{}\n{}", context_header(title, source, &c.heading, &c.text), c.text))
-                .collect();
             let batch = self.opts.embed_batch.max(1);
-            for (i, group) in inputs.chunks(batch).enumerate() {
-                let refs: Vec<&str> = group.iter().map(String::as_str).collect();
+            for group in out.chunks_mut(batch) {
+                let inputs: Vec<String> = group
+                    .iter()
+                    .map(|c| {
+                        let text = &doc.text[c.start..c.end];
+                        format!("{}\n{}", context_header(title, source, &c.heading, text), text)
+                    })
+                    .collect();
+                let refs: Vec<&str> = inputs.iter().map(String::as_str).collect();
                 let vecs = emb.embed(&refs, EmbedKind::Passage)?;
                 if vecs.len() != refs.len() || vecs.iter().any(|v| v.len() != emb.dim()) {
                     return Err(NanoError::backend(emb.id(), "embedder returned wrong shape"));
                 }
-                for (j, v) in vecs.into_iter().enumerate() {
-                    out[i * batch + j].vec = Some(quantize(&v));
+                for (c, v) in group.iter_mut().zip(vecs) {
+                    c.vec = Some(quantize(&v));
                 }
             }
         }
@@ -630,6 +691,98 @@ impl KnowledgeStore {
         .optional()
         .map_err(db)?
         .ok_or_else(|| NanoError::NotFound { kind: "document", id: id.to_string() })
+    }
+
+    /// A document and the positions of its chunks in order, without any text: the plan
+    /// for reading the whole document part by part ([`crate::digest`]). Memory is a few
+    /// dozen bytes per chunk, so even a 50 MB text (~60k chunks) costs ~2 MB here.
+    pub fn document_spans(&self, tenant: &TenantId, id: &str) -> NanoResult<DocumentSpans> {
+        let info = self.get(tenant, id)?;
+        let conn = self.conn();
+        let doc_row: i64 = conn
+            .query_row(
+                "SELECT id FROM kn_documents WHERE tenant = ?1 AND uid = ?2",
+                params![tenant.as_str(), id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| NanoError::NotFound { kind: "document", id: id.to_string() })?;
+        let mut st = conn
+            .prepare("SELECT id, ord, start, end, tokens FROM kn_chunks WHERE doc_id = ?1 ORDER BY ord")
+            .map_err(db)?;
+        let spans = st
+            .query_map([doc_row], |r| {
+                Ok(ChunkSpan {
+                    id: r.get(0)?,
+                    ord: r.get::<_, i64>(1)? as usize,
+                    start: r.get::<_, i64>(2)? as usize,
+                    end: r.get::<_, i64>(3)? as usize,
+                    tokens: r.get::<_, i64>(4)? as usize,
+                })
+            })
+            .map_err(db)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db)?;
+        Ok(DocumentSpans { info, doc_row, spans })
+    }
+
+    /// The text covered by a run of consecutive chunks of a document (from
+    /// [`document_spans`](Self::document_spans)), stitched without the chunk overlap:
+    /// each chunk contributes only the bytes after the previous one's end, and a gap
+    /// between chunks becomes a paragraph break. `from` is the byte offset where the
+    /// previous run ended (`None` = start at the first chunk), so consecutive runs never
+    /// repeat text. Fails with `conflict` when the document was re-indexed or deleted
+    /// meanwhile.
+    pub fn read_span_text(&self, doc_row: i64, spans: &[ChunkSpan], from: Option<usize>) -> NanoResult<String> {
+        let (Some(first), Some(last)) = (spans.first(), spans.last()) else { return Ok(String::new()) };
+        let conn = self.conn();
+        // `+doc_id`: walk the rowid range of this run, not every chunk of the document.
+        let mut st = conn
+            .prepare_cached(
+                "SELECT id, start, end, text FROM kn_chunks WHERE +doc_id = ?1 AND id BETWEEN ?2 AND ?3 ORDER BY id",
+            )
+            .map_err(db)?;
+        let lo = first.id.min(last.id);
+        let hi = first.id.max(last.id);
+        let mut rows: HashMap<i64, (usize, usize, String)> = HashMap::with_capacity(spans.len());
+        let mut q = st.query(params![doc_row, lo, hi]).map_err(db)?;
+        while let Some(r) = q.next().map_err(db)? {
+            let id: i64 = r.get(0).map_err(db)?;
+            let start = r.get::<_, i64>(1).map_err(db)? as usize;
+            let end = r.get::<_, i64>(2).map_err(db)? as usize;
+            rows.insert(id, (start, end, r.get(3).map_err(db)?));
+        }
+        let changed = || {
+            NanoError::NotReady(
+                "the document changed while it was being read (re-indexed or deleted); start again".into(),
+            )
+        };
+        let mut out = String::new();
+        let mut cursor = from;
+        for s in spans {
+            let Some((start, end, text)) = rows.get(&s.id) else { return Err(changed()) };
+            if (*start, *end) != (s.start, s.end) || text.len() != end.saturating_sub(*start) {
+                return Err(changed());
+            }
+            let skip = match cursor {
+                Some(c) if c >= *end => continue,
+                Some(c) if c > *start => c - start,
+                Some(c) if c < *start => {
+                    // The gap is whitespace the chunker left out: one byte is a space
+                    // between sentences, more is a paragraph break.
+                    if !out.is_empty() {
+                        out.push_str(if *start - c <= 1 { " " } else { "\n\n" });
+                    }
+                    0
+                }
+                _ => 0,
+            };
+            let Some(piece) = text.get(skip..) else { return Err(changed()) };
+            out.push_str(piece);
+            cursor = Some(*end);
+        }
+        Ok(out)
     }
 
     pub fn delete(&self, tenant: &TenantId, id: &str) -> NanoResult<()> {
@@ -736,7 +889,7 @@ impl KnowledgeStore {
             tx.execute("DELETE FROM kn_fts WHERE rowid IN (SELECT id FROM kn_chunks WHERE doc_id = ?1)", [doc_id])
                 .map_err(db)?;
             tx.execute("DELETE FROM kn_chunks WHERE doc_id = ?1", [doc_id]).map_err(db)?;
-            insert_chunks(&tx, *doc_id, &ten, &coll, &prepared)?;
+            insert_chunks(&tx, *doc_id, &ten, &coll, &doc.text, &prepared)?;
             tx.execute(
                 "UPDATE kn_documents SET chunk_count = ?1, updated_at = ?2 WHERE id = ?3",
                 params![prepared.len() as i64, now_secs(), doc_id],
@@ -1151,6 +1304,7 @@ fn insert_chunks(
     doc_id: i64,
     tenant: &str,
     collection: &str,
+    text: &str,
     chunks: &[PreparedChunk],
 ) -> NanoResult<()> {
     let mut ins = conn
@@ -1170,7 +1324,7 @@ fn insert_chunks(
             c.end as i64,
             c.heading,
             c.tokens as i64,
-            c.text,
+            &text[c.start..c.end],
             c.vec.as_ref().map(to_blob),
             c.vec.as_ref().map(|v| v.scale as f64),
         ])
