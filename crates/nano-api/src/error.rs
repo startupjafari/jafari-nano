@@ -61,6 +61,10 @@ pub struct WireError {
     pub kind: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_id: Option<String>,
+    /// Localizable form of `message` (stable `code` + `params`, TD-052) for errors that
+    /// have one (image input: `vision.*`). Clients translate it; others show `message`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<nano_core::ReasonDetail>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,6 +78,7 @@ pub struct ApiError {
     pub error: NanoError,
     pub status: Option<StatusCode>,
     pub retry_after_secs: Option<u64>,
+    pub reason: Option<nano_core::ReasonDetail>,
 }
 
 impl ApiError {
@@ -82,11 +87,17 @@ impl ApiError {
             NanoError::RateLimited { retry_after_ms } => Some(retry_after_ms.div_ceil(1000).max(1)),
             _ => None,
         };
-        ApiError { error, status: None, retry_after_secs }
+        ApiError { error, status: None, retry_after_secs, reason: None }
     }
 
     pub fn with_status(mut self, status: StatusCode) -> Self {
         self.status = Some(status);
+        self
+    }
+
+    /// Attach the localizable reason of this error (its `message` should equal the error text).
+    pub fn with_reason(mut self, reason: nano_core::ReasonDetail) -> Self {
+        self.reason = Some(reason);
         self
     }
 
@@ -122,6 +133,7 @@ impl ApiError {
                 retryable: self.error.is_retryable(),
                 kind: openai_type(code, status),
                 request_id,
+                reason: self.reason.clone(),
             },
         }
     }

@@ -78,6 +78,9 @@ fs4 = { version = "=1.1.0", default-features = false }
 rustix = { version = "1", default-features = false, features = ["std", "fs"] }
 # Persistent thread pool for the CPU kernels (MIT OR Apache-2.0).
 rayon = "1"
+# Image input for vision models (TD-053): PNG/JPEG/WebP decoding within limits, EXIF
+# orientation, resizing, PNG encoding. Pure Rust, no C code (MIT OR Apache-2.0).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
 # HF tokenizer.json (Apache-2.0); pure-Rust regex backend, no onig/C, no downloads.
 tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
 

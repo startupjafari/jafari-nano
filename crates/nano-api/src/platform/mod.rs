@@ -502,6 +502,25 @@ pub fn register_download(registry: &ModelRegistry, job: &JobRecord, r: &Download
         ..ImportOptions::default()
     };
     let rec = registry.add_local(&set.main, &opts)?;
+    // A GGUF download with its vision projector (`components.projector`): link it. A failed
+    // link keeps the model (text works) and is logged.
+    if set.format == nano_core::ModelFormat::Gguf
+        && let Some(p) = nano_infer::projector::find_in_dir(&set.root(), &set.main)
+    {
+        let rel = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let link = nano_infer::projector::LinkOptions {
+            mode: ImportMode::InPlace,
+            restrict_sources: false,
+            known_sha256: job.files.iter().find(|f| f.rel_path == rel).and_then(|f| f.sha256.clone()),
+            // The projector comes from the same repository as the weights, under the
+            // license the user accepted for the download (checked again by its metadata).
+            accept_license: r.license_accepted,
+            adopt: true,
+        };
+        if let Err(e) = registry.link_projector(&rec.spec.id, &p, &link) {
+            tracing::warn!(model = %rec.spec.id, "downloaded vision projector not linked: {e}");
+        }
+    }
     let same_license = registry.identified(&rec)?.license() == r.accepted_license;
     if r.license_accepted && !same_license {
         tracing::warn!(

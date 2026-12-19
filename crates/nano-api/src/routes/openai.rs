@@ -34,6 +34,18 @@ pub struct OaiList<T> {
     pub data: Vec<T>,
 }
 
+/// The model's detected capabilities plus `vision` while it accepts images (a linked,
+/// enabled projector; see `capabilities.vision` of `GET /api/v1/models`).
+fn effective_capabilities(m: &nano_infer::ModelStatus) -> Vec<Capability> {
+    let mut caps = m.record.spec.capabilities.clone();
+    caps.retain(|c| *c != Capability::Vision);
+    if m.capabilities.vision {
+        caps.push(Capability::Vision);
+        caps.sort();
+    }
+    caps
+}
+
 /// Registered models, plus `auto` (engine routing) when the engine is attached and the
 /// static embedder when one is installed.
 pub async fn models(State(s): State<AppState>) -> ApiResult<axum::Json<OaiList<OaiModel>>> {
@@ -49,7 +61,12 @@ pub async fn models(State(s): State<AppState>) -> ApiResult<axum::Json<OaiList<O
             nano: OaiModelExt {
                 kind: "router",
                 state: None,
-                capabilities: vec![Capability::Chat, Capability::Completion, Capability::Streaming],
+                // `auto` with images picks a model that accepts them.
+                capabilities: if list.iter().any(|m| m.capabilities.vision) {
+                    vec![Capability::Chat, Capability::Completion, Capability::Streaming, Capability::Vision]
+                } else {
+                    vec![Capability::Chat, Capability::Completion, Capability::Streaming]
+                },
                 display_name: Some("Nano Router (cheapest route with sufficient quality)".into()),
             },
         });
@@ -62,8 +79,8 @@ pub async fn models(State(s): State<AppState>) -> ApiResult<axum::Json<OaiList<O
             owned_by: "jafari-nano",
             nano: OaiModelExt {
                 kind: "model",
-                state: Some(m.state),
-                capabilities: m.record.spec.capabilities.clone(),
+                state: Some(m.state.clone()),
+                capabilities: effective_capabilities(&m),
                 display_name: Some(m.record.spec.display_name.clone()),
             },
         });
