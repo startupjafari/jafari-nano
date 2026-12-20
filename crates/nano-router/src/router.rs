@@ -176,9 +176,22 @@ impl NanoRouter {
             Some((d.class, format!("detector:{}", d.handler), d.reason))
         } else if let Some((class, why)) = detect::retrieval(req) {
             Some((class, "detector:retrieval".into(), why))
+        } else if let Some(lang) = detect::code_fence(&req.text) {
+            Some((TaskClass::Code, "detector:code_fence".into(), format!("fenced `{lang}` code block")))
         } else {
-            detect::code_fence(&req.text)
-                .map(|lang| (TaskClass::Code, "detector:code_fence".into(), format!("fenced `{lang}` code block")))
+            // A pasted document with a short question about it: a question about that text
+            // (DOC_QA), whatever the document itself talks about.
+            nano_core::inline_doc::split_inline_document(&req.text).map(|d| {
+                (
+                    TaskClass::DocQa,
+                    "detector:inline_document".into(),
+                    format!(
+                        "a pasted document ({} chars) and a question about it ({} chars)",
+                        d.document.chars().count(),
+                        d.question.chars().count()
+                    ),
+                )
+            })
         };
 
         let (class, confidence, route, decided_by) = match stage1 {

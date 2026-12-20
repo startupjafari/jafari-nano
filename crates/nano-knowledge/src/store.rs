@@ -402,6 +402,11 @@ impl KnowledgeStore {
         self.dense_ready.load(Ordering::Relaxed) && self.embedder.is_some()
     }
 
+    /// The embedder of the dense index (also ranks passages of inline documents).
+    pub fn embedder(&self) -> Option<&Arc<dyn Embedder>> {
+        self.embedder.as_ref()
+    }
+
     pub fn embedder_id(&self) -> Option<&str> {
         self.embedder.as_deref().map(|e| e.id())
     }

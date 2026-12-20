@@ -36,6 +36,18 @@
    "notes": "nano-engine examples/engine_eval.rs on jafari-mix dev (Fast+Standard runs): options the B-0 smoke cannot measure; loadavg(1m) before=0.79 after=2.12",
    "profile": "C limits, 2 threads",
    "split": "dev"
+  },
+  {
+   "id": "hybrid-lab-dev-A-20261221",
+   "kind": "formalize-lab",
+   "files": [
+    "positioning/results/hybrid/lab-formalize-A.jsonl"
+   ],
+   "model": "Qwen3.5-0.8B / Qwen3.5-2B",
+   "profile": "bare llama-server, 2 threads, ctx 4096",
+   "split": "dev (half A: even id)",
+   "noisy": true,
+   "notes": "pos/hybrid formalize prompt lab: the short formalize prompt (prompt.rs FORMALIZE_*), greedy, stop at newline/=, the expression computed by Python; numeric math_word tasks, 25 per model; loadavg(1m) ≈ 2.3–2.8 (other agents)"
   }
  ],
  "entries": [
@@ -774,6 +786,34 @@
    "option": "algorithmic",
    "quality": 0.8,
    "source": "engine-eval-20261202T181257Z"
+  },
+  {
+   "ci95": [
+    0.6535,
+    0.936
+   ],
+   "class": "math_word",
+   "completion_tokens_p99": 96,
+   "coverage": 1.0,
+   "cpu_s_per_task": 1.7968,
+   "n": 25,
+   "option": "formalize:small",
+   "quality": 0.84,
+   "source": "hybrid-lab-dev-A-20261221"
+  },
+  {
+   "ci95": [
+    0.6535,
+    0.936
+   ],
+   "class": "math_word",
+   "completion_tokens_p99": 20,
+   "coverage": 1.0,
+   "cpu_s_per_task": 3.2104,
+   "n": 25,
+   "option": "formalize:standard",
+   "quality": 0.84,
+   "source": "hybrid-lab-dev-A-20261221"
   }
  ]
 }

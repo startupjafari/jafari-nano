@@ -10,6 +10,7 @@ pub mod answer_style;
 pub mod budget;
 pub mod config;
 pub mod error;
+pub mod inline_doc;
 pub mod ids;
 pub mod inference;
 pub mod model;

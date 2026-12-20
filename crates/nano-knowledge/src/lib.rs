@@ -20,6 +20,7 @@ pub mod chunk;
 pub mod context;
 pub mod digest;
 pub mod executor;
+pub mod inline;
 pub mod extract;
 pub mod paths;
 pub mod search;

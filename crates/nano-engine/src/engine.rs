@@ -162,6 +162,24 @@ fn starts_with_formalize_pair(plan: &ExecutionPlan) -> bool {
         && matches!(plan.steps[1].kind, StepKind::Algorithmic { .. })
 }
 
+/// The request as the model should see it after a retrieval step that took passages from
+/// an inline document (`nano_core::inline_doc`): the question alone, the document replaced
+/// by those passages. `None` for any other step output.
+fn inline_question_request(req: &Arc<NormalizedRequest>, out: &StepOutput) -> Option<Arc<NormalizedRequest>> {
+    let Output::Chunks(chunks) = &out.output else { return None };
+    if chunks.is_empty() || !chunks.iter().all(|c| c.document_id == nano_core::inline_doc::INLINE_DOCUMENT_ID) {
+        return None;
+    }
+    let doc = nano_core::inline_doc::split_inline_document(&req.text)?;
+    let question = doc.question.to_string();
+    let mut r = (**req).clone();
+    if let Some(m) = r.request.messages.iter_mut().rev().find(|m| m.role == Role::User) {
+        m.content = question.clone();
+    }
+    r.text = question;
+    Some(Arc::new(r))
+}
+
 /// Exactly `[neural formalize, algorithmic]`: the final output is the computed value.
 fn is_formalize_pair(plan: &ExecutionPlan) -> bool {
     plan.steps.len() == 2 && starts_with_formalize_pair(plan)
@@ -743,9 +761,15 @@ impl Engine {
         }
         let mut previous: Vec<StepOutput> = Vec::with_capacity(plan.steps.len());
         let last = plan.steps.len().saturating_sub(1);
+        // After passages were taken from an inline document, the model steps read those
+        // passages and the question only, not the whole pasted text again.
+        let mut step_req = req.clone();
         for (i, step) in plan.steps.iter().enumerate() {
             let step_sink = if i == last { sink.clone() } else { None };
-            let out = self.run_step(step, req, token, deadline, previous.clone(), step_sink, t0, totals).await?;
+            let out = self.run_step(step, &step_req, token, deadline, previous.clone(), step_sink, t0, totals).await?;
+            if let Some(q) = inline_question_request(req, &out) {
+                step_req = q;
+            }
             previous.push(out);
         }
         let output = previous.last().cloned().ok_or_else(|| NanoError::Internal("empty execution plan".into()))?;
