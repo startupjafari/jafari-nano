@@ -396,8 +396,7 @@ fn repeats_a_line(text: &str) -> bool {
     };
     let mut seen: std::collections::HashMap<String, u8> = std::collections::HashMap::new();
     for line in done.lines().filter_map(significant) {
-        let key: String = line.chars().map(|c| if c.is_ascii_digit() { '#' } else { c }).collect();
-        let n = seen.entry(key).or_insert(0);
+        let n = seen.entry(digits_masked(line)).or_insert(0);
         *n += 1;
         if *n >= 3 {
             return true;
@@ -406,11 +405,26 @@ fn repeats_a_line(text: &str) -> bool {
     false
 }
 
+fn digits_masked(line: &str) -> String {
+    line.chars().map(|c| if c.is_ascii_digit() { '#' } else { c }).collect()
+}
+
 /// Drop exact repeats of a line already written (a loop's leftovers); short lines such as
 /// separators and empty lines are kept.
 fn drop_repeated_lines(text: &str) -> String {
+    drop_repeats_by(text, str::to_string)
+}
+
+/// For the output of a call stopped as a loop: lines that differ only in their digits
+/// ("3. Same item", "5. Same item") are repeats too. Not used for normal output, where
+/// such lines are often real data (years, amounts).
+fn drop_looped_lines(text: &str) -> String {
+    drop_repeats_by(text, digits_masked)
+}
+
+fn drop_repeats_by(text: &str, key: impl Fn(&str) -> String) -> String {
     let mut seen = std::collections::HashSet::new();
-    let kept: Vec<&str> = text.lines().filter(|l| significant(l).is_none_or(|k| seen.insert(k.to_string()))).collect();
+    let kept: Vec<&str> = text.lines().filter(|l| significant(l).is_none_or(|k| seen.insert(key(k)))).collect();
     kept.join("\n")
 }
 
@@ -684,7 +698,7 @@ impl<'a> Digest<'a> {
             self.progress.tokens_in += prompt_tokens as u64;
             self.progress.tokens_out += deltas as u64;
             self.progress.done += 1;
-            return Ok(clean_output(&streamed));
+            return Ok(clean_output(&drop_looped_lines(&streamed)));
         }
         let out = result?;
         if out.finish_reason == FinishReason::Cancelled {
@@ -1367,6 +1381,11 @@ mod tests {
         assert!(!repeats_a_line("same line here!!\nsame line here!!\nsame line here!!"));
         let t = "Intro line is long.\n- same bullet text\n---\n- same bullet text\n---\nEnd.";
         assert_eq!(drop_repeated_lines(t), "Intro line is long.\n- same bullet text\n---\n---\nEnd.");
+        // Normal output keeps lines that differ in numbers; a stopped loop does not.
+        let years = "- Revenue in 2019 was 10\n- Revenue in 2020 was 12";
+        assert_eq!(drop_repeated_lines(years), years);
+        let numbered = "1. Same story — who did it\n2. Other story — the clerk\n3. Same story — who did it";
+        assert_eq!(drop_looped_lines(numbered), "1. Same story — who did it\n2. Other story — the clerk");
     }
 
     #[tokio::test]
