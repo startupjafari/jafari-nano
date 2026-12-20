@@ -46,10 +46,11 @@ struct Acc {
 fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let mix = root.join("../../datasets/quality/jafari-mix");
-    let mut classes: Vec<String> = ["date_time", "unit_convert", "regex_extract", "json_ops", "text_transform", "arith"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+    let mut classes: Vec<String> =
+        ["date_time", "unit_convert", "regex_extract", "json_ops", "text_transform", "arith"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
     let mut half: Option<String> = None;
     let mut b0: Option<PathBuf> = None;
     let mut dump: Option<PathBuf> = None;

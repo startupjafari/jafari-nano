@@ -41,7 +41,10 @@ fn answered_exactly() {
         ("What is the dollar amount here? Number only. Text: \"Invoice total $1,250.00 due today\"", "1250"),
         ("Find all hashtags. JSON only. Text: \"Отпуск! #море #Turkey2026\"", "[\"#море\",\"#Turkey2026\"]"),
         // Text.
-        ("Замени слово «Москва» на «Астана» в строке «Офис в Москва-Сити, филиал в Москва». Только результат.", "Офис в Москва-Сити, филиал в Астана"),
+        (
+            "Замени слово «Москва» на «Астана» в строке «Офис в Москва-Сити, филиал в Москва». Только результат.",
+            "Офис в Москва-Сити, филиал в Астана",
+        ),
         ("Сделай аббревиатуру из слов «Министерство цифрового развития». Без пояснений.", "МЦР"),
         ("Remove all spaces from \"+7 701 555 12 34\". Result only.", "+77015551234"),
         // JSON by meaning.
@@ -53,7 +56,10 @@ fn answered_exactly() {
             "Given [{\"name\":\"Ann\",\"age\":17},{\"name\":\"Tom\",\"age\":42},{\"name\":\"Kim\",\"age\":18}], return the names of everyone at least 18 years old. JSON only.",
             "[\"Tom\",\"Kim\"]",
         ),
-        ("Добавь в объект {\"id\":3} поле \"paid\" со значением false. Верни весь объект, только JSON.", "{\"id\":3,\"paid\":false}"),
+        (
+            "Добавь в объект {\"id\":3} поле \"paid\" со значением false. Верни весь объект, только JSON.",
+            "{\"id\":3,\"paid\":false}",
+        ),
     ];
     let mut failures = Vec::new();
     for (q, want) in cases {

@@ -20,9 +20,18 @@ pub(crate) enum DataOp {
     Remove(String),
     Add(String, J),
     /// Element with the largest (`true`) or smallest value of `by`; answer `out` of it.
-    Best { by: String, max: bool, out: Option<String> },
+    Best {
+        by: String,
+        max: bool,
+        out: Option<String>,
+    },
     /// Elements whose `field` compares to `value`; answer `out` of each.
-    Filter { field: String, cmp: Cmp, value: Q, out: Option<String> },
+    Filter {
+        field: String,
+        cmp: Cmp,
+        value: Q,
+        out: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,7 +71,10 @@ const MEANINGS: &[(&[&str], &[&str])] = &[
     (&["возраст", "старш", "старе", "молож", "младш", "молод", "лет", "age", "old", "young"], &["age", "возраст"]),
     (&["вес", "тяжел", "легч", "weigh", "heav", "light"], &["weight", "вес", "mass"]),
     (&["рост", "высот", "height", "tall"], &["height", "рост", "высота"]),
-    (&["оценк", "балл", "score", "grade", "mark", "rating", "рейтинг"], &["score", "grade", "rating", "оценка", "балл"]),
+    (
+        &["оценк", "балл", "score", "grade", "mark", "rating", "рейтинг"],
+        &["score", "grade", "rating", "оценка", "балл"],
+    ),
     (&["зарплат", "оклад", "salary", "wage", "income"], &["salary", "зарплата", "income"]),
     (&["количеств", "штук", "остат", "quantity", "qty", "stock"], &["quantity", "qty", "count", "stock", "количество"]),
 ];
@@ -285,7 +297,8 @@ pub(crate) fn classify(cmd: &str, quoted: &[String], value: &J) -> Result<Option
     if field_noun && has(cmd, &["добавь", "добавить", "add ", "insert"]) {
         let key = quoted.first().cloned().ok_or_else(|| refuse("add needs a quoted key"))?;
         let mut val: Option<J> = None;
-        for m in ["со значением", "с значением", "значением", "равным", "with value", "with the value", "set to", "="] {
+        for m in ["со значением", "с значением", "значением", "равным", "with value", "with the value", "set to", "="]
+        {
             if let Some(p) = cmd.find(m) {
                 let rest = cmd[p + m.len()..].trim_start();
                 if let Some(r) = rest.strip_prefix(['"', '«']) {
@@ -498,7 +511,10 @@ mod tests {
     #[test]
     fn edits() {
         let obj = r#"{"id":7,"title":"Отчёт"}"#;
-        assert_eq!(op("переименуй ключ \"title\" в \"name\"", &["title", "name"], obj), Some(DataOp::Rename("title".into(), "name".into())));
+        assert_eq!(
+            op("переименуй ключ \"title\" в \"name\"", &["title", "name"], obj),
+            Some(DataOp::Rename("title".into(), "name".into()))
+        );
         assert_eq!(op("delete the key \"id\" from", &["id"], obj), Some(DataOp::Remove("id".into())));
         assert_eq!(
             op("add a field \"done\" with value false to", &["done"], obj),

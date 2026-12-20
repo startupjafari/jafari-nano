@@ -391,7 +391,10 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
             "now_shift+",
             "(сколько времени|сколько будет времени|который час|какое время|который будет час|сколько будет на часах) [будет] через {n} {tunit} [[и] {n} {tunit}]",
         ),
-        p("now_shift-", "(сколько времени|который час|какое время|сколько было времени) было {n} {tunit} [[и] {n} {tunit}] назад"),
+        p(
+            "now_shift-",
+            "(сколько времени|который час|какое время|сколько было времени) было {n} {tunit} [[и] {n} {tunit}] назад",
+        ),
         p(
             "now_shift+",
             "what time (will it be|is it going to be|will the clock show|will it show) (in|after) {n} {tunit} [[and] {n} {tunit}]",
@@ -1038,7 +1041,8 @@ fn strip_convention_notes(s: &str) -> Result<String, NotApplicable> {
             let one_based = ["перв", "day 1", "day one", "first", "= 1", "номер 1", "день 1", "1-й"]
                 .iter()
                 .any(|k| inner.contains(k));
-            let zero_based = ["нулев", "day 0", "day zero", "= 0", "номер 0", "день 0"].iter().any(|k| inner.contains(k));
+            let zero_based =
+                ["нулев", "day 0", "day zero", "= 0", "номер 0", "день 0"].iter().any(|k| inner.contains(k));
             if zero_based || !one_based {
                 return Err(refuse("only the 1-based day-of-year convention is supported"));
             }

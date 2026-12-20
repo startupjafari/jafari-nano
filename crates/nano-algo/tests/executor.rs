@@ -158,16 +158,19 @@ async fn out_of_distribution_phrasing() {
         ),
         ("Преобразуй в верхний регистр: «кошка город». Ответь только результатом.", "КОШКА ГОРОД"),
         ("How many elements are in the array \"items\"? JSON: {\"items\":[1,2,3]}. Answer with a number only.", "3"),
+        ("Выпиши первый адрес электронной почты из текста: a@b.co, c@d.org", "a@b.co"),
+        ("Make an acronym from the first letters of \"orange window silver\" in capital letters.", "OWS"),
     ];
     for (q, expected) in ok {
         let out = run(&ex, "auto", q).await.unwrap_or_else(|e| panic!("`{q}`: {e}"));
         assert_eq!(out.output.to_text(), expected, "{q}");
     }
     let refuse = [
-        "Выпиши первый адрес электронной почты из текста: a@b.co, c@d.org",
-        "Составь аббревиатуру из первых букв слов «река школа город» заглавными буквами.",
-        "Make an acronym from the first letters of \"orange window silver\" in capital letters.",
-        "Удали поле \"age\" из объекта JSON {\"name\":\"A\",\"age\":3}",
+        // Selections and edits the modules do not define (since TD-058 "first", acronyms and
+        // removing one field are supported; these near misses are not).
+        "Выпиши второй адрес электронной почты из текста: a@b.co, c@d.org",
+        "Составь аббревиатуру из последних букв слов «река школа город».",
+        "Удали поля \"age\" и \"name\" из объекта JSON {\"name\":\"A\",\"age\":3}",
         "What is 10/3? Answer with a number only.",
         "Сколько будет 2+2? Ответь да или нет.",
     ];

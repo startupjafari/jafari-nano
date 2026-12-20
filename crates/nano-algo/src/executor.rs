@@ -1,9 +1,9 @@
 //! `AlgoExecutor`: runs `StepKind::Algorithmic { handler }` steps.
 
 use crate::common::{Answer, Clock, Input, Instr, Module, NotApplicable, refuse};
+use crate::detect::solve_auto;
 use crate::num;
 use crate::present::{Presentation, exact_value, split_presentation};
-use crate::detect::solve_auto;
 use async_trait::async_trait;
 use nano_core::{ExecCtx, Executor, Language, NanoError, NanoResult, Output, RouteKind, Step, StepKind, StepOutput};
 use std::sync::Arc;
