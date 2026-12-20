@@ -18,13 +18,14 @@
 //! ([`nano_knowledge::context::neutralize`]); the system prompt says never to follow
 //! instructions found inside. Tools are never offered to these calls.
 //!
-//! Cancellation (R-38, TD-035): between calls it is free. During a call the HTTP stream to
-//! the runtime is closed: in decode llama.cpp stops within ~2 tokens; in prompt processing
-//! it does not, and Nano kills and restarts the runtime. To avoid that restart when the
-//! prompt is almost processed, a cancel that arrives during prompt processing waits for
-//! the first token when the measured prefill speed says it is at most
-//! [`PREFILL_WAIT_MAX`] away; otherwise it closes the stream at once (restart). What
-//! happened is reported in the job's `details.cancel`.
+//! Cancellation (R-38, TD-035): between calls it is free. Closing the stream during a call
+//! made the backend kill and restart llama-server in every measured case — in prompt
+//! processing and in decode alike (its decode grace of 20–60 ms is shorter than one token on
+//! a loaded 2-core host; `docs/platform/long-documents.md` §5). So a cancel that arrives
+//! when the current call will end on its own within [`FINISH_WAIT_MAX`] (at this job's
+//! measured speeds, counting the whole output cap) lets the call finish and stops between
+//! calls; otherwise the stream is closed at once (≈ 0.1 s, then a restart in the
+//! background). What happened is reported in the job's `details.cancel`.
 
 use crate::services::Services;
 use async_trait::async_trait;
@@ -40,10 +41,9 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-/// A cancel during prompt processing waits for the first token at most this long (the
-/// measured cost of the kill + restart it avoids is 0.3–1.3 s, see
-/// `docs/platform/long-documents.md`).
-pub const PREFILL_WAIT_MAX: Duration = Duration::from_millis(2000);
+/// A cancel lets the current call finish when it ends within this time (avoids the runtime
+/// restart a mid-call stop causes, see the module docs); otherwise the call is cut at once.
+pub const FINISH_WAIT_MAX: Duration = Duration::from_millis(2000);
 /// Tokens kept free in every call (chat template, rounding of the token estimate).
 const SAFETY_TOKENS: usize = 64;
 /// Chat-template tokens per message (role markers).
@@ -172,8 +172,8 @@ pub struct DigestProgress {
 /// How a cancellation ended.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct CancelInfo {
-    /// `between_calls`, `decode`, `prefill_waited` (waited for the first token, then
-    /// closed the stream), `prefill` (closed during prompt processing).
+    /// `between_calls`, `call_finished` (the current call was about to end and was let
+    /// finish), `decode` / `prefill` (the stream was closed in that phase).
     pub at: &'static str,
     /// The runtime was killed and restarted to stop the computation (`None` = unknown).
     pub runtime_restarted: Option<bool>,
@@ -566,6 +566,22 @@ impl<'a> Digest<'a> {
         Some(((in_tokens as f64 / p + out_tokens as f64 / d) * 1000.0) as u64)
     }
 
+    /// Upper bound of the time until the running call ends on its own: the rest of the
+    /// prompt plus the whole remaining output cap, at this job's measured speeds.
+    fn call_time_left(
+        &self,
+        prompt: usize,
+        max_tokens: u32,
+        started: Instant,
+        decoding: bool,
+        written: u32,
+    ) -> Option<Duration> {
+        let (p, d) = (self.prefill_tps.filter(|p| *p > 0.0)?, self.decode_tps.filter(|d| *d > 0.0)?);
+        let out = max_tokens.saturating_sub(written) as f64 / d;
+        let secs = if decoding { out } else { (prompt as f64 / p - started.elapsed().as_secs_f64()).max(0.0) + out };
+        Some(Duration::from_secs_f64(secs))
+    }
+
     fn cancelled(&mut self, at: &'static str, restarted: Option<bool>, stop_ms: u64) -> NanoError {
         self.progress.phase = "cancelled";
         self.progress.cancel = Some(CancelInfo { at, runtime_restarted: restarted, stop_ms });
@@ -578,7 +594,11 @@ impl<'a> Digest<'a> {
         if self.cancel.is_cancelled() {
             return Err(self.cancelled("between_calls", Some(false), 0));
         }
-        let est_prompt = Self::estimate(&messages);
+        // Exact count (the heuristic over-counts, which made the time-left estimate too long).
+        let est_prompt = match self.count(&messages).await {
+            Ok(n) => n,
+            Err(_) => Self::estimate(&messages),
+        };
         let part = CancellationToken::new();
         let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(256);
         let started = Instant::now();
@@ -600,15 +620,12 @@ impl<'a> Digest<'a> {
                 d = rx.recv(), if rx_open => match d {
                     Some(d) => {
                         first_token.get_or_insert_with(Instant::now);
-                        if kind == Some("prefill_waited") && !part.is_cancelled() {
-                            part.cancel();
-                        }
                         deltas += 1;
                         if !looped && cancel_at.is_none() {
                             let line_end = d.contains('\n');
                             streamed.push_str(&d);
-                            // A small model stuck in a loop would write to its cap: stop it (a
-                            // graceful stop in decode, no runtime restart) and keep what it wrote.
+                            // A small model stuck in a loop would write to its cap: stop it and keep
+                            // what it wrote (the backend may restart the runtime, ≈ 1 s, see §5).
                             if line_end && repeats_a_line(&streamed) {
                                 looped = true;
                                 part.cancel();
@@ -619,30 +636,21 @@ impl<'a> Digest<'a> {
                 },
                 _ = job_cancel.cancelled(), if cancel_at.is_none() => {
                     cancel_at = Some(Instant::now());
-                    if first_token.is_some() {
-                        kind = Some("decode");
-                        part.cancel();
-                    } else {
-                        // Prompt processing: wait for the first token if it is close.
-                        let left = self.prefill_tps.filter(|p| *p > 0.0).map(|p| {
-                            let total = Duration::from_secs_f64(est_prompt as f64 / p);
-                            total.saturating_sub(started.elapsed())
-                        });
-                        match left {
-                            Some(l) if l <= PREFILL_WAIT_MAX => {
-                                kind = Some("prefill_waited");
-                                wait_until = Some(tokio::time::Instant::now() + PREFILL_WAIT_MAX.min(l + Duration::from_millis(250)));
-                            }
-                            _ => {
-                                kind = Some("prefill");
-                                part.cancel();
-                            }
+                    match self.call_time_left(est_prompt, max_tokens, started, first_token.is_some(), deltas) {
+                        Some(l) if l <= FINISH_WAIT_MAX => {
+                            kind = Some("call_finished");
+                            let margin = Duration::from_millis(500);
+                            wait_until = Some(tokio::time::Instant::now() + (l + margin).min(FINISH_WAIT_MAX + margin));
+                        }
+                        _ => {
+                            kind = Some(if first_token.is_some() { "decode" } else { "prefill" });
+                            part.cancel();
                         }
                     }
                 },
                 _ = async { tokio::time::sleep_until(wait_until.unwrap_or_else(tokio::time::Instant::now)).await }, if wait_until.is_some() && !part.is_cancelled() => {
-                    // Still in prompt processing at the deadline: close now.
-                    kind = Some("prefill");
+                    // Slower than estimated: close now.
+                    kind = Some(if first_token.is_some() { "decode" } else { "prefill" });
                     part.cancel();
                 }
             }
@@ -1457,8 +1465,8 @@ mod tests {
         assert!(t.elapsed() < Duration::from_secs(2));
         assert_eq!(seen.lock().unwrap().last().unwrap().cancel.as_ref().unwrap().at, "prefill");
 
-        // Prompt processing close to its end (speed known from the first call): wait for
-        // the first token, then close (no runtime restart needed).
+        // The running call ends soon (speeds known from the first call): let it finish and
+        // stop between calls, without closing the stream (no runtime restart).
         let m = Fake { prefill: Duration::from_millis(400), tick: Duration::from_millis(5), ..Fake::new(2048) };
         let cancel = CancellationToken::new();
         let c2 = cancel.clone();
@@ -1482,8 +1490,10 @@ mod tests {
         assert_eq!(e.code(), "cancelled");
         assert_eq!(m.calls.lock().unwrap().len(), 2);
         let info = seen.lock().unwrap().last().unwrap().cancel.clone().unwrap();
-        assert_eq!(info.at, "prefill_waited", "{info:?}");
-        // Stopped right after the prompt was processed (~300 ms later), not at the deadline.
+        assert_eq!(info.at, "call_finished", "{info:?}");
+        assert_eq!(info.runtime_restarted, Some(false));
+        assert_eq!(m.cancels.load(Ordering::SeqCst), 0, "the stream was not closed");
+        // Stopped when the call ended (~400 ms later), not at the deadline.
         assert!(info.stop_ms < 1500 && t.elapsed() < Duration::from_secs(3), "{info:?}");
     }
 }

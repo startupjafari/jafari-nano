@@ -94,7 +94,7 @@ schemas = {
     "parts": {"type":"integer","description":"Map parts of the document."}, "level": {"type":"integer","description":"Current reduce level."},
     "elapsed_ms": I, "eta_ms": nul({"type":"integer","description":"Estimated time left at this job's measured speed."}),
     "tokens_in": I, "tokens_out": I, "model": S,
-    "cancel": obj({"at": {"type":"string","enum":["between_calls","decode","prefill_waited","prefill"]},
+    "cancel": obj({"at": {"type":"string","enum":["between_calls","call_finished","decode","prefill"]},
                    "runtime_restarted": nul(B), "stop_ms": I}, ["at","stop_ms"],
                   desc="Set when cancelled: where the cancel landed and whether the runtime was killed and restarted to stop it (R-38).")},
     ["phase","done","total"], desc="`details` of a `knowledge_digest` job."),

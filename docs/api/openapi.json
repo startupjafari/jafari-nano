@@ -5037,8 +5037,8 @@
                 "type": "string",
                 "enum": [
                   "between_calls",
+                  "call_finished",
                   "decode",
-                  "prefill_waited",
                   "prefill"
                 ]
               },
