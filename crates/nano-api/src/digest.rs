@@ -387,8 +387,13 @@ fn significant(line: &str) -> Option<&str> {
     (l.chars().count() >= 12).then_some(l)
 }
 
-/// The finished lines of `text` contain the same line three times, ignoring digits
-/// ("Story 1: … — X", "Story 2: … — X" count as the same line): a generation loop.
+/// Line length from which a single repeat already counts as a loop (a long line written twice
+/// in one answer is not a list item that happens to recur).
+const LOOP_LONG_LINE: usize = 40;
+
+/// The finished lines of `text` repeat a line — three times, or twice for a line of 40+
+/// characters — ignoring numbers and remarks in parentheses ("8. Case — X",
+/// "14. Case (repeat) — X" count as the same line): a generation loop.
 fn repeats_a_line(text: &str) -> bool {
     let done = match text.rfind('\n') {
         Some(i) => &text[..i],
@@ -396,9 +401,11 @@ fn repeats_a_line(text: &str) -> bool {
     };
     let mut seen: std::collections::HashMap<String, u8> = std::collections::HashMap::new();
     for line in done.lines().filter_map(significant) {
-        let n = seen.entry(digits_masked(line)).or_insert(0);
+        let key = loop_key(line);
+        let limit = if key.chars().count() >= LOOP_LONG_LINE { 2 } else { 3 };
+        let n = seen.entry(key).or_insert(0);
         *n += 1;
-        if *n >= 3 {
+        if *n >= limit {
             return true;
         }
     }
@@ -434,8 +441,30 @@ fn repeated_tail(text: &str) -> Option<usize> {
     })
 }
 
-fn digits_masked(line: &str) -> String {
-    line.chars().map(|c| if c.is_ascii_digit() { '#' } else { c }).collect()
+/// A line as loop detection compares it: runs of digits become `#`, `(…)` remarks and extra
+/// spaces are dropped.
+fn loop_key(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut depth = 0usize;
+    for c in line.chars() {
+        match c {
+            '(' => depth += 1,
+            ')' if depth > 0 => depth -= 1,
+            _ if depth > 0 => {}
+            c if c.is_ascii_digit() => {
+                if !out.ends_with('#') {
+                    out.push('#');
+                }
+            }
+            c if c.is_whitespace() => {
+                if !out.ends_with(' ') {
+                    out.push(' ');
+                }
+            }
+            c => out.push(c),
+        }
+    }
+    out.trim().replace(" ,", ",").replace(" —", "—")
 }
 
 /// Drop exact repeats of a line already written (a loop's leftovers); short lines such as
@@ -444,11 +473,11 @@ fn drop_repeated_lines(text: &str) -> String {
     drop_repeats_by(text, str::to_string)
 }
 
-/// For the output of a call stopped as a loop: lines that differ only in their digits
-/// ("3. Same item", "5. Same item") are repeats too. Not used for normal output, where
+/// For the output of a call stopped as a loop: lines that differ only in numbers or in a
+/// remark in parentheses ("3. Same item", "15. Same item (repeat)") are repeats too. Not used for normal output, where
 /// such lines are often real data (years, amounts).
 fn drop_looped_lines(text: &str) -> String {
-    drop_repeats_by(text, digits_masked)
+    drop_repeats_by(text, loop_key)
 }
 
 fn drop_repeats_by(text: &str, key: impl Fn(&str) -> String) -> String {
@@ -1415,6 +1444,19 @@ mod tests {
         assert!(!repeats_a_line("same line here!!\nsame line here!!\nsame line here!!"));
         let t = "Intro line is long.\n- same bullet text\n---\n- same bullet text\n---\nEnd.";
         assert_eq!(drop_repeated_lines(t), "Intro line is long.\n- same bullet text\n---\n---\nEnd.");
+        // A long line written again with another number and a remark: a loop.
+        let listed = "8. The Lestrade case — a missing man; culprit: Lestrade.\n9. Other case — x\n\
+                      14. The Lestrade case (repeat) — a missing man; culprit: Lestrade.\n";
+        assert!(repeats_a_line(listed));
+        assert_eq!(
+            drop_looped_lines(listed),
+            "8. The Lestrade case — a missing man; culprit: Lestrade.\n9. Other case — x"
+        );
+        // Short list items need three copies; different items with years are not a loop.
+        assert!(!repeats_a_line("- Mouse (a)\n- Mouse (b)\n"));
+        assert!(!repeats_a_line(
+            "- In 1891 Holmes met Irene Adler in London.\n- In 1892 Holmes met Mary Sutherland.\n"
+        ));
         // A loop inside one line: one copy is kept.
         let line = format!("Alice is kind. {}", "she takes the fan, goes to the door, ".repeat(4));
         let cut = repeated_tail(&line).unwrap();
