@@ -214,9 +214,7 @@ fn form_directive(t: &[String]) -> Option<Instr> {
         }
         // "json-массивом", "json-объектом"
         let w = w.strip_suffix("-массивом").or_else(|| w.strip_suffix("-объектом")).unwrap_or(w);
-        let Some((_, f)) = FORMS.iter().find(|(k, _)| *k == w) else {
-            return None;
-        };
+        let (_, f) = FORMS.iter().find(|(k, _)| *k == w)?;
         form = match (form, *f) {
             (None, f) => Some(f),
             (Some(a), Instr::Result) => Some(a),
