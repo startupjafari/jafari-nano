@@ -117,7 +117,7 @@ fn classify(cmd: &str) -> Result<Option<(Kind, Mode)>, NotApplicable> {
     if has(cmd, &["телефон", "phone"]) {
         kinds.push(Kind::Phone);
     }
-    if has(cmd, &["ссылк", "url", "урл", "веб-адрес", "адреса сайтов", "links", "link", "web address"])
+    if has(cmd, &["ссылк", "ссылок", "url", "урл", "веб-адрес", "адреса сайтов", "links", "link", "web address"])
     {
         kinds.push(Kind::Url);
     }
@@ -530,13 +530,11 @@ fn money(text: &str, c: Currency, lang: Language) -> Result<Vec<String>, NotAppl
         let before = text[..i].trim_end();
         let after = text[i + len..].trim_start();
         let after_low = after.to_lowercase();
-        let sym_before = symbols.iter().any(|s| before.ends_with(s))
-            || words.iter().any(|w| before.to_lowercase().ends_with(w));
+        let sym_before =
+            symbols.iter().any(|s| before.ends_with(s)) || words.iter().any(|w| before.to_lowercase().ends_with(w));
         let sym_after = symbols.iter().any(|s| after.starts_with(s)) || words.iter().any(|w| after_low.starts_with(w));
-        let other = all_symbols
-            .iter()
-            .filter(|s| !symbols.contains(*s))
-            .any(|s| before.ends_with(s) || after.starts_with(s));
+        let other =
+            all_symbols.iter().filter(|s| !symbols.contains(*s)).any(|s| before.ends_with(s) || after.starts_with(s));
         if (sym_before || sym_after) && !other {
             out.push(num::format_exact(&q));
         }
@@ -863,10 +861,7 @@ mod tests {
         assert_eq!(ok("Какая сумма в тенге указана в сообщении: «К оплате 15000 тенге, номер счёта 4471»"), "15000");
         assert_eq!(ok("What is the euro amount in the text: \"Fee €12.50, ref 3391\""), "12.5");
         assert_eq!(ok("найди все хэштеги: #отпуск2026 и #море, но не C# и не a#b"), "#отпуск2026\n#море");
-        assert_eq!(
-            ok("найди телефоны в формате +7XXXXXXXXXX: звоните 8 (701) 555-12-34"),
-            "+77015551234"
-        );
+        assert_eq!(ok("найди телефоны в формате +7XXXXXXXXXX: звоните 8 (701) 555-12-34"), "+77015551234");
         for s in [
             "Какая сумма в долларах указана в тексте: $5 и $7",
             "найди телефоны в формате +7XXXXXXXXXX: +44 20 7946 0958",

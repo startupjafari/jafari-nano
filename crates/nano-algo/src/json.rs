@@ -1265,6 +1265,9 @@ const CMD_WORDS: &[&str] = &[
     "полей",
     "данные",
     "есть",
+    "вот",
+    "товары",
+    "here",
 ];
 const CMD_STEMS: &[&str] = &[
     "string",
@@ -1642,13 +1645,9 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
         && let Some(dop) = crate::json_data::classify(&full_cmd, &quoted_names(&full_cmd), value)?
     {
         let fields = dop.fields();
-        let extra =
-            crate::common::uncovered(&crate::common::strip_quoted(&full_cmd), CMD_WORDS, CMD_STEMS, &fields);
+        let extra = crate::common::uncovered(&crate::common::strip_quoted(&full_cmd), CMD_WORDS, CMD_STEMS, &fields);
         if !extra.is_empty() {
-            return Err(refuse(format!(
-                "the command has words this module does not interpret: {}",
-                extra.join(", ")
-            )));
+            return Err(refuse(format!("the command has words this module does not interpret: {}", extra.join(", "))));
         }
         return scalar_or_json(crate::json_data::run(&dop, value)?);
     }
@@ -1987,10 +1986,7 @@ mod tests {
         );
         assert_eq!(ok(&format!("Посчитай сумму полей \"salary\": {staff}")), "2100");
         assert_eq!(ok("Удали ключ \"tmp\" из объекта {\"id\":1,\"tmp\":true}"), "{\n  \"id\": 1\n}");
-        assert_eq!(
-            ok("rename the field \"nm\" to \"name\" in {\"nm\":\"x\"}"),
-            "{\n  \"name\": \"x\"\n}"
-        );
+        assert_eq!(ok("rename the field \"nm\" to \"name\" in {\"nm\":\"x\"}"), "{\n  \"name\": \"x\"\n}");
         assert_eq!(ok("Есть JSON {\"a\":{\"b\":\"c\"}}. Какое значение у a.b?"), "c");
         // Unknown words still refuse; ambiguous comparisons refuse.
         assert!(solve(&Input::new(&format!("У кого самая большая зарплата в прошлом году? {staff}"))).is_err());
@@ -2014,7 +2010,7 @@ mod tests {
         );
         assert_eq!(ok("sort keys of this JSON: {\"b\": 1, \"a\": 2}"), "{\n  \"a\": 2,\n  \"b\": 1\n}");
         assert_eq!(ok("sum of the JSON array [0.1, 0.2]"), "0.3");
-        assert_eq!(ok("get the value of user.name in JSON {\"user\": {\"name\": \"Bo\"}}"), "\"Bo\"");
+        assert_eq!(ok("get the value of user.name in JSON {\"user\": {\"name\": \"Bo\"}}"), "Bo");
     }
 
     #[test]

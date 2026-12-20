@@ -241,6 +241,8 @@ const ALLOWED: &[&str] = &[
     "аббревиатуру",
     "аббревиатура",
     "первых",
+    "буквами",
+    "буквам",
     "первую",
     "первые",
     // EN.
@@ -1224,13 +1226,23 @@ mod tests {
 
     #[test]
     fn replace_spaces_acronym() {
-        assert_eq!(ok("Замени слово «кот» на «пёс» в тексте «кот спит, котик играет, кот ест»"), "пёс спит, котик играет, пёс ест");
-        assert_eq!(ok("replace \"http\" with \"https\" in: http://a.kz and http://b.kz"), "https://a.kz and https://b.kz");
+        assert_eq!(
+            ok("Замени слово «кот» на «пёс» в тексте «кот спит, котик играет, кот ест»"),
+            "пёс спит, котик играет, пёс ест"
+        );
+        assert_eq!(
+            ok("replace \"http\" with \"https\" in: http://a.kz and http://b.kz"),
+            "https://a.kz and https://b.kz"
+        );
         assert_eq!(ok("убери все пробелы: 8 701 123 45 67"), "87011234567");
         assert_eq!(ok("remove all spaces from \"a b  c\""), "abc");
         assert_eq!(ok("составь аббревиатуру: Казахский национальный университет"), "КНУ");
         assert_eq!(ok("make an acronym of \"portable network graphics\""), "PNG");
-        for s in ["замени «a» в тексте «abc»", "make an acronym of \"word\"", "replace the word \"a b\" with \"c\" in \"a b\""] {
+        for s in [
+            "замени «a» в тексте «abc»",
+            "make an acronym of \"word\"",
+            "replace the word \"a b\" with \"c\" in \"a b\"",
+        ] {
             assert!(solve(&Input::new(s)).is_err(), "{s}");
         }
     }

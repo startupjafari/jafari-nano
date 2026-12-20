@@ -188,16 +188,25 @@ fn form_directive(t: &[String]) -> Option<Instr> {
     let joined = t.join(" ");
     let yes_no = ["да или нет", "yes or no", "да/нет", "yes/no", "да либо нет"].iter().any(|p| joined.contains(p));
     // "Без пояснений." / "No explanation." asks for the bare result.
-    let no_expl = ["без пояснений", "без объяснений", "без комментариев", "без лишнего текста", "no explanation", "no explanations", "no extra text"]
-        .iter()
-        .any(|p| joined.contains(p));
+    let no_expl = [
+        "без пояснений",
+        "без объяснений",
+        "без комментариев",
+        "без лишнего текста",
+        "no explanation",
+        "no explanations",
+        "no extra text",
+    ]
+    .iter()
+    .any(|p| joined.contains(p));
     let mut form: Option<Instr> = yes_no.then_some(Instr::YesNo);
     for (i, w) in t.iter().enumerate() {
         let w = w.as_str();
         if i == 0 && has_verb {
             continue;
         }
-        if yes_no && matches!(w, "да" | "нет" | "или" | "либо" | "yes" | "no" | "or" | "да/нет" | "yes/no") {
+        if yes_no && matches!(w, "да" | "нет" | "или" | "либо" | "yes" | "no" | "or" | "да/нет" | "yes/no")
+        {
             continue;
         }
         if FILLER.contains(&w) {
@@ -255,7 +264,19 @@ fn round_directive(t: &[String]) -> Option<u32> {
     };
     // Optional object: "ответ", "результат", "it", "the answer", "your answer".
     while let Some(x) = w.get(i)
-        && matches!(*x, "ответ" | "результат" | "значение" | "число" | "it" | "the" | "your" | "answer" | "result" | "value")
+        && matches!(
+            *x,
+            "ответ"
+                | "результат"
+                | "значение"
+                | "число"
+                | "it"
+                | "the"
+                | "your"
+                | "answer"
+                | "result"
+                | "value"
+        )
     {
         i += 1;
     }
@@ -271,7 +292,9 @@ fn round_directive(t: &[String]) -> Option<u32> {
     }
     let rest = &w[i..];
     let places = match rest {
-        ["целых"] | ["целого"] | ["целого числа"] | ["единиц"] | ["integer"] | ["whole", "number"] | ["unit"] => 0,
+        ["целых"] | ["целого"] | ["целого числа"] | ["единиц"] | ["integer"] | ["whole", "number"] | ["unit"] => {
+            0
+        }
         ["десятых"] | ["tenth"] | ["tenths"] => 1,
         ["сотых"] | ["hundredth"] | ["hundredths"] | ["cent"] => 2,
         ["тысячных"] | ["thousandth"] | ["thousandths"] => 3,
@@ -304,14 +327,25 @@ fn round_directive(t: &[String]) -> Option<u32> {
 
 /// Byte ranges of sentences in `text` that lie outside quotes and brackets, as
 /// `(start, end)` with `end` after the sentence's final punctuation.
-fn sentences(text: &str) -> Vec<(usize, usize, bool)> {
-    // (start, end, protected): a sentence is protected when it contains quoted or bracketed
-    // material or follows a payload colon.
+/// How much of a sentence may be payload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Guard {
+    /// Plain words only.
+    None,
+    /// Quoted words (`Ответь «да» или «нет».`): a directive only if the whole sentence,
+    /// quotes included, is presentation vocabulary.
+    Quoted,
+    /// JSON/brackets or text after a payload colon: never a directive.
+    Payload,
+}
+
+fn sentences(text: &str) -> Vec<(usize, usize, Guard)> {
+    // (start, end, guard): what payload a sentence may contain.
     let mut out = Vec::new();
     let mut depth = 0i32;
     let mut quote: Option<char> = None;
     let mut start = 0;
-    let mut protected = false;
+    let mut protected = Guard::None;
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let mut k = 0;
     while k < chars.len() {
@@ -322,19 +356,19 @@ fn sentences(text: &str) -> Vec<(usize, usize, bool)> {
             None => match c {
                 '«' => {
                     quote = Some('»');
-                    protected = true;
+                    protected = protected.max(Guard::Quoted);
                 }
                 '“' => {
                     quote = Some('”');
-                    protected = true;
+                    protected = protected.max(Guard::Quoted);
                 }
                 '"' => {
                     quote = Some('"');
-                    protected = true;
+                    protected = protected.max(Guard::Quoted);
                 }
                 '{' | '[' => {
                     depth += 1;
-                    protected = true;
+                    protected = Guard::Payload;
                 }
                 '}' | ']' => depth -= 1,
                 ':' if depth == 0 => {
@@ -343,13 +377,13 @@ fn sentences(text: &str) -> Vec<(usize, usize, bool)> {
                     // `18:29`, `HH:MM` are not separators.
                     let next = chars.get(k + 1).map(|x| x.1);
                     if next.is_none_or(|n| n.is_whitespace() || matches!(n, '«' | '"' | '“' | '{' | '[')) {
-                        protected = true;
+                        protected = Guard::Payload;
                     }
                 }
                 '\n' if depth == 0 => {
                     out.push((start, i, protected));
                     start = i + 1;
-                    protected = false;
+                    protected = Guard::None;
                 }
                 '.' | '?' | '!' if depth == 0 => {
                     // A sentence ends at punctuation followed by whitespace or the end.
@@ -362,7 +396,7 @@ fn sentences(text: &str) -> Vec<(usize, usize, bool)> {
                         let end = if at_end { text.len() } else { chars[j].0 };
                         out.push((start, end, protected));
                         start = end;
-                        protected = false;
+                        protected = Guard::None;
                         k = j;
                         continue;
                     }
@@ -373,7 +407,8 @@ fn sentences(text: &str) -> Vec<(usize, usize, bool)> {
         k += 1;
     }
     if start < text.len() && !text[start..].trim().is_empty() {
-        out.push((start, text.len(), protected || quote.is_some() || depth != 0));
+        let guard = if quote.is_some() || depth != 0 { Guard::Payload } else { protected };
+        out.push((start, text.len(), guard));
     }
     out
 }
@@ -387,8 +422,8 @@ pub fn split_presentation(text: &str) -> (String, Presentation) {
     let mut drop = vec![false; sents.len()];
     let mut found: Vec<(usize, Directive)> = Vec::new();
     // Trailing run.
-    for (idx, &(s, e, prot)) in sents.iter().enumerate().rev() {
-        if prot {
+    for (idx, &(s, e, guard)) in sents.iter().enumerate().rev() {
+        if guard == Guard::Payload {
             break;
         }
         match directive(&text[s..e]) {
@@ -400,16 +435,21 @@ pub fn split_presentation(text: &str) -> (String, Presentation) {
         }
     }
     // Command part: until the first protected sentence; never the first sentence (the task).
-    for (idx, &(s, e, prot)) in sents.iter().enumerate().skip(1) {
-        if prot {
+    for (idx, &(s, e, guard)) in sents.iter().enumerate().skip(1) {
+        if guard == Guard::Payload {
             break;
         }
         if drop[idx] {
             continue;
         }
-        if let Some(d) = directive(&text[s..e]) {
-            drop[idx] = true;
-            found.push((idx, d));
+        match directive(&text[s..e]) {
+            Some(d) => {
+                drop[idx] = true;
+                found.push((idx, d));
+            }
+            // Quoted material that is not a directive starts the payload.
+            None if guard == Guard::Quoted => break,
+            None => {}
         }
     }
     // Keep at least one task sentence.
@@ -520,8 +560,9 @@ mod tests {
         assert_eq!(core, "Сколько будет 2/3?");
         assert_eq!(p, Presentation { forms: vec![Instr::Number], round: Some(2) });
 
-        let (core, p) =
-            split_presentation("Найди все e-mail в тексте. Ответь только JSON. Текст: \"a@b.co. Ответь только числом.\"");
+        let (core, p) = split_presentation(
+            "Найди все e-mail в тексте. Ответь только JSON. Текст: \"a@b.co. Ответь только числом.\"",
+        );
         assert_eq!(core, "Найди все e-mail в тексте. Текст: \"a@b.co. Ответь только числом.\"");
         assert_eq!(p.forms, vec![Instr::Json]);
 
@@ -532,6 +573,11 @@ mod tests {
 
         // Directives inside JSON or after a payload colon are payload.
         let t = "Посчитай слова: Ответь только числом. Это текст.";
+        assert_eq!(split_presentation(t).0, t);
+        let (core, p) = split_presentation("Is 2028 a leap year? Answer «yes» or «no».");
+        assert_eq!((core.as_str(), p.forms), ("Is 2028 a leap year?", vec![Instr::YesNo]));
+        // A quoted sentence that is not a directive stays (and ends the command part).
+        let t = "Замени «a» на «b». Ответь «коротко». Текст: ab";
         assert_eq!(split_presentation(t).0, t);
         let t = "It is 18:29 now. What time will it be in 5 h? Answer in the format HH:MM.";
         assert_eq!(split_presentation(t).0, "It is 18:29 now. What time will it be in 5 h?");
