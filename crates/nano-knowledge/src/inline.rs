@@ -343,7 +343,25 @@ pub fn narrow_hits(
     let shown: Vec<String> = cands.iter().map(|(h, p)| shown_text(&hits[*h].text, p)).collect();
     // Prior: passages ordered by the rank of their chunk (stable within a chunk).
     let prior: Vec<i64> = (0..cands.len() as i64).collect();
-    let mut chosen = take_budget(rank(&shown, question, embedder, Some(&prior)), &shown, opts);
+    let ranked = rank(&shown, question, embedder, Some(&prior));
+    // The best passage of each found chunk first, in chunk rank order, then the rest by
+    // score: the chunk the retrievers ranked second often holds the answer (a question in
+    // one language over a document in another), and a global top-k would spend the whole
+    // budget on the passages of the first chunk.
+    let mut seen = vec![false; hits.len()];
+    let (mut firsts, mut rest): (Vec<(usize, f32)>, Vec<(usize, f32)>) = (Vec::new(), Vec::new());
+    for (i, score) in ranked {
+        let h = cands[i].0;
+        if seen[h] {
+            rest.push((i, score));
+        } else {
+            seen[h] = true;
+            firsts.push((i, score));
+        }
+    }
+    firsts.sort_by_key(|(i, _)| cands[*i].0);
+    firsts.extend(rest);
+    let mut chosen = take_budget(firsts, &shown, opts);
     chosen.sort_by_key(|(i, _)| (cands[*i].0, cands[*i].1.start));
     chosen
         .into_iter()
@@ -410,6 +428,41 @@ beans cool and the noise down.";
         assert_eq!(focus_question("Answer briefly.\nQuestion: When does it open?"), "Question: When does it open?");
         assert_eq!(focus_question("When does it open? Answer briefly."), "When does it open? Answer briefly.");
         assert_eq!(focus_question("Line one.\nLine two."), "Line one.\nLine two.");
+    }
+
+    fn hit(rank: usize, text: &str) -> SearchHit {
+        SearchHit {
+            chunk_id: rank as i64,
+            ord: 0,
+            document_id: format!("doc{rank}"),
+            source: format!("doc{rank}.md"),
+            collection: "kb".into(),
+            heading_path: String::new(),
+            text: text.into(),
+            start: 0,
+            end: text.len(),
+            score: 1.0 / (rank + 1) as f32,
+            bm25_rank: Some(rank + 1),
+            dense_rank: None,
+            bm25_score: None,
+            dense_score: None,
+        }
+    }
+
+    #[test]
+    fn every_found_chunk_gets_its_best_passage_first() {
+        // The first chunk matches the question words everywhere; the second (a translation
+        // the lexical ranker cannot match) holds the answer. Both must reach the prompt.
+        let first = (0..6)
+            .map(|i| format!("Vacation request number {i} is filed on the portal for the vacation days."))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        let second = "Неиспользованные дни отпуска можно перенести на следующий год, но не более пяти.";
+        let hits = vec![hit(0, &first), hit(1, second)];
+        let opts = PassageOptions { budget_tokens: 60, max_passages: 3, passage_tokens: 40 };
+        let got = narrow_hits(&hits, "How many vacation days can be carried over?", None, &opts);
+        assert!(got.iter().any(|c| c.document_id == "doc1"), "{got:#?}");
+        assert!(got.iter().any(|c| c.document_id == "doc0"), "{got:#?}");
     }
 
     #[test]
