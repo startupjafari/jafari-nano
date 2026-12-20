@@ -45,6 +45,10 @@ impl J {
         }
     }
 
+    pub(crate) fn get_key(&self, key: &str) -> Option<&J> {
+        self.get(key)
+    }
+
     fn get(&self, key: &str) -> Option<&J> {
         match self {
             J::Obj(m) => m.iter().rev().find(|(k, _)| k == key).map(|(_, v)| v),
@@ -1132,8 +1136,138 @@ const CMD_WORDS: &[&str] = &[
     "весь",
     "все",
     "всех",
+    // Questions about elements and edits (json_data).
+    "какое",
+    "какой",
+    "какого",
+    "какая",
+    "кого",
+    "кому",
+    "кто",
+    "who",
+    "which",
+    "has",
+    "have",
+    "its",
+    "their",
+    "answer",
+    "data",
+    "дан",
+    "дана",
+    "даны",
+    "посчитай",
+    "подсчитай",
+    "вычисли",
+    "самая",
+    "самый",
+    "самое",
+    "высокая",
+    "высокий",
+    "высокое",
+    "низкая",
+    "низкий",
+    "низкое",
+    "большая",
+    "большой",
+    "большое",
+    "маленькая",
+    "маленький",
+    "дорогой",
+    "дорогая",
+    "дешевый",
+    "дешевая",
+    "старший",
+    "младший",
+    "молодой",
+    "highest",
+    "lowest",
+    "most",
+    "least",
+    "expensive",
+    "cheapest",
+    "oldest",
+    "youngest",
+    "heaviest",
+    "lightest",
+    "переименуй",
+    "переименовать",
+    "rename",
+    "добавь",
+    "добавить",
+    "add",
+    "insert",
+    "set",
+    "со",
+    "true",
+    "false",
+    "null",
+    "удали",
+    "удалить",
+    "убери",
+    "remove",
+    "delete",
+    "drop",
+    "original",
+    "исходном",
+    "порядке",
+    "everyone",
+    "everybody",
+    "names",
+    "имена",
+    "имен",
+    "older",
+    "younger",
+    "than",
+    "больше",
+    "меньше",
+    "более",
+    "менее",
+    "старше",
+    "младше",
+    "моложе",
+    "лет",
+    "года",
+    "years",
+    "old",
+    "дороже",
+    "дешевле",
+    "over",
+    "under",
+    "above",
+    "below",
+    "least",
+    "товар",
+    "товара",
+    "товаров",
+    "предмет",
+    "предмета",
+    "цена",
+    "цену",
+    "ценой",
+    "price",
+    "cost",
+    "возраст",
+    "age",
+    "зарплата",
+    "зарплатой",
+    "salary",
+    "return",
+    "property",
+    "свойство",
+    "people",
+    "person",
+    "product",
+    "products",
+    "люди",
+    "человек",
+    "сотрудник",
+    "сотрудники",
+    "полей",
+    "данные",
+    "есть",
 ];
 const CMD_STEMS: &[&str] = &[
+    "string",
     "провер",
     "валид",
     "корректн",
@@ -1370,6 +1504,9 @@ fn classify(cmd: &str) -> Result<Option<Op>, NotApplicable> {
         }
     }
     let get_markers = [
+        "значение у поля",
+        "значение у ключа",
+        "значение у",
         "значение поля",
         "значение ключа",
         "получи значение",
@@ -1387,6 +1524,11 @@ fn classify(cmd: &str) -> Result<Option<Op>, NotApplicable> {
         let f = field_after(
             cmd,
             &[
+                "значение у поля",
+                "значение у ключа",
+                "значение у",
+                "value of the field",
+                "value of the key",
                 "значение поля",
                 "значение ключа",
                 "value of key",
@@ -1449,7 +1591,11 @@ fn classify(cmd: &str) -> Result<Option<Op>, NotApplicable> {
         (&["среднее", "average", "mean"][..], Agg::Avg),
     ] {
         if has_any(cmd, keys) {
-            let f = field_after(cmd, &["по полю", "поля", "of field", "of the field", "field"]);
+            // A single quoted name is the field ("the sum of the \"price\" fields").
+            let f = match quoted_names(cmd).as_slice() {
+                [q] => Some(q.clone()),
+                _ => field_after(cmd, &["по полю", "полей", "поля", "of field", "of the field", "fields", "field"]),
+            };
             ops.push(Op::Agg(agg, f));
         }
     }
@@ -1483,11 +1629,42 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
         None => tail_low.as_str(),
     };
     let full_cmd = format!("{cmd} {tail_text}");
-    if !full_cmd.contains("json") {
+    // Without the word "JSON" the payload itself must be valid JSON (an array of objects
+    // in "Посчитай сумму полей \"price\": [...]"); otherwise this is not a JSON request.
+    if !full_cmd.contains("json") && parsed.is_err() {
         return Err(na("no JSON command"));
     }
+    // A second JSON value after the payload is only allowed as a schema.
+    let single_value = !tail.contains(['{', '[']);
+    // Operations that name fields by meaning (edit, best element, filter).
+    if let Ok((value, _, _)) = &parsed
+        && single_value
+        && let Some(dop) = crate::json_data::classify(&full_cmd, &quoted_names(&full_cmd), value)?
+    {
+        let fields = dop.fields();
+        let extra =
+            crate::common::uncovered(&crate::common::strip_quoted(&full_cmd), CMD_WORDS, CMD_STEMS, &fields);
+        if !extra.is_empty() {
+            return Err(refuse(format!(
+                "the command has words this module does not interpret: {}",
+                extra.join(", ")
+            )));
+        }
+        return scalar_or_json(crate::json_data::run(&dop, value)?);
+    }
     let Some(op) = classify(&full_cmd)? else {
+        if !full_cmd.contains("json") {
+            return Err(na("no JSON command"));
+        }
         return Err(NotApplicable { reason: "JSON payload without a supported command".into(), recognized: true });
+    };
+    // "сумму полей \"price\"": the one quoted name is the aggregated field.
+    let op = match op {
+        Op::Agg(a, None) => match quoted_names(&full_cmd).as_slice() {
+            [f] => Op::Agg(a, Some(f.clone())),
+            _ => Op::Agg(a, None),
+        },
+        other => other,
     };
     let fields: Vec<String> = match &op {
         Op::Pick(f) => f.clone(),
@@ -1571,7 +1748,7 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
                 ))
             }
         }
-        _ if !tail_is_text => Err(refuse("unexpected text after the JSON value")),
+        _ if !tail_is_text && !single_value => Err(refuse("unexpected text after the JSON value")),
         Op::Pretty => Ok(Answer::text(M, pretty(&value))),
         Op::Minify => Ok(Answer::text(M, minify(&value))),
         Op::Count => {
@@ -1611,7 +1788,7 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
         }
         Op::Get(path) => {
             let v = get_path(&value, &path).ok_or_else(|| refuse(format!("path `{path}` not found")))?;
-            json_answer(v.clone())
+            scalar_or_json(v.clone())
         }
         Op::Flatten => {
             let flat = |v: &J| -> Result<J, NotApplicable> {
@@ -1678,6 +1855,14 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
             };
             Ok(Answer::text(M, num::format_exact(&r)))
         }
+    }
+}
+
+/// A string value is answered as its text (bare), other values as JSON.
+fn scalar_or_json(v: J) -> AlgoResult {
+    match &v {
+        J::Str(s) => Ok(Answer::text(M, s.clone())),
+        _ => json_answer(v),
     }
 }
 
@@ -1790,6 +1975,26 @@ mod tests {
         let e = parse("{\n  \"a\": 1\n  \"b\": 2\n}").unwrap_err();
         assert_eq!((e.line, e.col), (3, 3));
         assert!(parse(&"[".repeat(500)).is_err());
+    }
+
+    #[test]
+    fn data_requests_by_meaning() {
+        let staff = r#"[{"name":"Ali","salary":900,"age":31},{"name":"Bo","salary":1200,"age":25}]"#;
+        assert_eq!(ok(&format!("У кого самая большая зарплата? Данные: {staff}")), "Bo");
+        assert_eq!(
+            ok(&format!("Return the names of everyone younger than 30 from this array: {staff}")),
+            "[\n  \"Bo\"\n]"
+        );
+        assert_eq!(ok(&format!("Посчитай сумму полей \"salary\": {staff}")), "2100");
+        assert_eq!(ok("Удали ключ \"tmp\" из объекта {\"id\":1,\"tmp\":true}"), "{\n  \"id\": 1\n}");
+        assert_eq!(
+            ok("rename the field \"nm\" to \"name\" in {\"nm\":\"x\"}"),
+            "{\n  \"name\": \"x\"\n}"
+        );
+        assert_eq!(ok("Есть JSON {\"a\":{\"b\":\"c\"}}. Какое значение у a.b?"), "c");
+        // Unknown words still refuse; ambiguous comparisons refuse.
+        assert!(solve(&Input::new(&format!("У кого самая большая зарплата в прошлом году? {staff}"))).is_err());
+        assert!(solve(&Input::new(&format!("кто старше 20 и младше 30: {staff}"))).is_err());
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! `AlgoExecutor`: runs `StepKind::Algorithmic { handler }` steps.
 
-use crate::common::{Answer, Clock, Input, Instr, Module, split_instruction};
+use crate::common::{Answer, Clock, Input, Instr, Module, NotApplicable, refuse};
+use crate::num;
+use crate::present::{Presentation, exact_value, split_presentation};
 use crate::detect::solve_auto;
 use async_trait::async_trait;
 use nano_core::{ExecCtx, Executor, Language, NanoError, NanoResult, Output, RouteKind, Step, StepKind, StepOutput};
@@ -23,21 +25,32 @@ impl AlgoExecutor {
     }
 
     /// Synchronous core: run `handler` (`auto` or a module name) on `text`.
+    ///
+    /// Presentation sentences ("Ответь только числом.", "Округли до сотых.") are removed
+    /// first ([`split_presentation`]); the module solves the task and the answer is then
+    /// given in the requested form, or refused when it cannot take that form. When the task
+    /// without them is not answerable, the whole text is tried as written (a module may
+    /// interpret a sentence itself, e.g. arithmetic with its own rounding phrase).
     pub fn run(&self, handler: &str, text: &str, language: Language) -> NanoResult<Answer> {
-        // "… Ответь только числом.": solve the request, then present the bare value.
-        let (core, instr) = split_instruction(text);
-        let input = Input::with_language(core, language).with_clock(self.clock.as_deref());
-        let result = if handler == "auto" {
-            solve_auto(&input)
-        } else {
-            let m = Module::from_handler(handler)
-                .ok_or_else(|| NanoError::InvalidInput(format!("unknown algorithmic handler `{handler}`")))?;
-            m.solve(&input)
+        let (core, pres) = split_presentation(text);
+        let solve = |t: &str| -> NanoResult<Answer> {
+            let input = Input::with_language(t, language).with_clock(self.clock.as_deref());
+            let result = if handler == "auto" {
+                solve_auto(&input)
+            } else {
+                let m = Module::from_handler(handler)
+                    .ok_or_else(|| NanoError::InvalidInput(format!("unknown algorithmic handler `{handler}`")))?;
+                m.solve(&input)
+            };
+            result.map_err(NanoError::from)
         };
-        let answer = result.map_err(NanoError::from)?;
-        match instr {
-            Some(i) => present(answer, i),
-            None => Ok(answer),
+        if pres.is_empty() {
+            return solve(text);
+        }
+        match solve(&core) {
+            Ok(a) => present(a, &pres).map_err(NanoError::from),
+            Err(e @ NanoError::NotApplicable { .. }) => solve(text).map_err(|_| e),
+            Err(e) => Err(e),
         }
     }
 
@@ -48,12 +61,27 @@ impl AlgoExecutor {
     }
 }
 
-/// Apply a presentation instruction; refuse when the exact answer cannot take that form.
-fn present(a: Answer, instr: Instr) -> NanoResult<Answer> {
+/// Give an answer in the requested presentation; refuse when the exact answer cannot take
+/// that form (a list asked as one number, an irrational value without a precision, ...).
+pub fn present(a: Answer, pres: &Presentation) -> Result<Answer, NotApplicable> {
     if a.is_error {
         // "Division by zero" is the answer; it cannot be a number.
         return Ok(a);
     }
+    let mut a = a;
+    if let Some(places) = pres.round {
+        let q = exact_value(&a)
+            .ok_or_else(|| refuse(format!("rounding asked, but the answer `{}` is not a number", a.primary())))?;
+        let r = num::round_places(&q, places);
+        a = Answer { text: r.clone(), bare: Some(r), json: None, ..a };
+    }
+    for &instr in &pres.forms {
+        a = present_form(a, instr)?;
+    }
+    Ok(a)
+}
+
+fn present_form(a: Answer, instr: Instr) -> Result<Answer, NotApplicable> {
     let p = a.primary().trim().to_string();
     let lower = p.to_lowercase();
     let b = p.as_bytes();
@@ -76,9 +104,7 @@ fn present(a: Answer, instr: Instr) -> NanoResult<Answer> {
         Instr::HhMm => p.len() == 5 && digits(0..2) && b[2] == b':' && digits(3..5),
     };
     if !ok {
-        return Err(NanoError::not_applicable(format!(
-            "the exact answer `{p}` cannot be given in the requested form ({instr:?})"
-        )));
+        return Err(refuse(format!("the exact answer `{p}` cannot be given in the requested form ({instr:?})")));
     }
     Ok(Answer { text: p, ..a })
 }
