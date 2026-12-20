@@ -265,9 +265,17 @@ impl Prompts<'_> {
         s
     }
 
+    /// The user's task as context for note-taking (map, reduce): the notes stay general and
+    /// only keep what the task will need; the task itself is done only in the final call.
+    /// Asked to "write what helps with the task", 0.8B/2B answered the task in every part
+    /// in a fixed template and looped.
     fn task_line(&self) -> String {
         match &self.spec.instruction {
-            Some(i) => format!("The user's task for the whole document: \"{}\".\n", i.replace('\n', " ")),
+            Some(i) => format!(
+                "After reading the whole document, the user will ask: \"{}\". Do not answer it now; just make sure \
+                 the notes keep the details it needs.\n",
+                i.replace('\n', " ")
+            ),
             None => String::new(),
         }
     }
@@ -277,15 +285,8 @@ impl Prompts<'_> {
     }
 
     fn map(&self, text: &str, part: usize, total: usize) -> Vec<Message> {
-        let ask = match &self.spec.instruction {
-            Some(_) => "Write notes with what in this part helps with the task (facts, names, numbers, short \
-                        quotes), in the order they appear: at most 6 bullet points of one short line each. If \
-                        nothing in this part is relevant, write only \"-\"."
-                .to_string(),
-            None => "Write notes on this part: the main events, facts, names, numbers and conclusions, in the \
-                     order they appear: at most 6 bullet points of one short line each."
-                .to_string(),
-        };
+        let ask = "Write notes on this part: the main events, facts, names, numbers and conclusions, in the order \
+                   they appear: at most 6 bullet points of one short line each.";
         vec![
             Message::system(SYSTEM_NOTES),
             Message {
