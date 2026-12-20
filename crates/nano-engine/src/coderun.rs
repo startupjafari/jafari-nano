@@ -167,13 +167,24 @@ pub fn asks_for_output(question: &str) -> bool {
     if ANY.iter().any(|p| q.contains(p)) {
         return true;
     }
-    // "What does this Python code print?" and similar: "what" … "print"/"output" in one
-    // sentence that mentions the code.
+    // "What will this print?", "what would the snippet output": a "what" question with a
+    // verb of printing in one sentence (the request has a code block).
     q.split(['.', '!', '?', '\n']).any(|s| {
-        s.contains("what")
-            && (s.contains(" print") || s.contains(" output"))
-            && (s.contains("code") || s.contains("program") || s.contains("snippet") || s.contains("script"))
+        let words: Vec<&str> = s.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| !w.is_empty()).collect();
+        words.iter().any(|w| matches!(*w, "what" | "what's"))
+            && words.iter().any(|w| matches!(*w, "print" | "prints" | "printed" | "output" | "outputs"))
     })
+}
+
+/// The user wants the code changed or debugged, not its output stated.
+fn wants_change(question: &str) -> bool {
+    let q = fold(question);
+    const CHANGE: &[&str] = &[
+        "исправ", "ошибк", "баг", "перепиш", "оптимиз", "улучш", "допиши", "измени", "почини",
+        "fix", "bug", "rewrite", "refactor", "optimi", "improve", "change the code", "modify",
+        "түзет", "қате",
+    ];
+    CHANGE.iter().any(|p| q.contains(p))
 }
 
 /// The interpreter cannot answer: the user wants an explanation, not a value.
@@ -396,6 +407,9 @@ impl Executor for CodeRunExecutor {
         if !asks_for_output(&cq.question) {
             return Err(na("the request does not ask what the code prints"));
         }
+        if wants_change(&cq.question) {
+            return Err(na("the user wants the code changed or debugged"));
+        }
         if wants_explanation(&cq.question) {
             return Err(na("the user asked for an explanation, not only the output"));
         }
@@ -437,6 +451,9 @@ mod tests {
         assert!(asks_for_output("Мына код не шығарады?"));
         assert!(asks_for_output("Hey, what would this Python snippet print when I run it?"));
         assert!(asks_for_output("What's the output?"));
+        assert!(asks_for_output("What will this print?"));
+        assert!(asks_for_output("So what gets output here"));
+        assert!(!asks_for_output("Print the numbers in reverse order"));
         assert!(!asks_for_output("Найди ошибку в коде"));
         assert!(!asks_for_output("Rewrite this function to be faster"));
         assert!(!asks_for_output("Add type hints to the code"));
@@ -447,6 +464,9 @@ mod tests {
         assert!(wants_explanation("Что выведет код и почему?"));
         assert!(wants_explanation("What does it print? Explain step by step."));
         assert!(!wants_explanation("What does it print? Output only."));
+        assert!(wants_change("Что выведет код? Исправь ошибку, чтобы печатал 10."));
+        assert!(wants_change("What should this print? Fix the bug."));
+        assert!(!wants_change("Что выведет этот код?"));
     }
 
     #[test]
