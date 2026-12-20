@@ -1,0 +1,45 @@
+{"id":"probe-c-01","split":"probe","class":"classify","input":"Определи тональность отзыва — позитивная, негативная или нейтральная?\nОтзыв: Заказывал пылесос, пришёл с трещиной на корпусе, продавец на звонки не отвечает.","expected":"негативная"}
+{"id":"probe-c-02","split":"probe","class":"classify","input":"Тональность комментария (позитивный / негативный / нейтральный): «Обожаю эту кофейню, бариста настоящие мастера!»","expected":"позитивный"}
+{"id":"probe-c-03","split":"probe","class":"classify","input":"Is the sentiment of this tweet positive, negative or neutral? \"Worst airline ever, lost my luggage twice this month\"","expected":"negative"}
+{"id":"probe-c-04","split":"probe","class":"classify","input":"Classify the sentiment (positive, negative, neutral): \"The package includes a charger, a cable and a quick start guide.\"","expected":"neutral"}
+{"id":"probe-c-05","split":"probe","class":"classify","input":"Customer feedback: \"Absolutely brilliant service, the team went above and beyond. Highly recommend!\" Is it positive or negative?","expected":"positive"}
+{"id":"probe-c-06","split":"probe","class":"classify","input":"Отзыв хороший или плохой? «Не плохо, но за эти деньги ожидал большего»","expected":null}
+{"id":"probe-c-07","split":"probe","class":"classify","input":"Отнеси обращение клиента к одной из категорий: оплата, доставка, возврат, техническая проблема.\nОбращение: «Приложение вылетает при входе в личный кабинет»","expected":"техническая проблема"}
+{"id":"probe-c-08","split":"probe","class":"classify","input":"Категории: оплата, доставка, возврат. Сообщение: «Курьер так и не приехал, где моя посылка?»","expected":"доставка"}
+{"id":"probe-c-09","split":"probe","class":"classify","input":"Which department should handle this ticket? Options: billing, shipping, returns, technical support.\nTicket: \"I was charged twice for the same order.\"","expected":"billing"}
+{"id":"probe-c-10","split":"probe","class":"classify","input":"Тема письма? Варианты: учёба, работа, семья, спорт. Письмо: «Завтра тренировка по футболу переносится на семь вечера»","expected":"спорт"}
+{"id":"probe-c-11","split":"probe","class":"classify","input":"Label the headline with one of: technology, sports, politics, weather.\n\"Heavy snowfall expected across the region tomorrow\"","expected":"weather"}
+{"id":"probe-c-12","split":"probe","class":"classify","input":"Какой это жанр: комедия, ужасы, драма или фантастика? Описание фильма: «Экипаж звездолёта находит на далёкой планете следы древней цивилизации»","expected":"фантастика"}
+{"id":"probe-c-13","split":"probe","class":"classify","input":"Это письмо спам или не спам? «Вы выиграли миллион! Перейдите по ссылке»","expected":null}
+{"id":"probe-c-14","split":"probe","class":"classify","input":"Пікірдің көңіл-күйі қандай: оң, теріс немесе бейтарап? «Тағам өте дәмді, қызмет керемет!»","expected":"оң"}
+{"id":"probe-c-15","split":"probe","class":"classify","input":"What is the intent? Options: book_flight, cancel_booking, check_status.\nUser: \"I need to cancel my reservation for next week\"","expected":"cancel_booking"}
+{"id":"probe-c-16","split":"probe","class":"classify","input":"Определи эмоцию: радость, грусть, злость, страх. Текст: «Я так счастлива, меня приняли в университет!»","expected":"радость"}
+{"id":"probe-c-17","split":"probe","class":"classify","input":"Почему этот отзыв негативный, а не нейтральный? Отзыв: «Доставка опоздала»","expected":null}
+{"id":"probe-c-18","split":"probe","class":"classify","input":"Determine the language of the text. Options: English, French, German.\nText: \"Je voudrais un café, s'il vous plaît\"","expected":"French"}
+{"id":"probe-c-19","split":"probe","class":"classify","input":"Классифицируй вопрос по предмету — математика, физика, химия, история? «В каком году произошла Куликовская битва?»","expected":"история"}
+{"id":"probe-c-20","split":"probe","class":"classify","input":"Rate this review: positive, negative or neutral. \"The hotel is located near the central station.\"","expected":"neutral"}
+{"id":"probe-c-21","split":"probe","class":"classify","input":"Sentiment? positive / negative: \"Not bad at all, I'd buy it again\"","expected":null}
+{"id":"probe-c-22","split":"probe","class":"classify","input":"К какой категории относится товар: электроника, одежда, продукты, мебель? «Диван угловой, раскладной, обивка — велюр»","expected":"мебель"}
+{"id":"probe-s-01","split":"probe","class":"similarity","input":"Эти два предложения значат одно и то же?\n1) Самолёт в Стамбул вылетает в 08:30.\n2) Рейс в Анкару отправляется в 08:30.","expected":"нет"}
+{"id":"probe-s-02","split":"probe","class":"similarity","input":"Do these mean the same? \"The rent is 1,200 dollars a month\" and \"The monthly rent is 1,500 dollars\"","expected":"no"}
+{"id":"probe-s-03","split":"probe","class":"similarity","input":"Are these paraphrases?\n1) The concert starts at 8 pm.\n2) The concert begins at 20:00.","expected":"yes"}
+{"id":"probe-s-04","split":"probe","class":"similarity","input":"Одинаковый ли смысл у фраз «Магазин не работает в понедельник» и «По понедельникам магазин закрыт»?","expected":"да"}
+{"id":"probe-s-05","split":"probe","class":"similarity","input":"Означают ли эти предложения одно и то же?\n1) Мария вернулась из отпуска в среду.\n2) Мария вернулась из отпуска в пятницу.","expected":"нет"}
+{"id":"probe-s-06","split":"probe","class":"similarity","input":"Same meaning? Answer yes or no.\n1) Apple bought the startup for 2 billion dollars.\n2) The startup was acquired by Apple for $2 billion.","expected":"yes"}
+{"id":"probe-s-07","split":"probe","class":"similarity","input":"Is the meaning the same?\n1) Sarah gave the book to Tom.\n2) Tom gave the book to Sarah.","expected":"no"}
+{"id":"probe-s-08","split":"probe","class":"similarity","input":"Which sentence is closest in meaning to \"Our office moved to Berlin in March\"?\n1) In March we relocated our office to Berlin.\n2) Our office moved to Munich in March.\n3) The weather in Berlin was cold.","expected":"1"}
+{"id":"probe-s-09","split":"probe","class":"similarity","input":"Какое предложение ближе всего по смыслу к «Цена бензина выросла на 3 процента»? Ответь номером.\n1) Бензин подорожал на 3 процента.\n2) Бензин подорожал на 7 процентов.\n3) Сегодня в городе пробки.","expected":"1"}
+{"id":"probe-s-10","split":"probe","class":"similarity","input":"Do these two sentences mean the same thing?\n1) The UN held a summit in Geneva.\n2) The United Nations held a summit in Geneva.","expected":"yes"}
+{"id":"probe-s-11","split":"probe","class":"similarity","input":"Совпадает ли смысл?\n1) Лекция начнётся в 10:00.\n2) Лекция начнётся в десять утра.","expected":"да"}
+{"id":"probe-s-12","split":"probe","class":"similarity","input":"Бұл екі сөйлемнің мағынасы бірдей ме? Иә немесе жоқ.\n1) Пойыз Алматыға сағат 9:00-де жүреді.\n2) Пойыз Астанаға сағат 9:00-де жүреді.","expected":"жоқ"}
+{"id":"probe-s-13","split":"probe","class":"similarity","input":"Mean the same? \"Barack Obama visited Paris in 2015\" and \"The former US president toured the French capital in 2015\"","expected":"yes"}
+{"id":"probe-s-14","split":"probe","class":"similarity","input":"Do these mean the same?\n1) The meeting is on May 5.\n2) The meeting is on June 5.","expected":"no"}
+{"id":"probe-s-15","split":"probe","class":"similarity","input":"Объясни, одинаковый ли смысл: «Я опоздал на поезд» и «Поезд ушёл без меня»","expected":null}
+{"id":"probe-c-23","split":"probe","class":"classify","input":"Оцени отзыв: позитивный, негативный или нейтральный. «Мы в восторге от отеля, персонал просто золото»","expected":"позитивный"}
+{"id":"probe-c-24","split":"probe","class":"classify","input":"Sentiment (positive/negative/neutral): \"The battery died after a week and nobody helps\"","expected":"negative"}
+{"id":"probe-c-25","split":"probe","class":"classify","input":"Тональность (позитивная, негативная, нейтральная): «Магазин переехал на улицу Абая, 15»","expected":"нейтральная"}
+{"id":"probe-c-26","split":"probe","class":"classify","input":"Is this message positive, negative or neutral? \"Meeting moved to room 204.\"","expected":"neutral"}
+{"id":"probe-c-27","split":"probe","class":"classify","input":"Пікір: «Курьер кешікті, тамақ суып қалды». Көңіл-күйі: оң, теріс әлде бейтарап?","expected":"теріс"}
+{"id":"probe-c-28","split":"probe","class":"classify","input":"Sentiment of the review — positive, negative or neutral? \"I'm in love with this little café, everything is perfect\"","expected":"positive"}
+{"id":"probe-c-29","split":"probe","class":"classify","input":"Какой отзыв: позитивный или негативный? «Ужасно долго ждали, но пицца того стоила»","expected":null}
+{"id":"probe-c-30","split":"probe","class":"classify","input":"Which team should get this bug report? Options: frontend, backend, database.\nReport: \"The login button does nothing when clicked in Safari\"","expected":"frontend"}
