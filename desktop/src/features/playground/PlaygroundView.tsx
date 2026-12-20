@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BookOpenText,
   CircleStop,
+  EyeOff,
   Info,
   MessageSquare,
+  Paperclip,
   Plus,
+  Scale,
   Scissors,
   Send,
   Square,
@@ -13,19 +17,23 @@ import {
 } from 'lucide-react';
 
 import { NanoApiError, describeError } from '../../api/errors';
-import type { ChatMessage, Mode } from '../../api/types';
+import { waitForJob } from '../../api/jobs';
+import type { ChatMessage, Mode, NanoOptions } from '../../api/types';
+import { useUi } from '../../app/ui-store';
 import { Page } from '../../components/Page';
 import { Unavailable } from '../../components/states';
 import { useConnection } from '../../daemon/store';
 import { useApi } from '../../hooks/useApi';
-import { translator, useT } from '../../shared/lib/i18n';
+import { getLocale, translator, useT } from '../../shared/lib/i18n';
 import { cn } from '../../shared/lib/utils';
 import { Alert, AlertDescription, AlertTitle } from '../../shared/ui/alert';
 import { Button } from '../../shared/ui/button';
 import { Card } from '../../shared/ui/card';
 import { useConfirm } from '../../shared/ui/confirm-dialog';
 import { EmptyState } from '../../shared/ui/empty-state';
+import { Input } from '../../shared/ui/input';
 import { Label } from '../../shared/ui/label';
+import { Progress } from '../../shared/ui/progress';
 import { SegmentedTabs } from '../../shared/ui/segmented-tabs';
 import {
   Select,
@@ -37,6 +45,24 @@ import {
 import { Textarea } from '../../shared/ui/textarea';
 import { ToggleSwitch } from '../../shared/ui/toggle-switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../shared/ui/tooltip';
+import {
+  AttachmentChip,
+  toMessageAttachment,
+  useDraftAttachments,
+  type Draft,
+} from './AttachmentChips';
+import {
+  ACCEPT,
+  PASTE_AS_FILE_CHARS,
+  attachmentIds,
+  digestSupported,
+  digestText,
+  startDigest,
+  userContent,
+  visionAvailable,
+  type MessageAttachment,
+} from './attachments';
+import { Markdown } from './Markdown';
 import { MessageMeta } from './MessageMeta';
 import { playgroundMessages } from './messages';
 import { withNodes } from './rich';
@@ -67,6 +93,16 @@ const continuePrompt = () => translator(playgroundMessages)('continuePrompt');
 
 /** In-flight streams by assistant message id (abort + server-side cancel). */
 const inflight = new Map<string, { ctl: AbortController; requestId: string }>();
+/** «Read the whole file» jobs by assistant message id (stop watching + cancel the job). */
+const digests = new Map<string, { ctl: AbortController; jobId: string | null }>();
+
+/** Files pasted as text are numbered per app run. */
+let pasted = 0;
+
+/** `knowledge.max_file_mb` default (shown in the hint; the daemon enforces its own value). */
+const MAX_FILE_MB = 50;
+
+const nowS = () => Math.floor(Date.now() / 1000);
 
 export function PlaygroundView() {
   const client = useConnection((s) => s.client);
@@ -83,14 +119,40 @@ export function PlaygroundView() {
   const [input, setInput] = useState('');
   const streaming = active?.messages.some((m) => m.status === 'streaming') ?? false;
   const listRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const att = useDraftAttachments(client, mode);
+  const [dragging, setDragging] = useState(false);
+  const [canDigest, setCanDigest] = useState(false);
+  useEffect(() => {
+    let live = true;
+    if (client) void digestSupported(client).then((ok) => live && setCanDigest(ok));
+    return () => {
+      live = false;
+    };
+  }, [client]);
   const chat = ready?.capabilities.chat ?? false;
   // Without the Nano Router (`pinned-model` engine) `model: auto` is unsupported: a
   // registered model must be named.
   const routing = ready?.capabilities.router === true;
   const modelIds = (models.data ?? []).map((m) => m.record.spec.id);
+  // Models the router skips until their license is accepted (TD-004): a refusal for this
+  // reason offers their terms instead of the daemon's English detail.
+  const licensePending: LicensePending[] = (models.data ?? [])
+    .filter((m) => m.record.spec.license?.requires_acceptance && !m.record.license_accepted)
+    .map((m) => ({ id: m.record.spec.id, name: m.record.spec.display_name || m.record.spec.id }));
+  const openModel = useUi((s) => s.openModel);
   const effectiveModel = routing || model !== 'auto' ? model : (modelIds[0] ?? null);
   const canSend = chat && !!client && effectiveModel !== null;
   const canStart = canSend && !streaming;
+  const hasImages = att.drafts.some((d) => d.kind === 'image');
+  const noVision = hasImages && !visionAvailable(models.data ?? [], effectiveModel);
+  const readyDrafts = att.drafts.filter((d) => d.status === 'ready').length;
+  // Files of earlier messages that are still sent with every new one.
+  const carried = (active?.messages ?? [])
+    .flatMap((m) => m.attachments ?? [])
+    .filter((a) => a.kind === 'file' && (a.expiresAt ?? 0) > nowS() + 120)
+    .map((a) => a.name);
+  const sendBlocked = att.uploading || noVision;
 
   const last = active?.messages.at(-1);
   const lastLen = last?.content.length ?? 0;
@@ -105,7 +167,7 @@ export function PlaygroundView() {
    * answer length and memory flag, under the session's `nano.session_id`. Both the input
    * and «Продолжить» go through here.
    */
-  async function send(text: string) {
+  async function send(text: string, drafts: Draft[] = []) {
     if (!client || effectiveModel === null) return;
     const sid = active?.id ?? newSession();
     const st = usePlayground.getState();
@@ -115,19 +177,36 @@ export function PlaygroundView() {
     const history: ChatMessage[] = prior
       .filter((m) => m.status === 'done' && m.content)
       .map((m) => ({ role: m.role, content: m.content }));
-    st.addMessage(sid, { role: 'user', content: text, status: 'done' });
+    const fresh = drafts.flatMap((d) => (d.kind === 'file' && d.info ? [d.info.id] : []));
+    const ids = attachmentIds(
+      fresh,
+      prior.map((m) => m.attachments),
+      nowS(),
+    );
+    const images = drafts.flatMap((d) => (d.kind === 'image' && d.dataUrl ? [d.dataUrl] : []));
+    const attachments: MessageAttachment[] | undefined =
+      drafts.length > 0 ? drafts.map(toMessageAttachment) : undefined;
+    st.addMessage(sid, { role: 'user', content: text, status: 'done', attachments });
     const aid = st.addMessage(sid, { role: 'assistant', content: '', status: 'streaming' });
     const maxTokens = maxTokensOf(answerLength);
     const ctl = new AbortController();
     const requestId = `desk-${aid.slice(4, 40)}`;
     inflight.set(aid, { ctl, requestId });
+    // Images go as OpenAI content parts (`image_url`); the shared `ChatMessage` type is text-only.
+    const last = { role: 'user', content: userContent(text, images) } as unknown as ChatMessage;
+    const nano: NanoOptions & { attachments?: string[] } = {
+      mode,
+      session_id: sid.slice(0, 128),
+      use_memory: useMemory || undefined,
+      attachments: ids.length > 0 ? ids : undefined,
+    };
     try {
       const r = await client.streamChat(
         {
           model: effectiveModel,
-          messages: [...history, { role: 'user', content: text }],
+          messages: [...history, last],
           max_tokens: maxTokens,
-          nano: { mode, session_id: sid.slice(0, 128), use_memory: useMemory || undefined },
+          nano,
         },
         {
           signal: ctl.signal,
@@ -154,11 +233,20 @@ export function PlaygroundView() {
     } catch (e) {
       const cancelled =
         e instanceof NanoApiError && (e.code === 'aborted' || e.code === 'cancelled');
+      // `not_found` naming an attachment: it expired or was deleted on the daemon.
+      const expired =
+        e instanceof NanoApiError &&
+        e.code === 'not_found' &&
+        ids.length > 0 &&
+        /attachment/.test(e.message);
       usePlayground.getState().patchMessage(sid, aid, {
         status: cancelled ? 'cancelled' : 'error',
         error: cancelled
           ? undefined
-          : { code: e instanceof NanoApiError ? e.code : 'error', message: describeError(e) },
+          : {
+              code: e instanceof NanoApiError ? e.code : 'error',
+              message: expired ? t('attachExpired') : describeError(e),
+            },
       });
     } finally {
       inflight.delete(aid);
@@ -167,9 +255,87 @@ export function PlaygroundView() {
 
   function submit() {
     const text = input.trim();
-    if (!text || !canStart) return;
+    if ((!text && readyDrafts === 0) || !canStart || sendBlocked) return;
     setInput('');
-    void send(text);
+    const drafts = att.take();
+    // Files without a question: ask for a summary (the engine needs a user text).
+    void send(text || t('attachOnlyPrompt'), drafts);
+  }
+
+  /** «Прочитать целиком»: a digest job of the daemon, shown as an assistant message. */
+  async function readWhole(a: MessageAttachment) {
+    if (!client || !a.id || !canStart) return;
+    const sid = active?.id ?? newSession();
+    const st = usePlayground.getState();
+    const aid = st.addMessage(sid, {
+      role: 'assistant',
+      content: '',
+      status: 'streaming',
+      digest: { jobId: '', documentId: a.id, name: a.name, progress: null, note: null },
+    });
+    const ctl = new AbortController();
+    digests.set(aid, { ctl, jobId: null });
+    const patchDigest = (p: { jobId?: string; progress?: number | null; note?: string | null }) => {
+      const cur = usePlayground
+        .getState()
+        .sessions.find((x) => x.id === sid)
+        ?.messages.find((m) => m.id === aid);
+      if (cur?.digest)
+        usePlayground.getState().patchMessage(sid, aid, { digest: { ...cur.digest, ...p } });
+    };
+    try {
+      const job = await startDigest(client, a.id, {
+        mode: mode === 'fast' ? 'fast' : 'standard',
+        lang: getLocale(),
+      });
+      digests.set(aid, { ctl, jobId: job.id });
+      patchDigest({ jobId: job.id });
+      const final = await waitForJob(client, job, {
+        signal: ctl.signal,
+        onUpdate: (j) => patchDigest({ progress: j.progress, note: j.message }),
+      });
+      if (final.state === 'succeeded') {
+        usePlayground
+          .getState()
+          .patchMessage(sid, aid, { status: 'done', content: digestText(final) });
+      } else if (final.state === 'cancelled') {
+        usePlayground.getState().patchMessage(sid, aid, { status: 'cancelled' });
+      } else {
+        usePlayground.getState().patchMessage(sid, aid, {
+          status: 'error',
+          error: {
+            code: final.error?.code ?? 'failed',
+            message: final.error?.message ?? t('digestFailed'),
+          },
+        });
+      }
+    } catch (e) {
+      const stopped = e instanceof NanoApiError && e.code === 'aborted';
+      usePlayground.getState().patchMessage(sid, aid, {
+        status: stopped ? 'cancelled' : 'error',
+        error: stopped
+          ? undefined
+          : { code: e instanceof NanoApiError ? e.code : 'error', message: describeError(e) },
+      });
+    } finally {
+      digests.delete(aid);
+    }
+  }
+
+  /** Paste: files (screenshots) are attached; a very long text becomes a `.txt` attachment. */
+  function onPaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const files = Array.from(e.clipboardData.files);
+    if (files.length > 0) {
+      e.preventDefault();
+      att.add(files);
+      return;
+    }
+    const text = e.clipboardData.getData('text/plain');
+    if (text.length > PASTE_AS_FILE_CHARS) {
+      e.preventDefault();
+      pasted += 1;
+      att.add([new File([text], t('attachPastedName', { n: pasted }), { type: 'text/plain' })]);
+    }
   }
 
   function continueAnswer() {
@@ -178,6 +344,11 @@ export function PlaygroundView() {
 
   async function cancel() {
     for (const m of active?.messages ?? []) {
+      const d = digests.get(m.id);
+      if (d) {
+        if (d.jobId) await client?.cancelJob(d.jobId).catch(() => undefined);
+        d.ctl.abort();
+      }
       const f = inflight.get(m.id);
       if (!f) continue;
       // Ask the daemon to stop generating, then drop the stream (disconnect cancels too).
@@ -259,7 +430,35 @@ export function PlaygroundView() {
           </ul>
         </aside>
 
-        <section className="flex min-w-0 flex-1 flex-col" aria-label={t('dialog')}>
+        <section
+          className={cn(
+            'relative flex min-w-0 flex-1 flex-col',
+            dragging && 'ring-2 ring-primary/40 ring-inset',
+          )}
+          aria-label={t('dialog')}
+          onDragOver={(e) => {
+            if (!canSend || !e.dataTransfer.types.includes('Files')) return;
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+          }}
+          onDrop={(e) => {
+            setDragging(false);
+            if (!canSend || e.dataTransfer.files.length === 0) return;
+            e.preventDefault();
+            att.add(Array.from(e.dataTransfer.files));
+          }}
+        >
+          {dragging && (
+            <div
+              className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/70 text-sm font-medium text-primary"
+              data-drop-hint=""
+            >
+              {t('attachDrop')}
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-2">
             <div className="flex items-center gap-2">
               <Label htmlFor="pg-model">{t('model')}</Label>
@@ -367,9 +566,12 @@ export function PlaygroundView() {
                     <Bubble
                       key={m.id}
                       m={m}
+                      onReadWhole={canDigest && canStart ? (a) => void readWhole(a) : undefined}
                       // Only the latest answer continues: the request carries the whole history.
                       onContinue={i === all.length - 1 ? continueAnswer : undefined}
                       continueDisabled={!canStart}
+                      licensePending={licensePending}
+                      onOpenLicense={(id) => openModel(id, 'license')}
                     />
                   ))
                 )}
@@ -377,6 +579,49 @@ export function PlaygroundView() {
             </div>
           )}
 
+          {(att.drafts.length > 0 || att.notice || noVision || carried.length > 0) && (
+            <div className="flex flex-col gap-2 border-t border-border px-3 pt-2">
+              {att.drafts.length > 0 && (
+                <ul className="flex flex-wrap gap-2" aria-label={t('attachList')}>
+                  {att.drafts.map((d) => (
+                    <AttachmentChip
+                      key={d.key}
+                      name={d.name}
+                      size={d.size}
+                      kind={d.kind}
+                      status={d.status}
+                      progress={d.progress}
+                      tokens={d.info?.tokens}
+                      fit={d.info?.kind}
+                      limit={d.info?.inline_limit}
+                      preview={d.dataUrl}
+                      error={d.error}
+                      onRemove={() => att.remove(d.key)}
+                    />
+                  ))}
+                </ul>
+              )}
+              {att.notice && (
+                <p className="text-xs text-destructive" role="alert">
+                  {att.notice}
+                </p>
+              )}
+              {noVision && (
+                <Alert variant="warning" data-no-vision="">
+                  <EyeOff />
+                  <AlertTitle>{t('noVisionTitle')}</AlertTitle>
+                  <AlertDescription>
+                    <p>{t('noVisionBody')}</p>
+                  </AlertDescription>
+                </Alert>
+              )}
+              {carried.length > 0 && att.drafts.length === 0 && (
+                <p className="truncate text-xs text-muted-foreground" data-carried="">
+                  {t('attachCarried', { names: [...new Set(carried)].join(', ') })}
+                </p>
+              )}
+            </div>
+          )}
           <form
             className="flex items-end gap-2 border-t border-border p-3"
             onSubmit={(e) => {
@@ -384,12 +629,42 @@ export function PlaygroundView() {
               submit();
             }}
           >
+            <Input
+              ref={fileRef}
+              type="file"
+              multiple
+              accept={ACCEPT}
+              className="hidden"
+              tabIndex={-1}
+              aria-hidden
+              data-testid="attach-input"
+              onChange={(e) => {
+                att.add(Array.from(e.target.files ?? []));
+                e.target.value = '';
+              }}
+            />
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  icon
+                  aria-label={t('attach')}
+                  disabled={!canSend}
+                  onClick={() => fileRef.current?.click()}
+                >
+                  <Paperclip aria-hidden />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{t('attachTip', { mb: MAX_FILE_MB })}</TooltipContent>
+            </Tooltip>
             <Textarea
               aria-label={t('message')}
               placeholder={chat ? t('placeholder') : t('chatUnavailable')}
               value={input}
               disabled={!canSend}
               onChange={(e) => setInput(e.target.value)}
+              onPaste={onPaste}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault();
@@ -405,7 +680,11 @@ export function PlaygroundView() {
                 {t('stop')}
               </Button>
             ) : (
-              <Button type="submit" disabled={!canSend || !input.trim()}>
+              <Button
+                type="submit"
+                disabled={!canSend || (!input.trim() && readyDrafts === 0) || sendBlocked}
+                title={att.uploading ? t('attachWait') : undefined}
+              >
                 <Send aria-hidden />
                 {t('send')}
               </Button>
@@ -417,20 +696,54 @@ export function PlaygroundView() {
   );
 }
 
+/** A model waiting for its license to be accepted. */
+interface LicensePending {
+  id: string;
+  name: string;
+}
+
 function Bubble({
   m,
   onContinue,
   continueDisabled = false,
+  licensePending = [],
+  onOpenLicense,
+  onReadWhole,
 }: {
   m: PlayMessage;
+  /** «Прочитать целиком» on indexed file chips (set when the daemon has the digest route). */
+  onReadWhole?: (a: MessageAttachment) => void;
   /** Set on the latest message only: «Продолжить» under an answer cut by the length limit. */
   onContinue?: () => void;
   continueDisabled?: boolean;
+  /** Models blocked by an unaccepted license; a `permission_denied` answer offers their terms. */
+  licensePending?: LicensePending[];
+  onOpenLicense?: (id: string) => void;
 }) {
   const t = useT(playgroundMessages);
   if (m.role === 'user') {
     return (
-      <div className="flex justify-end" data-role="user">
+      <div className="flex flex-col items-end gap-1" data-role="user">
+        {m.attachments && m.attachments.length > 0 && (
+          <ul className="flex max-w-[85%] flex-wrap justify-end gap-2" aria-label={t('attachList')}>
+            {m.attachments.map((a, i) => (
+              <AttachmentChip
+                key={`${a.id ?? a.name}-${i}`}
+                name={a.name}
+                size={a.size}
+                kind={a.kind}
+                tokens={a.tokens}
+                fit={a.fit}
+                limit={a.limit}
+                onReadWhole={
+                  a.kind === 'file' && a.fit === 'indexed' && a.id && onReadWhole
+                    ? () => onReadWhole(a)
+                    : undefined
+                }
+              />
+            ))}
+          </ul>
+        )}
         <div className="max-w-[85%] rounded-xl bg-primary px-3 py-2 whitespace-pre-wrap text-primary-foreground">
           {m.content}
         </div>
@@ -438,18 +751,46 @@ function Bubble({
     );
   }
   const truncated = m.status === 'done' && m.meta?.finishReason === 'length';
+  const licenseBlocked =
+    m.error?.code === 'permission_denied' && licensePending.length > 0 && !!onOpenLicense;
   const tokens = m.meta?.usage?.completion_tokens || m.meta?.nano?.stats?.completion_tokens || 0;
+  const digestPercent =
+    m.digest?.progress === null || m.digest?.progress === undefined
+      ? null
+      : Math.round(m.digest.progress * 100);
   return (
     <div
       className="flex flex-col gap-2"
       data-role="assistant"
       data-status={m.status}
       data-finish={m.meta?.finishReason ?? undefined}
+      data-digest={m.digest ? '' : undefined}
     >
+      {m.digest && (
+        <div className="flex max-w-[95%] flex-col gap-1 self-start text-xs text-muted-foreground">
+          <span className="flex items-center gap-1 font-medium">
+            <BookOpenText className="size-4" aria-hidden />
+            {t('digestTitle', { name: m.digest.name })}
+          </span>
+          {m.status === 'streaming' && (
+            <>
+              <Progress
+                value={digestPercent ?? 0}
+                className="h-1 w-64"
+                aria-label={t('digestTitle', { name: m.digest.name })}
+              />
+              <span>
+                {digestPercent !== null && t('digestProgress', { percent: digestPercent })}
+                {m.digest.note ? ` · ${m.digest.note}` : ''}
+              </span>
+            </>
+          )}
+        </div>
+      )}
       {(m.content || m.status === 'streaming') && (
         <div
           className={cn(
-            'max-w-[95%] self-start rounded-xl bg-card px-3 py-2 whitespace-pre-wrap',
+            'max-w-[95%] self-start rounded-xl bg-card px-3 py-2',
             m.status === 'error'
               ? 'ring-1 ring-destructive/40'
               : m.status === 'cancelled'
@@ -457,7 +798,9 @@ function Bubble({
                 : 'ring-1 ring-foreground/10',
           )}
         >
-          {m.content || (
+          {m.content ? (
+            <Markdown text={m.content} />
+          ) : (
             <span className="animate-pulse text-muted-foreground motion-reduce:animate-none">
               …
             </span>
@@ -499,7 +842,28 @@ function Bubble({
           <AlertTitle>{m.content ? t('stoppedPartial') : t('stoppedEarly')}</AlertTitle>
         </Alert>
       )}
-      {m.status === 'error' && (
+      {m.status === 'error' && licenseBlocked && (
+        <Alert variant="warning" className={NOTICE} data-error="" data-license-required="">
+          <Scale />
+          <AlertTitle>{t('licenseTitle')}</AlertTitle>
+          <AlertDescription>
+            <p>{t('licenseHint')}</p>
+            <div className="mt-1 flex flex-wrap gap-2">
+              {licensePending.map((p) => (
+                <Button
+                  key={p.id}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onOpenLicense?.(p.id)}
+                >
+                  {t('licenseOpen', { name: p.name })}
+                </Button>
+              ))}
+            </div>
+          </AlertDescription>
+        </Alert>
+      )}
+      {m.status === 'error' && !licenseBlocked && (
         <Alert variant="destructive" className={NOTICE} data-error="">
           <TriangleAlert />
           <AlertTitle className="break-words">

@@ -66,6 +66,9 @@ pub enum Capability {
     /// Constrained decoding (GBNF / JSON schema).
     Grammar,
     GpuOffload,
+    /// Image input: the model has a linked multimodal projector (`mmproj`) that is enabled
+    /// and the backend loads it. Effective, not static: see [`ModelSpec::vision_ready`].
+    Vision,
 }
 
 /// Lifecycle of a model in the registry (ТЗ §5).
@@ -126,11 +129,56 @@ pub struct ModelSpec {
     pub tier: Option<NeuralTier>,
     pub capabilities: Vec<Capability>,
     pub license: Option<License>,
+    /// Multimodal projector (`mmproj-*.gguf`) linked to a GGUF model: image input.
+    /// Absent in specs written before vision support.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projector: Option<ProjectorSpec>,
+}
+
+/// A GGUF multimodal projector (vision encoder + merger) linked to a language model.
+/// llama-server loads it with `--mmproj`; it costs RAM (its weights plus the image
+/// compute buffer), so it can be switched off per model without unlinking it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectorSpec {
+    /// File name as shown to users (no directories).
+    pub file: String,
+    /// Resolved absolute path (inside the models directory or an allowed directory).
+    pub path: PathBuf,
+    /// Lowercase hex SHA-256; loading with vision re-checks it (stat first, like weights).
+    pub sha256: String,
+    pub size_bytes: u64,
+    /// `general.basename`/`general.name` of the projector, when present.
+    pub name: Option<String>,
+    /// `clip.projector_type`, e.g. `qwen3vl_merger`.
+    pub projector_type: Option<String>,
+    /// `clip.vision.image_size` (the encoder's native side in pixels).
+    pub image_size: Option<u32>,
+    /// `clip.vision.patch_size` × `clip.vision.spatial_merge_size`: pixels per side of one
+    /// image token after merging (Qwen-VL: 16 × 2 = 32), when known.
+    pub pixels_per_token: Option<u32>,
+    /// License of the projector file itself (License Engine, from its GGUF metadata).
+    pub license: Option<License>,
+    /// Load the projector with the model. `false` keeps it linked but saves its RAM.
+    pub enabled: bool,
+    /// Modification time (ns since the epoch) and inode when `sha256` was computed.
+    #[serde(default)]
+    pub mtime_ns: i128,
+    #[serde(default)]
+    pub inode: u64,
+    /// Nano placed the file (copy, link, move, download) and may delete it with the model.
+    #[serde(default)]
+    pub owned: bool,
 }
 
 impl ModelSpec {
     pub fn has(&self, c: Capability) -> bool {
         self.capabilities.contains(&c)
+    }
+
+    /// The model accepts images: a linked projector that is switched on. Global switches
+    /// (config, hardware profile) are applied by the Model Manager on top of this.
+    pub fn vision_ready(&self) -> bool {
+        self.format == ModelFormat::Gguf && self.projector.as_ref().is_some_and(|p| p.enabled)
     }
 
     /// A safetensors / `.jng` model that no backend executes: the Jafari runtime refused its

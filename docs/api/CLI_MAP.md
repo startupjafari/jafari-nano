@@ -48,6 +48,7 @@
 | запуск агента | `agents run ID "ЗАДАЧА" [--no-stream]` — вызовы инструментов/результаты/итог в stderr, ответ в stdout потоком; Ctrl-C отменяет (код 130); `--json` — готовый объект запуска. `--model` нет: API не принимает модель на запуск | `POST /api/v1/agents/{id}/runs` (SSE; `stream: false` для `--json`/`--no-stream`), `POST …/runs/{run}/cancel` | **нужен** |
 | история запусков | `agents runs ID [RUN] [--limit N]` | `GET /api/v1/agents/{id}/runs`, `GET …/runs/{run}` | **нужен** |
 | изменение агентов (admin) | `agents create NAME [--id] [--model M\|auto] [--system-prompt T\|--system-prompt-file F] [--tools a,b] [--max-steps N] [--temperature T] [--description D]`, `agents update ID [--name] […]`, `agents delete ID` | `POST /api/v1/agents`, `PUT/DELETE /api/v1/agents/{id}` | **нужен** |
+| вложения к вопросу | `chat --attach FILE` / `run --attach FILE` (повторяемый, до 8): файл загружается в начале, удаляется в конце; печатается `kind` (целиком / фрагменты) и оценка токенов | `POST /api/v1/chat/attachments`, `nano.attachments` в `/v1/chat/completions`, `DELETE /api/v1/chat/attachments/{id}` | любой (без daemon'а — в процессе, `nano_api::attachments`) |
 
 **Слежение за задачами.** Команды, которые создают задачу в daemon'е (`genome
 verify/convert/optimize/merge`, `models load/clone/move/export`, `benchmark run`), следят за

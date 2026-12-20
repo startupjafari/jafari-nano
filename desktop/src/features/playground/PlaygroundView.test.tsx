@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { ChatRequest } from '../../api/types';
+import { useUi } from '../../app/ui-store';
 import { stopConnectionPolling, useConnection } from '../../daemon/store';
 import { ConfirmProvider } from '../../shared/ui/confirm-dialog';
 import { TooltipProvider } from '../../shared/ui/tooltip';
@@ -242,6 +243,46 @@ describe('Playground: stopped and failed answers', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Ответ не получен: llama-server died');
     expect(alert).toHaveTextContent('код: backend_error');
+  });
+
+  it('offers the license terms when no model may answer until a license is accepted', async () => {
+    const base = fx.models[0]!;
+    const pending = {
+      ...base,
+      record: {
+        ...base.record,
+        spec: {
+          ...base.record.spec,
+          license: { name: 'ambiguous: Apache-2.0 | Qwen', requires_acceptance: true },
+        },
+        license_accepted: false,
+      },
+    };
+    const routes = connect(
+      chatRoute(() =>
+        wireError(
+          'permission_denied',
+          'no installed model can answer until its license is accepted',
+          403,
+        ),
+      ).route,
+    );
+    routes['/api/v1/models'] = { models: [pending] };
+    renderView();
+    await ask('Привет');
+    const notice = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-license-required]');
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    expect(notice).toHaveTextContent('Нужно принять лицензию модели');
+    expect(notice).not.toHaveTextContent('no installed model');
+    fireEvent.click(
+      screen.getByRole('button', { name: `Условия: ${base.record.spec.display_name}` }),
+    );
+    // The Models section opens this model's card on its License tab.
+    expect(useUi.getState().section).toBe('models');
+    expect(useUi.getState().modelRequest).toEqual({ id: base.record.spec.id, tab: 'license' });
   });
 
   it('marks an answer stopped before its first token', () => {

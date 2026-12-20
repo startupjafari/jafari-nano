@@ -39,6 +39,7 @@ fn spec_unchecked(path: &Path, format: ModelFormat, id: &str) -> ModelSpec {
         tier: None,
         capabilities: Vec::new(),
         license: None,
+        projector: None,
     }
 }
 

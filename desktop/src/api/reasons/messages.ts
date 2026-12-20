@@ -729,3 +729,82 @@ export const downloadReasonMessages = defineMessages({
     'download.network': 'Желі қатесі: {detail}',
   },
 });
+
+/** nano-api `vision.*`: image input of `/v1/chat/completions` (error `reason`). */
+export const visionReasonMessages = defineMessages({
+  ru: {
+    'vision.not_data_url':
+      'изображения передаются как data: URL (data:image/png;base64,...); Nano не скачивает изображения по ссылкам',
+    'vision.bad_part': 'в части image_url нужно поле image_url.url',
+    'vision.bad_base64': 'data URL изображения — некорректный base64',
+    'vision.too_large': 'изображение весит {size_mb} МБ; предел — {max_mb} МБ',
+    'vision.unsupported_format':
+      'неподдерживаемый формат изображения: отправьте PNG, JPEG или WebP',
+    'vision.undecodable': 'не удалось декодировать изображение: {detail}',
+    'vision.too_many_pixels':
+      'изображение {width}×{height} пикселей; предел — {max_mp} мегапикселей',
+    'vision.too_many_images': 'в одном запросе {count} изображений; предел — {max}',
+    'vision.not_user': 'изображения принимаются только в сообщениях пользователя',
+    'vision.with_tools':
+      'изображения пока нельзя сочетать с инструментами; отправьте изображение без инструментов',
+    'vision.model_without_vision':
+      'модель «{model}» не принимает изображения: у неё нет визуального проектора (mmproj); выберите модель со зрением',
+    'vision.model_vision_off':
+      'ввод изображений для модели «{model}» выключен; включите «Зрение» в разделе «Модели» или выберите другую модель',
+    'vision.disabled_globally':
+      'ввод изображений выключен на этом сервере ([vision] enabled = false или бюджет памяти меньше 2 ГБ)',
+    'vision.not_loaded_with_projector':
+      'модель «{model}» загружена без визуального проектора (см. её последнюю ошибку); выгрузите и загрузите её снова',
+    'vision.no_vision_model':
+      'ни одна установленная модель не принимает изображения: свяжите визуальный проектор (mmproj) с моделью или выберите модель со зрением',
+  },
+  en: {
+    'vision.not_data_url':
+      'images must be sent as data: URLs (data:image/png;base64,...); Nano does not download images from links',
+    'vision.bad_part': 'an image_url content part needs image_url.url',
+    'vision.bad_base64': 'the image data URL is not valid base64',
+    'vision.too_large': 'the image is {size_mb} MB; the limit is {max_mb} MB',
+    'vision.unsupported_format': 'unsupported image format: send PNG, JPEG or WebP',
+    'vision.undecodable': 'the image could not be decoded: {detail}',
+    'vision.too_many_pixels':
+      'the image is {width}×{height} pixels; the limit is {max_mp} megapixels',
+    'vision.too_many_images': '{count} images in one request; the limit is {max}',
+    'vision.not_user': 'images are accepted in user messages only',
+    'vision.with_tools': 'images cannot be combined with tools yet; send the image without tools',
+    'vision.model_without_vision':
+      'model "{model}" does not accept images: it has no vision projector (mmproj); choose a model with vision',
+    'vision.model_vision_off':
+      'image input is switched off for model "{model}"; turn on Vision for it in Models or choose another model',
+    'vision.disabled_globally':
+      'image input is switched off on this server ([vision] enabled = false, or the RAM budget is below 2 GB)',
+    'vision.not_loaded_with_projector':
+      'model "{model}" is loaded without its vision projector (see its last error); unload and load it again',
+    'vision.no_vision_model':
+      'no installed model accepts images: link a vision projector (mmproj) to a model or choose one with vision',
+  },
+  kk: {
+    'vision.not_data_url':
+      'суреттер data: URL түрінде жіберіледі (data:image/png;base64,...); Nano суреттерді сілтеме арқылы жүктемейді',
+    'vision.bad_part': 'image_url бөлігінде image_url.url өрісі қажет',
+    'vision.bad_base64': 'суреттің data URL-і жарамды base64 емес',
+    'vision.too_large': 'сурет көлемі {size_mb} МБ; шегі — {max_mb} МБ',
+    'vision.unsupported_format':
+      'сурет пішімі қолдау көрсетілмейді: PNG, JPEG немесе WebP жіберіңіз',
+    'vision.undecodable': 'суретті декодтау мүмкін болмады: {detail}',
+    'vision.too_many_pixels': 'сурет {width}×{height} пиксель; шегі — {max_mp} мегапиксель',
+    'vision.too_many_images': 'бір сұрауда {count} сурет; шегі — {max}',
+    'vision.not_user': 'суреттер тек пайдаланушы хабарламаларында қабылданады',
+    'vision.with_tools':
+      'суреттерді әзірге құралдармен бірге қолдануға болмайды; суретті құралдарсыз жіберіңіз',
+    'vision.model_without_vision':
+      '«{model}» моделі суреттерді қабылдамайды: оның көру проекторы (mmproj) жоқ; көру мүмкіндігі бар модельді таңдаңыз',
+    'vision.model_vision_off':
+      '«{model}» моделі үшін сурет енгізу өшірулі; «Модельдер» бөлімінде «Көру» мүмкіндігін қосыңыз немесе басқа модельді таңдаңыз',
+    'vision.disabled_globally':
+      'бұл серверде сурет енгізу өшірулі ([vision] enabled = false немесе жад бюджеті 2 ГБ-тан аз)',
+    'vision.not_loaded_with_projector':
+      '«{model}» моделі көру проекторынсыз жүктелген (соңғы қатесін қараңыз); оны жадтан шығарып, қайта жүктеңіз',
+    'vision.no_vision_model':
+      'орнатылған модельдердің ешқайсысы суретті қабылдамайды: модельге көру проекторын (mmproj) байланыстырыңыз немесе көру мүмкіндігі бар модельді таңдаңыз',
+  },
+});

@@ -59,7 +59,7 @@ static LAST_PLAIN_STATUS: std::sync::Mutex<Option<std::time::Instant>> = std::sy
 
 /// Progress on stderr: one line redrawn in place on a terminal; in a log or a pipe, plain
 /// lines at most every 5 s (no escape codes, no flood).
-fn status_line(json: bool, line: &str) {
+pub(crate) fn status_line(json: bool, line: &str) {
     if json {
         return;
     }
@@ -76,7 +76,7 @@ fn status_line(json: bool, line: &str) {
     }
 }
 
-fn end_status(json: bool) {
+pub(crate) fn end_status(json: bool) {
     if !json && std::io::stderr().is_terminal() {
         eprintln!();
     }
@@ -110,6 +110,7 @@ async fn follow(c: &NanoClient, job: Job, json: bool) -> NanoResult<Value> {
         retryable: false,
         request_id: None,
         retry_after_secs: None,
+        reason: None,
     }))
 }
 
@@ -524,7 +525,8 @@ pub fn hardware(_ctx: &Context, cmd: &HardwareCommand, cfg: &NanoConfig) -> Nano
             Report::new(&r, t.finish())
         }
         HardwareCommand::Recommend { model, context } => {
-            let v = ops::recommend_for(&*registry(cfg)?, &ModelId::new(model.clone()), *context)?;
+            let v =
+                ops::recommend_for(&*registry(cfg)?, &ModelId::new(model.clone()), *context, cfg.vision.max_side_px)?;
             let r = &v["recommendation"];
             let mut t = Text::new();
             let reason = crate::commands::reasons::from_code(

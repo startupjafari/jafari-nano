@@ -3,12 +3,14 @@
 //!
 //! OpenAI compatibility (details in docs/api/README.md):
 //! - supported: `model` (`auto` = the router decides, or a registered model id to pin),
-//!   `messages` (system/developer/user/assistant, text content or text parts), `stream`,
+//!   `messages` (system/developer/user/assistant, text content or text parts; `image_url`
+//!   parts with `data:` URLs in user messages for vision models, see [`crate::vision`]), `stream`,
 //!   `stream_options.include_usage`, `max_tokens` / `max_completion_tokens`, `user`;
 //! - `tools` / `tool_choice` / tool messages: served by [`super::chat_tools`] on a pinned
 //!   model (OpenAI function calling);
 //! - refused with `unsupported`: `n > 1`, legacy `functions`/`function_call`, `logprobs`,
-//!   non-text content, `response_format` other than `text`;
+//!   non-text content other than images, `response_format` other than `text`;
+//! - Nano extension `nano.attachments`: ids of chat attachments ([`crate::attachments`]);
 //! - accepted but not applied (the engine picks sampling per route): `temperature`,
 //!   `top_p`, `stop`, `seed`, `presence_penalty`, `frequency_penalty`, `logit_bias`.
 //!   They are listed in the `X-Nano-Ignored-Params` header and in `nano.ignored_params`.
@@ -47,6 +49,10 @@ pub struct NanoExt {
     pub force_route: Option<RouteKind>,
     pub allow_neural: Option<bool>,
     pub max_latency_ms: Option<u64>,
+    /// Chat attachments (`POST /api/v1/chat/attachments` ids): their text goes into the
+    /// prompt as untrusted data (whole, or the fragments relevant to the question).
+    #[serde(default)]
+    pub attachments: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -161,6 +167,8 @@ pub(crate) fn text_of(content: Option<Content>) -> ApiResult<String> {
                         }
                         out.push_str(t);
                     }
+                    // Text-only contexts (tool calling): images are not supported there yet.
+                    (Some("image_url"), _) => return Err(crate::vision::error("vision.with_tools", &[])),
                     (Some(other), _) => return Err(unsupported(&format!("content part type `{other}` (text only)"))),
                     _ => return Err(ApiError::invalid("content parts need `type` and `text`")),
                 }
@@ -170,11 +178,62 @@ pub(crate) fn text_of(content: Option<Content>) -> ApiResult<String> {
     }
 }
 
-fn convert_messages(msgs: Vec<ChatMessage>) -> ApiResult<Vec<Message>> {
+/// Size of a chat request without its `image_url` parts (messages, tool calls, tools), as JSON.
+fn text_bytes(req: &ChatRequest) -> usize {
+    let json_len = |v: &serde_json::Value| serde_json::to_vec(v).map_or(0, |b| b.len());
+    let content = |c: &Option<Content>| match c {
+        None => 0,
+        Some(Content::Text(t)) => t.len(),
+        Some(Content::Parts(parts)) => {
+            parts.iter().filter(|p| p.get("type").and_then(|t| t.as_str()) != Some("image_url")).map(json_len).sum()
+        }
+    };
+    let messages: usize = req
+        .messages
+        .iter()
+        .map(|m| content(&m.content) + m.tool_calls.iter().flatten().map(json_len).sum::<usize>())
+        .sum();
+    messages + req.tools.as_ref().map_or(0, json_len) + req.tool_choice.as_ref().map_or(0, json_len)
+}
+
+/// Text of a content, and the raw bytes of its `image_url` parts (`data:` URLs only).
+fn text_and_images(content: Option<Content>, max_bytes: usize) -> ApiResult<(String, Vec<Vec<u8>>)> {
+    let Some(Content::Parts(parts)) = content else { return Ok((text_of(content)?, Vec::new())) };
+    let (mut text, mut images) = (String::new(), Vec::new());
+    for p in parts {
+        match p.get("type").and_then(|t| t.as_str()) {
+            Some("image_url") => {
+                // OpenAI form `{"image_url": {"url": ...}}`; a bare string is accepted too.
+                let url = p
+                    .get("image_url")
+                    .and_then(|u| u.get("url").or(Some(u)))
+                    .and_then(|u| u.as_str())
+                    .ok_or_else(|| crate::vision::error("vision.bad_part", &[]))?;
+                images.push(crate::vision::parse_data_url(url, max_bytes)?);
+            }
+            _ => {
+                let t = text_of(Some(Content::Parts(vec![p])))?;
+                if !text.is_empty() {
+                    text.push('\n');
+                }
+                text.push_str(&t);
+            }
+        }
+    }
+    Ok((text, images))
+}
+
+/// Messages for the engine. Image parts are validated and re-encoded off the async workers
+/// ([`crate::vision::prepare`]); the second value says what was done to each image.
+async fn convert_messages(
+    msgs: Vec<ChatMessage>,
+    limits: crate::vision::ImageLimits,
+) -> ApiResult<(Vec<Message>, Vec<crate::vision::Prepared>)> {
     if msgs.is_empty() {
         return Err(ApiError::invalid("`messages` must not be empty"));
     }
     let mut out = Vec::with_capacity(msgs.len());
+    let mut raw: Vec<(usize, Vec<u8>)> = Vec::new();
     for m in msgs {
         let role = match m.role.as_str() {
             "system" | "developer" => Role::System,
@@ -182,12 +241,37 @@ fn convert_messages(msgs: Vec<ChatMessage>) -> ApiResult<Vec<Message>> {
             "assistant" => Role::Assistant,
             other => return Err(unsupported(&format!("message role `{other}`"))),
         };
-        out.push(Message { role, content: text_of(m.content)? });
+        let (content, images) = text_and_images(m.content, limits.max_bytes)?;
+        if !images.is_empty() && role != Role::User {
+            return Err(crate::vision::error("vision.not_user", &[]));
+        }
+        raw.extend(images.into_iter().map(|b| (out.len(), b)));
+        if raw.len() > limits.max_images {
+            return Err(crate::vision::error(
+                "vision.too_many_images",
+                &[("count", raw.len().to_string()), ("max", limits.max_images.to_string())],
+            ));
+        }
+        out.push(Message { role, content, images: Vec::new() });
     }
     if !out.iter().any(|m| m.role == Role::User) {
         return Err(ApiError::invalid("`messages` needs at least one `user` message"));
     }
-    Ok(out)
+    let mut stats = Vec::with_capacity(raw.len());
+    if !raw.is_empty() {
+        let prepared = tokio::task::spawn_blocking(move || {
+            raw.into_iter()
+                .map(|(i, bytes)| crate::vision::prepare(&bytes, &limits).map(|(part, st)| (i, part, st)))
+                .collect::<Result<Vec<_>, ApiError>>()
+        })
+        .await
+        .map_err(|e| ApiError::new(NanoError::Internal(format!("image task failed: {e}"))))??;
+        for (i, part, st) in prepared {
+            out[i].images.push(part);
+            stats.push(st);
+        }
+    }
+    Ok((out, stats))
 }
 
 /// `None` / `auto` → router decides; otherwise the id must be registered.
@@ -242,6 +326,7 @@ fn build_request(
         collections: nano.collections,
         stream,
         use_memory: nano.use_memory,
+        attachments: Vec::new(),
     })
 }
 
@@ -283,6 +368,8 @@ struct Prepared {
     include_usage: bool,
     ignored: Vec<&'static str>,
     pinned: Option<ModelId>,
+    /// What was done to each input image (`nano.images` of the response).
+    images: Vec<crate::vision::Prepared>,
 }
 
 pub async fn chat_completions(
@@ -292,6 +379,15 @@ pub async fn chat_completions(
     permit: Option<Extension<PermitSlot>>,
     ApiJson(req): ApiJson<ChatRequest>,
 ) -> ApiResult<Response> {
+    // The route accepts larger bodies for images (`server::chat_body_limit`); everything
+    // else in the request stays within `api.max_body_kb`.
+    let text = text_bytes(&req);
+    if text > s.body_limit {
+        return Err(ApiError::too_large(format!(
+            "request body is too large: {text} bytes without images; the limit is {} bytes (`api.max_body_kb`)",
+            s.body_limit
+        )));
+    }
     if req.n.is_some_and(|n| n != 1) {
         return Err(unsupported("`n` > 1"));
     }
@@ -316,18 +412,32 @@ pub async fn chat_completions(
         ("logit_bias", req.logit_bias.is_some()),
     ]);
     if super::chat_tools::wants_tools(&req) {
+        if !req.nano.attachments.is_empty() {
+            return Err(unsupported("`nano.attachments` together with `tools`"));
+        }
         return super::chat_tools::tool_chat(s, caller_of(caller), rid.map(|r| r.0.0), permit.map(|p| p.0), req).await;
     }
     let caller = caller_of(caller);
     let request_id = rid.map(|r| r.0.0).unwrap_or_else(|| RequestId::random().0);
-    let pinned = pinned_model(&s, req.model)?;
-    let messages = convert_messages(req.messages)?;
+    let mut pinned = pinned_model(&s, req.model)?;
+    let limits = crate::vision::ImageLimits::from(&s.services.config.vision);
+    let (messages, images) = convert_messages(req.messages, limits).await?;
     let max_tokens = req.max_completion_tokens.or(req.max_tokens);
     let default_mode = s.services.config.engine.default_mode;
-    let request =
-        build_request(&request_id, &caller, messages, pinned.clone(), max_tokens, req.stream, req.nano, default_mode)?;
+    if !images.is_empty() {
+        if req.nano.force_route.is_some_and(|r| r != RouteKind::Neural) {
+            return Err(ApiError::invalid("`nano.force_route` must be `neural` (or absent) for requests with images"));
+        }
+        pinned = Some(crate::vision::choose_model(&s.services.models, pinned, req.nano.mode.unwrap_or(default_mode))?);
+    }
+    let mut nano = req.nano;
+    let attached = std::mem::take(&mut nano.attachments);
+    let mut request =
+        build_request(&request_id, &caller, messages, pinned.clone(), max_tokens, req.stream, nano, default_mode)?;
+    crate::attachments::resolve(&s.services, &mut request, &attached).await?;
     let include_usage = req.stream_options.is_some_and(|o| o.include_usage);
-    run(s, Prepared { request, kind: ChunkKind::Chat, include_usage, ignored, pinned }, permit.map(|p| p.0)).await
+    let prepared = Prepared { request, kind: ChunkKind::Chat, include_usage, ignored, pinned, images };
+    run(s, prepared, permit.map(|p| p.0)).await
 }
 
 /// `prompt` is one task routed by the engine like a single user message. Raw text
@@ -368,18 +478,22 @@ pub async fn completions(
     let request_id = rid.map(|r| r.0.0).unwrap_or_else(|| RequestId::random().0);
     let pinned = pinned_model(&s, req.model)?;
     let default_mode = s.services.config.engine.default_mode;
-    let request = build_request(
+    let mut nano = req.nano;
+    let attached = std::mem::take(&mut nano.attachments);
+    let mut request = build_request(
         &request_id,
         &caller,
         vec![Message::user(prompt)],
         pinned.clone(),
         req.max_tokens,
         req.stream,
-        req.nano,
+        nano,
         default_mode,
     )?;
+    crate::attachments::resolve(&s.services, &mut request, &attached).await?;
     let include_usage = req.stream_options.is_some_and(|o| o.include_usage);
-    run(s, Prepared { request, kind: ChunkKind::Text, include_usage, ignored, pinned }, permit.map(|p| p.0)).await
+    let prepared = Prepared { request, kind: ChunkKind::Text, include_usage, ignored, pinned, images: Vec::new() };
+    run(s, prepared, permit.map(|p| p.0)).await
 }
 
 async fn run(s: AppState, p: Prepared, permit: Option<PermitSlot>) -> ApiResult<Response> {
@@ -418,6 +532,7 @@ async fn run(s: AppState, p: Prepared, permit: Option<PermitSlot>) -> ApiResult<
         let m2 = meta.clone();
         let ignored = p.ignored.clone();
         let pinned = p.pinned.clone();
+        let images = p.images.clone();
         let final_fn: FinalFn = Box::new(move |r: &EngineResponse, streamed: &str| {
             let full = r.text();
             let mut out = Vec::new();
@@ -436,6 +551,9 @@ async fn run(s: AppState, p: Prepared, permit: Option<PermitSlot>) -> ApiResult<
             let mut last = m2.chunk(None, false, Some(finish_reason(r)));
             last["model"] = model_label(r, &pinned).into();
             let mut ext = nano_ext(r, &ignored);
+            if !images.is_empty() {
+                ext["images"] = serde_json::json!(images);
+            }
             if !streamed.is_empty() && !full.starts_with(streamed) {
                 // An escalation replaced a streamed draft; the final answer is here.
                 ext["final_output"] = full.clone().into();
@@ -461,7 +579,7 @@ async fn run(s: AppState, p: Prepared, permit: Option<PermitSlot>) -> ApiResult<
         let res = task.await.unwrap_or_else(|e| Err(NanoError::Internal(format!("engine task failed: {e}"))));
         drop(guard);
         let r = res.map_err(ApiError::new)?;
-        let body = match p.kind {
+        let mut body = match p.kind {
             ChunkKind::Chat => serde_json::json!({
                 "id": id,
                 "object": "chat.completion",
@@ -488,6 +606,9 @@ async fn run(s: AppState, p: Prepared, permit: Option<PermitSlot>) -> ApiResult<
                 "nano": nano_ext(&r, &p.ignored),
             }),
         };
+        if !p.images.is_empty() {
+            body["nano"]["images"] = serde_json::json!(p.images);
+        }
         axum::Json(body).into_response()
     };
     if let Some(h) = ignored_header

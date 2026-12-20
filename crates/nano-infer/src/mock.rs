@@ -124,15 +124,23 @@ impl MockBackend {
             .ok_or_else(|| NanoError::NotFound { kind: "model instance", id: handle.instance.clone() })
     }
 
+    /// The first matching rule, else the default answer. Images of the last user message
+    /// are visible to rules as `[image <w>x<h> <media type>]` after its text; without a
+    /// matching rule the answer lists them (`Mock vision: 1 image(s): 512x384 image/png`).
     fn response_for(&self, req: &GenRequest) -> String {
-        let prompt = req.prompt.clone().unwrap_or_else(|| {
-            req.messages.iter().rev().find(|m| m.role == Role::User).map(|m| m.content.clone()).unwrap_or_default()
-        });
-        self.cfg
-            .rules
-            .iter()
-            .find(|(k, _)| prompt.contains(k.as_str()))
-            .map_or_else(|| self.cfg.default_response.clone(), |(_, v)| v.clone())
+        let last_user = req.messages.iter().rev().find(|m| m.role == Role::User);
+        let images: Vec<String> = last_user
+            .map(|m| m.images.iter().map(|i| format!("{}x{} {}", i.width, i.height, i.media_type)).collect())
+            .unwrap_or_default();
+        let mut prompt = req.prompt.clone().unwrap_or_else(|| last_user.map(|m| m.content.clone()).unwrap_or_default());
+        for i in &images {
+            prompt.push_str(&format!(" [image {i}]"));
+        }
+        match self.cfg.rules.iter().find(|(k, _)| prompt.contains(k.as_str())) {
+            Some((_, v)) => v.clone(),
+            None if !images.is_empty() => format!("Mock vision: {} image(s): {}", images.len(), images.join(", ")),
+            None => self.cfg.default_response.clone(),
+        }
     }
 }
 

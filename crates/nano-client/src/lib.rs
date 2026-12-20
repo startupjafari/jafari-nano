@@ -52,6 +52,8 @@ pub enum ClientError {
         retryable: bool,
         request_id: Option<String>,
         retry_after_secs: Option<u64>,
+        /// Localizable form of `message` (`{code, message, params}`), when the server sent one.
+        reason: Option<serde_json::Value>,
     },
     /// The daemon could not be reached (not running, wrong address, firewall).
     #[error("cannot connect to {url}: {message}")]
@@ -309,6 +311,12 @@ impl NanoClient {
         self.post(&format!("/api/v1/models/{}/unload", encode_segment(id)), &serde_json::json!({})).await
     }
 
+    /// Switch image input of a GGUF model, link or unlink its projector (admin). The answer
+    /// is the model status plus `unloaded` (a loaded instance that no longer matched).
+    pub async fn set_model_vision(&self, id: &str, change: &VisionChange) -> ClientResult<serde_json::Value> {
+        self.post(&format!("/api/v1/models/{}/vision", encode_segment(id)), change).await
+    }
+
     // ------------------------------------------------------------------ library (ТЗ-3)
 
     pub async fn model_files(&self, id: &str) -> ClientResult<serde_json::Value> {
@@ -521,6 +529,38 @@ impl NanoClient {
             .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
             .body(bytes);
         self.json(rb).await
+    }
+
+    /// Attach a file to chat messages (`POST /api/v1/chat/attachments`): returns its id,
+    /// size in tokens and whether it goes inline in `mode` (`fast`/`standard`/`deep`).
+    pub async fn upload_attachment(
+        &self,
+        name: &str,
+        bytes: Vec<u8>,
+        mode: Option<&str>,
+    ) -> ClientResult<serde_json::Value> {
+        let mut q = vec![("name", name.to_string())];
+        if let Some(m) = mode {
+            q.push(("mode", m.to_string()));
+        }
+        let rb = self
+            .request(Method::POST, "/api/v1/chat/attachments")
+            .query(&q)
+            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+            .body(bytes);
+        self.json(rb).await
+    }
+
+    /// `DELETE /api/v1/chat/attachments/{id}`.
+    pub async fn delete_attachment(&self, id: &str) -> ClientResult<serde_json::Value> {
+        self.json(self.request(Method::DELETE, &format!("/api/v1/chat/attachments/{}", encode_segment(id)))).await
+    }
+
+    /// Read a whole document with a local model (job `knowledge_digest`): follow it with
+    /// [`NanoClient::follow_job`]; progress is in `Job::details`, the answer in
+    /// `result.text`.
+    pub async fn digest_document(&self, id: &str, req: &DigestRequest) -> ClientResult<Job> {
+        self.post(&format!("/api/v1/knowledge/documents/{}/digest", encode_segment(id)), req).await
     }
 
     pub async fn search(&self, query: &str, k: usize, collection: Option<&str>) -> ClientResult<serde_json::Value> {
@@ -833,11 +873,14 @@ impl NanoClient {
                 let Ok(ev) = ev else { break };
                 match ev {
                     JobEvent::Snapshot { job: Some(j), .. } | JobEvent::State { job: j } => job = j,
-                    JobEvent::Progress { state, progress, stage, message, .. } => {
+                    JobEvent::Progress { state, progress, stage, message, details, .. } => {
                         job.state = state;
                         job.progress = progress;
                         job.stage = stage;
                         job.message = message;
+                        if details.is_some() {
+                            job.details = details;
+                        }
                     }
                     JobEvent::Done { job: j } => {
                         on_update(&j);
@@ -989,6 +1032,7 @@ async fn api_error(resp: reqwest::Response) -> ClientError {
             retryable: env.error.retryable,
             request_id: env.error.request_id.or(header_id),
             retry_after_secs,
+            reason: env.error.reason,
         },
         Err(_) => ClientError::Api {
             status,
@@ -997,6 +1041,7 @@ async fn api_error(resp: reqwest::Response) -> ClientError {
             retryable: status >= 500,
             request_id: header_id,
             retry_after_secs,
+            reason: None,
         },
     }
 }

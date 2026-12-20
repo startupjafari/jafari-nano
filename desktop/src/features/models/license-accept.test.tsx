@@ -8,6 +8,7 @@ import type {
   Verdict,
 } from '../../api/platform';
 import type { ModelDetail, ModelStatus } from '../../api/types';
+import { useUi } from '../../app/ui-store';
 import { stopConnectionPolling, useConnection } from '../../daemon/store';
 import { setLocale } from '../../shared/lib/i18n';
 import { ConfirmProvider } from '../../shared/ui/confirm-dialog';
@@ -219,6 +220,19 @@ describe('accepting a license for local use', () => {
         name: 'Принять лицензию для локального использования',
       }),
     ).toBeInTheDocument();
+  });
+
+  it('a card requested by another section (the Playground) opens on the License tab', async () => {
+    mockDaemon();
+    useUi.setState({ modelRequest: { id: ID, tab: 'license' } });
+    renderView();
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('tab', { name: 'Лицензия' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    // The request is used once: coming back to Models later opens no card.
+    expect(useUi.getState().modelRequest).toBeNull();
   });
 
   it('overview warns and links to the License tab', async () => {

@@ -19,6 +19,9 @@ pub struct WireError {
     pub kind: Option<String>,
     #[serde(default)]
     pub request_id: Option<String>,
+    /// Localizable form of the message (`{code, message, params}`), when the server has one.
+    #[serde(default)]
+    pub reason: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -37,6 +40,9 @@ pub struct Capabilities {
     pub router: bool,
     pub local_inference: bool,
     pub embeddings: bool,
+    /// `POST /api/v1/knowledge/documents/{id}/digest` is available (older daemons: false).
+    #[serde(default)]
+    pub knowledge_digest: bool,
     pub auth_required: bool,
 }
 
@@ -68,6 +74,9 @@ pub struct Job {
     /// Current stage of a multi-stage job (`genome_optimize`).
     #[serde(default)]
     pub stage: Option<JobStage>,
+    /// Job-specific progress (`knowledge_digest`: `phase`, `done`/`total`, `eta_ms`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
 }
 
 /// Stage of a multi-stage job: `progress` = `(index + fraction) / count`.
@@ -112,6 +121,27 @@ pub struct AddModel {
     pub display_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tier: Option<String>,
+    /// Vision projector (`mmproj-*.gguf`) to link, a daemon-side path like `path`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub projector: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub accept_projector_license: bool,
+}
+
+/// `POST /api/v1/models/{id}/vision`: switch image input, link or unlink the projector.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct VisionChange {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// Daemon-side path of a `mmproj-*.gguf` (models directory or an allowed directory).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub projector: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub accept_license: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unlink: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub delete_file: bool,
 }
 
 /// `POST /api/v1/benchmark/run` (only the `micro` suite runs in the daemon).
@@ -134,6 +164,24 @@ impl Default for BenchRun {
     fn default() -> Self {
         BenchRun { suite: "micro".into(), filter: None, rounds: None, iters: None, warmup_ms: None, label: None }
     }
+}
+
+/// `POST /api/v1/knowledge/documents/{id}/digest`: read the whole document with a local
+/// model (job `knowledge_digest`).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct DigestRequest {
+    /// The task for the whole document; `None` = a summary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instruction: Option<String>,
+    /// `fast` or `standard` (default: the daemon's `engine.default_mode`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// Output language: `kk`, `ru`, `en` (default `en`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    /// A registered model id (default: the model for the mode's tier).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 
 /// `POST /api/v1/knowledge/documents` (JSON form).
@@ -199,16 +247,76 @@ pub struct EmbeddingsUsage {
     pub total_tokens: usize,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct ChatMessage {
     pub role: String,
     pub content: String,
+    /// Images as `data:` URLs (see [`image_data_url`]); sent as OpenAI `image_url` parts
+    /// after the text. Never filled from responses.
+    #[serde(skip)]
+    pub images: Vec<String>,
 }
 
 impl ChatMessage {
     pub fn new(role: &str, content: impl Into<String>) -> Self {
-        ChatMessage { role: role.into(), content: content.into() }
+        ChatMessage { role: role.into(), content: content.into(), images: Vec::new() }
     }
+
+    /// A user message with images (`data:` URLs, e.g. from [`image_data_url`]).
+    pub fn user_with_images(content: impl Into<String>, images: Vec<String>) -> Self {
+        ChatMessage { role: "user".into(), content: content.into(), images }
+    }
+}
+
+impl Serialize for ChatMessage {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        let mut m = s.serialize_map(Some(2))?;
+        m.serialize_entry("role", &self.role)?;
+        if self.images.is_empty() {
+            m.serialize_entry("content", &self.content)?;
+        } else {
+            let mut parts = Vec::with_capacity(self.images.len() + 1);
+            if !self.content.is_empty() {
+                parts.push(serde_json::json!({"type": "text", "text": self.content}));
+            }
+            for url in &self.images {
+                parts.push(serde_json::json!({"type": "image_url", "image_url": {"url": url}}));
+            }
+            m.serialize_entry("content", &parts)?;
+        }
+        m.end()
+    }
+}
+
+/// `data:image/<png|jpeg|webp>;base64,...` for an image file's bytes; `None` when the bytes
+/// are not PNG, JPEG or WebP (checked by signature; the server checks again and re-encodes).
+pub fn image_data_url(bytes: &[u8]) -> Option<String> {
+    let mime = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        "image/png"
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        "image/jpeg"
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else {
+        return None;
+    };
+    Some(format!("data:{mime};base64,{}", base64(bytes)))
+}
+
+/// Standard base64 with padding (RFC 4648).
+fn base64(data: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
+    for c in data.chunks(3) {
+        let n =
+            (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        out.push(T[(n >> 18) as usize & 63] as char);
+        out.push(T[(n >> 12) as usize & 63] as char);
+        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+    }
+    out
 }
 
 /// The `nano` extension object (router controls).
@@ -229,11 +337,15 @@ pub struct NanoOptions {
     pub allow_neural: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_latency_ms: Option<u64>,
+    /// Chat attachment ids ([`crate::NanoClient::upload_attachment`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<String>,
 }
 
 impl NanoOptions {
     fn is_empty(&self) -> bool {
-        self.mode.is_none()
+        self.attachments.is_empty()
+            && self.mode.is_none()
             && self.collections.is_empty()
             && self.session_id.is_none()
             && !self.use_memory
@@ -442,6 +554,8 @@ pub enum JobEvent {
         progress: Option<f32>,
         stage: Option<JobStage>,
         message: Option<String>,
+        #[serde(default)]
+        details: Option<serde_json::Value>,
     },
     Log {
         id: String,
@@ -457,4 +571,26 @@ pub enum JobEvent {
     Lagged {
         missed: u64,
     },
+}
+
+#[cfg(test)]
+mod vision_tests {
+    use super::*;
+
+    #[test]
+    fn images_go_out_as_image_url_parts() {
+        let png = b"\x89PNG\r\n\x1a\nrest";
+        let url = image_data_url(png).unwrap();
+        assert!(url.starts_with("data:image/png;base64,iVBORw0KGg"), "{url}");
+        assert_eq!(image_data_url(b"GIF89a"), None);
+        for (raw, enc) in [(&b"f"[..], "Zg=="), (b"Ma", "TWE="), (b"foobar", "Zm9vYmFy"), (b"\xff\xfe", "//4=")] {
+            assert_eq!(base64(raw), enc);
+        }
+        let m = ChatMessage::user_with_images("what?", vec![url.clone()]);
+        let v = serde_json::to_value(&m).unwrap();
+        assert_eq!(v["content"][0], serde_json::json!({"type": "text", "text": "what?"}));
+        assert_eq!(v["content"][1]["image_url"]["url"], url.as_str());
+        let plain = serde_json::to_value(ChatMessage::new("user", "hi")).unwrap();
+        assert_eq!(plain, serde_json::json!({"role": "user", "content": "hi"}));
+    }
 }

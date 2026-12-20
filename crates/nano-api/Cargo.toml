@@ -64,6 +64,8 @@ nano-algo.workspace = true
 rusqlite.workspace = true
 tower = { version = "0.5", default-features = false, features = ["util"] }
 jiff = { version = "1.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
+# Image parts of chat requests (src/vision.rs, TD-053): decode, orient, downscale, re-encode.
+image.workspace = true
 
 [dev-dependencies]
 # `tls`: installs the rustls provider that nano-infer's default `tls` feature requires

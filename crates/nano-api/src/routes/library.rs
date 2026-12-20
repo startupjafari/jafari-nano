@@ -266,7 +266,8 @@ pub async fn hardware_recommend(
 ) -> ApiResult<axum::Json<serde_json::Value>> {
     let reg = s.services.models.registry().clone();
     let id = ModelId::new(q.model);
-    Ok(axum::Json(blocking(move || ops::recommend_for(&reg, &id, q.context)).await?))
+    let side = s.services.config.vision.max_side_px;
+    Ok(axum::Json(blocking(move || ops::recommend_for(&reg, &id, q.context, side)).await?))
 }
 
 /// `GET /api/v1/storage/dirs` (admin): the server directories inside which server paths

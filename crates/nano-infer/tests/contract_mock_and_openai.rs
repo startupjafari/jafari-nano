@@ -38,6 +38,7 @@ fn mock_spec() -> ModelSpec {
             nano_core::Capability::Streaming,
         ],
         license: None,
+        projector: None,
     }
 }
 
@@ -183,6 +184,7 @@ fn endpoint_spec(base: &str) -> ModelSpec {
             nano_core::Capability::Streaming,
         ],
         license: None,
+        projector: None,
     }
 }
 

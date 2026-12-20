@@ -182,6 +182,11 @@ fn not_found_kind(msg: &str) -> &'static str {
 /// are identical in client and in-process mode.
 pub fn from_client(e: ClientError) -> NanoError {
     match e {
+        // A localizable reason (image input: `vision.*`) is shown in the user's language.
+        ClientError::Api { code, message, reason: Some(r), .. } if code == "invalid_input" && r["code"].is_string() => {
+            let en = strip(&message, "invalid input: ").to_string();
+            NanoError::InvalidInput(crate::i18n::remember(en, crate::commands::reasons::text(&r)))
+        }
         ClientError::Api { status, code, message, retry_after_secs, .. } => match code.as_str() {
             "invalid_input" | "not_applicable" => {
                 NanoError::InvalidInput(strip(&message, "invalid input: ").to_string())
@@ -264,6 +269,7 @@ mod tests {
             retryable: false,
             request_id: None,
             retry_after_secs: None,
+            reason: None,
         });
         assert_eq!(e.to_string(), "model `qwen` not found");
         assert_eq!(e.exit_code(), 4);
@@ -274,6 +280,7 @@ mod tests {
             retryable: false,
             request_id: None,
             retry_after_secs: None,
+            reason: None,
         });
         assert_eq!(e.to_string(), "invalid input: bad");
         let e = from_client(ClientError::Connect { url: "http://x".into(), message: "refused".into() });
@@ -285,6 +292,7 @@ mod tests {
             retryable: false,
             request_id: None,
             retry_after_secs: None,
+            reason: None,
         };
         let api = |code: &str, message: &str| api_at(409, code, message);
         let e = from_client(api("license_confirmation_required", "license requires confirmation for `merge`: x"));

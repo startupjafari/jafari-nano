@@ -1,5 +1,6 @@
 import { translator } from '../shared/lib/i18n';
 import { apiMessages } from './messages';
+import { describeReason, isKnownReason, type ReasonLike } from './reasons/describe';
 import type { Combined } from './platform';
 import type { WireError } from './types';
 
@@ -28,6 +29,11 @@ export class NanoApiError extends Error {
    * or `503 resource_exhausted`), ms. `null` when the response had no usable header.
    */
   readonly retryAfterMs: number | null;
+  /**
+   * Localizable form of the message when the server sent one (`error.reason`: image input
+   * errors `vision.*`); `describeError` shows it in the interface language.
+   */
+  readonly reason: ReasonLike | null;
 
   constructor(
     code: string,
@@ -38,6 +44,7 @@ export class NanoApiError extends Error {
       requestId?: string | null;
       license?: Combined | null;
       retryAfterMs?: number | null;
+      reason?: ReasonLike | null;
     } = {},
   ) {
     super(message);
@@ -48,6 +55,7 @@ export class NanoApiError extends Error {
     this.requestId = opts.requestId ?? null;
     this.license = opts.license ?? null;
     this.retryAfterMs = opts.retryAfterMs ?? null;
+    this.reason = opts.reason ?? null;
   }
 
   static fromWire(
@@ -62,6 +70,7 @@ export class NanoApiError extends Error {
       requestId: w.request_id ?? null,
       license: license ?? null,
       retryAfterMs: retryAfterMs ?? null,
+      reason: w.reason ?? null,
     });
   }
 
@@ -116,6 +125,7 @@ const t = (key: keyof typeof apiMessages.ru, vars?: Record<string, string | numb
 /** Human text for an error in the interface language, for toasts and error states. */
 export function describeError(e: unknown): string {
   if (e instanceof NanoApiError) {
+    if (e.reason && isKnownReason(e.reason.code)) return describeReason(e.reason);
     switch (e.code) {
       case 'network':
         return t('error.network');

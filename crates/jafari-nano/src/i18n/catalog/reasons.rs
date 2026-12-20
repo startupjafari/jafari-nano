@@ -1,5 +1,6 @@
 //! Server reason codes → messages (TD-052): license verdict reasons, fusion issues and
-//! suggestions, model compatibility and device notes, hardware fit reasons, download errors.
+//! suggestions, model compatibility and device notes, hardware fit reasons, download errors,
+//! image input errors.
 //!
 //! Keys are the server's `code`; placeholders are its `params`. Conventions (shared with
 //! Desktop `desktop/src/api/reasons/describe.ts`): `<code>.no_<param>` is the variant used
@@ -843,6 +844,97 @@ pub static ALL: &[Msg] = &[
     Msg {
         id: "download.network", en: "{detail}", ru: "Сетевая ошибка: {detail}", kk: "Желі қатесі: {detail}"
     },
+    // image input (nano-api vision)
+    Msg {
+        id: "vision.not_data_url",
+        en: "images must be sent as data: URLs (data:image/png;base64,...); Nano does not download images from links",
+        ru: "изображения передаются как data: URL (data:image/png;base64,...); Nano не скачивает изображения по ссылкам",
+        kk: "суреттер data: URL түрінде жіберіледі (data:image/png;base64,...); Nano суреттерді сілтеме арқылы жүктемейді",
+    },
+    Msg {
+        id: "vision.bad_part",
+        en: "an image_url content part needs image_url.url",
+        ru: "в части image_url нужно поле image_url.url",
+        kk: "image_url бөлігінде image_url.url өрісі қажет",
+    },
+    Msg {
+        id: "vision.bad_base64",
+        en: "the image data URL is not valid base64",
+        ru: "data URL изображения — некорректный base64",
+        kk: "суреттің data URL-і жарамды base64 емес",
+    },
+    Msg {
+        id: "vision.too_large",
+        en: "the image is {size_mb} MB; the limit is {max_mb} MB",
+        ru: "изображение весит {size_mb} МБ; предел — {max_mb} МБ",
+        kk: "сурет көлемі {size_mb} МБ; шегі — {max_mb} МБ",
+    },
+    Msg {
+        id: "vision.unsupported_format",
+        en: "unsupported image format: send PNG, JPEG or WebP",
+        ru: "неподдерживаемый формат изображения: отправьте PNG, JPEG или WebP",
+        kk: "сурет пішімі қолдау көрсетілмейді: PNG, JPEG немесе WebP жіберіңіз",
+    },
+    Msg {
+        id: "vision.undecodable",
+        en: "the image could not be decoded: {detail}",
+        ru: "не удалось декодировать изображение: {detail}",
+        kk: "суретті декодтау мүмкін болмады: {detail}",
+    },
+    Msg {
+        id: "vision.too_many_pixels",
+        en: "the image is {width}×{height} pixels; the limit is {max_mp} megapixels",
+        ru: "изображение {width}×{height} пикселей; предел — {max_mp} мегапикселей",
+        kk: "сурет {width}×{height} пиксель; шегі — {max_mp} мегапиксель",
+    },
+    Msg {
+        id: "vision.too_many_images",
+        en: "{count} images in one request; the limit is {max}",
+        ru: "в одном запросе {count} изображений; предел — {max}",
+        kk: "бір сұрауда {count} сурет; шегі — {max}",
+    },
+    Msg {
+        id: "vision.not_user",
+        en: "images are accepted in user messages only",
+        ru: "изображения принимаются только в сообщениях пользователя",
+        kk: "суреттер тек пайдаланушы хабарламаларында қабылданады",
+    },
+    Msg {
+        id: "vision.with_tools",
+        en: "images cannot be combined with tools yet; send the image without tools",
+        ru: "изображения пока нельзя сочетать с инструментами; отправьте изображение без инструментов",
+        kk: "суреттерді әзірге құралдармен бірге қолдануға болмайды; суретті құралдарсыз жіберіңіз",
+    },
+    Msg {
+        id: "vision.model_without_vision",
+        en: "model \"{model}\" does not accept images: it has no vision projector (mmproj); choose a model with vision",
+        ru: "модель «{model}» не принимает изображения: у неё нет визуального проектора (mmproj); выберите модель со зрением",
+        kk: "«{model}» моделі суреттерді қабылдамайды: оның көру проекторы (mmproj) жоқ; көру мүмкіндігі бар модельді таңдаңыз",
+    },
+    Msg {
+        id: "vision.model_vision_off",
+        en: "image input is switched off for model \"{model}\"; turn on Vision for it in Models or choose another model",
+        ru: "ввод изображений для модели «{model}» выключен; включите «Зрение» в разделе «Модели» или выберите другую модель",
+        kk: "«{model}» моделі үшін сурет енгізу өшірулі; «Модельдер» бөлімінде «Көру» мүмкіндігін қосыңыз немесе басқа модельді таңдаңыз",
+    },
+    Msg {
+        id: "vision.disabled_globally",
+        en: "image input is switched off on this server ([vision] enabled = false, or the RAM budget is below 2 GB)",
+        ru: "ввод изображений выключен на этом сервере ([vision] enabled = false или бюджет памяти меньше 2 ГБ)",
+        kk: "бұл серверде сурет енгізу өшірулі ([vision] enabled = false немесе жад бюджеті 2 ГБ-тан аз)",
+    },
+    Msg {
+        id: "vision.not_loaded_with_projector",
+        en: "model \"{model}\" is loaded without its vision projector (see its last error); unload and load it again",
+        ru: "модель «{model}» загружена без визуального проектора (см. её последнюю ошибку); выгрузите и загрузите её снова",
+        kk: "«{model}» моделі көру проекторынсыз жүктелген (соңғы қатесін қараңыз); оны жадтан шығарып, қайта жүктеңіз",
+    },
+    Msg {
+        id: "vision.no_vision_model",
+        en: "no installed model accepts images: link a vision projector (mmproj) to a model or choose one with vision",
+        ru: "ни одна установленная модель не принимает изображения: свяжите визуальный проектор (mmproj) с моделью или выберите модель со зрением",
+        kk: "орнатылған модельдердің ешқайсысы суретті қабылдамайды: модельге көру проекторын (mmproj) байланыстырыңыз немесе көру мүмкіндігі бар модельді таңдаңыз",
+    },
 ];
 
 /// The message for a reason code (or a `.no_<param>` / `@<param>.<value>` key).
@@ -867,5 +959,6 @@ mod tests {
         check("nano-infer", nano_infer::reasons::TEMPLATES, "");
         check("nano-resources", nano_resources::recommend::FIT_TEMPLATES, "");
         check("nano-resources labels", nano_resources::recommend::PARAM_VALUE_LABELS, "@");
+        check("nano-api vision", nano_api::vision::TEMPLATES, "");
     }
 }

@@ -621,7 +621,7 @@ impl MemoryStore {
                 break;
             }
             used += m.tokens;
-            recent.push(Message { role: m.role, content: m.content.clone() });
+            recent.push(Message { role: m.role, content: m.content.clone(), images: Vec::new() });
         }
         recent.reverse();
         ctx.messages_included = recent.len();
@@ -712,8 +712,10 @@ impl MemoryStore {
         let Some(summarizer) = summarizer else {
             return self.commit(tenant, session, &snap, window_len, total, extract, SummaryKind::Extractive, None);
         };
-        let window: Vec<Message> =
-            snap.messages[..window_len].iter().map(|m| Message { role: m.role, content: m.content.clone() }).collect();
+        let window: Vec<Message> = snap.messages[..window_len]
+            .iter()
+            .map(|m| Message { role: m.role, content: m.content.clone(), images: Vec::new() })
+            .collect();
         let lang_probe: String = window.iter().map(|m| m.content.as_str()).collect::<Vec<_>>().join(" ");
         let input = SummaryInput {
             previous_summary: snap.summary.clone(),

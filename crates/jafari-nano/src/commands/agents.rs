@@ -531,6 +531,7 @@ fn outcome_result(o: Outcome) -> NanoResult<()> {
             retryable: false,
             request_id: None,
             retry_after_secs: None,
+            reason: None,
         })),
     }
 }

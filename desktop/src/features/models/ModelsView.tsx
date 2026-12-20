@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   Copy,
   Download,
@@ -16,6 +16,7 @@ import {
 import { toast } from 'sonner';
 
 import type { Job } from '../../api/types';
+import { useUi } from '../../app/ui-store';
 import type { AddModelRequest, ModelStatus, NeuralTier } from '../../api/types';
 import { JobCard, useJobRunner } from '../../components/JobCard';
 import { Page } from '../../components/Page';
@@ -179,7 +180,11 @@ export function ModelsView() {
   });
   useJobErrorToast('models-job', runner.error);
   const [adding, setAdding] = useState(false);
-  const [detail, setDetail] = useState<{ id: string; tab: DetailTab } | null>(null);
+  // A card another section asked to open (the Playground's license notice) opens on arrival.
+  const [detail, setDetail] = useState<{ id: string; tab: DetailTab } | null>(
+    () => useUi.getState().modelRequest,
+  );
+  useEffect(() => useUi.setState({ modelRequest: null }), []);
   const [removing, setRemoving] = useState<ModelStatus | null>(null);
   const [action, setAction] = useState<{ kind: ModelAction; model: ModelStatus } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);

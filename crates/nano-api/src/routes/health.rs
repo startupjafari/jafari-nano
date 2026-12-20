@@ -41,6 +41,9 @@ pub struct Capabilities {
     pub local_inference: bool,
     /// `/v1/embeddings` (needs an installed static embedder).
     pub embeddings: bool,
+    /// `POST /api/v1/knowledge/documents/{id}/digest` ("read the whole document" with a
+    /// local model) is mounted and a local backend exists.
+    pub knowledge_digest: bool,
     pub auth_required: bool,
 }
 
@@ -93,6 +96,7 @@ pub async fn ready(State(s): State<AppState>) -> Response {
             router,
             local_inference: s.services.local_backend.is_some(),
             embeddings,
+            knowledge_digest: s.services.local_backend.is_some(),
             auth_required: s.require_auth,
         },
         notes,

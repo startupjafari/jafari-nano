@@ -31,6 +31,7 @@ pub mod manager;
 pub mod neural;
 pub mod openai;
 pub mod proc_stats;
+pub mod projector;
 pub mod reasons;
 pub mod registry;
 pub mod runtime;
@@ -53,7 +54,7 @@ pub use library::{ModelExtra, ModelFile, ModelSet};
 pub use llama::{CancelPolicy, LlamaServerBackend, LlamaServerConfig};
 pub use manager::{
     Admission, AdmissionRequest, BackendEntry, BudgetAdmission, FixedSnapshot, LoadedInfo, ManagerConfig, ModelLease,
-    ModelManager, ModelStatus, ProcessIntrospect, SnapshotSource,
+    ModelManager, ModelStatus, ProcessIntrospect, SnapshotSource, StatusCapabilities, VisionStatus,
 };
 pub use neural::NeuralRuntimeBackend;
 pub use openai::{OpenAiCompatBackend, OpenAiCompatConfig};

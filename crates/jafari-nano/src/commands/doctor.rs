@@ -154,6 +154,7 @@ pub fn run(ctx: &Context) -> NanoResult<Report> {
     check_memory(&mut c, cfg, res);
     check_cgroup(&mut c, res);
     check_profile(&mut c, &profile);
+    check_vision(&mut c, cfg, profile.limits.ram_budget_mb);
     check_load(&mut c, res);
     check_gpu(&mut c, cfg, res);
     check_data_dir(&mut c, &cfg.data_dir());
@@ -374,6 +375,32 @@ fn check_profile(c: &mut Checks, p: &ProfileSummary) {
         c.add("profile", Status::Warn, wrap(&m::PROFILE_BUDGET_EXCEEDS, &summary, &[]));
     } else {
         c.add("profile", Status::Ok, summary);
+    }
+}
+
+/// `[vision]`: on, off by config, auto-off for a small RAM budget (profile A), or forced on
+/// below that budget (warning: the projector adds 0.3–1 GB, docs/platform/vision.md).
+fn check_vision(c: &mut Checks, cfg: &NanoConfig, budget_mb: u64) {
+    let v = &cfg.vision;
+    let min = nano_core::config::VisionConfig::AUTO_MIN_BUDGET_MB;
+    match v.enabled {
+        Some(false) => {
+            c.add("vision", Status::Info, tr_both!(m::VISION_OFF_CONFIG));
+        }
+        None if !v.enabled_for_budget(budget_mb) => {
+            c.add("vision", Status::Info, tr_both!(m::VISION_AUTO_OFF, budget = budget_mb, min = min));
+        }
+        Some(true) if budget_mb < min => {
+            c.add("vision", Status::Warn, tr_both!(m::VISION_FORCED_LOW, budget = budget_mb, min = min))
+                .hint(tr_both!(m::HINT_VISION_OFF));
+        }
+        _ => {
+            c.add(
+                "vision",
+                Status::Ok,
+                tr_both!(m::VISION_ON, side = v.max_side_px, images = v.max_images, mb = v.max_image_mb),
+            );
+        }
     }
 }
 

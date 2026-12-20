@@ -13,10 +13,10 @@
 use crate::analyze::{analyze, fts_query, query_terms};
 use crate::chunk::{ChunkParams, HeuristicTokenCounter, TokenCounter, chunk};
 use crate::extract::pdf::PdfExtractor;
-use crate::extract::{DocType, ExtractLimits, ExtractedDoc, Heading, detect, extract_non_pdf};
+use crate::extract::{DocType, ExtractLimits, ExtractedDoc, Heading, detect, extract_non_pdf, extract_non_pdf_owned};
 use crate::paths::{PathPolicy, read_limited, resolve, walk};
 use crate::search::{Reranker, SearchHit, SearchMode, SearchOptions, SearchResults, rrf_weighted};
-use crate::vector::{QVec, VectorSet, from_blob, quantize, rank_exact, to_blob};
+use crate::vector::{QVec, VectorSet, dot_i8, from_blob, quantize, rank_exact, to_blob};
 use nano_core::config::KnowledgeConfig;
 use nano_core::{EmbedKind, Embedder, NanoError, NanoResult, TenantId};
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter};
@@ -30,6 +30,14 @@ use std::time::Instant;
 
 const SCHEMA_VERSION: &str = "1";
 pub const DEFAULT_COLLECTION: &str = "default";
+/// Service collection of chat attachments (TTL, hidden from knowledge-base lists).
+pub const CHAT_COLLECTION: &str = "_chat";
+
+/// Service collections start with `_` (e.g. [`CHAT_COLLECTION`]). A search without named
+/// collections skips them, so a chat attachment never answers a knowledge-base question.
+pub fn is_service_collection(name: &str) -> bool {
+    name.starts_with('_')
+}
 
 /// BM25 candidates are first ranked inside FTS5 with this many times `limit` rows,
 /// then filtered by tenant/collection (exact fallback when that is not enough).
@@ -233,16 +241,56 @@ struct ReindexRow {
     headings: String,
 }
 
-/// Prepared chunk rows for insertion.
+/// Prepared chunk rows for insertion. The chunk text is not copied here: it is
+/// `doc.text[start..end]`, sliced when the row is written (one copy of a large document
+/// less at the peak).
 struct PreparedChunk {
     ord: usize,
     start: usize,
     end: usize,
     heading: String,
     tokens: usize,
-    text: String,
     stem: String,
     vec: Option<QVec>,
+}
+
+/// Bytes to ingest: borrowed (copied only where a format needs it) or owned (text
+/// formats decode the buffer in place and free it before chunking).
+enum Input<'a> {
+    Borrowed(&'a [u8]),
+    Owned(Vec<u8>),
+}
+
+impl Input<'_> {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Input::Borrowed(b) => b,
+            Input::Owned(v) => v,
+        }
+    }
+}
+
+/// Position of one stored chunk (no text): what [`KnowledgeStore::document_spans`]
+/// returns for reading a whole document part by part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChunkSpan {
+    /// Row id of the chunk (used to read a run of chunks back).
+    pub id: i64,
+    pub ord: usize,
+    /// Byte range in the document's extracted text (chunks overlap).
+    pub start: usize,
+    pub end: usize,
+    /// Estimated tokens of the chunk text (the store's token counter).
+    pub tokens: usize,
+}
+
+/// A document with the positions of its chunks, in order.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DocumentSpans {
+    pub info: DocumentInfo,
+    /// Row id of the document (reads of its chunks are checked against it).
+    pub doc_row: i64,
+    pub spans: Vec<ChunkSpan>,
 }
 
 impl KnowledgeStore {
@@ -379,7 +427,7 @@ impl KnowledgeStore {
     ) -> NanoResult<AddOutcome> {
         let resolved = resolve(path, policy)?;
         let bytes = read_limited(&resolved, self.max_file_bytes())?;
-        self.add_inner(tenant, collection, &resolved.display, &bytes, true)
+        self.add_inner(tenant, collection, &resolved.display, Input::Owned(bytes), true)
     }
 
     /// Ingest every supported file under a directory. Per-file results; one bad file
@@ -397,7 +445,7 @@ impl KnowledgeStore {
             .into_iter()
             .map(|f| {
                 let r = read_limited(&f, self.max_file_bytes())
-                    .and_then(|bytes| self.add_inner(tenant, collection, &f.display, &bytes, true));
+                    .and_then(|bytes| self.add_inner(tenant, collection, &f.display, Input::Owned(bytes), true));
                 (f.display, r)
             })
             .collect())
@@ -406,7 +454,22 @@ impl KnowledgeStore {
     /// Ingest a document given as bytes (uploads). The type is detected from content.
     pub fn add_bytes(&self, req: &AddRequest<'_>) -> NanoResult<AddOutcome> {
         let source = sanitize_source(req.source);
-        self.add_inner(req.tenant, req.collection, &source, req.bytes, req.replace_same_source)
+        self.add_inner(req.tenant, req.collection, &source, Input::Borrowed(req.bytes), req.replace_same_source)
+    }
+
+    /// [`add_bytes`](Self::add_bytes) taking ownership of the buffer: text documents are
+    /// decoded in place and the raw bytes are freed before chunking, which lowers the peak
+    /// memory of a large upload (`docs/platform/long-documents.md`).
+    pub fn add_bytes_owned(
+        &self,
+        tenant: &TenantId,
+        collection: &str,
+        source: &str,
+        bytes: Vec<u8>,
+        replace_same_source: bool,
+    ) -> NanoResult<AddOutcome> {
+        let source = sanitize_source(source);
+        self.add_inner(tenant, collection, &source, Input::Owned(bytes), replace_same_source)
     }
 
     fn add_inner(
@@ -414,10 +477,12 @@ impl KnowledgeStore {
         tenant: &TenantId,
         collection: &str,
         source: &str,
-        bytes: &[u8],
+        input: Input<'_>,
         replace: bool,
     ) -> NanoResult<AddOutcome> {
         let t0 = Instant::now();
+        let bytes = input.bytes();
+        let raw_len = bytes.len();
         validate_collection(collection)?;
         if tenant.as_str().is_empty() {
             return Err(NanoError::InvalidInput("empty tenant".into()));
@@ -436,9 +501,10 @@ impl KnowledgeStore {
         self.check_quota(tenant, collection, source, bytes.len() as u64, replace)?;
 
         let kind = detect(bytes, source)?;
-        let doc = match kind {
-            DocType::Pdf => self.opts.pdf.extract(bytes)?,
-            other => extract_non_pdf(other, bytes, &self.opts.limits)?,
+        let doc = match (kind, input) {
+            (DocType::Pdf, input) => self.opts.pdf.extract(input.bytes())?,
+            (other, Input::Owned(v)) => extract_non_pdf_owned(other, v, &self.opts.limits)?,
+            (other, Input::Borrowed(b)) => extract_non_pdf(other, b, &self.opts.limits)?,
         };
         if doc.text.trim().is_empty() {
             return Err(NanoError::InvalidInput(format!("`{source}` contains no text")));
@@ -480,7 +546,7 @@ impl KnowledgeStore {
                 source,
                 kind.as_str(),
                 hash,
-                bytes.len() as i64,
+                raw_len as i64,
                 doc.title,
                 doc.text,
                 headings_json,
@@ -490,7 +556,7 @@ impl KnowledgeStore {
         )
         .map_err(db)?;
         let doc_id = tx.last_insert_rowid();
-        insert_chunks(&tx, doc_id, tenant.as_str(), collection, &prepared)?;
+        insert_chunks(&tx, doc_id, tenant.as_str(), collection, &doc.text, &prepared)?;
         tx.commit().map_err(db)?;
         drop(conn);
         self.invalidate_vectors(tenant.as_str());
@@ -502,7 +568,7 @@ impl KnowledgeStore {
             source: source.to_string(),
             doc_type: kind,
             content_hash: hash,
-            raw_bytes: bytes.len() as u64,
+            raw_bytes: raw_len as u64,
             text_bytes: doc.text.len() as u64,
             chunks: prepared.len() as u64,
             title: doc.title,
@@ -545,16 +611,17 @@ impl KnowledgeStore {
         Ok(())
     }
 
-    /// Chunk, stem and embed (outside the DB lock).
+    /// Chunk, stem and embed (outside the DB lock). Embedding inputs are built one batch
+    /// at a time (not for the whole document at once).
     fn prepare_chunks(&self, doc: &ExtractedDoc, source: &str) -> NanoResult<Vec<PreparedChunk>> {
         let chunks = chunk(doc, self.chunk_params(), self.opts.token_counter.as_ref());
         let title = doc.title.as_deref().unwrap_or("");
         let mut out: Vec<PreparedChunk> = chunks
             .into_iter()
             .map(|c| {
-                let text = doc.text[c.start..c.end].to_string();
+                let text = &doc.text[c.start..c.end];
                 // Contextual header: title/heading words make chunks findable by topic.
-                let header = context_header(title, source, &c.heading_path, &text);
+                let header = context_header(title, source, &c.heading_path, text);
                 let stem = analyze(&format!("{header}\n{text}"));
                 PreparedChunk {
                     ord: c.ord,
@@ -562,7 +629,6 @@ impl KnowledgeStore {
                     end: c.end,
                     heading: c.heading_path,
                     tokens: c.tokens,
-                    text,
                     stem,
                     vec: None,
                 }
@@ -571,19 +637,22 @@ impl KnowledgeStore {
         if self.dense_ready()
             && let Some(emb) = &self.embedder
         {
-            let inputs: Vec<String> = out
-                .iter()
-                .map(|c| format!("{}\n{}", context_header(title, source, &c.heading, &c.text), c.text))
-                .collect();
             let batch = self.opts.embed_batch.max(1);
-            for (i, group) in inputs.chunks(batch).enumerate() {
-                let refs: Vec<&str> = group.iter().map(String::as_str).collect();
+            for group in out.chunks_mut(batch) {
+                let inputs: Vec<String> = group
+                    .iter()
+                    .map(|c| {
+                        let text = &doc.text[c.start..c.end];
+                        format!("{}\n{}", context_header(title, source, &c.heading, text), text)
+                    })
+                    .collect();
+                let refs: Vec<&str> = inputs.iter().map(String::as_str).collect();
                 let vecs = emb.embed(&refs, EmbedKind::Passage)?;
                 if vecs.len() != refs.len() || vecs.iter().any(|v| v.len() != emb.dim()) {
                     return Err(NanoError::backend(emb.id(), "embedder returned wrong shape"));
                 }
-                for (j, v) in vecs.into_iter().enumerate() {
-                    out[i * batch + j].vec = Some(quantize(&v));
+                for (c, v) in group.iter_mut().zip(vecs) {
+                    c.vec = Some(quantize(&v));
                 }
             }
         }
@@ -630,6 +699,98 @@ impl KnowledgeStore {
         .optional()
         .map_err(db)?
         .ok_or_else(|| NanoError::NotFound { kind: "document", id: id.to_string() })
+    }
+
+    /// A document and the positions of its chunks in order, without any text: the plan
+    /// for reading the whole document part by part ([`crate::digest`]). Memory is a few
+    /// dozen bytes per chunk, so even a 50 MB text (~60k chunks) costs ~2 MB here.
+    pub fn document_spans(&self, tenant: &TenantId, id: &str) -> NanoResult<DocumentSpans> {
+        let info = self.get(tenant, id)?;
+        let conn = self.conn();
+        let doc_row: i64 = conn
+            .query_row(
+                "SELECT id FROM kn_documents WHERE tenant = ?1 AND uid = ?2",
+                params![tenant.as_str(), id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db)?
+            .ok_or_else(|| NanoError::NotFound { kind: "document", id: id.to_string() })?;
+        let mut st = conn
+            .prepare("SELECT id, ord, start, end, tokens FROM kn_chunks WHERE doc_id = ?1 ORDER BY ord")
+            .map_err(db)?;
+        let spans = st
+            .query_map([doc_row], |r| {
+                Ok(ChunkSpan {
+                    id: r.get(0)?,
+                    ord: r.get::<_, i64>(1)? as usize,
+                    start: r.get::<_, i64>(2)? as usize,
+                    end: r.get::<_, i64>(3)? as usize,
+                    tokens: r.get::<_, i64>(4)? as usize,
+                })
+            })
+            .map_err(db)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db)?;
+        Ok(DocumentSpans { info, doc_row, spans })
+    }
+
+    /// The text covered by a run of consecutive chunks of a document (from
+    /// [`document_spans`](Self::document_spans)), stitched without the chunk overlap:
+    /// each chunk contributes only the bytes after the previous one's end, and a gap
+    /// between chunks becomes a paragraph break. `from` is the byte offset where the
+    /// previous run ended (`None` = start at the first chunk), so consecutive runs never
+    /// repeat text. Fails with `conflict` when the document was re-indexed or deleted
+    /// meanwhile.
+    pub fn read_span_text(&self, doc_row: i64, spans: &[ChunkSpan], from: Option<usize>) -> NanoResult<String> {
+        let (Some(first), Some(last)) = (spans.first(), spans.last()) else { return Ok(String::new()) };
+        let conn = self.conn();
+        // `+doc_id`: walk the rowid range of this run, not every chunk of the document.
+        let mut st = conn
+            .prepare_cached(
+                "SELECT id, start, end, text FROM kn_chunks WHERE +doc_id = ?1 AND id BETWEEN ?2 AND ?3 ORDER BY id",
+            )
+            .map_err(db)?;
+        let lo = first.id.min(last.id);
+        let hi = first.id.max(last.id);
+        let mut rows: HashMap<i64, (usize, usize, String)> = HashMap::with_capacity(spans.len());
+        let mut q = st.query(params![doc_row, lo, hi]).map_err(db)?;
+        while let Some(r) = q.next().map_err(db)? {
+            let id: i64 = r.get(0).map_err(db)?;
+            let start = r.get::<_, i64>(1).map_err(db)? as usize;
+            let end = r.get::<_, i64>(2).map_err(db)? as usize;
+            rows.insert(id, (start, end, r.get(3).map_err(db)?));
+        }
+        let changed = || {
+            NanoError::NotReady(
+                "the document changed while it was being read (re-indexed or deleted); start again".into(),
+            )
+        };
+        let mut out = String::new();
+        let mut cursor = from;
+        for s in spans {
+            let Some((start, end, text)) = rows.get(&s.id) else { return Err(changed()) };
+            if (*start, *end) != (s.start, s.end) || text.len() != end.saturating_sub(*start) {
+                return Err(changed());
+            }
+            let skip = match cursor {
+                Some(c) if c >= *end => continue,
+                Some(c) if c > *start => c - start,
+                Some(c) if c < *start => {
+                    // The gap is whitespace the chunker left out: one byte is a space
+                    // between sentences, more is a paragraph break.
+                    if !out.is_empty() {
+                        out.push_str(if *start - c <= 1 { " " } else { "\n\n" });
+                    }
+                    0
+                }
+                _ => 0,
+            };
+            let Some(piece) = text.get(skip..) else { return Err(changed()) };
+            out.push_str(piece);
+            cursor = Some(*end);
+        }
+        Ok(out)
     }
 
     pub fn delete(&self, tenant: &TenantId, id: &str) -> NanoResult<()> {
@@ -736,7 +897,7 @@ impl KnowledgeStore {
             tx.execute("DELETE FROM kn_fts WHERE rowid IN (SELECT id FROM kn_chunks WHERE doc_id = ?1)", [doc_id])
                 .map_err(db)?;
             tx.execute("DELETE FROM kn_chunks WHERE doc_id = ?1", [doc_id]).map_err(db)?;
-            insert_chunks(&tx, *doc_id, &ten, &coll, &prepared)?;
+            insert_chunks(&tx, *doc_id, &ten, &coll, &doc.text, &prepared)?;
             tx.execute(
                 "UPDATE kn_documents SET chunk_count = ?1, updated_at = ?2 WHERE id = ?3",
                 params![prepared.len() as i64, now_secs(), doc_id],
@@ -820,16 +981,32 @@ impl KnowledgeStore {
             m => m,
         };
 
+        // Restricted to documents: their internal ids (none of the tenant's → no hits).
+        let docs = if opts.documents.is_empty() { None } else { Some(self.document_rows(tenant, &opts.documents)?) };
+        if docs.as_ref().is_some_and(Vec::is_empty) {
+            return Ok(SearchResults {
+                hits: Vec::new(),
+                mode,
+                reranked: false,
+                bm25_ms: 0.0,
+                dense_ms: 0.0,
+                total_ms: ms(t0),
+            });
+        }
+
         let tb = Instant::now();
-        let bm25: Vec<(i64, f32)> = if mode != SearchMode::Dense {
-            self.bm25_candidates(tenant, query, &opts.collections, candidates)?
-        } else {
-            Vec::new()
+        let bm25: Vec<(i64, f32)> = match (&docs, mode) {
+            (_, SearchMode::Dense) => Vec::new(),
+            (Some(d), _) => self.bm25_in_documents(query, d, candidates)?,
+            (None, _) => self.bm25_candidates(tenant, query, &opts.collections, candidates)?,
         };
         let bm25_ms = ms(tb);
         let td = Instant::now();
         let dense: Vec<(i64, f32)> = if mode != SearchMode::Bm25 {
-            let mut d = self.dense_candidates(tenant, query, &opts.collections, candidates)?;
+            let mut d = match &docs {
+                Some(d) => self.dense_in_documents(query, d, candidates)?,
+                None => self.dense_candidates(tenant, query, &opts.collections, candidates)?,
+            };
             d.retain(|&(_, s)| s > opts.min_dense_score);
             d
         } else {
@@ -920,7 +1097,7 @@ impl KnowledgeStore {
                     owner.query_row([id], |r| Ok((r.get(0)?, r.get(1)?))).optional().map_err(db)?;
                 if let Some((t, c)) = row
                     && t == tenant.as_str()
-                    && (collections.is_empty() || collections.contains(&c))
+                    && (if collections.is_empty() { !is_service_collection(&c) } else { collections.contains(&c) })
                 {
                     out.push((id, s as f32));
                     if out.len() == limit {
@@ -1060,6 +1237,140 @@ impl KnowledgeStore {
         self.vectors.lock().unwrap_or_else(|e| e.into_inner()).values().map(|v| v.bytes()).sum()
     }
 
+    /// Internal ids of the tenant's documents among `uids` (unknown ids are skipped).
+    fn document_rows(&self, tenant: &TenantId, uids: &[String]) -> NanoResult<Vec<i64>> {
+        let conn = self.conn();
+        let mut st = conn.prepare_cached("SELECT id FROM kn_documents WHERE tenant = ?1 AND uid = ?2").map_err(db)?;
+        let mut out = Vec::with_capacity(uids.len());
+        for u in uids {
+            if let Some(id) =
+                st.query_row(params![tenant.as_str(), u], |r| r.get::<_, i64>(0)).optional().map_err(db)?
+                && !out.contains(&id)
+            {
+                out.push(id);
+            }
+        }
+        Ok(out)
+    }
+
+    /// BM25 inside the given documents (exact: one joined query).
+    fn bm25_in_documents(&self, query: &str, docs: &[i64], limit: usize) -> NanoResult<Vec<(i64, f32)>> {
+        let conn = self.conn();
+        let terms = self.prune_common_terms(&conn, query_terms(query, 32))?;
+        let Some(q) = fts_query(&terms) else { return Ok(Vec::new()) };
+        let ph = (0..docs.len()).map(|i| format!("?{}", i + 2)).collect::<Vec<_>>().join(",");
+        let sql = format!(
+            "SELECT c.id, bm25(kn_fts) AS s FROM kn_fts JOIN kn_chunks c ON c.id = kn_fts.rowid
+             WHERE kn_fts MATCH ?1 AND c.doc_id IN ({ph}) ORDER BY s LIMIT {limit}"
+        );
+        let mut st = conn.prepare(&sql).map_err(db)?;
+        let mut args: Vec<rusqlite::types::Value> = vec![q.into()];
+        args.extend(docs.iter().map(|&d| rusqlite::types::Value::from(d)));
+        st.query_map(params_from_iter(args), |r| Ok((r.get::<_, i64>(0)?, r.get::<_, f64>(1)? as f32)))
+            .map_err(db)?
+            .collect::<Result<_, _>>()
+            .map_err(db)
+    }
+
+    /// Exact dense scores over every chunk of the given documents (no sketch pre-selection:
+    /// a document has at most tens of thousands of chunks, scored row by row).
+    fn dense_in_documents(&self, query: &str, docs: &[i64], limit: usize) -> NanoResult<Vec<(i64, f32)>> {
+        let Some(emb) = &self.embedder else { return Ok(Vec::new()) };
+        let qv = emb.embed(&[query], EmbedKind::Query)?;
+        let Some(qv) = qv.into_iter().next() else { return Ok(Vec::new()) };
+        let q = quantize(&qv);
+        let conn = self.conn();
+        let mut st = conn
+            .prepare_cached("SELECT id, vec, vec_scale FROM kn_chunks WHERE doc_id = ?1 AND vec IS NOT NULL")
+            .map_err(db)?;
+        let mut scored: Vec<(i64, f32)> = Vec::new();
+        for &d in docs {
+            let mut rows = st.query([d]).map_err(db)?;
+            while let Some(r) = rows.next().map_err(db)? {
+                let id: i64 = r.get(0).map_err(db)?;
+                let blob = r.get_ref(1).map_err(db)?.as_blob().map_err(|e| db(e.into()))?;
+                if blob.len() != q.data.len() {
+                    continue;
+                }
+                let scale = r.get::<_, f64>(2).map_err(db)? as f32;
+                let v: Vec<i8> = blob.iter().map(|&x| x as i8).collect();
+                scored.push((id, dot_i8(&q.data, &v) as f32 * q.scale * scale));
+            }
+        }
+        scored.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        scored.truncate(limit);
+        Ok(scored)
+    }
+
+    /// The first `per_doc` chunks (document order) of each of the given documents: what a
+    /// question about a whole file ("what is this about?") falls back to when the search
+    /// finds nothing specific.
+    pub fn leading_hits(&self, tenant: &TenantId, uids: &[String], per_doc: usize) -> NanoResult<Vec<SearchHit>> {
+        let docs = self.document_rows(tenant, uids)?;
+        let ids: Vec<i64> = {
+            let conn = self.conn();
+            let mut st =
+                conn.prepare_cached("SELECT id FROM kn_chunks WHERE doc_id = ?1 ORDER BY ord LIMIT ?2").map_err(db)?;
+            let mut ids = Vec::new();
+            for d in docs {
+                let rows: Vec<i64> = st
+                    .query_map(params![d, per_doc as i64], |r| r.get(0))
+                    .map_err(db)?
+                    .collect::<Result<_, _>>()
+                    .map_err(db)?;
+                ids.extend(rows);
+            }
+            ids
+        };
+        let mut rows = self.fetch_hits(tenant, &ids)?;
+        Ok(ids.iter().filter_map(|id| rows.remove(id)).collect())
+    }
+
+    /// Mark a document as used now (`updated_at`): a re-attached duplicate keeps its TTL
+    /// counted from the latest upload. Returns the new timestamp.
+    pub fn touch(&self, tenant: &TenantId, id: &str) -> NanoResult<i64> {
+        let now = now_secs();
+        let n = self
+            .conn()
+            .execute(
+                "UPDATE kn_documents SET updated_at = ?3 WHERE tenant = ?1 AND uid = ?2",
+                params![tenant.as_str(), id, now],
+            )
+            .map_err(db)?;
+        if n == 0 {
+            return Err(NanoError::NotFound { kind: "document", id: id.to_string() });
+        }
+        Ok(now)
+    }
+
+    /// Delete every document of `collection` (all tenants) last updated before `before`
+    /// (unix seconds): TTL cleanup of service collections. Returns the number removed.
+    pub fn purge_older_than(&self, collection: &str, before: i64) -> NanoResult<u64> {
+        let mut conn = self.conn();
+        let tx = conn.transaction().map_err(db)?;
+        let rows: Vec<(i64, String)> = {
+            let mut st = tx
+                .prepare("SELECT id, tenant FROM kn_documents WHERE collection = ?1 AND updated_at < ?2")
+                .map_err(db)?;
+            st.query_map(params![collection, before], |r| Ok((r.get(0)?, r.get(1)?)))
+                .map_err(db)?
+                .collect::<Result<_, _>>()
+                .map_err(db)?
+        };
+        for (id, _) in &rows {
+            delete_doc_rows(&tx, *id)?;
+        }
+        tx.commit().map_err(db)?;
+        drop(conn);
+        let mut tenants: Vec<&str> = rows.iter().map(|(_, t)| t.as_str()).collect();
+        tenants.sort_unstable();
+        tenants.dedup();
+        for t in tenants {
+            self.invalidate_vectors(t);
+        }
+        Ok(rows.len() as u64)
+    }
+
     fn fetch_hits(&self, tenant: &TenantId, ids: &[i64]) -> NanoResult<HashMap<i64, SearchHit>> {
         if ids.is_empty() {
             return Ok(HashMap::new());
@@ -1151,6 +1462,7 @@ fn insert_chunks(
     doc_id: i64,
     tenant: &str,
     collection: &str,
+    text: &str,
     chunks: &[PreparedChunk],
 ) -> NanoResult<()> {
     let mut ins = conn
@@ -1170,7 +1482,7 @@ fn insert_chunks(
             c.end as i64,
             c.heading,
             c.tokens as i64,
-            c.text,
+            &text[c.start..c.end],
             c.vec.as_ref().map(to_blob),
             c.vec.as_ref().map(|v| v.scale as f64),
         ])
@@ -1181,10 +1493,11 @@ fn insert_chunks(
     Ok(())
 }
 
-/// `AND c.collection IN (?n, ...)` with values; empty = no filter.
+/// `AND c.collection IN (?n, ...)` with values; empty = every non-service collection.
 fn collection_filter(collections: &[String], first: usize) -> (String, Vec<String>) {
     if collections.is_empty() {
-        return (String::new(), Vec::new());
+        // Service collections (`_chat`, ...) are searched only when named.
+        return ("AND substr(c.collection, 1, 1) <> '_'".to_string(), Vec::new());
     }
     let ph = (0..collections.len()).map(|i| format!("?{}", first + i)).collect::<Vec<_>>().join(",");
     (format!("AND c.collection IN ({ph})"), collections.to_vec())

@@ -358,6 +358,16 @@ help! {
         ru: "Уровень нейросети, для которого маршрутизатор может её использовать",
         kk: "Маршрутизатор оны қолдана алатын нейрожелі деңгейі",
     }
+    "models add::mmproj" {
+        en: "Vision projector (`mmproj-*.gguf`) to link to the model (image input). A directory import links the one it contains",
+        ru: "Визуальный проектор (`mmproj-*.gguf`), который нужно связать с моделью (ввод изображений). При импорте каталога связывается тот, что в нём лежит",
+        kk: "Модельге байланыстырылатын көру проекторы (`mmproj-*.gguf`) (сурет енгізу). Каталогты импорттағанда ішіндегі проектор байланыстырылады",
+    }
+    "models add::accept_projector_license" {
+        en: "Accept a projector license that differs from the model's",
+        ru: "Принять лицензию проектора, если она отличается от лицензии модели",
+        kk: "Модель лицензиясынан өзгеше болса да, проектор лицензиясын қабылдау",
+    }
     "models remove" {
         en: "Unregister a model (unloads it first when the daemon has it loaded)",
         ru: "Снять модель с регистрации (сначала выгружает, если она загружена в демоне)",
@@ -412,6 +422,36 @@ help! {
         en: "Move the files to another directory or drive (inside the models dir or `inference.allowed_dirs`)",
         ru: "Перенести файлы в другой каталог или на другой диск (внутри каталога моделей или `inference.allowed_dirs`)",
         kk: "Файлдарды басқа каталогқа немесе дискіге жылжыту (модельдер каталогы немесе `inference.allowed_dirs` ішінде)",
+    }
+    "models vision" {
+        en: "Image input of a GGUF model: show, switch on/off, link or unlink its projector",
+        ru: "Ввод изображений для модели GGUF: показать, включить/выключить, связать или отвязать её проектор",
+        kk: "GGUF моделіне сурет енгізу: көрсету, қосу/өшіру, проекторын байланыстыру немесе ажырату",
+    }
+    "models vision::state" {
+        en: "`on` or `off` (the projector stays linked; off saves its memory)",
+        ru: "`on` или `off` (проектор остаётся связанным; off экономит его память)",
+        kk: "`on` немесе `off` (проектор байланыста қалады; off оның жадын үнемдейді)",
+    }
+    "models vision::mmproj" {
+        en: "Link this vision projector (`mmproj-*.gguf`) in place",
+        ru: "Связать этот визуальный проектор (`mmproj-*.gguf`) на месте",
+        kk: "Осы көру проекторын (`mmproj-*.gguf`) орнында байланыстыру",
+    }
+    "models vision::accept_license" {
+        en: "Accept a projector license that differs from the model's",
+        ru: "Принять лицензию проектора, если она отличается от лицензии модели",
+        kk: "Модель лицензиясынан өзгеше болса да, проектор лицензиясын қабылдау",
+    }
+    "models vision::unlink" {
+        en: "Forget the projector",
+        ru: "Отвязать проектор",
+        kk: "Проекторды ажырату",
+    }
+    "models vision::delete_file" {
+        en: "With `--unlink`: also delete the projector file if the registry owns it",
+        ru: "С `--unlink`: также удалить файл проектора, если им владеет реестр",
+        kk: "`--unlink` бірге: проектор файлы тізілімге тиесілі болса, оны да жою",
     }
     "models export" {
         en: "Copy a model out to `<destination>/<id>/`",
@@ -517,6 +557,16 @@ help! {
         en: "Neural tier the router may use it for",
         ru: "Уровень нейросети, для которого маршрутизатор может её использовать",
         kk: "Маршрутизатор оны қолдана алатын нейрожелі деңгейі",
+    }
+    "import::mmproj" {
+        en: "Vision projector (`mmproj-*.gguf`) to link to the model (image input). A directory import links the one it contains",
+        ru: "Визуальный проектор (`mmproj-*.gguf`), который нужно связать с моделью (ввод изображений). При импорте каталога связывается тот, что в нём лежит",
+        kk: "Модельге байланыстырылатын көру проекторы (`mmproj-*.gguf`) (сурет енгізу). Каталогты импорттағанда ішіндегі проектор байланыстырылады",
+    }
+    "import::accept_projector_license" {
+        en: "Accept a projector license that differs from the model's",
+        ru: "Принять лицензию проектора, если она отличается от лицензии модели",
+        kk: "Модель лицензиясынан өзгеше болса да, проектор лицензиясын қабылдау",
     }
     "downloads" {
         en: "Downloads of the running daemon: list, pause, resume, cancel, settings",
@@ -798,10 +848,20 @@ help! {
         ru: "Коллекции знаний для ответа (маршруты поиска)",
         kk: "Жауап беруге арналған білім жинақтары (іздеу маршруттары)",
     }
+    "chat::attach" {
+        en: "Attach a file (txt, md, html, docx, pdf) to every message; repeatable",
+        ru: "Прикрепить файл (txt, md, html, docx, pdf) к каждому сообщению; можно повторять",
+        kk: "Әр хабарламаға файл (txt, md, html, docx, pdf) тіркеу; қайталауға болады",
+    }
     "chat::local" {
         en: "Never use the daemon; run in this process",
         ru: "Не использовать демон; выполнять в этом процессе",
         kk: "Демонды қолданбау; осы процесте орындау",
+    }
+    "chat::images" {
+        en: "Attach an image (PNG, JPEG or WebP) to the first message; repeatable. Needs a model with vision (`models vision`)",
+        ru: "Приложить изображение (PNG, JPEG или WebP) к первому сообщению; можно несколько раз. Нужна модель со зрением (`models vision`)",
+        kk: "Бірінші хабарламаға сурет (PNG, JPEG немесе WebP) тіркеу; бірнеше рет беруге болады. Көру мүмкіндігі бар модель қажет (`models vision`)",
     }
     "chat::system" {
         en: "System prompt",
@@ -838,10 +898,20 @@ help! {
         ru: "Коллекции знаний для ответа (маршруты поиска)",
         kk: "Жауап беруге арналған білім жинақтары (іздеу маршруттары)",
     }
+    "run::attach" {
+        en: "Attach a file (txt, md, html, docx, pdf) to every message; repeatable",
+        ru: "Прикрепить файл (txt, md, html, docx, pdf) к каждому сообщению; можно повторять",
+        kk: "Әр хабарламаға файл (txt, md, html, docx, pdf) тіркеу; қайталауға болады",
+    }
     "run::local" {
         en: "Never use the daemon; run in this process",
         ru: "Не использовать демон; выполнять в этом процессе",
         kk: "Демонды қолданбау; осы процесте орындау",
+    }
+    "run::images" {
+        en: "Attach an image (PNG, JPEG or WebP) to the first message; repeatable. Needs a model with vision (`models vision`)",
+        ru: "Приложить изображение (PNG, JPEG или WebP) к первому сообщению; можно несколько раз. Нужна модель со зрением (`models vision`)",
+        kk: "Бірінші хабарламаға сурет (PNG, JPEG немесе WebP) тіркеу; бірнеше рет беруге болады. Көру мүмкіндігі бар модель қажет (`models vision`)",
     }
     "run::stream" {
         en: "Print tokens as they are generated",
@@ -864,9 +934,9 @@ help! {
         kk: "`list [--limit N] [--full]`, `run <suite> [...]`, `compare <a> <b> [...]` немесе кез келген nano-bench командасы (`micro`, `runtime`, `service`, `cold-start`, `quality`, `show`, `env`, `profiles`, `dataset`, `sample`, `rescore`). Тізімі — `benchmark --help`",
     }
     "knowledge" {
-        en: "Local knowledge base: add documents, list, search",
-        ru: "Локальная база знаний: добавить документы, список, поиск",
-        kk: "Жергілікті білім қоры: құжаттар қосу, тізім, іздеу",
+        en: "Local knowledge base: add documents, list, search, read a whole document",
+        ru: "Локальная база знаний: добавить документы, список, поиск, прочитать документ целиком",
+        kk: "Жергілікті білім қоры: құжаттар қосу, тізім, іздеу, құжатты толық оқу",
     }
     "knowledge add" {
         en: "Add files or directories (txt, md, html, docx, pdf, ...)",
@@ -887,6 +957,31 @@ help! {
         en: "Search (hybrid BM25 + dense when an embedder is installed)",
         ru: "Поиск (гибридный BM25 + плотный, если установлен эмбеддер)",
         kk: "Іздеу (эмбеддер орнатылса, гибридті BM25 + тығыз)",
+    }
+    "knowledge digest" {
+        en: "Read a whole document with a local model (in parts, then merged) and print a summary or the answer to `--instruction`, written in the `--lang` language. Ctrl-C cancels",
+        ru: "Прочитать документ целиком локальной моделью (по частям, затем свести) и вывести краткое содержание или ответ на `--instruction` на языке `--lang`. Ctrl-C отменяет",
+        kk: "Құжатты жергілікті модельмен толық оқу (бөліктермен, кейін біріктіру) және `--lang` тілінде қысқаша мазмұнын немесе `--instruction` жауабын шығару. Ctrl-C болдырмайды",
+    }
+    "knowledge digest::document_id" {
+        en: "Document id (`knowledge list --json` shows them)",
+        ru: "Идентификатор документа (их показывает `knowledge list --json`)",
+        kk: "Құжат идентификаторы (оларды `knowledge list --json` көрсетеді)",
+    }
+    "knowledge digest::instruction" {
+        en: "Task for the whole document (a question, \"list all dates\", ...); default: a summary",
+        ru: "Задача для всего документа (вопрос, «перечисли все даты», ...); по умолчанию — краткое содержание",
+        kk: "Бүкіл құжатқа арналған тапсырма (сұрақ, «барлық күндерді атап шық», ...); әдепкісі — қысқаша мазмұн",
+    }
+    "knowledge digest::mode" {
+        en: "Part sizes and model tier (default `engine.default_mode`)",
+        ru: "Размер частей и уровень модели (по умолчанию `engine.default_mode`)",
+        kk: "Бөлік өлшемі және модель деңгейі (әдепкісі `engine.default_mode`)",
+    }
+    "knowledge digest::model" {
+        en: "A registered model id (default: the model for the mode's tier)",
+        ru: "Идентификатор зарегистрированной модели (по умолчанию — модель уровня режима)",
+        kk: "Тіркелген модель идентификаторы (әдепкісі — режим деңгейінің моделі)",
     }
     "cache" {
         en: "Cache statistics",

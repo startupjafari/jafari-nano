@@ -262,6 +262,12 @@ impl Services {
             .cloned()
     }
 
+    /// The knowledge store if something already opened it (periodic cleanup must not open
+    /// the store and load the embedder just to find nothing to delete).
+    pub fn knowledge_if_open(&self) -> Option<Arc<KnowledgeStore>> {
+        self.knowledge.get().cloned()
+    }
+
     /// The memory store (the engine's when attached).
     pub async fn memory(&self) -> NanoResult<Arc<MemoryStore>> {
         if let Some(m) = self.engine().and_then(|e| e.memory()) {

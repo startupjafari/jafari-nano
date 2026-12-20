@@ -81,6 +81,60 @@ fn mode(m: ModeArg) -> Mode {
     }
 }
 
+/// `data:` URLs of the `--image` files (format checked by signature here, everything else by
+/// the server or [`nano_api::vision::prepare`]).
+fn image_urls(paths: &[std::path::PathBuf]) -> NanoResult<Vec<String>> {
+    paths
+        .iter()
+        .map(|p| {
+            let path = p.display().to_string();
+            let bytes = std::fs::read(p)
+                .map_err(|e| NanoError::InvalidInput(err!(m::IMAGE_UNREADABLE, path = path, error = e)))?;
+            nano_client::image_data_url(&bytes)
+                .ok_or_else(|| NanoError::InvalidInput(err!(m::IMAGE_FORMAT, path = path)))
+        })
+        .collect()
+}
+
+/// An API error of the in-process path; a `vision.*` reason is shown in the user's language.
+fn api_error(e: nano_api::error::ApiError) -> NanoError {
+    match &e.reason {
+        Some(r) => {
+            let localized =
+                serde_json::to_value(r).map_or_else(|_| r.message.clone(), |v| crate::commands::reasons::text(&v));
+            NanoError::InvalidInput(crate::i18n::remember(r.message.clone(), localized))
+        }
+        None => e.error,
+    }
+}
+
+/// Engine messages of the in-process path: images validated and re-encoded like the API does.
+fn local_messages(cfg: &NanoConfig, messages: &[ChatMessage]) -> NanoResult<Vec<Message>> {
+    let limits = nano_api::vision::ImageLimits::from(&cfg.vision);
+    messages
+        .iter()
+        .map(|m| {
+            let images = m
+                .images
+                .iter()
+                .map(|url| {
+                    let bytes = nano_api::vision::parse_data_url(url, limits.max_bytes).map_err(api_error)?;
+                    nano_api::vision::prepare(&bytes, &limits).map(|(part, _)| part).map_err(api_error)
+                })
+                .collect::<NanoResult<Vec<_>>>()?;
+            Ok(Message {
+                role: match m.role.as_str() {
+                    "system" => Role::System,
+                    "assistant" => Role::Assistant,
+                    _ => Role::User,
+                },
+                content: m.content.clone(),
+                images,
+            })
+        })
+        .collect()
+}
+
 fn new_request_id() -> String {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
     format!("cli-{}-{nanos:x}", std::process::id())
@@ -106,11 +160,84 @@ impl Printer {
     }
 }
 
+/// Upload the `--attach` files as chat attachments; returns their ids. A failure deletes
+/// the ones already uploaded.
+async fn attach_files(target: &Target, cfg: &NanoConfig, args: &GenArgs, json: bool) -> NanoResult<Vec<String>> {
+    let mut ids = Vec::new();
+    for p in &args.attach {
+        match attach_one(target, cfg, args, p, json).await {
+            Ok(id) => ids.push(id),
+            Err(e) => {
+                detach(target, &ids).await;
+                return Err(e);
+            }
+        }
+    }
+    Ok(ids)
+}
+
+async fn attach_one(
+    target: &Target,
+    cfg: &NanoConfig,
+    args: &GenArgs,
+    path: &std::path::Path,
+    json: bool,
+) -> NanoResult<String> {
+    let shown = path.display().to_string();
+    let meta = std::fs::metadata(path)
+        .ok()
+        .filter(|m| m.is_file())
+        .ok_or_else(|| NanoError::InvalidInput(err!(m::ATTACH_NOT_FILE, path = shown)))?;
+    let limit = cfg.knowledge.max_file_mb.saturating_mul(1024 * 1024);
+    if meta.len() > limit {
+        return Err(NanoError::ResourceExhausted(err!(
+            m::ATTACH_TOO_LARGE,
+            path = shown,
+            size = meta.len(),
+            limit = limit
+        )));
+    }
+    let bytes = std::fs::read(path)?;
+    let name = path.file_name().map_or_else(|| "file".to_string(), |n| n.to_string_lossy().into_owned());
+    let info: Value = match target {
+        Target::Daemon { client, .. } => {
+            client.upload_attachment(&name, bytes, args.mode.map(mode_str)).await.map_err(from_client)?
+        }
+        Target::Local(services) => {
+            let mode = args.mode.map(mode).unwrap_or(cfg.engine.default_mode);
+            local::to_json(&nano_api::attachments::upload(services, &TenantId::local(), &name, bytes, mode).await?)?
+        }
+    };
+    let id = info["id"].as_str().ok_or_else(|| NanoError::Internal("attachment upload returned no id".into()))?;
+    if !json {
+        let kind = if info["kind"] == "inline" { tr!(m::KIND_INLINE) } else { tr!(m::KIND_INDEXED) };
+        let tokens = info["tokens"].as_u64().unwrap_or(0);
+        eprintln!("{}", tr!(m::ATTACHED, name = info["name"].as_str().unwrap_or(&name), tokens = tokens, kind = kind));
+    }
+    Ok(id.to_string())
+}
+
+/// Delete the attachments of this run (best effort: they expire anyway).
+async fn detach(target: &Target, ids: &[String]) {
+    for id in ids {
+        let r = match target {
+            Target::Daemon { client, .. } => client.delete_attachment(id).await.map(|_| ()).map_err(from_client),
+            Target::Local(services) => {
+                nano_api::attachments::delete(services, &TenantId::local(), id).await.map(|_| ())
+            }
+        };
+        if let Err(e) = r {
+            tracing::debug!(error = %e, id, "attachment not deleted");
+        }
+    }
+}
+
 async fn ask(
     target: &Target,
     cfg: &NanoConfig,
     messages: &[ChatMessage],
     args: &GenArgs,
+    attachments: &[String],
     printer: &Printer,
 ) -> NanoResult<Answer> {
     let request_id = new_request_id();
@@ -127,6 +254,7 @@ async fn ask(
                 nano: NanoOptions {
                     mode: args.mode.map(|m| mode_str(m).to_string()),
                     collections: args.collections.clone(),
+                    attachments: attachments.to_vec(),
                     ..Default::default()
                 },
             };
@@ -173,29 +301,27 @@ async fn ask(
         }
         Target::Local(services) => {
             let engine = services.engine().cloned().ok_or_else(|| NanoError::Unsupported(err!(m::NO_ENGINE)))?;
-            let req = Request {
+            let messages = local_messages(cfg, messages)?;
+            let mode = args.mode.map(mode).unwrap_or(cfg.engine.default_mode);
+            let mut model = args.model.clone().filter(|m| m != "auto").map(ModelId::new);
+            if messages.iter().any(|m| !m.images.is_empty()) {
+                model = Some(nano_api::vision::choose_model(&services.models, model, mode).map_err(api_error)?);
+            }
+            let mut req = Request {
                 id: RequestId::new(request_id.clone()),
                 tenant: TenantId::local(),
                 session: None,
-                messages: messages
-                    .iter()
-                    .map(|m| Message {
-                        role: match m.role.as_str() {
-                            "system" => Role::System,
-                            "assistant" => Role::Assistant,
-                            _ => Role::User,
-                        },
-                        content: m.content.clone(),
-                    })
-                    .collect(),
-                mode: args.mode.map(mode).unwrap_or(cfg.engine.default_mode),
+                messages,
+                mode,
                 overrides: BudgetOverrides { max_output_tokens: args.max_tokens, ..Default::default() },
-                model: args.model.clone().map(ModelId::new),
+                model,
                 force_route: None,
                 collections: args.collections.clone(),
                 stream: true,
                 use_memory: false,
+                attachments: Vec::new(),
             };
+            nano_api::attachments::resolve(services, &mut req, attachments).await?;
             let cancel = CancellationToken::new();
             let (tx, mut rx) = tokio::sync::mpsc::channel::<String>(64);
             let task = tokio::spawn({
@@ -327,10 +453,19 @@ pub fn run(ctx: &Context, args: &RunArgs) -> NanoResult<Report> {
         return Err(NanoError::InvalidInput(err!(m::EMPTY_REQUEST)));
     }
     let json = ctx.json;
+    let images = image_urls(&args.gen_args.images)?;
     rt::block_on(async move {
         let target = Target::open(&cfg, &args.gen_args).await?;
         let printer = Printer { enabled: args.stream, json };
-        let res = ask(&target, &cfg, &[ChatMessage::new("user", args.text.clone())], &args.gen_args, &printer).await;
+        let res = match attach_files(&target, &cfg, &args.gen_args, json).await {
+            Ok(ids) => {
+                let msg = [ChatMessage::user_with_images(args.text.clone(), images)];
+                let r = ask(&target, &cfg, &msg, &args.gen_args, &ids, &printer).await;
+                detach(&target, &ids).await;
+                r
+            }
+            Err(e) => Err(e),
+        };
         target.close().await;
         let answer = res?;
         let mut human = if args.stream { String::new() } else { answer.text.clone() };
@@ -372,8 +507,17 @@ fn stdin_lines() -> tokio::sync::mpsc::Receiver<String> {
 pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
     let cfg = ctx.config()?.config.clone();
     let json = ctx.json;
+    // `--image` files go with the first message (they stay in the history after it).
+    let mut images = image_urls(&args.gen_args.images)?;
     rt::block_on(async move {
         let target = Target::open(&cfg, &args.gen_args).await?;
+        let attachments = match attach_files(&target, &cfg, &args.gen_args, json).await {
+            Ok(ids) => ids,
+            Err(e) => {
+                target.close().await;
+                return Err(e);
+            }
+        };
         if !json {
             eprintln!(
                 "{}",
@@ -411,8 +555,8 @@ pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
                     }
                     _ => {}
                 }
-                history.push(ChatMessage::new("user", text.to_string()));
-                match ask(&target, &cfg, &history, &args.gen_args, &printer).await {
+                history.push(ChatMessage::user_with_images(text.to_string(), std::mem::take(&mut images)));
+                match ask(&target, &cfg, &history, &args.gen_args, &attachments, &printer).await {
                     Ok(a) => {
                         turns += 1;
                         if json {
@@ -423,7 +567,8 @@ pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
                         history.push(ChatMessage::new("assistant", a.text));
                     }
                     Err(NanoError::Cancelled) => {
-                        history.pop();
+                        // The images go with the next message again.
+                        images = history.pop().map(|m| m.images).unwrap_or_default();
                         if json {
                             emit_line(&serde_json::json!({ "cancelled": true }), "", true)?;
                         } else {
@@ -431,7 +576,7 @@ pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
                         }
                     }
                     Err(e) => {
-                        history.pop();
+                        images = history.pop().map(|m| m.images).unwrap_or_default();
                         crate::output::print_error(&e, json);
                     }
                 }
@@ -439,6 +584,7 @@ pub fn chat(ctx: &Context, args: &ChatArgs) -> NanoResult<Report> {
             Ok(())
         }
         .await;
+        detach(&target, &attachments).await;
         target.close().await;
         result?;
         if json {

@@ -19,17 +19,56 @@ pub enum Role {
 pub struct Message {
     pub role: Role,
     pub content: String,
+    /// Images attached to this message (user messages only; vision models). Already
+    /// validated, re-encoded and size-capped by the API layer: never raw client bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ImagePart>,
+}
+
+/// One image of a message, ready for a vision runtime: the API decoded the client's
+/// upload, applied the EXIF orientation, dropped every metadata chunk, downscaled it and
+/// re-encoded it. `data` is base64 without the `data:` prefix.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImagePart {
+    /// `image/png` or `image/jpeg`.
+    pub media_type: String,
+    pub data: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl ImagePart {
+    /// `data:<media_type>;base64,<data>` (the OpenAI `image_url` form llama-server reads).
+    pub fn data_url(&self) -> String {
+        format!("data:{};base64,{}", self.media_type, self.data)
+    }
+}
+
+impl std::fmt::Debug for ImagePart {
+    // Never dump megabytes of base64 into logs.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ImagePart")
+            .field("media_type", &self.media_type)
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("base64_len", &self.data.len())
+            .finish()
+    }
 }
 
 impl Message {
     pub fn system(content: impl Into<String>) -> Self {
-        Message { role: Role::System, content: content.into() }
+        Message { role: Role::System, content: content.into(), images: Vec::new() }
     }
     pub fn user(content: impl Into<String>) -> Self {
-        Message { role: Role::User, content: content.into() }
+        Message { role: Role::User, content: content.into(), images: Vec::new() }
     }
     pub fn assistant(content: impl Into<String>) -> Self {
-        Message { role: Role::Assistant, content: content.into() }
+        Message { role: Role::Assistant, content: content.into(), images: Vec::new() }
+    }
+    /// A user message with images.
+    pub fn user_with_images(content: impl Into<String>, images: Vec<ImagePart>) -> Self {
+        Message { role: Role::User, content: content.into(), images }
     }
 }
 
@@ -53,6 +92,25 @@ pub struct Request {
     pub stream: bool,
     /// Use memory for this request (false = stateless).
     pub use_memory: bool,
+    /// Files attached to the request (chat attachments), already resolved by the API.
+    /// Non-empty → the router sends the request to a model with this content in the
+    /// prompt as untrusted data, whatever the question says.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<Attachment>,
+}
+
+/// A file attached to a request: the whole extracted text (fits the mode's context) or the
+/// fragments most relevant to the request (it does not).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Attachment {
+    /// Knowledge document id (`doc_...`) of the uploaded file.
+    pub document_id: String,
+    /// File name shown to the model and the user.
+    pub name: String,
+    /// `true`: `excerpts` is the whole text (one entry); `false`: selected fragments.
+    pub whole: bool,
+    /// Text of the file (untrusted data) with its position in the extracted document.
+    pub excerpts: Vec<Citation>,
 }
 
 impl Request {
@@ -70,12 +128,19 @@ impl Request {
             collections: Vec::new(),
             stream: false,
             use_memory: false,
+            attachments: Vec::new(),
         }
     }
 
     /// The task text: content of the last user message.
     pub fn task_text(&self) -> &str {
         self.messages.iter().rev().find(|m| m.role == Role::User).map(|m| m.content.as_str()).unwrap_or("")
+    }
+
+    /// Some message carries an image: only a vision model can answer (no cache, no
+    /// algorithmic route, no text-only rewrites of the conversation).
+    pub fn has_images(&self) -> bool {
+        self.messages.iter().any(|m| !m.images.is_empty())
     }
 }
 

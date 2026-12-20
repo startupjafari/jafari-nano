@@ -26,10 +26,15 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Instant;
 
+/// `decided_by` of a request with attached files (they decide the route, see
+/// [`detect::attachments`]).
+pub const ATTACHMENTS: &str = "detector:attachments";
 /// `decided_by` of a decision taken while the classifier is unsure (`p < min_confidence`).
 pub const FALLBACK: &str = "fallback";
 /// `decided_by` of a follow-up turn classified together with the previous user message.
 pub const CONTEXT: &str = "classifier:context";
+/// `decided_by` of a request with images (always NEURAL, a vision model).
+pub const IMAGE_INPUT: &str = "input:image";
 /// Start of the reason every fallback decision carries. The engine rewrites `decided_by`
 /// when it re-plans; the planner still recognises the fallback by this reason.
 pub const UNSURE_REASON: &str = "classifier unsure";
@@ -165,17 +170,23 @@ impl NanoRouter {
         let mut reasons = Vec::new();
 
         // Stage 1.
-        let stage1: Option<(TaskClass, String, String)> =
-            if let Some(d) = detect::algorithmic(req, self.clock.as_deref()) {
-                Some((d.class, format!("detector:{}", d.handler), d.reason))
-            } else if let Some((class, why)) = detect::retrieval(req) {
-                Some((class, "detector:retrieval".into(), why))
-            } else {
-                detect::code_fence(&req.text)
-                    .map(|lang| (TaskClass::Code, "detector:code_fence".into(), format!("fenced `{lang}` code block")))
-            };
+        let stage1: Option<(TaskClass, String, String)> = if let Some((class, why)) = detect::attachments(req) {
+            Some((class, ATTACHMENTS.into(), why))
+        } else if let Some(d) = detect::algorithmic(req, self.clock.as_deref()) {
+            Some((d.class, format!("detector:{}", d.handler), d.reason))
+        } else if let Some((class, why)) = detect::retrieval(req) {
+            Some((class, "detector:retrieval".into(), why))
+        } else {
+            detect::code_fence(&req.text)
+                .map(|lang| (TaskClass::Code, "detector:code_fence".into(), format!("fenced `{lang}` code block")))
+        };
 
-        let (class, confidence, mut route, decided_by) = match stage1 {
+        let (class, confidence, route, decided_by) = match stage1 {
+            Some((class, by, why)) if by == ATTACHMENTS => {
+                // The API already put the attached content in the request: no retrieval step.
+                reasons.push(why);
+                (class, 1.0, RouteKind::Neural, by)
+            }
             Some((class, by, why)) => {
                 reasons.push(why);
                 let (route, note) = class_route(class, &self.avail);
@@ -247,6 +258,19 @@ impl NanoRouter {
             }
         };
 
+        // Images: only a vision model reads them. Detectors and the classifier see the text
+        // alone, so an algorithmic, specialist or retrieval route would answer without the
+        // picture ("сколько будет …" about a photo of a receipt).
+        let (route, decided_by) = if req.request.has_images() && route != RouteKind::Neural {
+            reasons.push(format!("the request carries images: NEURAL with a vision model (was {route})"));
+            (RouteKind::Neural, IMAGE_INPUT.to_string())
+        } else if req.request.has_images() {
+            reasons.push("the request carries images: NEURAL with a vision model".to_string());
+            (route, IMAGE_INPUT.to_string())
+        } else {
+            (route, decided_by)
+        };
+        let mut route = route;
         let decided_by = match req.request.force_route {
             Some(forced) => {
                 reasons.push(format!("route forced by the request: {forced} (was {route})"));

@@ -37,6 +37,7 @@ import type {
 import { readSse } from './sse';
 import type {
   AddDocumentRequest,
+  DigestRequest,
   AddModelRequest,
   BenchList,
   BenchRunRequest,
@@ -133,9 +134,13 @@ export class NanoClient {
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
 
+  /** `fetch` was injected (tests): uploads go through it too, without byte progress. */
+  private readonly customFetch: boolean;
+
   constructor(opts: ClientOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
     this.apiKey = opts.apiKey?.trim() || null;
+    this.customFetch = opts.fetch !== undefined;
     this.fetchImpl = opts.fetch ?? ((input, init) => globalThis.fetch(input, init));
     this.timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
@@ -297,6 +302,24 @@ export class NanoClient {
     );
   }
 
+  /** Switch image input, link or unlink the vision projector (admin). */
+  setModelVision(
+    id: string,
+    change: {
+      enabled?: boolean;
+      projector?: string;
+      accept_license?: boolean;
+      unlink?: boolean;
+      delete_file?: boolean;
+    },
+  ) {
+    return this.json<ModelStatus & { unloaded: boolean }>(
+      'POST',
+      `/api/v1/models/${encodeURIComponent(id)}/vision`,
+      change,
+    );
+  }
+
   // ------------------------------------------------------------ runtimes
 
   runtimes(opts?: RequestOptions) {
@@ -334,6 +357,15 @@ export class NanoClient {
     return this.json<Job>('POST', '/api/v1/knowledge/documents', req);
   }
 
+  /** Read a whole document with a local model: a `knowledge_digest` job. */
+  digestDocument(id: string, req: DigestRequest = {}) {
+    return this.json<Job>(
+      'POST',
+      `/api/v1/knowledge/documents/${encodeURIComponent(id)}/digest`,
+      req,
+    );
+  }
+
   /** Raw upload of a file (any supported format) as the request body. */
   async uploadDocument(file: Blob, source: string, collection?: string): Promise<Job> {
     const res = await this.raw('POST', `/api/v1/knowledge/documents${qs({ source, collection })}`, {
@@ -343,6 +375,77 @@ export class NanoClient {
     });
     if (!res.ok) throw await this.errorFrom(res);
     return (await res.json()) as Job;
+  }
+
+  /**
+   * `POST` a file as the raw body with upload progress (`onProgress(sent, total)`):
+   * `XMLHttpRequest` reports sent bytes, `fetch` cannot. With an injected `fetch` (tests) or
+   * without `XMLHttpRequest` it falls back to `raw` (no progress events). Errors are
+   * `NanoApiError` like every other call.
+   */
+  async postFile(
+    path: string,
+    file: Blob,
+    opts: {
+      onProgress?: (sent: number, total: number) => void;
+      signal?: AbortSignal;
+      timeoutMs?: number;
+    } = {},
+  ): Promise<Response> {
+    const headers = { 'Content-Type': 'application/octet-stream' };
+    if (this.customFetch || typeof XMLHttpRequest === 'undefined') {
+      return this.raw('POST', path, {
+        body: file,
+        headers,
+        signal: opts.signal,
+        timeoutMs: opts.timeoutMs,
+      });
+    }
+    const all = this.headers(headers);
+    return new Promise<Response>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${this.baseUrl}${path}`);
+      for (const [k, v] of Object.entries(all)) xhr.setRequestHeader(k, v);
+      xhr.timeout = opts.timeoutMs ?? this.timeoutMs;
+      xhr.responseType = 'text';
+      xhr.upload.onprogress = (e) =>
+        opts.onProgress?.(e.loaded, e.lengthComputable ? e.total : file.size);
+      const onAbort = () => xhr.abort();
+      opts.signal?.addEventListener('abort', onAbort, { once: true });
+      const done = () => opts.signal?.removeEventListener('abort', onAbort);
+      xhr.onload = () => {
+        done();
+        const h = new Headers();
+        for (const line of xhr
+          .getAllResponseHeaders()
+          .trim()
+          .split(/[\r\n]+/)) {
+          const i = line.indexOf(':');
+          if (i > 0) h.append(line.slice(0, i).trim(), line.slice(i + 1).trim());
+        }
+        // `Response` refuses a body with 1xx/204/304; uploads answer 2xx/4xx/5xx.
+        resolve(
+          new Response(xhr.responseText, {
+            status: xhr.status,
+            statusText: xhr.statusText,
+            headers: h,
+          }),
+        );
+      };
+      xhr.onerror = () => {
+        done();
+        reject(new NanoApiError('network', 'the upload failed'));
+      };
+      xhr.ontimeout = () => {
+        done();
+        reject(new NanoApiError('timeout', `no response in ${xhr.timeout} ms`));
+      };
+      xhr.onabort = () => {
+        done();
+        reject(new NanoApiError('aborted', 'cancelled'));
+      };
+      xhr.send(file);
+    });
   }
 
   // ------------------------------------------------------------ memory / cache

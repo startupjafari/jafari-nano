@@ -28,8 +28,13 @@ impl SearchMode {
 pub struct SearchOptions {
     /// Results to return.
     pub k: usize,
-    /// Restrict to these collections (empty = all of the tenant's).
+    /// Restrict to these collections (empty = all of the tenant's, except the service
+    /// collections such as `_chat`, which are searched only when named).
     pub collections: Vec<String>,
+    /// Restrict to these documents (ids; empty = no restriction). Chat attachments: the
+    /// answer may only use the files attached to the request.
+    #[serde(default)]
+    pub documents: Vec<String>,
     pub mode: SearchMode,
     /// Rerank the fused top `rerank_pool` with the configured [`Reranker`] (ignored
     /// when none is configured; [`SearchResults::reranked`] says what happened).
@@ -59,6 +64,7 @@ impl Default for SearchOptions {
         SearchOptions {
             k: 5,
             collections: Vec::new(),
+            documents: Vec::new(),
             mode: SearchMode::Hybrid,
             rerank: false,
             rerank_pool: 20,

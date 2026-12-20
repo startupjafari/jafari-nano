@@ -8,6 +8,9 @@
 //!    "in my notes", ...) or the client passed `collections`. `search` when the request
 //!    asks to *find documents/passages*, otherwise `doc_qa`.
 //! 3. **Code** — a fenced block tagged with a programming language.
+//!
+//! Before all of them: **attachments** — files attached to the request always go to a
+//! model with their content in the prompt (`doc_qa` on the NEURAL route).
 
 use nano_algo::common::split_instruction;
 use nano_algo::{Clock, Detection, Input, detect_input};
@@ -203,6 +206,26 @@ fn is_search(k: &str) -> bool {
 /// knowledge base: the retrieval cue does not fire.
 fn has_inline_data(text: &str) -> bool {
     text.contains("```") || (text.contains('{') && text.contains('}')) || (text.contains('[') && text.contains("]"))
+}
+
+/// Attachment detector: the client attached files to the request (`nano.attachments`).
+/// The question is about them even when it does not say so ("о чём это?", "summarize"),
+/// so the request goes to a model with the files in its prompt: `doc_qa`, never the
+/// Algorithmic Engine or the knowledge base (the API already selected the content).
+pub fn attachments(req: &NormalizedRequest) -> Option<(TaskClass, String)> {
+    let a = &req.request.attachments;
+    if a.is_empty() {
+        return None;
+    }
+    let whole = a.iter().filter(|x| x.whole).count();
+    Some((
+        TaskClass::DocQa,
+        format!(
+            "{} attached file(s) ({whole} in full, {} as relevant fragments): a model answers from their content",
+            a.len(),
+            a.len() - whole
+        ),
+    ))
 }
 
 /// Retrieval detector: `(class, cue)`.
