@@ -1584,7 +1584,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Frames carry `event:` (= `type`), `id:` (daemon-wide sequence; replayed log lines have none) and `data:` JSON with `type`: `snapshot`, `state` (`job`), `progress` (`id`, `state`, `progress`, `stage`, `message`), `log` (`id`, `seq`, `ts`, `line`), `done` (`job`, final state), `lagged` (`missed`; a fresh `snapshot` follows). Keep-alive comments every 15 s. First a `snapshot` with `jobs` (newest first, at most 100); `state` is also sent for a new job; the stream stays open.",
+            "description": "Frames carry `event:` (= `type`), `id:` (daemon-wide sequence; replayed log lines have none) and `data:` JSON with `type`: `snapshot`, `state` (`job`), `progress` (`id`, `state`, `progress`, `stage`, `message`, `details` when the job reports them), `log` (`id`, `seq`, `ts`, `line`), `done` (`job`, final state), `lagged` (`missed`; a fresh `snapshot` follows). Keep-alive comments every 15 s. First a `snapshot` with `jobs` (newest first, at most 100); `state` is also sent for a new job; the stream stays open.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -1666,7 +1666,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Frames carry `event:` (= `type`), `id:` (daemon-wide sequence; replayed log lines have none) and `data:` JSON with `type`: `snapshot`, `state` (`job`), `progress` (`id`, `state`, `progress`, `stage`, `message`), `log` (`id`, `seq`, `ts`, `line`), `done` (`job`, final state), `lagged` (`missed`; a fresh `snapshot` follows). Keep-alive comments every 15 s. First a `snapshot` with `job` and the kept status lines (`log`, no `id`); the stream ends after `done`.",
+            "description": "Frames carry `event:` (= `type`), `id:` (daemon-wide sequence; replayed log lines have none) and `data:` JSON with `type`: `snapshot`, `state` (`job`), `progress` (`id`, `state`, `progress`, `stage`, `message`, `details` when the job reports them), `log` (`id`, `seq`, `ts`, `line`), `done` (`job`, final state), `lagged` (`missed`; a fresh `snapshot` follows). Keep-alive comments every 15 s. First a `snapshot` with `job` and the kept status lines (`log`, no `id`); the stream ends after `done`.",
             "content": {
               "text/event-stream": {
                 "schema": {
@@ -2487,6 +2487,69 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/knowledge/documents/{id}/digest": {
+      "post": {
+        "operationId": "digestDocument",
+        "summary": "Read a whole document with a local model (job)",
+        "tags": [
+          "knowledge"
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted: job `knowledge_digest`; `details` is a `DigestProgress`, `result` a `DigestResult`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "description": "Map-reduce over the document's chunks (any collection of the caller's tenant): parts sized to the model's context → notes → ordered (hierarchical) merge → the answer, following `instruction` when given. One digest runs at a time; others stay `queued`. Documents needing more than `knowledge.digest_max_parts` parts fail with `resource_exhausted`. Cancel with `POST /api/v1/jobs/{id}/cancel` (between calls: immediate; see `details.cancel`). 403 `permission_denied`: the requested model's license needs acceptance. 503 `not_ready`: no local backend or no installed model.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DigestRequest"
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/knowledge/documents/{id}": {
@@ -4901,6 +4964,10 @@
               "embeddings": {
                 "type": "boolean"
               },
+              "knowledge_digest": {
+                "type": "boolean",
+                "description": "`POST /api/v1/knowledge/documents/{id}/digest` is available (a local backend exists)"
+              },
               "auth_required": {
                 "type": "boolean"
               }
@@ -4910,6 +4977,7 @@
               "router",
               "local_inference",
               "embeddings",
+              "knowledge_digest",
               "auth_required"
             ]
           },
@@ -5018,7 +5086,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`benchmark_run`, `knowledge_ingest`, `model_add`, `model_load`."
+            "description": "`benchmark_run`, `knowledge_ingest`, `knowledge_digest`, `model_add`, `model_load`, ..."
           },
           "state": {
             "type": "string",
@@ -5077,6 +5145,10 @@
           },
           "stage": {
             "$ref": "#/components/schemas/JobStage"
+          },
+          "details": {
+            "type": "object",
+            "description": "Job-specific progress, only on jobs that report it. `knowledge_digest`: `DigestProgress`."
           }
         },
         "required": [
@@ -5086,6 +5158,258 @@
           "created_at",
           "cancel_requested"
         ]
+      },
+      "DigestRequest": {
+        "type": "object",
+        "properties": {
+          "instruction": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000,
+            "description": "The task for the whole document (e.g. a question); absent = a summary."
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "fast",
+              "standard",
+              "deep"
+            ],
+            "description": "Part sizes and the default model tier; default `engine.default_mode`. `deep` reads like `standard` (thinking stays off)."
+          },
+          "lang": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "kk",
+              "ru",
+              "en"
+            ],
+            "default": "en",
+            "description": "Language of the notes and the answer."
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A registered model id; default: the router's model for the mode's tier."
+          }
+        },
+        "additionalProperties": false
+      },
+      "DigestProgress": {
+        "type": "object",
+        "properties": {
+          "phase": {
+            "type": "string",
+            "enum": [
+              "loading",
+              "planning",
+              "map",
+              "reduce",
+              "final",
+              "done",
+              "cancelled"
+            ]
+          },
+          "done": {
+            "type": "integer",
+            "description": "Finished model calls."
+          },
+          "total": {
+            "type": "integer",
+            "description": "Expected calls (grows when a part is split)."
+          },
+          "parts": {
+            "type": "integer",
+            "description": "Map parts of the document."
+          },
+          "level": {
+            "type": "integer",
+            "description": "Current reduce level."
+          },
+          "elapsed_ms": {
+            "type": "integer"
+          },
+          "eta_ms": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Estimated time left at this job's measured speed."
+          },
+          "tokens_in": {
+            "type": "integer"
+          },
+          "tokens_out": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "cancel": {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string",
+                "enum": [
+                  "between_calls",
+                  "call_finished",
+                  "decode",
+                  "prefill"
+                ]
+              },
+              "runtime_restarted": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "stop_ms": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "at",
+              "stop_ms"
+            ],
+            "description": "Set when cancelled: where the cancel landed and whether the runtime was killed and restarted to stop it (R-38)."
+          }
+        },
+        "required": [
+          "phase",
+          "done",
+          "total"
+        ],
+        "description": "`details` of a `knowledge_digest` job."
+      },
+      "DigestResult": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "parts": {
+            "type": "integer"
+          },
+          "calls": {
+            "type": "integer"
+          },
+          "levels": {
+            "type": "integer"
+          },
+          "tokens_in": {
+            "type": "integer"
+          },
+          "tokens_out": {
+            "type": "integer"
+          },
+          "elapsed_ms": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "budgets": {
+            "type": "object"
+          },
+          "truncated_calls": {
+            "type": "integer"
+          },
+          "answer_truncated": {
+            "type": "boolean",
+            "description": "The answer hit its cap and was cut back to its last full sentence."
+          },
+          "cut_parts": {
+            "type": "integer"
+          },
+          "looped_calls": {
+            "type": "integer",
+            "description": "Calls stopped because the model kept repeating a line."
+          },
+          "call_stats": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "phase": {
+                  "type": "string",
+                  "enum": [
+                    "direct",
+                    "map",
+                    "reduce",
+                    "final"
+                  ]
+                },
+                "prompt_tokens": {
+                  "type": "integer"
+                },
+                "completion_tokens": {
+                  "type": "integer"
+                },
+                "ms": {
+                  "type": "integer"
+                },
+                "ttft_ms": {
+                  "type": "integer"
+                },
+                "truncated": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "document": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "collection": {
+                "type": "string"
+              },
+              "chunks": {
+                "type": "integer"
+              },
+              "text_bytes": {
+                "type": "integer"
+              }
+            }
+          },
+          "instruction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lang": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "parts",
+          "calls",
+          "tokens_in",
+          "tokens_out",
+          "elapsed_ms",
+          "model"
+        ],
+        "description": "`result` of a `knowledge_digest` job."
       },
       "JobStage": {
         "type": "object",

@@ -1,10 +1,10 @@
-//! `knowledge add|list|search`, `cache stats`, `memory stats`.
+//! `knowledge add|list|search|digest`, `cache stats`, `memory stats`.
 //!
 //! With a daemon, files are uploaded over loopback (the daemon may not be allowed to read
 //! the user's paths: `knowledge.ingest_roots`); directories are walked here and each
 //! supported file is uploaded. Without a daemon the store is opened in this process.
 
-use crate::cli::{KnowledgeCommand, StatsCommand};
+use crate::cli::{KnowledgeCommand, ModeArg, StatsCommand};
 use crate::context::Context;
 use crate::daemon::{self, from_client};
 use crate::i18n::catalog::knowledge as m;
@@ -135,11 +135,168 @@ async fn add_local(
     Ok(serde_json::json!({ "collection": collection, "documents": documents, "errors": errors }))
 }
 
+/// One progress line of a digest (from the job's `details`).
+fn digest_status(d: &Value) -> String {
+    let n = |k: &str| d[k].as_u64().unwrap_or(0);
+    let line = match d["phase"].as_str().unwrap_or("") {
+        "loading" => tr!(m::DIGEST_LOADING, model = d["model"].as_str().unwrap_or("?")),
+        "planning" => tr!(m::DIGEST_PLANNING),
+        "map" => tr!(m::DIGEST_MAP, n = (n("done") + 1).min(n("parts").max(1)), parts = n("parts")),
+        "reduce" => tr!(m::DIGEST_REDUCE, level = n("level"), n = n("done") + 1, total = n("total").max(n("done") + 1)),
+        "final" => tr!(m::DIGEST_FINAL),
+        other => other.to_string(),
+    };
+    let pct = match (n("total"), n("done")) {
+        (t, done) if t > 0 => format!("{:>3}% ", done * 100 / t),
+        _ => String::new(),
+    };
+    match d["eta_ms"].as_u64() {
+        Some(ms) if ms > 0 => format!("{pct}{line} · {}", tr!(m::DIGEST_ETA, eta = human_ms(ms))),
+        _ => format!("{pct}{line}"),
+    }
+}
+
+/// `95 s`, `12 min`, `1 h 05 min`.
+fn human_ms(ms: u64) -> String {
+    let s = ms.div_ceil(1000);
+    match s {
+        0..=99 => format!("{s} s"),
+        100..=3599 => format!("{} min", s.div_ceil(60)),
+        _ => format!("{} h {:02} min", s / 3600, (s % 3600) / 60),
+    }
+}
+
+fn mode_str(m: ModeArg) -> &'static str {
+    match m {
+        ModeArg::Fast => "fast",
+        ModeArg::Standard => "standard",
+        ModeArg::Deep => "deep",
+    }
+}
+
+/// `knowledge digest`: through the daemon (a job; Ctrl-C cancels it) or in this process.
+async fn digest(
+    cfg: &nano_core::NanoConfig,
+    daemon: Option<&NanoClient>,
+    id: &str,
+    req: nano_client::DigestRequest,
+    json: bool,
+) -> NanoResult<Value> {
+    use crate::commands::platform::{end_status, status_line};
+    let show = |d: &Value| status_line(json, &digest_status(d));
+    let res = match daemon {
+        Some(c) => {
+            let first = c.digest_document(id, &req).await.map_err(from_client)?;
+            let job_id = first.id.clone();
+            let follow = c.follow_job(first, Duration::from_millis(600), |j| {
+                if let Some(d) = &j.details
+                    && !j.is_final()
+                {
+                    show(d);
+                }
+            });
+            tokio::pin!(follow);
+            let job = tokio::select! {
+                j = &mut follow => j.map_err(from_client)?,
+                _ = tokio::signal::ctrl_c() => {
+                    let _ = c.cancel_job(&job_id).await;
+                    follow.await.map_err(from_client)?
+                }
+            };
+            end_status(json);
+            match (job.succeeded(), job.error) {
+                (true, _) => Ok(job.result.unwrap_or_default()),
+                (false, Some(e)) if e.code == "cancelled" => Err(NanoError::Cancelled),
+                (false, Some(e)) => Err(from_client(nano_client::ClientError::Api {
+                    status: 0,
+                    code: e.code,
+                    message: e.message,
+                    retryable: e.retryable,
+                    request_id: None,
+                    retry_after_secs: None,
+                    reason: None,
+                })),
+                (false, None) => Err(NanoError::Cancelled),
+            }
+        }
+        None => {
+            let services = local::services(cfg.clone())?;
+            let body = nano_api::digest::DigestBody {
+                instruction: req.instruction,
+                mode: req.mode.as_deref().map(str::parse).transpose()?,
+                lang: req.lang.as_deref().and_then(|l| serde_json::from_value(Value::String(l.to_string())).ok()),
+                model: req.model,
+            };
+            let prepared = nano_api::digest::prepare(&services, &TenantId::local(), id, body).await;
+            let token = nano_core::CancellationToken::new();
+            let out = match prepared {
+                Ok(p) => {
+                    let report = |p: &nano_api::digest::DigestProgress| {
+                        show(&serde_json::to_value(p).unwrap_or_default());
+                    };
+                    let task = nano_api::digest::execute(services.clone(), p, token.clone(), report);
+                    tokio::pin!(task);
+                    tokio::select! {
+                        r = &mut task => r,
+                        _ = tokio::signal::ctrl_c() => {
+                            token.cancel();
+                            task.await
+                        }
+                    }
+                }
+                Err(e) => Err(e),
+            };
+            end_status(json);
+            services.shutdown().await;
+            out
+        }
+    };
+    if matches!(res, Err(NanoError::Cancelled)) {
+        status_line(json, &tr!(m::DIGEST_CANCELLED));
+        end_status(json);
+    }
+    res
+}
+
+fn render_digest(v: &Value) -> String {
+    let n = |k: &str| v[k].as_u64().unwrap_or(0);
+    let mut out = v["text"].as_str().unwrap_or("").trim().to_string();
+    out.push_str("\n\n");
+    out.push_str(&tr!(
+        m::DIGEST_SUMMARY,
+        parts = n("parts"),
+        calls = n("calls"),
+        tokens_in = n("tokens_in"),
+        tokens_out = n("tokens_out"),
+        elapsed = human_ms(n("elapsed_ms")),
+        model = v["model"].as_str().unwrap_or("?")
+    ));
+    out.push('\n');
+    if n("truncated_calls") > 0 {
+        out.push_str(&tr!(m::DIGEST_TRUNCATED, n = n("truncated_calls")));
+        out.push('\n');
+    }
+    out
+}
+
 pub fn run(ctx: &Context, cmd: &KnowledgeCommand) -> NanoResult<Report> {
     let cfg = ctx.config()?.config.clone();
+    let json = ctx.json;
     rt::block_on(async {
         let daemon = daemon::connect(&cfg).await?;
         match cmd {
+            KnowledgeCommand::Digest { document_id, instruction, mode, model } => {
+                let req = nano_client::DigestRequest {
+                    instruction: instruction.clone(),
+                    mode: mode.map(|m| mode_str(m).to_string()),
+                    // The answer is written in the language of the CLI output.
+                    lang: Some(crate::i18n::lang().code().to_string()),
+                    model: model.clone(),
+                };
+                let v = digest(&cfg, daemon.as_ref().map(|(c, _)| c), document_id, req, json).await?;
+                let human = render_digest(&v);
+                Report::new(&v, human)
+            }
             KnowledgeCommand::Add { paths, collection, no_replace } => {
                 nano_knowledge::store::validate_collection(collection)?;
                 let v = match &daemon {

@@ -1,10 +1,10 @@
 //! Plain text and Markdown.
 
-use super::{Block, ExtractedDoc, build};
+use super::{Block, DocBuilder, ExtractedDoc};
 
 /// Paragraphs are separated by blank lines; single newlines are kept.
 pub fn extract_plain(s: &str) -> ExtractedDoc {
-    let mut blocks = Vec::new();
+    let mut blocks = DocBuilder::with_capacity(s.len());
     let mut para = String::new();
     for line in s.lines() {
         if line.trim().is_empty() {
@@ -15,14 +15,14 @@ pub fn extract_plain(s: &str) -> ExtractedDoc {
         }
     }
     flush(&mut para, &mut blocks);
-    build(blocks, None)
+    blocks.finish(None)
 }
 
 /// ATX (`# Title`) and setext (`Title\n===`) headings; `#` lines inside fenced code
 /// blocks are not headings. The Markdown source is kept as text (it reads fine in
 /// citations and in prompts).
 pub fn extract_markdown(s: &str) -> ExtractedDoc {
-    let mut blocks = Vec::new();
+    let mut blocks = DocBuilder::with_capacity(s.len());
     let mut para = String::new();
     let mut fence: Option<&str> = None;
     let mut title = None;
@@ -67,12 +67,13 @@ pub fn extract_markdown(s: &str) -> ExtractedDoc {
         }
     }
     flush(&mut para, &mut blocks);
-    build(blocks, title)
+    blocks.finish(title)
 }
 
-fn flush(para: &mut String, blocks: &mut Vec<Block>) {
+fn flush(para: &mut String, blocks: &mut DocBuilder) {
     if !para.trim().is_empty() {
-        blocks.push(Block::Para(std::mem::take(para)));
+        // Not `mem::take`: the paragraph buffer keeps its capacity for the next one.
+        blocks.push(Block::Para(para.clone()));
     }
     para.clear();
 }

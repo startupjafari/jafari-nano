@@ -1,8 +1,18 @@
 import { useState, type ReactNode } from 'react';
-import { Binary, BookOpen, FileText, FileUp, HardDrive, Layers, Search } from 'lucide-react';
+import {
+  Binary,
+  BookOpen,
+  BookOpenText,
+  FileText,
+  FileUp,
+  HardDrive,
+  Layers,
+  Search,
+} from 'lucide-react';
 import { toast } from 'sonner';
 
-import type { Job, SearchMode, SearchResults } from '../../api/types';
+import type { DocumentInfo, Job, SearchMode, SearchResults } from '../../api/types';
+import { DigestDialog, useDigestAvailable } from '../../components/DocumentDigest';
 import { JobCard, useJobRunner } from '../../components/JobCard';
 import { Page } from '../../components/Page';
 import { useApiErrorToast } from '../../components/errors';
@@ -47,10 +57,13 @@ const ALL = '__all__';
 type AddForm = 'file' | 'text' | 'path';
 
 /** Documents table frame: the header stays while the rows load (§10.7 p. 7). */
-function DocumentsTable({ children }: { children: ReactNode }) {
+function DocumentsTable({ children, actions }: { children: ReactNode; actions: boolean }) {
   const t = useT(knowledgeMessages);
+  const cols = actions
+    ? ['26%', '13%', '10%', '11%', '11%', '19%', '10%']
+    : ['28%', '14%', '12%', '12%', '14%', '20%'];
   return (
-    <Table fixed scrollBody cols={['28%', '14%', '12%', '12%', '14%', '20%']}>
+    <Table fixed scrollBody cols={cols}>
       <TableHeader>
         <TableRow>
           <TableHead className="truncate">{t('col.source')}</TableHead>
@@ -63,6 +76,11 @@ function DocumentsTable({ children }: { children: ReactNode }) {
             {t('col.chunks')}
           </TableHead>
           <TableHead className="truncate">{t('col.updated')}</TableHead>
+          {actions && (
+            <TableHead>
+              <span className="sr-only">{t('col.actions')}</span>
+            </TableHead>
+          )}
         </TableRow>
       </TableHeader>
       <TableBody>{children}</TableBody>
@@ -82,6 +100,8 @@ export function KnowledgeView() {
     overview.refetch();
   });
   useJobErrorToast('knowledge-job', runner.error);
+  const canDigest = useDigestAvailable();
+  const [reading, setReading] = useState<DocumentInfo | null>(null);
   const st = overview.data?.stats;
   const collections = st?.collections ?? [];
   const tilesLoading = !st && !overview.error;
@@ -168,8 +188,8 @@ export function KnowledgeView() {
           state={overview}
           isEmpty={(d) => d.documents.length === 0}
           skeleton={
-            <DocumentsTable>
-              <TableSkeletonRows columns={6} rows={4} />
+            <DocumentsTable actions={canDigest}>
+              <TableSkeletonRows columns={canDigest ? 7 : 6} rows={4} />
             </DocumentsTable>
           }
           empty={{
@@ -180,7 +200,7 @@ export function KnowledgeView() {
         >
           {(d) => (
             <>
-              <DocumentsTable>
+              <DocumentsTable actions={canDigest}>
                 {d.documents.map((doc) => (
                   <TableRow key={doc.id}>
                     <TableCell data-selectable>
@@ -202,6 +222,24 @@ export function KnowledgeView() {
                     <TableCell className="tabular-nums">
                       <TableText value={unixTime(doc.updated_at)} />
                     </TableCell>
+                    {canDigest && (
+                      <TableCell className="text-right">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="sm"
+                              icon
+                              variant="ghost"
+                              aria-label={t('readWhole', { source: doc.source })}
+                              onClick={() => setReading(doc)}
+                            >
+                              <BookOpenText aria-hidden />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>{t('readWholeHint')}</TooltipContent>
+                        </Tooltip>
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </DocumentsTable>
@@ -226,6 +264,14 @@ export function KnowledgeView() {
         </AddDocuments>
         <SearchPanel collections={collections.map(([n]) => n)} />
       </div>
+
+      {reading && (
+        <DigestDialog
+          documentId={reading.id}
+          source={reading.source}
+          onClose={() => setReading(null)}
+        />
+      )}
 
       <Unavailable
         title={t('unavail.delete.title')}

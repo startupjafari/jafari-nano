@@ -212,6 +212,14 @@ fn client_commands_use_the_daemon() {
     let out = env.run(&["knowledge", "search", "CPU", "--json"]);
     assert_eq!(code(&out), 0);
     assert!(json(&out)["hits"].as_array().is_some_and(|h| !h.is_empty()));
+    // Reading a whole document needs an installed model: a structured error from the daemon.
+    let list = json(&env.run(&["knowledge", "list", "--json"]));
+    let doc = list["documents"][0]["id"].as_str().unwrap().to_string();
+    let out = env.run(&["knowledge", "digest", &doc, "--instruction", "Summarize", "--json"]);
+    assert_ne!(code(&out), 0);
+    assert_eq!(json(&out)["error"]["code"], "not_ready", "{}", String::from_utf8_lossy(&out.stdout));
+    let out = env.run(&["knowledge", "digest", "doc_missing", "--mode", "fast", "--json"]);
+    assert_eq!(json(&out)["error"]["code"], "not_found", "{}", String::from_utf8_lossy(&out.stdout));
     let out = env.run(&["runtimes", "status", "--json"]);
     assert!(json(&out).get("daemon_running").is_none(), "answered by the daemon");
     // `auto` is routed by the engine inside the daemon: arithmetic needs no model.
@@ -242,6 +250,24 @@ fn client_commands_use_the_daemon() {
     let out = env.run(&["models", "load", "missing", "--json"]);
     assert_eq!(code(&out), 4);
     drop(d);
+}
+
+/// `knowledge digest` without a daemon runs in this process with the same checks.
+#[test]
+fn knowledge_digest_without_a_daemon() {
+    let env = Env::new();
+    let note = env.dir.path().join("note.txt");
+    std::fs::write(&note, "Jafari Nano answers on a CPU.\n").unwrap();
+    assert_eq!(code(&env.run(&["knowledge", "add", note.to_str().unwrap(), "--json"])), 0);
+    let list = json(&env.run(&["knowledge", "list", "--json"]));
+    let doc = list["documents"][0]["id"].as_str().unwrap().to_string();
+    let out = env.run(&["knowledge", "digest", &doc, "--json"]);
+    assert_ne!(code(&out), 0);
+    assert_eq!(json(&out)["error"]["code"], "not_ready", "{}", String::from_utf8_lossy(&out.stdout));
+    let out = env.run(&["knowledge", "digest", "doc_missing", "--json"]);
+    assert_eq!(json(&out)["error"]["code"], "not_found");
+    let out = env.run(&["knowledge", "digest", "--help"]);
+    assert!(String::from_utf8_lossy(&out.stdout).contains("--instruction"));
 }
 
 /// The final binary links reqwest with `rustls-no-provider`: creating HTTP clients (our

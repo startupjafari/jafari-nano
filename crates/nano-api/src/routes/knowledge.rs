@@ -10,7 +10,7 @@
 use super::{blocking, caller_of};
 use crate::auth::Caller;
 use crate::b64;
-use crate::error::{ApiBytes, ApiError, ApiQuery, ApiResult};
+use crate::error::{ApiError, ApiQuery, ApiResult};
 use crate::state::AppState;
 use axum::Extension;
 use axum::extract::State;
@@ -18,7 +18,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use nano_core::{NanoError, TenantId};
 use nano_knowledge::store::is_service_collection;
-use nano_knowledge::{AddRequest, DocumentInfo, KnowledgeStats, PathPolicy, SearchMode, SearchOptions, SearchResults};
+use nano_knowledge::{DocumentInfo, KnowledgeStats, PathPolicy, SearchMode, SearchOptions, SearchResults};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -135,6 +135,28 @@ enum Payload {
     Path(PathBuf),
 }
 
+/// Read a request body into one buffer of the announced size (`Content-Length`, capped by
+/// `limit`), without the intermediate frame list + contiguous copy that a generic
+/// `Bytes` extraction makes: a 50 MB upload is held once, not twice, while it arrives.
+/// More than `limit` bytes → `413`.
+async fn read_body(body: axum::body::Body, hint: Option<usize>, limit: usize) -> ApiResult<Vec<u8>> {
+    use futures_util::StreamExt;
+    let too_large = || ApiError::too_large(format!("request body is too large: the limit is {limit} bytes"));
+    if hint.is_some_and(|h| h > limit) {
+        return Err(too_large());
+    }
+    let mut out = Vec::with_capacity(hint.unwrap_or(0).min(limit));
+    let mut stream = body.into_data_stream();
+    while let Some(frame) = stream.next().await {
+        let frame = frame.map_err(|e| ApiError::invalid(format!("reading the request body failed: {e}")))?;
+        if out.len() + frame.len() > limit {
+            return Err(too_large());
+        }
+        out.extend_from_slice(&frame);
+    }
+    Ok(out)
+}
+
 /// Add documents as a job. Three forms:
 /// - `application/json` with `content` (text) or `content_base64` (any format) + `source`;
 /// - `application/json` with `path` (file or directory inside `knowledge.ingest_roots`);
@@ -144,7 +166,7 @@ pub async fn add_documents(
     caller: Option<Extension<Caller>>,
     headers: HeaderMap,
     ApiQuery(q): ApiQuery<UploadQuery>,
-    ApiBytes(body): ApiBytes,
+    request: axum::extract::Request,
 ) -> ApiResult<Response> {
     let tenant = caller_of(caller).tenant;
     let is_json = headers
@@ -152,6 +174,11 @@ pub async fn add_documents(
         .and_then(|v| v.to_str().ok())
         .is_some_and(|v| v.split(';').next().unwrap_or("").trim().eq_ignore_ascii_case("application/json"));
     let limit = s.upload_limit;
+    let hint =
+        headers.get(header::CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<usize>().ok());
+    // JSON-encoded uploads are ~4/3 of the file size (base64).
+    let body_limit = if is_json { limit.saturating_mul(4) / 3 + 64 * 1024 } else { limit };
+    let body = read_body(request.into_body(), hint, body_limit).await?;
     let (collection, payload, replace) = if is_json {
         let d: AddDocument =
             serde_json::from_slice(&body).map_err(|e| ApiError::invalid(format!("invalid JSON: {e}")))?;
@@ -175,7 +202,7 @@ pub async fn add_documents(
         let source = q.source.clone().ok_or_else(|| ApiError::invalid("raw uploads need `?source=<file name>`"))?;
         (
             q.collection.clone().unwrap_or_else(|| DEFAULT_COLLECTION.to_string()),
-            Payload::Bytes { source, bytes: body.to_vec() },
+            Payload::Bytes { source, bytes: body },
             q.replace.unwrap_or(true),
         )
     };
@@ -225,14 +252,8 @@ fn ingest(
     match payload {
         Payload::Bytes { source, bytes } => {
             ctx.progress(Some(0.1), Some(format!("extracting {source}")));
-            let out = store.add_bytes(&AddRequest {
-                tenant,
-                collection,
-                source: &source,
-                bytes: &bytes,
-                replace_same_source: replace,
-            })?;
-            added.push(out);
+            // Owned: a text upload is decoded in place and freed before chunking.
+            added.push(store.add_bytes_owned(tenant, collection, &source, bytes, replace)?);
         }
         Payload::Path(p) => {
             let policy = PathPolicy::new(roots.to_vec());
@@ -258,6 +279,41 @@ fn ingest(
         .is_cancelled()
         .then_some("cancel was requested after ingestion had started; the documents below were stored");
     Ok(serde_json::json!({ "collection": collection, "documents": added, "errors": errors, "note": note }))
+}
+
+// ------------------------------------------------------------------ read the whole document
+
+/// `POST /api/v1/knowledge/documents/{id}/digest`: read the whole document with a local
+/// model (map-reduce, [`crate::digest`]) as a `knowledge_digest` job. Body:
+/// `{instruction?, mode?: fast|standard, lang?: kk|ru|en, model?}`. Progress is in the
+/// job's `details` (`phase`, `done`/`total` calls, `parts`, `eta_ms`, tokens); the result
+/// is `{text, parts, calls, levels, tokens_in, tokens_out, elapsed_ms, model, ...}`.
+/// Cancel with `POST /api/v1/jobs/{id}/cancel`. One digest runs at a time (its own job
+/// lane); others wait `queued`.
+pub async fn digest_document(
+    State(s): State<AppState>,
+    caller: Option<Extension<Caller>>,
+    axum::extract::Path(id): axum::extract::Path<String>,
+    crate::error::ApiJson(body): crate::error::ApiJson<crate::digest::DigestBody>,
+) -> ApiResult<Response> {
+    let tenant = caller_of(caller).tenant;
+    let prepared = crate::digest::prepare(&s.services, &tenant, &id, body).await?;
+    if s.shutdown.is_cancelled() {
+        return Err(NanoError::NotReady("shutting down".into()).into());
+    }
+    let svc = s.services.clone();
+    let lane = s.digest_lane.clone();
+    let job = s.jobs.spawn_in("knowledge_digest", Some(tenant), lane, move |ctx| async move {
+        let report = {
+            let ctx = ctx.clone();
+            move |p: &crate::digest::DigestProgress| {
+                let fraction = (p.total > 0).then(|| p.done as f32 / p.total as f32);
+                ctx.progress_details(fraction, Some(p.status_line()), serde_json::to_value(p).unwrap_or_default());
+            }
+        };
+        crate::digest::execute(svc, prepared, ctx.cancel.clone(), report).await
+    })?;
+    Ok((StatusCode::ACCEPTED, axum::Json(job)).into_response())
 }
 
 // ------------------------------------------------------------------ deletion, collections

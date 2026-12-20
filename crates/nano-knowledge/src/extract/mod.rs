@@ -150,6 +150,44 @@ pub fn extract_non_pdf(kind: DocType, bytes: &[u8], limits: &ExtractLimits) -> N
     Ok(doc)
 }
 
+/// [`extract_non_pdf`] for a buffer the caller gives away: text formats decode it in
+/// place (valid UTF-8 is not copied) and the raw bytes are freed before the canonical
+/// text is built, so a large `.txt` costs about two copies at the peak, not four.
+pub fn extract_non_pdf_owned(kind: DocType, bytes: Vec<u8>, limits: &ExtractLimits) -> NanoResult<ExtractedDoc> {
+    let doc = match kind {
+        DocType::Text => text::extract_plain(&decode_text_owned(bytes)?),
+        DocType::Markdown => text::extract_markdown(&decode_text_owned(bytes)?),
+        DocType::Html => html::extract(&decode_text_owned(bytes)?),
+        other => return extract_non_pdf(other, &bytes, limits),
+    };
+    if doc.text.len() > limits.max_text_bytes {
+        return Err(NanoError::ResourceExhausted(format!(
+            "extracted text is {} bytes, limit {}",
+            doc.text.len(),
+            limits.max_text_bytes
+        )));
+    }
+    Ok(doc)
+}
+
+/// [`decode_text`] that reuses the buffer for UTF-8 input.
+pub fn decode_text_owned(mut bytes: Vec<u8>) -> NanoResult<String> {
+    if bytes.starts_with(b"\xEF\xBB\xBF") {
+        bytes.drain(..3);
+        return String::from_utf8(bytes).map_err(|_| NanoError::InvalidInput("invalid UTF-8 after BOM".into()));
+    }
+    if bytes.starts_with(b"\xFF\xFE") || bytes.starts_with(b"\xFE\xFF") {
+        return decode_text(&bytes);
+    }
+    if bytes.contains(&0) {
+        return Err(NanoError::Unsupported("binary content (NUL bytes) is not a text document".into()));
+    }
+    match String::from_utf8(bytes) {
+        Ok(s) => Ok(s),
+        Err(e) => Ok(decode_cp1251(e.as_bytes())),
+    }
+}
+
 /// Decode text bytes: BOM-marked UTF-8/UTF-16, plain UTF-8, then Windows-1251 (common
 /// for Russian .txt). Binary data (NUL bytes) is rejected.
 pub fn decode_text(bytes: &[u8]) -> NanoResult<String> {
@@ -226,34 +264,57 @@ pub(crate) enum Block {
 /// Assemble blocks into the canonical text (blocks separated by a blank line) and
 /// record heading offsets in that text.
 pub(crate) fn build(blocks: Vec<Block>, title: Option<String>) -> ExtractedDoc {
-    let mut text = String::new();
-    let mut headings = Vec::new();
-    let mut pending_page: Option<u32> = None;
+    let mut b = DocBuilder::with_capacity(0);
     for block in blocks {
+        b.push(block);
+    }
+    b.finish(title)
+}
+
+/// Streaming form of [`build`]: blocks are appended as they are parsed, so a large text
+/// is never held as a list of paragraphs next to the canonical text (one copy instead of
+/// two during extraction).
+pub(crate) struct DocBuilder {
+    text: String,
+    headings: Vec<Heading>,
+    pending_page: Option<u32>,
+}
+
+impl DocBuilder {
+    /// `capacity`: expected text bytes (the source length is a good upper bound for plain
+    /// text and Markdown); reserving it avoids the reallocation copies of a growing string.
+    pub(crate) fn with_capacity(capacity: usize) -> Self {
+        DocBuilder { text: String::with_capacity(capacity), headings: Vec::new(), pending_page: None }
+    }
+
+    pub(crate) fn push(&mut self, block: Block) {
         let (level, body) = match block {
             Block::Page(n) => {
-                pending_page = Some(n);
-                continue;
+                self.pending_page = Some(n);
+                return;
             }
             Block::Heading(level, s) => (level.clamp(1, 6), clean_text(&s).replace('\n', " ")),
             Block::Para(s) => (0, clean_text(&s)),
         };
         if body.is_empty() {
-            continue;
+            return;
         }
-        if !text.is_empty() {
-            text.push_str("\n\n");
+        if !self.text.is_empty() {
+            self.text.push_str("\n\n");
         }
-        if let Some(n) = pending_page.take() {
-            headings.push(Heading { offset: text.len(), level: 0, title: format!("p. {n}") });
+        if let Some(n) = self.pending_page.take() {
+            self.headings.push(Heading { offset: self.text.len(), level: 0, title: format!("p. {n}") });
         }
         if level > 0 {
-            headings.push(Heading { offset: text.len(), level, title: truncate_chars(&body, 200) });
+            self.headings.push(Heading { offset: self.text.len(), level, title: truncate_chars(&body, 200) });
         }
-        text.push_str(&body);
+        self.text.push_str(&body);
     }
-    let title = title.map(|t| truncate_chars(&clean_text(&t).replace('\n', " "), 300)).filter(|t| !t.is_empty());
-    ExtractedDoc { text, headings, title }
+
+    pub(crate) fn finish(self, title: Option<String>) -> ExtractedDoc {
+        let title = title.map(|t| truncate_chars(&clean_text(&t).replace('\n', " "), 300)).filter(|t| !t.is_empty());
+        ExtractedDoc { text: self.text, headings: self.headings, title }
+    }
 }
 
 pub(crate) fn truncate_chars(s: &str, max: usize) -> String {

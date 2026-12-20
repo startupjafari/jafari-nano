@@ -934,9 +934,9 @@ help! {
         kk: "`list [--limit N] [--full]`, `run <suite> [...]`, `compare <a> <b> [...]` немесе кез келген nano-bench командасы (`micro`, `runtime`, `service`, `cold-start`, `quality`, `show`, `env`, `profiles`, `dataset`, `sample`, `rescore`). Тізімі — `benchmark --help`",
     }
     "knowledge" {
-        en: "Local knowledge base: add documents, list, search",
-        ru: "Локальная база знаний: добавить документы, список, поиск",
-        kk: "Жергілікті білім қоры: құжаттар қосу, тізім, іздеу",
+        en: "Local knowledge base: add documents, list, search, read a whole document",
+        ru: "Локальная база знаний: добавить документы, список, поиск, прочитать документ целиком",
+        kk: "Жергілікті білім қоры: құжаттар қосу, тізім, іздеу, құжатты толық оқу",
     }
     "knowledge add" {
         en: "Add files or directories (txt, md, html, docx, pdf, ...)",
@@ -957,6 +957,31 @@ help! {
         en: "Search (hybrid BM25 + dense when an embedder is installed)",
         ru: "Поиск (гибридный BM25 + плотный, если установлен эмбеддер)",
         kk: "Іздеу (эмбеддер орнатылса, гибридті BM25 + тығыз)",
+    }
+    "knowledge digest" {
+        en: "Read a whole document with a local model (in parts, then merged) and print a summary or the answer to `--instruction`, written in the `--lang` language. Ctrl-C cancels",
+        ru: "Прочитать документ целиком локальной моделью (по частям, затем свести) и вывести краткое содержание или ответ на `--instruction` на языке `--lang`. Ctrl-C отменяет",
+        kk: "Құжатты жергілікті модельмен толық оқу (бөліктермен, кейін біріктіру) және `--lang` тілінде қысқаша мазмұнын немесе `--instruction` жауабын шығару. Ctrl-C болдырмайды",
+    }
+    "knowledge digest::document_id" {
+        en: "Document id (`knowledge list --json` shows them)",
+        ru: "Идентификатор документа (их показывает `knowledge list --json`)",
+        kk: "Құжат идентификаторы (оларды `knowledge list --json` көрсетеді)",
+    }
+    "knowledge digest::instruction" {
+        en: "Task for the whole document (a question, \"list all dates\", ...); default: a summary",
+        ru: "Задача для всего документа (вопрос, «перечисли все даты», ...); по умолчанию — краткое содержание",
+        kk: "Бүкіл құжатқа арналған тапсырма (сұрақ, «барлық күндерді атап шық», ...); әдепкісі — қысқаша мазмұн",
+    }
+    "knowledge digest::mode" {
+        en: "Part sizes and model tier (default `engine.default_mode`)",
+        ru: "Размер частей и уровень модели (по умолчанию `engine.default_mode`)",
+        kk: "Бөлік өлшемі және модель деңгейі (әдепкісі `engine.default_mode`)",
+    }
+    "knowledge digest::model" {
+        en: "A registered model id (default: the model for the mode's tier)",
+        ru: "Идентификатор зарегистрированной модели (по умолчанию — модель уровня режима)",
+        kk: "Тіркелген модель идентификаторы (әдепкісі — режим деңгейінің моделі)",
     }
     "cache" {
         en: "Cache statistics",

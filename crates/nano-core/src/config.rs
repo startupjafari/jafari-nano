@@ -279,6 +279,10 @@ pub struct KnowledgeConfig {
     /// Lifetime of a chat attachment (service collection `_chat`) after its last upload or
     /// use; expired attachments are deleted by the daemon's periodic cleanup.
     pub chat_attachment_ttl_secs: u64,
+    /// "Read the whole document" (`POST /api/v1/knowledge/documents/{id}/digest`) refuses
+    /// documents that need more parts than this: 400 parts are ~1.2M tokens in Standard
+    /// mode, many hours on a 2-core CPU (docs/platform/long-documents.md).
+    pub digest_max_parts: u32,
 }
 
 impl Default for KnowledgeConfig {
@@ -298,6 +302,7 @@ impl Default for KnowledgeConfig {
             dense_floor: 0.30,
             bm25_weight: 1.0,
             chat_attachment_ttl_secs: 24 * 3600,
+            digest_max_parts: 400,
         }
     }
 }
@@ -781,6 +786,7 @@ impl NanoConfig {
         positive("knowledge.max_file_mb", k.max_file_mb)?;
         positive("knowledge.chat_attachment_ttl_secs", k.chat_attachment_ttl_secs)?;
         positive("knowledge.chunk_tokens", k.chunk_tokens as u64)?;
+        positive("knowledge.digest_max_parts", k.digest_max_parts as u64)?;
         positive("knowledge.pdf_timeout_secs", k.pdf_timeout_secs)?;
         if k.pdf_max_memory_mb < 64 {
             return Err(NanoError::config("knowledge.pdf_max_memory_mb", "must be >= 64"));

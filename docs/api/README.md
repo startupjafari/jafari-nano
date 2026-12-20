@@ -187,6 +187,7 @@
 |---|---|---|
 | `GET /api/v1/knowledge`, `/knowledge/search`, `POST /knowledge/documents` | обзор, поиск; добавление (JSON или raw-файл) | добавление создаёт задачу |
 | `DELETE /api/v1/knowledge/documents/{id}` | удалить документ | |
+| `POST /api/v1/knowledge/documents/{id}/digest` | прочитать документ целиком локальной моделью (map-reduce): `{instruction?, mode?, lang?, model?}` | задача `knowledge_digest`: прогресс в `details`, итог `{text, parts, tokens_in, tokens_out, elapsed_ms, …}`; отмена — `POST /jobs/{id}/cancel`; см. [long-documents.md](../platform/long-documents.md) |
 | `GET /api/v1/knowledge/collections`, `DELETE .../collections/{name}` | коллекции | 404, если коллекция пуста |
 | `POST /api/v1/chat/attachments?name=…&mode=…` | вложение к сообщениям чата (raw-файл: txt/md/html/docx/pdf) → `{id, name, bytes, tokens, kind: inline\|indexed, expires_at, …}`, 201 | скрытая коллекция `_chat`, TTL 24 ч от последнего использования; изображения — 501 (их шлют частями `image_url`). Id передаётся в `nano.attachments` чата. См. [chat-attachments.md](../platform/chat-attachments.md) |
 | `DELETE /api/v1/chat/attachments/{id}` | удалить вложение | только документы `_chat` своего tenant'а, иначе 404 |

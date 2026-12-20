@@ -257,3 +257,76 @@ async fn retrieval_executor_returns_chunks_and_respects_cancel() {
     assert!(assembled.text.starts_with("Ниже — фрагменты"));
     assert_eq!(assembled.citations[0].source, "eclipse.txt");
 }
+
+/// A long plain text with paragraphs (distinct sentences so chunks differ).
+fn long_text(paragraphs: usize) -> String {
+    (0..paragraphs)
+        .map(|p| {
+            (0..6)
+                .map(|s| {
+                    format!(
+                        "Paragraph {p} sentence {s} tells about the harbour, the ship number {} and its crew.",
+                        p * 7 + s
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+#[test]
+fn owned_ingestion_matches_borrowed_and_spans_rebuild_the_text() {
+    let t = TenantId::local();
+    let text = long_text(120);
+    // Owned and borrowed paths store the same document.
+    let a = store();
+    let b = store();
+    let x = add(&a, &t, "default", "long.txt", text.as_bytes());
+    let y = b.add_bytes_owned(&t, "default", "long.txt", text.clone().into_bytes(), true).unwrap();
+    assert_eq!(x.document.content_hash, y.document.content_hash);
+    assert_eq!((x.document.chunks, x.document.text_bytes), (y.document.chunks, y.document.text_bytes));
+    assert_eq!(a.document_text(&t, &x.document.id).unwrap(), b.document_text(&t, &y.document.id).unwrap());
+    // UTF-8 with a BOM and Windows-1251 also decode on the owned path.
+    let bom = [b"\xEF\xBB\xBF".as_slice(), "Привет, мир.".as_bytes()].concat();
+    let o = b.add_bytes_owned(&t, "enc", "bom.txt", bom, true).unwrap();
+    assert_eq!(b.document_text(&t, &o.document.id).unwrap(), "Привет, мир.");
+    let o = b.add_bytes_owned(&t, "enc", "cp.txt", vec![0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2], true).unwrap();
+    assert_eq!(b.document_text(&t, &o.document.id).unwrap(), "Привет");
+    assert!(b.add_bytes_owned(&t, "enc", "bin.txt", vec![b'a', 0, b'b'], true).is_err());
+
+    // Spans in order; reading every run with the previous end as `from` rebuilds the
+    // text without repeating the chunk overlap.
+    let doc = a.document_spans(&t, &x.document.id).unwrap();
+    assert_eq!(doc.info.id, x.document.id);
+    assert!(doc.spans.len() > 10, "{}", doc.spans.len());
+    assert!(doc.spans.windows(2).all(|w| w[0].ord + 1 == w[1].ord && w[0].start < w[1].start));
+    let full = a.document_text(&t, &x.document.id).unwrap();
+    let windows = nano_knowledge::digest::plan_windows(&doc.spans, 900);
+    assert!(windows.len() > 2);
+    let mut rebuilt = String::new();
+    for w in &windows {
+        let part = a.read_span_text(doc.doc_row, &doc.spans[w.spans.clone()], w.from).unwrap();
+        assert!(!part.is_empty());
+        rebuilt.push_str(&part);
+        rebuilt.push(' ');
+    }
+    let squash = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(squash(&rebuilt), squash(&full), "parts cover the text exactly once");
+
+    // Another tenant sees nothing; a re-indexed document with the same text reads the
+    // same; a deleted one is detected.
+    let other = TenantId::new("other");
+    assert_eq!(a.document_spans(&other, &x.document.id).unwrap_err().code(), "not_found");
+    a.reindex(Some(&t), Some(&x.document.id)).unwrap();
+    let again = a.document_spans(&t, &x.document.id).unwrap();
+    let w0 = &windows[0];
+    assert_eq!(
+        a.read_span_text(again.doc_row, &again.spans[w0.spans.clone()], None).unwrap(),
+        a.read_span_text(doc.doc_row, &doc.spans[w0.spans.clone()], None).unwrap()
+    );
+    a.delete(&t, &x.document.id).unwrap();
+    let e = a.read_span_text(doc.doc_row, &doc.spans[windows[0].spans.clone()], None).unwrap_err();
+    assert_eq!(e.code(), "not_ready", "{e}");
+}

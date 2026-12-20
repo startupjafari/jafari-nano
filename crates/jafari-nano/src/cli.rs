@@ -140,7 +140,7 @@ pub enum Command {
     Run(RunArgs),
     /// Benchmarks: `list`, `run`, `compare`, and every `nano-bench` suite/tool.
     Benchmark(BenchmarkArgs),
-    /// Local knowledge base: add documents, list, search.
+    /// Local knowledge base: add documents, list, search, read a whole document.
     #[command(subcommand)]
     Knowledge(KnowledgeCommand),
     /// Cache statistics.
@@ -772,6 +772,21 @@ pub enum KnowledgeCommand {
         k: u32,
         #[arg(long)]
         collection: Option<String>,
+    },
+    /// Read a whole document with a local model (in parts, then merged) and print a summary or the answer to
+    /// `--instruction`, written in the `--lang` language. Ctrl-C cancels.
+    Digest {
+        /// Document id (`knowledge list --json` shows them).
+        document_id: String,
+        /// Task for the whole document (a question, "list all dates", ...); default: a summary.
+        #[arg(long)]
+        instruction: Option<String>,
+        /// Part sizes and model tier (default `engine.default_mode`).
+        #[arg(long, value_enum)]
+        mode: Option<ModeArg>,
+        /// A registered model id (default: the model for the mode's tier).
+        #[arg(long)]
+        model: Option<String>,
     },
 }
 

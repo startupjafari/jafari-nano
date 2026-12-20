@@ -40,6 +40,9 @@ pub struct Capabilities {
     pub router: bool,
     pub local_inference: bool,
     pub embeddings: bool,
+    /// `POST /api/v1/knowledge/documents/{id}/digest` is available (older daemons: false).
+    #[serde(default)]
+    pub knowledge_digest: bool,
     pub auth_required: bool,
 }
 
@@ -71,6 +74,9 @@ pub struct Job {
     /// Current stage of a multi-stage job (`genome_optimize`).
     #[serde(default)]
     pub stage: Option<JobStage>,
+    /// Job-specific progress (`knowledge_digest`: `phase`, `done`/`total`, `eta_ms`, ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<serde_json::Value>,
 }
 
 /// Stage of a multi-stage job: `progress` = `(index + fraction) / count`.
@@ -158,6 +164,24 @@ impl Default for BenchRun {
     fn default() -> Self {
         BenchRun { suite: "micro".into(), filter: None, rounds: None, iters: None, warmup_ms: None, label: None }
     }
+}
+
+/// `POST /api/v1/knowledge/documents/{id}/digest`: read the whole document with a local
+/// model (job `knowledge_digest`).
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct DigestRequest {
+    /// The task for the whole document; `None` = a summary.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub instruction: Option<String>,
+    /// `fast` or `standard` (default: the daemon's `engine.default_mode`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    /// Output language: `kk`, `ru`, `en` (default `en`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    /// A registered model id (default: the model for the mode's tier).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 
 /// `POST /api/v1/knowledge/documents` (JSON form).
@@ -530,6 +554,8 @@ pub enum JobEvent {
         progress: Option<f32>,
         stage: Option<JobStage>,
         message: Option<String>,
+        #[serde(default)]
+        details: Option<serde_json::Value>,
     },
     Log {
         id: String,

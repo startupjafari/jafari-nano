@@ -43,6 +43,8 @@ export interface Capabilities {
   router: boolean;
   local_inference: boolean;
   embeddings: boolean;
+  /** `POST /api/v1/knowledge/documents/{id}/digest` is available (absent on older daemons). */
+  knowledge_digest?: boolean;
   auth_required: boolean;
 }
 
@@ -457,6 +459,8 @@ export interface Job {
   error: WireError | null;
   /** Present only for stage-reporting jobs (`genome_optimize`). */
   stage?: JobStage | null;
+  /** Job-specific progress (`knowledge_digest`: `DigestProgress`). */
+  details?: unknown;
 }
 
 export function isFinalJob(j: Pick<Job, 'state'>): boolean {
@@ -470,6 +474,7 @@ export interface JobProgressEvent {
   progress: number | null;
   stage: JobStage | null;
   message: string | null;
+  details?: unknown;
 }
 
 /** One status line of a job (bounded history on the server; `seq` grows per job). */
@@ -510,6 +515,7 @@ export function applyJobProgress(job: Job, e: JobProgressEvent): Job {
     progress: e.progress,
     stage: e.stage ?? job.stage ?? null,
     message: e.message ?? job.message,
+    details: e.details ?? job.details,
   };
 }
 
@@ -628,6 +634,64 @@ export interface KnowledgeOverview {
   stats: KnowledgeStats;
   documents: DocumentInfo[];
   total_documents: number;
+}
+
+// ---------------------------------------------------------------- whole-document reading
+
+/** `POST /api/v1/knowledge/documents/{id}/digest`. */
+export interface DigestRequest {
+  /** The task for the whole document; absent = a summary. ≤ 2000 characters. */
+  instruction?: string;
+  mode?: Mode;
+  /** Language of the answer. */
+  lang?: 'kk' | 'ru' | 'en';
+  model?: string;
+}
+
+export type DigestPhase =
+  'loading' | 'planning' | 'map' | 'reduce' | 'final' | 'done' | 'cancelled';
+
+/** `details` of a `knowledge_digest` job. */
+export interface DigestProgress {
+  phase: DigestPhase;
+  /** Finished model calls. */
+  done: number;
+  /** Expected calls (can grow when a part is split). */
+  total: number;
+  parts: number;
+  level: number;
+  elapsed_ms: number;
+  eta_ms: number | null;
+  tokens_in: number;
+  tokens_out: number;
+  model: string;
+  cancel?: {
+    at: 'between_calls' | 'call_finished' | 'decode' | 'prefill';
+    runtime_restarted: boolean | null;
+    stop_ms: number;
+  } | null;
+}
+
+/** `result` of a `knowledge_digest` job. */
+export interface DigestResult {
+  text: string;
+  parts: number;
+  calls: number;
+  levels: number;
+  tokens_in: number;
+  tokens_out: number;
+  elapsed_ms: number;
+  model: string;
+  mode: string;
+  truncated_calls: number;
+  /** The answer hit its length cap and was cut back to its last full sentence. */
+  answer_truncated?: boolean;
+  cut_parts: number;
+  /** Calls stopped because the model kept repeating a line. */
+  looped_calls?: number;
+  document?: { id: string; source: string; collection: string; chunks: number; text_bytes: number };
+  instruction?: string | null;
+  lang?: string;
 }
 
 export type SearchMode = 'bm25' | 'dense' | 'hybrid';

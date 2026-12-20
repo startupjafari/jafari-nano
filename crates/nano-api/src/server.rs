@@ -79,6 +79,7 @@ fn base_routes(upload_body_limit: usize) -> RouteTable {
         .add("GET", "/api/v1/knowledge", get(knowledge::overview))
         .add("GET", "/api/v1/knowledge/search", get(knowledge::search))
         .add("DELETE", "/api/v1/knowledge/documents/{id}", delete(knowledge::delete_document))
+        .add("POST", "/api/v1/knowledge/documents/{id}/digest", post(knowledge::digest_document))
         .add("GET", "/api/v1/knowledge/collections", get(knowledge::collections))
         .add("DELETE", "/api/v1/knowledge/collections/{name}", delete(knowledge::delete_collection))
         .add("DELETE", "/api/v1/chat/attachments/{id}", delete(chat_attachments::delete))
