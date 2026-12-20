@@ -143,7 +143,7 @@ impl NeuralExecutor {
 /// samples after the first use [`SAMPLE_TEMPERATURE`] and seed `seed + i`); answer steps
 /// (direct, RAG, compose) follow `sampling`.
 pub fn step_params(sampling: Sampling, seed: u64, step: &StepKind, previous: &[StepOutput]) -> NanoResult<GenParams> {
-    let StepKind::Neural { max_tokens, thinking, formalize, .. } = step else {
+    let StepKind::Neural { max_tokens, thinking, formalize, logprobs, .. } = step else {
         return Err(NanoError::InvalidInput("NeuralExecutor received a non-neural step".into()));
     };
     if *formalize {
@@ -156,7 +156,7 @@ pub fn step_params(sampling: Sampling, seed: u64, step: &StepKind, previous: &[S
             ..GenParams::default()
         });
     }
-    Ok(sampling.params(*max_tokens, seed, *thinking))
+    Ok(GenParams { logprobs: *logprobs, ..sampling.params(*max_tokens, seed, *thinking) })
 }
 
 /// Index of this sample among the model outputs already produced by the same plan.
@@ -242,6 +242,11 @@ fn completion_only(manager: &ModelManager, model: &nano_core::ModelId) -> bool {
     })
 }
 
+/// The model's runtime can constrain the output to a JSON schema (llama-server grammars).
+fn supports_grammar(manager: &ModelManager, model: &nano_core::ModelId) -> bool {
+    manager.registry().get(model).is_ok_and(|r| r.spec.has(nano_core::Capability::Grammar))
+}
+
 /// The conversation as plain text for a completion-only model: message contents in order,
 /// separated by blank lines (a single user message — `/v1/completions` — is the prompt
 /// itself).
@@ -256,7 +261,7 @@ impl Executor for NeuralExecutor {
     }
 
     async fn execute(&self, step: &Step, ctx: &ExecCtx) -> NanoResult<StepOutput> {
-        let StepKind::Neural { tier, model, formalize, compose, .. } = &step.kind else {
+        let StepKind::Neural { tier, model, formalize, compose, json_schema, .. } = &step.kind else {
             return Err(NanoError::InvalidInput("NeuralExecutor received a non-neural step".into()));
         };
         let model = model
@@ -278,7 +283,8 @@ impl Executor for NeuralExecutor {
             messages,
             prompt: raw,
             params: step_params(self.sampling.for_request(&ctx.request.text), self.seed, &step.kind, &ctx.previous)?,
-            json_schema: None,
+            // Constrained output only where the runtime has a grammar engine.
+            json_schema: json_schema.clone().filter(|_| supports_grammar(&self.manager, &model)),
             cache_prompt: self.cache_prompt,
         };
         let lease = self.manager.acquire(&model, &ctx.cancel).await?;
@@ -318,8 +324,9 @@ impl Executor for NeuralExecutor {
         Ok(StepOutput {
             output: Output::Text(text),
             executor,
-            // No calibrated score from the runtime: 0 means "unknown" here.
-            confidence: 0.0,
+            // The probability of the least likely generated token when the step asked for
+            // log-probabilities; 0 means "unknown" (no calibrated score from the runtime).
+            confidence: out.stats.logprob_min.map_or(0.0, f32::exp),
             model: Some(model),
             gen_stats: Some(out.stats),
             elapsed_ms: start.elapsed().as_secs_f64() * 1000.0,
@@ -359,6 +366,7 @@ fn partial_output(
                 0.0
             },
             prefill_tokens_per_s: 0.0,
+            ..GenStats::default()
         }),
         elapsed_ms: start.elapsed().as_secs_f64() * 1000.0,
     }
@@ -378,6 +386,8 @@ mod tests {
             thinking: false,
             formalize,
             compose,
+            json_schema: None,
+            logprobs: false,
         }
     }
 

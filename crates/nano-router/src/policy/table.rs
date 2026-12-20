@@ -25,6 +25,9 @@ pub enum PlanOption {
     Formalize(NeuralTier),
     /// Retrieval, then the model answers with the fragments.
     Rag(NeuralTier),
+    /// A direct answer by the model of this tier, escalated to the next tier when the
+    /// answer's confidence is below the entry's `gate_min_prob` (TD-057).
+    Cascade(NeuralTier),
 }
 
 pub fn tier_str(t: NeuralTier) -> &'static str {
@@ -53,6 +56,7 @@ impl PlanOption {
             PlanOption::Neural(t) => format!("neural:{}", tier_str(*t)),
             PlanOption::Formalize(t) => format!("formalize:{}", tier_str(*t)),
             PlanOption::Rag(t) => format!("rag:{}", tier_str(*t)),
+            PlanOption::Cascade(t) => format!("cascade:{}", tier_str(*t)),
         }
     }
 
@@ -69,13 +73,14 @@ impl PlanOption {
             "neural" => PlanOption::Neural(t),
             "formalize" => PlanOption::Formalize(t),
             "rag" => PlanOption::Rag(t),
+            "cascade" => PlanOption::Cascade(t),
             _ => return None,
         })
     }
 
     pub fn tier(&self) -> Option<NeuralTier> {
         match self {
-            PlanOption::Neural(t) | PlanOption::Formalize(t) | PlanOption::Rag(t) => Some(*t),
+            PlanOption::Neural(t) | PlanOption::Formalize(t) | PlanOption::Rag(t) | PlanOption::Cascade(t) => Some(*t),
             _ => None,
         }
     }
@@ -136,6 +141,11 @@ pub struct TableEntry {
     pub latency_ms_p95: Option<f32>,
     #[serde(default)]
     pub completion_tokens_p99: Option<u32>,
+    /// `cascade:*` only: the answer is kept when the probability of its least likely token
+    /// is at least this; otherwise the next tier answers. `quality`/`cpu_s_per_task` are
+    /// measured for the whole cascade.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gate_min_prob: Option<f32>,
     /// `TableSource::id`.
     pub source: String,
 }
@@ -198,6 +208,14 @@ impl QualityCostTable {
                     e.n
                 )));
             }
+            if matches!(e.option, PlanOption::Cascade(_)) && !e.gate_min_prob.is_some_and(|g| (0.0..=1.0).contains(&g))
+            {
+                return Err(NanoError::InvalidInput(format!(
+                    "quality/cost table: entry {}/{} needs gate_min_prob in [0, 1]",
+                    e.class,
+                    e.option.as_string()
+                )));
+            }
             // Later entries supersede earlier ones (newer measurements are appended).
             self.index.insert((e.class, e.option), i);
         }
@@ -226,6 +244,7 @@ mod tests {
             PlanOption::Neural(NeuralTier::Small),
             PlanOption::Formalize(NeuralTier::Standard),
             PlanOption::Rag(NeuralTier::Deep),
+            PlanOption::Cascade(NeuralTier::Small),
         ] {
             assert_eq!(PlanOption::parse(&o.as_string()), Some(o));
         }

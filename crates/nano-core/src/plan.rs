@@ -48,6 +48,15 @@ pub enum StepKind {
         /// writes the explanation, steps or requested format around them.
         #[serde(default)]
         compose: bool,
+        /// JSON schema the answer must follow (constrained decoding), when the request
+        /// itself fixes the format ("only JSON with keys …"). Ignored by runtimes without
+        /// grammar support.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        json_schema: Option<serde_json::Value>,
+        /// Ask the runtime for token log-probabilities: a confidence gate (cascade to a larger
+        /// tier) reads them after the step.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        logprobs: bool,
     },
 }
 
