@@ -228,6 +228,21 @@ const ALLOWED: &[&str] = &[
     "через",
     "запятую",
     "пожалуйста",
+    "включая",
+    "учитывая",
+    "все",
+    "всех",
+    "замени",
+    "замените",
+    "заменить",
+    "поменяй",
+    "составь",
+    "составьте",
+    "аббревиатуру",
+    "аббревиатура",
+    "первых",
+    "первую",
+    "первые",
     // EN.
     "convert",
     "change",
@@ -351,6 +366,14 @@ const ALLOWED: &[&str] = &[
     "it",
     "with",
     "z",
+    "including",
+    "replace",
+    "substitute",
+    "from",
+    "first",
+    "acronym",
+    "abbreviation",
+    "initials",
 ];
 
 /// Quoted argument inside the command (`слово «кот»`, `'error'`).
@@ -367,6 +390,32 @@ fn quoted_arg(cmd: &str) -> Option<String> {
         }
     }
     None
+}
+
+/// All quoted arguments inside the command, in order.
+fn quoted_args(cmd: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut close: Option<char> = None;
+    let mut cur = String::new();
+    for ch in cmd.chars() {
+        match close {
+            Some(c) if ch == c => {
+                out.push(std::mem::take(&mut cur));
+                close = None;
+            }
+            Some(_) => cur.push(ch),
+            None => {
+                close = match ch {
+                    '«' => Some('»'),
+                    '"' => Some('"'),
+                    '“' => Some('”'),
+                    '`' => Some('`'),
+                    _ => None,
+                }
+            }
+        }
+    }
+    out
 }
 
 fn has(cmd: &str, keys: &[&str]) -> bool {
@@ -398,6 +447,10 @@ enum Op {
     Trim,
     Squeeze,
     Filter(bool, String, bool),
+    RemoveSpaces,
+    /// (from, to, whole words only)
+    Replace(String, String, bool),
+    Acronym,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -717,6 +770,45 @@ fn classify(cmd: &str) -> Result<Option<Op>, NotApplicable> {
         let target = quoted_arg(cmd).ok_or_else(|| refuse("line filter needs a quoted substring"))?;
         ops.push(Op::Filter(!is_drop, target, ci));
     }
+    let squeeze_or_trim = ops.iter().any(|o| matches!(o, Op::Squeeze | Op::Trim));
+    if !squeeze_or_trim
+        && has(
+            cmd,
+            &[
+                "удали все пробелы",
+                "удали пробелы",
+                "убери все пробелы",
+                "убери пробелы",
+                "удалите все пробелы",
+                "remove all spaces",
+                "remove spaces",
+                "remove the spaces",
+                "delete all spaces",
+                "delete spaces",
+                "strip all spaces",
+            ],
+        )
+    {
+        ops.push(Op::RemoveSpaces);
+    }
+    if has(cmd, &["замени", "заменить", "поменяй", "replace", "substitute"]) {
+        // The payload may be quoted too; `solve` re-reads the arguments from the original text.
+        let args = quoted_args(cmd);
+        let (Some(from), Some(to)) = (args.first(), args.get(1)) else {
+            return Err(refuse("replacement needs a quoted target and a quoted replacement"));
+        };
+        if from.is_empty() {
+            return Err(refuse("empty replacement target"));
+        }
+        let whole = has(cmd, &["слово", "word"]);
+        ops.push(Op::Replace(from.clone(), to.clone(), whole));
+    }
+    if has(cmd, &["аббревиатур", "acronym", "abbreviation", "initials"]) {
+        // "заглавными буквами" / "in capital letters" is part of the acronym request.
+        // "из первых букв", "с заглавной" describe the acronym, not another operation.
+        ops.retain(|o| !matches!(o, Op::Upper | Op::Title | Op::Capitalize));
+        ops.push(Op::Acronym);
+    }
     // Occurrence counting mentions words like "слово"; drop accidental sort/reverse hits.
     match ops.len() {
         0 => Ok(None),
@@ -741,6 +833,20 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
     }
     let Some(op) = classify(&cmd)? else {
         return Err(na("no text command"));
+    };
+    // The command is folded (lowercase, `ё` → `е`); replacement arguments keep their case.
+    let op = match op {
+        Op::Replace(_, _, whole) => {
+            let mut args = quoted_args(input.text);
+            if args.len() == 3 && args.last().is_some_and(|a| a.trim() == payload.trim()) {
+                args.pop();
+            }
+            match <[String; 2]>::try_from(args) {
+                Ok([from, to]) if !from.is_empty() => Op::Replace(from, to, whole),
+                _ => return Err(refuse("replacement needs a quoted target and a quoted replacement")),
+            }
+        }
+        other => other,
     };
     let extra = crate::common::uncovered(&crate::common::strip_quoted(&cmd), ALLOWED, &[], &[]);
     if !extra.is_empty() {
@@ -860,6 +966,43 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
             .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
             .collect::<Vec<_>>()
             .join("\n"),
+        Op::RemoveSpaces => payload.chars().filter(|c| *c != ' ' && *c != '\u{a0}').collect(),
+        Op::Replace(from, to, whole) => {
+            if whole {
+                if from.split_whitespace().count() != 1 {
+                    return Err(refuse("whole-word replacement of several words"));
+                }
+                let mut out = String::with_capacity(payload.len());
+                let mut word = String::new();
+                let flush = |w: &mut String, out: &mut String| {
+                    if *w == from {
+                        out.push_str(&to);
+                    } else {
+                        out.push_str(w);
+                    }
+                    w.clear();
+                };
+                for ch in payload.chars() {
+                    if ch.is_alphanumeric() || ch == '_' || ch == '-' {
+                        word.push(ch);
+                    } else {
+                        flush(&mut word, &mut out);
+                        out.push(ch);
+                    }
+                }
+                flush(&mut word, &mut out);
+                out
+            } else {
+                payload.replace(&from, &to)
+            }
+        }
+        Op::Acronym => {
+            let words: Vec<&str> = payload.split_whitespace().collect();
+            if words.len() < 2 || words.iter().any(|w| !w.chars().next().is_some_and(char::is_alphabetic)) {
+                return Err(refuse("an acronym needs at least two words starting with letters"));
+            }
+            words.iter().filter_map(|w| w.chars().next()).flat_map(char::to_uppercase).collect()
+        }
         Op::Filter(keep, target, ci) => {
             let t = if ci { target.to_lowercase() } else { target.clone() };
             let lines: Vec<&str> = payload
@@ -1077,6 +1220,19 @@ mod tests {
         assert_eq!(ok("убери лишние пробелы:   a   b  "), "a b");
         assert_eq!(ok("filter lines containing 'error':\nok\nerror 1\nERROR 2"), "error 1");
         assert_eq!(ok("сколько строк:\na\nb\nc"), "3 строки");
+    }
+
+    #[test]
+    fn replace_spaces_acronym() {
+        assert_eq!(ok("Замени слово «кот» на «пёс» в тексте «кот спит, котик играет, кот ест»"), "пёс спит, котик играет, пёс ест");
+        assert_eq!(ok("replace \"http\" with \"https\" in: http://a.kz and http://b.kz"), "https://a.kz and https://b.kz");
+        assert_eq!(ok("убери все пробелы: 8 701 123 45 67"), "87011234567");
+        assert_eq!(ok("remove all spaces from \"a b  c\""), "abc");
+        assert_eq!(ok("составь аббревиатуру: Казахский национальный университет"), "КНУ");
+        assert_eq!(ok("make an acronym of \"portable network graphics\""), "PNG");
+        for s in ["замени «a» в тексте «abc»", "make an acronym of \"word\"", "replace the word \"a b\" with \"c\" in \"a b\""] {
+            assert!(solve(&Input::new(s)).is_err(), "{s}");
+        }
     }
 
     #[test]
