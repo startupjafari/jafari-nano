@@ -379,15 +379,30 @@ impl Default for SemanticCacheConfig {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CacheConfig {
     pub exact: CacheLayerConfig,
     pub retrieval: CacheLayerConfig,
     pub computation: CacheLayerConfig,
     pub semantic: SemanticCacheConfig,
-    /// Prompt/KV-prefix reuse in the runtime (llama-server `cache_prompt`).
+    /// Prompt/KV-prefix reuse in the runtime (llama-server `cache_prompt`). On by default
+    /// (TD-056): a constant prefix (system prompt, few-shot examples, earlier turns) is not
+    /// processed again; on Qwen3.5 (hybrid) the runtime checkpoints the recurrent state at
+    /// message boundaries, so a formalize step re-processes ~40 of ~176 prompt tokens.
     pub prompt_cache: bool,
+}
+
+impl Default for CacheConfig {
+    fn default() -> Self {
+        CacheConfig {
+            exact: CacheLayerConfig::default(),
+            retrieval: CacheLayerConfig::default(),
+            computation: CacheLayerConfig::default(),
+            semantic: SemanticCacheConfig::default(),
+            prompt_cache: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
