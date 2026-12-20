@@ -96,7 +96,9 @@ mod tests {
         });
         let g = compact_object_grammar(&s).unwrap();
         assert!(
-            g.starts_with(r#"root ::= "{" "\"title\":" sp str "," sp "\"pages\":" sp num "," sp "\"tags\":" sp strs "}""#),
+            g.starts_with(
+                r#"root ::= "{" "\"title\":" sp str "," sp "\"pages\":" sp num "," sp "\"tags\":" sp strs "}""#
+            ),
             "{g}"
         );
         assert!(g.contains(r#"sp ::= " "?"#) && !g.contains("\\n"));

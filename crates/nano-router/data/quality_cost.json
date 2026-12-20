@@ -36,6 +36,32 @@
    "notes": "nano-engine examples/engine_eval.rs on jafari-mix dev (Fast+Standard runs): options the B-0 smoke cannot measure; loadavg(1m) before=0.79 after=2.12",
    "profile": "C limits, 2 threads",
    "split": "dev"
+  },
+  {
+   "id": "tiering-dev-A-20261221",
+   "kind": "engine-eval",
+   "files": [
+    "positioning/results/tiering/m1-small-pinned.json",
+    "positioning/results/tiering/m2-extract-small.json",
+    "positioning/results/tiering/m2-extract-std-A.json"
+   ],
+   "model": null,
+   "profile": "C (auto, 2 loaded models)",
+   "split": "dev",
+   "noisy": true,
+   "notes": "nano-bench hypothesis (shared harness), Nano serve with a pinned model (`model` = qwen3.5-0.8b / qwen3.5-2b), greedy, dev half A (even task numbers); extract_structured with the JSON schema of the requested keys (compact grammar). Half B is the check (docs/platform/positioning-tiering.md). loadavg 2.6-4.3 (other agents' builds)."
+  },
+  {
+   "id": "b0-dev-A-20261221",
+   "kind": "b0-smoke",
+   "files": [
+    "positioning/b0-dev-B-Qwen3.5-2B.json"
+   ],
+   "model": "Qwen3.5-2B",
+   "profile": "B",
+   "split": "dev",
+   "noisy": true,
+   "notes": "Shared B-0 dev run (llama-server, -t 2 -tb 2 -c 4096, greedy, thinking off), dev half A. Nano's direct neural step sends the same messages to the same model, so these cells stand for neural:standard of classes Nano answers directly."
   }
  ],
  "entries": [
@@ -774,6 +800,150 @@
    "option": "algorithmic",
    "quality": 0.8,
    "source": "engine-eval-20261202T181257Z"
+  },
+  {
+   "class": "extract_structured",
+   "option": "neural:small",
+   "n": 100,
+   "quality": 1.0,
+   "ci95": [
+    0.963,
+    1.0
+   ],
+   "cpu_s_per_task": 2.697,
+   "source": "tiering-dev-A-20261221"
+  },
+  {
+   "class": "extract_structured",
+   "option": "neural:standard",
+   "n": 100,
+   "quality": 1.0,
+   "ci95": [
+    0.963,
+    1.0
+   ],
+   "cpu_s_per_task": 6.186,
+   "source": "tiering-dev-A-20261221"
+  },
+  {
+   "class": "similarity",
+   "option": "neural:small",
+   "n": 78,
+   "quality": 0.782,
+   "ci95": [
+    0.678,
+    0.859
+   ],
+   "cpu_s_per_task": 0.815,
+   "source": "tiering-dev-A-20261221"
+  },
+  {
+   "class": "similarity",
+   "option": "neural:standard",
+   "n": 78,
+   "quality": 0.923,
+   "ci95": [
+    0.842,
+    0.964
+   ],
+   "cpu_s_per_task": 1.85,
+   "source": "b0-dev-A-20261221"
+  },
+  {
+   "class": "translate",
+   "option": "neural:small",
+   "n": 25,
+   "quality": 0.84,
+   "ci95": [
+    0.653,
+    0.936
+   ],
+   "cpu_s_per_task": 0.928,
+   "source": "tiering-dev-A-20261221"
+  },
+  {
+   "class": "translate",
+   "option": "neural:standard",
+   "n": 25,
+   "quality": 0.92,
+   "ci95": [
+    0.75,
+    0.978
+   ],
+   "cpu_s_per_task": 2.045,
+   "source": "b0-dev-A-20261221"
+  },
+  {
+   "class": "rewrite",
+   "option": "neural:small",
+   "n": 16,
+   "quality": 0.688,
+   "ci95": [
+    0.444,
+    0.858
+   ],
+   "cpu_s_per_task": 2.034,
+   "source": "tiering-dev-A-20261221"
+  },
+  {
+   "class": "rewrite",
+   "option": "neural:standard",
+   "n": 16,
+   "quality": 0.938,
+   "ci95": [
+    0.717,
+    0.989
+   ],
+   "cpu_s_per_task": 3.902,
+   "source": "b0-dev-A-20261221"
+  },
+  {
+   "class": "chat_simple",
+   "option": "neural:small",
+   "n": 23,
+   "quality": 0.609,
+   "ci95": [
+    0.408,
+    0.778
+   ],
+   "cpu_s_per_task": 1.626,
+   "source": "tiering-dev-A-20261221"
+  },
+  {
+   "class": "chat_simple",
+   "option": "neural:standard",
+   "n": 25,
+   "quality": 0.92,
+   "ci95": [
+    0.75,
+    0.978
+   ],
+   "cpu_s_per_task": 1.535,
+   "source": "b0-dev-A-20261221"
+  },
+  {
+   "class": "reasoning",
+   "option": "neural:small",
+   "n": 66,
+   "quality": 0.364,
+   "ci95": [
+    0.258,
+    0.484
+   ],
+   "cpu_s_per_task": 1.344,
+   "source": "tiering-dev-A-20261221"
+  },
+  {
+   "class": "reasoning",
+   "option": "neural:standard",
+   "n": 66,
+   "quality": 0.455,
+   "ci95": [
+    0.34,
+    0.574
+   ],
+   "cpu_s_per_task": 1.633,
+   "source": "b0-dev-A-20261221"
   }
  ]
 }

@@ -1236,6 +1236,37 @@ mod tests {
         assert_eq!(tier_of(&one_model.plan(&d, &short, &snap(8000)).unwrap()), NeuralTier::Standard);
     }
 
+    /// The shipped table (dev half A, TD-057): a JSON extraction the user asked for goes to
+    /// the small tier (as good as standard, 2.3× cheaper); short answers of classes where the
+    /// small model is measurably worse stay on standard.
+    #[test]
+    fn builtin_table_sends_extraction_to_the_small_tier() {
+        let p = AdaptivePlanner::new(
+            Arc::new(QualityCostTable::builtin().unwrap()),
+            catalog(false),
+            PlannerSettings::default(),
+        );
+        let extract = req(
+            "Верни только JSON с ключами \"city\", \"temp\" (число). Текст: \"В Алматы +31.\"",
+            Mode::Standard,
+            HardwareProfile::C,
+        );
+        let plan = p.plan(&decision(TaskClass::ExtractStructured, RouteKind::Neural), &extract, &snap(8000)).unwrap();
+        assert_eq!(tier_of(&plan), NeuralTier::Small, "{:?}", plan.reasons);
+        for (class, text) in [
+            (TaskClass::Translate, "Переведи на английский: «Где вокзал?» Ответь только переводом."),
+            (TaskClass::Similarity, "Это одно и то же? Ответь «да» или «нет».\n1) Кот спит.\n2) Кошка дремлет."),
+            (TaskClass::ChatSimple, "Столица Казахстана? Ответь одним словом."),
+        ] {
+            let plan = p.plan(
+                &decision(class, RouteKind::Neural),
+                &req(text, Mode::Standard, HardwareProfile::C),
+                &snap(8000),
+            );
+            assert_eq!(tier_of(&plan.unwrap()), NeuralTier::Standard, "{class}");
+        }
+    }
+
     #[test]
     fn extraction_requests_constrain_the_json_keys() {
         let p = planner();
