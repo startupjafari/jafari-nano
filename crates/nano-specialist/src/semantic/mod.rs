@@ -178,10 +178,7 @@ mod tests {
 
     #[test]
     fn detector_finds_structured_requests() {
-        assert_eq!(
-            detect("Тональность (позитивная / негативная): «Курьер приехал вовремя»"),
-            Some(Task::Classify)
-        );
+        assert_eq!(detect("Тональность (позитивная / негативная): «Курьер приехал вовремя»"), Some(Task::Classify));
         assert_eq!(
             detect("Which department? Options: billing, shipping.\nTicket: \"I was charged twice\""),
             Some(Task::Classify)

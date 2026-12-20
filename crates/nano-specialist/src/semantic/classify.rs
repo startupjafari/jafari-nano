@@ -36,8 +36,23 @@ const NEGATED_POLAR: f32 = 0.15;
 
 /// Words before a colon that announce a label list ("Options:", "одну из категорий:").
 const LIST_MARKERS: &[&str] = &[
-    "option", "label", "categor", "class", "choice", "вариант", "категор", "класс", "метк", "нұсқа", "санат",
-    "one of", "одну из", "одной из", "один из", "одного из", "біреу",
+    "option",
+    "label",
+    "categor",
+    "class",
+    "choice",
+    "вариант",
+    "категор",
+    "класс",
+    "метк",
+    "нұсқа",
+    "санат",
+    "one of",
+    "одну из",
+    "одной из",
+    "один из",
+    "одного из",
+    "біреу",
 ];
 const QUOTES: &[char] = &['«', '»', '"', '“', '”', '„'];
 const OR_WORDS: &[&str] = &[" or ", " или ", " либо ", " немесе ", " әлде "];
@@ -124,7 +139,9 @@ pub fn labels(req: &str) -> Option<Vec<String>> {
     }
     // 3. "… a, b or c?"
     for (q, _) in masked.match_indices('?') {
-        let clause_start = masked[..q].rfind(['\n', '.', '!', ':', '?', '—']).map_or(0, |i| i + masked[i..].chars().next().map_or(1, char::len_utf8));
+        let clause_start = masked[..q]
+            .rfind(['\n', '.', '!', ':', '?', '—'])
+            .map_or(0, |i| i + masked[i..].chars().next().map_or(1, char::len_utf8));
         let clause = &masked[clause_start..q];
         let lc = clause.to_lowercase();
         let after_dash = masked[..q].rfind('—').is_some_and(|d| d + 3 == clause_start);
@@ -224,8 +241,7 @@ pub fn classify(m: &SemanticModel, req: &str) -> Result<Decision, String> {
         })
         .collect();
     let count = |k: Polar| kinds.iter().filter(|x| **x == Some(k)).count();
-    if kinds.iter().all(Option::is_some) && count(Polar::Pos) == 1 && count(Polar::Neg) == 1 && count(Polar::Neu) <= 1
-    {
+    if kinds.iter().all(Option::is_some) && count(Polar::Pos) == 1 && count(Polar::Neg) == 1 && count(Polar::Neu) <= 1 {
         return sentiment(m, text, &labels, &kinds);
     }
     by_label(m, text, &labels, &label_vecs, &lower)
@@ -296,7 +312,8 @@ fn by_label(
     lower: &str,
 ) -> Result<Decision, String> {
     // Several labels may apply ("select all that apply"): one label is not the answer.
-    if has_any(lower, &["all that apply", "все подходящие", "несколько вариантов", "multiple"]) {
+    if has_any(lower, &["all that apply", "все подходящие", "несколько вариантов", "multiple"])
+    {
         return Err("multi-label request".into());
     }
     let mean = m.embedder().embed_one(text);
@@ -350,10 +367,19 @@ mod tests {
     #[test]
     fn text_to_classify() {
         let l = vec!["оплата".to_string(), "доставка".to_string()];
-        assert_eq!(target_text("Категории: оплата, доставка. Текст: Курьер не приехал вовремя", &l), Some("Курьер не приехал вовремя"));
-        assert_eq!(target_text("Категории: оплата, доставка.\n«Списали деньги дважды»", &l), Some("Списали деньги дважды"));
+        assert_eq!(
+            target_text("Категории: оплата, доставка. Текст: Курьер не приехал вовремя", &l),
+            Some("Курьер не приехал вовремя")
+        );
+        assert_eq!(
+            target_text("Категории: оплата, доставка.\n«Списали деньги дважды»", &l),
+            Some("Списали деньги дважды")
+        );
         assert_eq!(target_text("Категории: оплата, доставка.", &l), None);
         // Several texts: one label is not the answer.
-        assert_eq!(target_text("Категории: оплата, доставка. «Курьер опоздал на час» и «Списали деньги дважды»", &l), None);
+        assert_eq!(
+            target_text("Категории: оплата, доставка. «Курьер опоздал на час» и «Списали деньги дважды»", &l),
+            None
+        );
     }
 }

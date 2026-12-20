@@ -69,16 +69,19 @@ impl Executor for SemanticSpecialist {
         let StepKind::Specialist { name } = &step.kind else {
             return Err(NanoError::InvalidInput("SemanticSpecialist received a non-specialist step".into()));
         };
-        let task = Task::from_class(name).ok_or_else(|| NanoError::not_applicable(format!("no `{name}` specialist")))?;
+        let task =
+            Task::from_class(name).ok_or_else(|| NanoError::not_applicable(format!("no `{name}` specialist")))?;
         let model = self
             .model
             .get_or_try_init(|| async {
                 let services =
                     self.services.upgrade().ok_or_else(|| NanoError::NotReady("the daemon is shutting down".into()))?;
                 match services.embedder().await? {
-                    Some(e) => Ok(Arc::new(tokio::task::spawn_blocking(move || SemanticModel::new(e)).await.map_err(
-                        |e| NanoError::Internal(format!("semantic model builder panicked: {e}")),
-                    )?)),
+                    Some(e) => Ok(Arc::new(
+                        tokio::task::spawn_blocking(move || SemanticModel::new(e))
+                            .await
+                            .map_err(|e| NanoError::Internal(format!("semantic model builder panicked: {e}")))?,
+                    )),
                     None => Err(NanoError::not_applicable("no static embedder is installed")),
                 }
             })

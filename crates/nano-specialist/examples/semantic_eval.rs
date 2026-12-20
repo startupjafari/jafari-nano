@@ -31,8 +31,8 @@ fn main() {
             let id = v["id"].as_str().unwrap_or("");
             let num: u32 = id.rsplit('-').next().and_then(|s| s.parse().ok()).unwrap_or(0);
             match half.as_deref() {
-                Some("A") if num % 2 != 0 => continue,
-                Some("B") if num % 2 == 0 => continue,
+                Some("A") if !num.is_multiple_of(2) => continue,
+                Some("B") if num.is_multiple_of(2) => continue,
                 _ => {}
             }
             let task = Task::from_class(v["class"].as_str().unwrap_or("")).expect("classify/similarity file");
@@ -50,7 +50,12 @@ fn main() {
                             && !a[expected.len()..].chars().next().is_some_and(char::is_alphanumeric));
                     correct += ok as u32;
                     if verbose || !ok {
-                        println!("{} {id} expected={expected} got={:?} ({})", if ok { "ok " } else { "BAD" }, d.answer, d.reason);
+                        println!(
+                            "{} {id} expected={expected} got={:?} ({})",
+                            if ok { "ok " } else { "BAD" },
+                            d.answer,
+                            d.reason
+                        );
                     }
                 }
                 Err(why) => {

@@ -15,7 +15,9 @@
 //!   dropped; one related survivor, or a clear embedding winner over unrelated ones, is the
 //!   answer; otherwise unsure.
 
-use super::text::{Lang, Word, asks_bare, asks_explanation, before_options, has_any, lang_of, numbered, quoted, stem_eq, words};
+use super::text::{
+    Lang, Word, asks_bare, asks_explanation, before_options, has_any, lang_of, numbered, quoted, stem_eq, words,
+};
 use super::{Decision, SemanticModel, cos};
 
 /// Closest-option thresholds (cosine of static embeddings), tuned on the even half of dev.
@@ -51,16 +53,79 @@ const MONTHS: &[&[&str]] = &[
 ];
 /// Spelled-out numbers: their presence makes digit comparison unreliable.
 const NUMBER_WORDS: &[&str] = &[
-    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
-    "twenty", "thirty", "forty", "fifty", "hundred", "dozen", "half", "ноль", "один", "одна", "одно", "два", "две",
-    "три", "четыре", "пять", "шесть", "семь", "восемь", "девять", "десять", "двадцать", "тридцать", "сорок",
-    "пятьдесят", "сто", "дюжина", "половина", "полтора", "бір", "екі", "үш", "төрт", "бес", "алты", "жеті",
-    "сегіз", "тоғыз", "жиырма", "отыз", "жүз",
+    "zero",
+    "one",
+    "two",
+    "three",
+    "four",
+    "five",
+    "six",
+    "seven",
+    "eight",
+    "nine",
+    "ten",
+    "eleven",
+    "twelve",
+    "twenty",
+    "thirty",
+    "forty",
+    "fifty",
+    "hundred",
+    "dozen",
+    "half",
+    "ноль",
+    "один",
+    "одна",
+    "одно",
+    "два",
+    "две",
+    "три",
+    "четыре",
+    "пять",
+    "шесть",
+    "семь",
+    "восемь",
+    "девять",
+    "десять",
+    "двадцать",
+    "тридцать",
+    "сорок",
+    "пятьдесят",
+    "сто",
+    "дюжина",
+    "половина",
+    "полтора",
+    "бір",
+    "екі",
+    "үш",
+    "төрт",
+    "бес",
+    "алты",
+    "жеті",
+    "сегіз",
+    "тоғыз",
+    "жиырма",
+    "отыз",
+    "жүз",
 ];
 /// Day-part words change what a bare hour means ("в 3 часа дня").
 const DAY_PARTS: &[&str] = &[
-    "morning", "afternoon", "evening", "night", "noon", "midnight", "утра", "дня", "вечера", "ночи", "полдень",
-    "полночь", "таңғы", "түскі", "кешкі", "түнгі",
+    "morning",
+    "afternoon",
+    "evening",
+    "night",
+    "noon",
+    "midnight",
+    "утра",
+    "дня",
+    "вечера",
+    "ночи",
+    "полдень",
+    "полночь",
+    "таңғы",
+    "түскі",
+    "кешкі",
+    "түнгі",
 ];
 const SCALES: &[(&str, f64)] = &[
     ("thousand", 1e3),
@@ -255,7 +320,8 @@ fn is_acronym_of(acr: &str, ws: &[Word]) -> bool {
     if !(2..=6).contains(&n) || !acr.chars().all(char::is_uppercase) {
         return false;
     }
-    let initials: Vec<char> = ws.iter().filter(|w| is_capitalized(w.text)).filter_map(|w| w.text.chars().next()).collect();
+    let initials: Vec<char> =
+        ws.iter().filter(|w| is_capitalized(w.text)).filter_map(|w| w.text.chars().next()).collect();
     let a: Vec<char> = acr.chars().collect();
     initials.windows(n).any(|win| win == a.as_slice())
 }
@@ -354,8 +420,20 @@ fn shape(req: &str) -> Option<Shape<'_>> {
         return Some(Shape::Closest { reference, options: items });
     }
     let same_words = [
-        "same", "paraphrase", "mean", "equivalent", "одно и то же", "одинаков", "перефраз", "смысл", "значат",
-        "означают", "эквивалент", "бірдей", "мағына", "мағынасы",
+        "same",
+        "paraphrase",
+        "mean",
+        "equivalent",
+        "одно и то же",
+        "одинаков",
+        "перефраз",
+        "смысл",
+        "значат",
+        "означают",
+        "эквивалент",
+        "бірдей",
+        "мағына",
+        "мағынасы",
     ];
     if !has_any(&lower_head, &same_words) {
         return None;
