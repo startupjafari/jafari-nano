@@ -405,6 +405,35 @@ fn repeats_a_line(text: &str) -> bool {
     false
 }
 
+/// Shortest phrase that a loop inside one line repeats (shorter repeats are often real:
+/// "ha-ha-ha", table rules).
+const LOOP_PHRASE_MIN: usize = 12;
+const LOOP_PHRASE_MAX: usize = 160;
+/// Copies in a row that make a loop.
+const LOOP_COPIES: usize = 4;
+
+/// The text ends with the same phrase of 12–160 characters written 4 times in a row (a loop
+/// inside one line, which [`repeats_a_line`] does not see). Returns the byte offset where the
+/// second copy starts, so that one copy is kept.
+fn repeated_tail(text: &str) -> Option<usize> {
+    let tail: Vec<(usize, char)> =
+        text.char_indices().rev().take(LOOP_PHRASE_MAX * LOOP_COPIES).collect::<Vec<_>>().into_iter().rev().collect();
+    let n = tail.len();
+    let periodic_from = |start: usize, p: usize| (start + p..n).all(|i| tail[i].1 == tail[i - p].1);
+    // A short period (rules, "ha-ha-ha", "w w w") is not this kind of loop.
+    if n >= LOOP_PHRASE_MIN * LOOP_COPIES
+        && (1..LOOP_PHRASE_MIN).any(|p| periodic_from(n - LOOP_PHRASE_MIN * LOOP_COPIES, p))
+    {
+        return None;
+    }
+    (LOOP_PHRASE_MIN..=LOOP_PHRASE_MAX).filter(|p| p * LOOP_COPIES <= n).find_map(|p| {
+        let start = n - p * LOOP_COPIES;
+        let periodic = periodic_from(start, p);
+        let has_letters = tail[n - p..].iter().any(|(_, c)| c.is_alphabetic());
+        (periodic && has_letters).then(|| tail[start + p].0)
+    })
+}
+
 fn digits_masked(line: &str) -> String {
     line.chars().map(|c| if c.is_ascii_digit() { '#' } else { c }).collect()
 }
@@ -643,6 +672,11 @@ impl<'a> Digest<'a> {
                             // what it wrote (the backend may restart the runtime, ≈ 1 s, see §5).
                             if line_end && repeats_a_line(&streamed) {
                                 looped = true;
+                            } else if let Some(cut) = repeated_tail(&streamed) {
+                                streamed.truncate(cut);
+                                looped = true;
+                            }
+                            if looped {
                                 part.cancel();
                             }
                         }
@@ -1381,6 +1415,15 @@ mod tests {
         assert!(!repeats_a_line("same line here!!\nsame line here!!\nsame line here!!"));
         let t = "Intro line is long.\n- same bullet text\n---\n- same bullet text\n---\nEnd.";
         assert_eq!(drop_repeated_lines(t), "Intro line is long.\n- same bullet text\n---\n---\nEnd.");
+        // A loop inside one line: one copy is kept.
+        let line = format!("Alice is kind. {}", "she takes the fan, goes to the door, ".repeat(4));
+        let cut = repeated_tail(&line).unwrap();
+        assert_eq!(&line[..cut], "Alice is kind. she takes the fan, goes to the door, ");
+        let kk = format!("Ол {}", "қуанышты қолға алып, қосымшаға қарсы келіп, ".repeat(4));
+        assert_eq!(&kk[..repeated_tail(&kk).unwrap()], "Ол қуанышты қолға алып, қосымшаға қарсы келіп, ");
+        assert_eq!(repeated_tail("ha-ha-ha-ha-ha-ha-ha-ha-ha-ha-ha-ha"), None);
+        assert_eq!(repeated_tail("-----------------------------------------------------------"), None);
+        assert_eq!(repeated_tail("Тот же текст, тот же текст, тот же текст"), None);
         // Normal output keeps lines that differ in numbers; a stopped loop does not.
         let years = "- Revenue in 2019 was 10\n- Revenue in 2020 was 12";
         assert_eq!(drop_repeated_lines(years), years);
