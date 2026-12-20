@@ -33,8 +33,7 @@
 
 use async_trait::async_trait;
 use nano_core::{
-    AnswerStyle, ExecCtx, Executor, Language, NanoError, NanoResult, Output, RouteKind, Step, StepOutput,
-    answer_style,
+    AnswerStyle, ExecCtx, Executor, Language, NanoError, NanoResult, Output, RouteKind, Step, StepOutput, answer_style,
 };
 use std::path::Path;
 use std::process::Stdio;
@@ -180,9 +179,25 @@ pub fn asks_for_output(question: &str) -> bool {
 fn wants_change(question: &str) -> bool {
     let q = fold(question);
     const CHANGE: &[&str] = &[
-        "исправ", "ошибк", "баг", "перепиш", "оптимиз", "улучш", "допиши", "измени", "почини",
-        "fix", "bug", "rewrite", "refactor", "optimi", "improve", "change the code", "modify",
-        "түзет", "қате",
+        "исправ",
+        "ошибк",
+        "баг",
+        "перепиш",
+        "оптимиз",
+        "улучш",
+        "допиши",
+        "измени",
+        "почини",
+        "fix",
+        "bug",
+        "rewrite",
+        "refactor",
+        "optimi",
+        "improve",
+        "change the code",
+        "modify",
+        "түзет",
+        "қате",
     ];
     CHANGE.iter().any(|p| q.contains(p))
 }
@@ -264,7 +279,8 @@ fn sandbox_argv(hash_seed: u32) -> Option<Vec<String>> {
 }
 
 async fn run_once(code: &str, hash_seed: u32, cancel: &nano_core::CancellationToken) -> NanoResult<Run> {
-    let argv = sandbox_argv(hash_seed).ok_or_else(|| na("no sandbox (bubblewrap and /usr/bin/python3) on this host"))?;
+    let argv =
+        sandbox_argv(hash_seed).ok_or_else(|| na("no sandbox (bubblewrap and /usr/bin/python3) on this host"))?;
     let mut child = tokio::process::Command::new(&argv[0])
         .args(&argv[1..])
         .stdin(Stdio::piped())
