@@ -172,8 +172,9 @@ pub struct DigestProgress {
 /// How a cancellation ended.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct CancelInfo {
-    /// `between_calls`, `call_finished` (the current call was about to end and was let
-    /// finish), `decode` / `prefill` (the stream was closed in that phase).
+    /// `loading` (before the model was loaded), `between_calls`, `call_finished` (the
+    /// current call was about to end and was let finish), `decode` / `prefill` (the stream
+    /// was closed in that phase).
     pub at: &'static str,
     /// The runtime was killed and restarted to stop the computation (`None` = unknown).
     pub runtime_restarted: Option<bool>,
@@ -1100,7 +1101,19 @@ pub async fn execute(
     report: impl Fn(&DigestProgress) + Send + Sync,
 ) -> NanoResult<serde_json::Value> {
     report(&DigestProgress::loading(p.model.as_str()));
-    let lease = services.models.acquire(&p.model, &cancel).await?;
+    let lease = match services.models.acquire(&p.model, &cancel).await {
+        Ok(lease) => lease,
+        // Cancelled while the model was loading: no call was made; whether the runtime
+        // start was cut short is up to the Model Manager.
+        Err(NanoError::Cancelled) => {
+            let mut progress = DigestProgress::loading(p.model.as_str());
+            progress.phase = "cancelled";
+            progress.cancel = Some(CancelInfo { at: "loading", runtime_restarted: None, stop_ms: 0 });
+            report(&progress);
+            return Err(NanoError::Cancelled);
+        }
+        Err(e) => return Err(e),
+    };
     let model = LeaseModel { lease, llama: services.llama.clone() };
     let source = StoreSource { store: p.store, doc_row: p.doc.doc_row, spans: p.doc.spans };
     let result = Digest::new(&model, &source, &p.spec, cancel, report).run().await?;
@@ -1284,10 +1297,14 @@ mod tests {
             let first_line = user.lines().next().unwrap_or("").to_string();
             let mut text = String::new();
             let k = self.out_tokens.min(max_tokens as usize);
+            // Token i is due at a fixed time after the start: coarse OS timers (≈ 15.6 ms on
+            // Windows) delay a token, but the delays do not add up, so the measured decode
+            // speed stays close to 1 / tick everywhere.
+            let decode_start = tokio::time::Instant::now();
             for i in 0..k {
                 tokio::select! {
                     _ = cancel.cancelled() => { self.cancels.fetch_add(1, Ordering::SeqCst); return Err(NanoError::Cancelled) }
-                    _ = tokio::time::sleep(self.tick) => {}
+                    _ = tokio::time::sleep_until(decode_start + self.tick * (i as u32 + 1)) => {}
                 }
                 let w = if i == 0 { format!("call{n}<{first_line}>") } else { "w".into() };
                 let _ = sink.send(w.clone()).await;
@@ -1576,7 +1593,9 @@ mod tests {
 
         // The running call ends soon (speeds known from the first call): let it finish and
         // stop between calls, without closing the stream (no runtime restart).
-        let m = Fake { prefill: Duration::from_millis(400), tick: Duration::from_millis(5), ..Fake::new(2048) };
+        // Decode at ~500 tokens/s: the whole note cap (256) takes ~0.5 s, well within
+        // FINISH_WAIT_MAX even when a slow runner halves the measured speed.
+        let m = Fake { prefill: Duration::from_millis(400), tick: Duration::from_millis(2), ..Fake::new(2048) };
         let cancel = CancellationToken::new();
         let c2 = cancel.clone();
         let calls_seen = Arc::new(AtomicUsize::new(0));

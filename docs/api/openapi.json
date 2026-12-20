@@ -5261,6 +5261,7 @@
               "at": {
                 "type": "string",
                 "enum": [
+                  "loading",
                   "between_calls",
                   "call_finished",
                   "decode",

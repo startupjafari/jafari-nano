@@ -666,7 +666,7 @@ export interface DigestProgress {
   tokens_out: number;
   model: string;
   cancel?: {
-    at: 'between_calls' | 'call_finished' | 'decode' | 'prefill';
+    at: 'loading' | 'between_calls' | 'call_finished' | 'decode' | 'prefill';
     runtime_restarted: boolean | null;
     stop_ms: number;
   } | null;
