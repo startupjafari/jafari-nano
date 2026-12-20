@@ -140,6 +140,11 @@ pub fn attach_orchestrator(services: &Arc<Services>) -> NanoResult<()> {
             None => tracing::warn!("cache.semantic.enabled but no embedder is installed: semantic cache stays off"),
         }
     }
+    // "What does this Python code print?" runs the code in a sandbox (Linux with bubblewrap);
+    // the executor declines everything else and when no sandbox is available (TD-056).
+    if cfg.engine.code_exec {
+        builder = builder.specialist("code", Arc::new(nano_engine::coderun::CodeRunExecutor));
+    }
     let engine = builder.build()?;
     services.set_engine(Arc::new(OrchestratorEngine::new(Arc::new(engine))))
 }

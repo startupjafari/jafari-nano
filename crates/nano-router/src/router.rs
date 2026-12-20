@@ -67,7 +67,9 @@ pub fn is_algorithmic(class: TaskClass) -> bool {
 pub fn class_route(class: TaskClass, avail: &Availability) -> (RouteKind, Option<String>) {
     use TaskClass::*;
     match class {
-        Classify | ExtractStructured | Similarity => {
+        // Code: a sandboxed run answers "what does this code print?"; anything else it
+        // declines and the engine re-plans to the model.
+        Classify | ExtractStructured | Similarity | Code => {
             if avail.specialists.contains(class.as_str()) {
                 (RouteKind::Specialist, None)
             } else {

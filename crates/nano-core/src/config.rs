@@ -93,6 +93,10 @@ pub struct EngineConfig {
     /// Data directory (`nano.db`, `models/`, `runtimes/`, `logs/`, `bench/`).
     /// `None` = platform default ([`default_data_dir`]).
     pub data_dir: Option<PathBuf>,
+    /// Answer "what does this Python code print?" by running the code in a sandbox (TD-056).
+    /// Takes effect only where the sandbox exists (Linux with bubblewrap and
+    /// `/usr/bin/python3`); elsewhere such questions go to the model either way.
+    pub code_exec: bool,
 }
 
 impl Default for EngineConfig {
@@ -102,6 +106,7 @@ impl Default for EngineConfig {
             resource_profile: ResourceProfile::Balanced,
             default_mode: Mode::Standard,
             data_dir: None,
+            code_exec: true,
         }
     }
 }
