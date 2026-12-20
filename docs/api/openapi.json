@@ -5109,6 +5109,10 @@
           "cut_parts": {
             "type": "integer"
           },
+          "looped_calls": {
+            "type": "integer",
+            "description": "Calls stopped because the model kept repeating a line."
+          },
           "call_stats": {
             "type": "array",
             "items": {

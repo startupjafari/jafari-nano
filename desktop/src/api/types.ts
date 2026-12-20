@@ -650,6 +650,8 @@ export interface DigestResult {
   /** The answer hit its length cap and was cut back to its last full sentence. */
   answer_truncated?: boolean;
   cut_parts: number;
+  /** Calls stopped because the model kept repeating a line. */
+  looped_calls?: number;
   document?: { id: string; source: string; collection: string; chunks: number; text_bytes: number };
   instruction?: string | null;
   lang?: string;

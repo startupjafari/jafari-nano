@@ -114,6 +114,32 @@ async fn digest_reads_a_long_document_in_parts() {
     let j = c.wait_job(&j.id, Duration::from_millis(20), Some(Duration::from_secs(30))).await.unwrap();
     let r = j.result.unwrap();
     assert_eq!((r["parts"].as_u64(), r["calls"].as_u64()), (Some(1), Some(1)));
+
+    // Chat attachments live in the hidden `_chat` collection: they are read like any other
+    // document, with the request shape the chat chip sends (`{mode, lang}`).
+    let store = h.server.state().services.knowledge().await.unwrap();
+    let tenant = nano_core::TenantId::local();
+    let added = tokio::task::spawn_blocking(move || {
+        store.add_bytes_owned(&tenant, "_chat", "upload.txt", book(3).into_bytes(), false)
+    })
+    .await
+    .unwrap()
+    .unwrap();
+    let chat_doc = added.document.id.clone();
+    let http = h.http();
+    let r = http
+        .post(h.url(&format!("/api/v1/knowledge/documents/{chat_doc}/digest")))
+        .json(&serde_json::json!({ "mode": "fast", "lang": "kk" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 202);
+    let job: nano_client::Job = r.json().await.unwrap();
+    let j = c.wait_job(&job.id, Duration::from_millis(20), Some(Duration::from_secs(30))).await.unwrap();
+    assert!(j.succeeded(), "{:?}", j.error);
+    let r = j.result.unwrap();
+    assert!(r["text"].is_string());
+    assert_eq!((r["document"]["collection"].as_str(), r["lang"].as_str()), (Some("_chat"), Some("kk")));
     h.shutdown().await;
 }
 

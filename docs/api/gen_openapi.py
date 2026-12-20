@@ -101,6 +101,7 @@ schemas = {
  "DigestResult": obj({"text": S, "parts": I, "calls": I, "levels": I, "tokens_in": I, "tokens_out": I, "elapsed_ms": I,
     "model": S, "mode": S, "budgets": {"type":"object"}, "truncated_calls": I,
     "answer_truncated": {"type":"boolean","description":"The answer hit its cap and was cut back to its last full sentence."}, "cut_parts": I,
+    "looped_calls": {"type":"integer","description":"Calls stopped because the model kept repeating a line."},
     "call_stats": arr(obj({"phase": {"type":"string","enum":["direct","map","reduce","final"]}, "prompt_tokens": I,
                            "completion_tokens": I, "ms": I, "ttft_ms": I, "truncated": B})),
     "document": obj({"id": S, "source": S, "collection": S, "chunks": I, "text_bytes": I}),

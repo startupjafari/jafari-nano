@@ -202,6 +202,8 @@ pub struct DigestResult {
     pub answer_truncated: bool,
     /// Parts whose text had to be cut to fit the context (a single oversized chunk).
     pub cut_parts: usize,
+    /// Calls stopped because the model started repeating the same line (see `repeats_a_line`).
+    pub looped_calls: usize,
     pub call_stats: Vec<CallStat>,
 }
 
@@ -289,11 +291,14 @@ impl Prompts<'_> {
             Message {
                 role: Role::User,
                 content: format!(
-                    "Document \"{}\", part {part} of {total}.\n{}\n{}{ask} Write the notes in {}.",
+                    // Notes stay in the document's language: translating every part costs a small model
+                    // accuracy (2B produced a loop on a Russian task over an English book); only the
+                    // answer is written in the requested language.
+                    "Document \"{}\", part {part} of {total}.\n{}\n{}{ask} Write the notes in the language of the \
+                     document.",
                     self.source(),
                     self.block("doc", text),
                     self.task_line(),
-                    self.lang()
                 ),
             },
         ]
@@ -313,11 +318,10 @@ impl Prompts<'_> {
                 content: format!(
                     "Notes on consecutive parts of the document \"{}\", in order.\n{}\n{}Merge them into one set of \
                      notes in the same order: keep every important event, fact, name and number, drop repetitions; \
-                     at most 12 bullet points of one short line each. Write in {}.",
+                     at most 12 bullet points of one short line each, in the language of the notes.",
                     self.source(),
                     self.notes_block(notes),
                     self.task_line(),
-                    self.lang()
                 ),
             },
         ]
@@ -373,7 +377,40 @@ fn clean_output(text: &str) -> String {
         Some(i) => &text[i + "</think>".len()..],
         None => text,
     };
-    strip_block_tags(t).trim().to_string()
+    drop_repeated_lines(&strip_block_tags(t)).trim().to_string()
+}
+
+/// A line worth comparing: trimmed, at least 12 characters.
+fn significant(line: &str) -> Option<&str> {
+    let l = line.trim();
+    (l.chars().count() >= 12).then_some(l)
+}
+
+/// The finished lines of `text` contain the same line three times, ignoring digits
+/// ("Story 1: … — X", "Story 2: … — X" count as the same line): a generation loop.
+fn repeats_a_line(text: &str) -> bool {
+    let done = match text.rfind('\n') {
+        Some(i) => &text[..i],
+        None => return false,
+    };
+    let mut seen: std::collections::HashMap<String, u8> = std::collections::HashMap::new();
+    for line in done.lines().filter_map(significant) {
+        let key: String = line.chars().map(|c| if c.is_ascii_digit() { '#' } else { c }).collect();
+        let n = seen.entry(key).or_insert(0);
+        *n += 1;
+        if *n >= 3 {
+            return true;
+        }
+    }
+    false
+}
+
+/// Drop exact repeats of a line already written (a loop's leftovers); short lines such as
+/// separators and empty lines are kept.
+fn drop_repeated_lines(text: &str) -> String {
+    let mut seen = std::collections::HashSet::new();
+    let kept: Vec<&str> = text.lines().filter(|l| significant(l).is_none_or(|k| seen.insert(k.to_string()))).collect();
+    kept.join("\n")
 }
 
 /// Remove `<doc …>`, `</doc …>`, `<notes …>`, `</notes …>` that a small model sometimes
@@ -455,6 +492,7 @@ pub struct Digest<'a> {
     prefill_tps: Option<f64>,
     decode_tps: Option<f64>,
     cut_parts: usize,
+    looped_calls: usize,
 }
 
 impl std::fmt::Debug for Digest<'_> {
@@ -497,6 +535,7 @@ impl<'a> Digest<'a> {
             prefill_tps: None,
             decode_tps: None,
             cut_parts: 0,
+            looped_calls: 0,
         }
     }
 
@@ -550,16 +589,30 @@ impl<'a> Digest<'a> {
         let mut kind: Option<&'static str> = None;
         let mut wait_until: Option<tokio::time::Instant> = None;
         let mut rx_open = true;
+        let mut streamed = String::new();
+        let mut deltas = 0u32;
+        let mut looped = false;
         let job_cancel = self.cancel.clone();
         let result = loop {
             tokio::select! {
                 biased;
                 res = &mut gen_fut => break res,
                 d = rx.recv(), if rx_open => match d {
-                    Some(_) => {
+                    Some(d) => {
                         first_token.get_or_insert_with(Instant::now);
                         if kind == Some("prefill_waited") && !part.is_cancelled() {
                             part.cancel();
+                        }
+                        deltas += 1;
+                        if !looped && cancel_at.is_none() {
+                            let line_end = d.contains('\n');
+                            streamed.push_str(&d);
+                            // A small model stuck in a loop would write to its cap: stop it (a
+                            // graceful stop in decode, no runtime restart) and keep what it wrote.
+                            if line_end && repeats_a_line(&streamed) {
+                                looped = true;
+                                part.cancel();
+                            }
                         }
                     }
                     None => rx_open = false,
@@ -602,6 +655,27 @@ impl<'a> Digest<'a> {
                 _ => Some(false),
             };
             return Err(self.cancelled(kind.unwrap_or("decode"), restarted, stop_ms));
+        }
+        if looped {
+            let ms = started.elapsed().as_millis() as u64;
+            let ttft = first_token.map_or(0, |t| t.duration_since(started).as_millis() as u64);
+            let prompt_tokens = match &result {
+                Ok(o) if o.stats.prompt_tokens > 0 => o.stats.prompt_tokens,
+                _ => est_prompt as u32,
+            };
+            self.stats.push(CallStat {
+                phase,
+                prompt_tokens,
+                completion_tokens: deltas,
+                ms,
+                ttft_ms: ttft,
+                truncated: true,
+            });
+            self.looped_calls += 1;
+            self.progress.tokens_in += prompt_tokens as u64;
+            self.progress.tokens_out += deltas as u64;
+            self.progress.done += 1;
+            return Ok(clean_output(&streamed));
         }
         let out = result?;
         if out.finish_reason == FinishReason::Cancelled {
@@ -800,6 +874,7 @@ impl<'a> Digest<'a> {
             truncated_calls: self.stats.iter().filter(|s| s.truncated).count(),
             answer_truncated,
             cut_parts: self.cut_parts,
+            looped_calls: self.looped_calls,
             call_stats: std::mem::take(&mut self.stats),
         }
     }
@@ -1050,6 +1125,8 @@ mod tests {
         prefill: Duration,
         tick: Duration,
         out_tokens: usize,
+        /// Fixed reply, streamed word by word (instead of the echo of the prompt).
+        reply: Option<String>,
         calls: Mutex<Vec<String>>,
         cancels: AtomicUsize,
     }
@@ -1061,6 +1138,7 @@ mod tests {
                 prefill: Duration::ZERO,
                 tick: Duration::ZERO,
                 out_tokens: 20,
+                reply: None,
                 calls: Mutex::new(Vec::new()),
                 cancels: AtomicUsize::new(0),
             }
@@ -1093,6 +1171,25 @@ mod tests {
             tokio::select! {
                 _ = cancel.cancelled() => { self.cancels.fetch_add(1, Ordering::SeqCst); return Err(NanoError::Cancelled) }
                 _ = tokio::time::sleep(self.prefill) => {}
+            }
+            if let Some(reply) = &self.reply {
+                let words: Vec<String> = reply.split_inclusive(char::is_whitespace).map(str::to_string).collect();
+                let mut text = String::new();
+                for w in words.iter().take(max_tokens as usize) {
+                    if cancel.is_cancelled() {
+                        self.cancels.fetch_add(1, Ordering::SeqCst);
+                        return Err(NanoError::Cancelled);
+                    }
+                    let _ = sink.send(w.clone()).await;
+                    text.push_str(w);
+                    tokio::task::yield_now().await;
+                }
+                let k = words.len().min(max_tokens as usize) as u32;
+                return Ok(GenOutput {
+                    text,
+                    finish_reason: if k == max_tokens { FinishReason::Length } else { FinishReason::Stop },
+                    stats: GenStats { prompt_tokens, completion_tokens: k, ttft_ms: 0.01, ..Default::default() },
+                });
             }
             let first_line = user.lines().next().unwrap_or("").to_string();
             let mut text = String::new();
@@ -1250,6 +1347,29 @@ mod tests {
             "A. Then a very long unfinished sentence"
         );
         assert_eq!(trim_to_sentence("No sentence end"), "No sentence end");
+    }
+
+    #[test]
+    fn loops_are_detected_and_their_repeats_dropped() {
+        let looped = "Story 1: who did it? — Becks.\nStory 2: who did it? — Becks.\nStory 3: who did it? — Becks.\n";
+        assert!(repeats_a_line(looped));
+        // Distinct items and an unfinished last line are not a loop.
+        assert!(!repeats_a_line("- The Red-Headed League\n- A Scandal in Bohemia\n- The Five Orange Pips\n"));
+        assert!(!repeats_a_line("same line here!!\nsame line here!!\nsame line here!!"));
+        let t = "Intro line is long.\n- same bullet text\n---\n- same bullet text\n---\nEnd.";
+        assert_eq!(drop_repeated_lines(t), "Intro line is long.\n- same bullet text\n---\n---\nEnd.");
+    }
+
+    #[tokio::test]
+    async fn a_looping_model_is_stopped_early() {
+        let mut m = Fake::new(8192);
+        m.reply = Some("Story: who did it? — Becks.\n".repeat(200));
+        let src = Mem::new(3, 400, 40);
+        let (r, _) = run(&m, &src, &spec(Mode::Standard, None)).await;
+        let r = r.unwrap();
+        assert_eq!(r.looped_calls, 1);
+        assert_eq!(r.text, "Story: who did it? — Becks.");
+        assert!(r.call_stats[0].completion_tokens < 40, "{:?}", r.call_stats);
     }
 
     #[test]
