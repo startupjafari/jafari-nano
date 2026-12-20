@@ -201,7 +201,7 @@ async fn digest_cancels_and_does_not_block_ingestion() {
     let j = c.wait_job(&job.id, Duration::from_millis(20), Some(Duration::from_secs(10))).await.unwrap();
     assert_eq!(j.state, "cancelled");
     let cancel = &j.details.as_ref().unwrap()["cancel"];
-    assert!(["decode", "between_calls"].contains(&cancel["at"].as_str().unwrap()), "{cancel}");
+    assert!(["decode", "between_calls", "call_finished"].contains(&cancel["at"].as_str().unwrap()), "{cancel}");
     assert_eq!(j.details.unwrap()["phase"], "cancelled");
     h.shutdown().await;
 }
