@@ -610,6 +610,29 @@ static TABLES: LazyLock<Tables> = LazyLock::new(|| {
         units.insert(id, Unit { id, dim, factor: parse_q(factor), offset: parse_q(offset), sym_ru, sym_en });
         for f in forms.split('|') {
             phrases.push((f.split(' ').collect::<Vec<_>>(), id));
+            // Plural oblique cases ("в 90 дюймах", "милями", "к часам") from the genitive
+            // plural of single-word Russian forms.
+            if !f.contains(' ') && f.chars().count() > 3 && f.chars().all(|c| ('а'..='я').contains(&c)) {
+                let stem = if let Some(st) = f.strip_suffix("ов") {
+                    Some((st.to_string(), "а"))
+                } else if let Some(st) = f.strip_suffix("ий") {
+                    Some((format!("{st}и"), "я"))
+                } else if let Some(st) = f.strip_suffix('ь') {
+                    Some((st.to_string(), "я"))
+                } else if ["минут", "секунд", "тонн"].contains(&f) {
+                    Some((f.to_string(), "а"))
+                } else {
+                    None
+                };
+                if let Some((st, v)) = stem {
+                    for end in ["х", "ми", "м"] {
+                        let form: &'static str = Box::leak(format!("{st}{v}{end}").into_boxed_str());
+                        if !forms.split('|').any(|x| x == form) {
+                            phrases.push((vec![form], id));
+                        }
+                    }
+                }
+            }
         }
         for s in syms.split('|').filter(|s| !s.is_empty()) {
             case_syms.insert(s, id);
@@ -639,7 +662,7 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
     vec![
         p(
             "conv",
-            "[переведи|перевести|переведите|конвертируй|сконвертируй|преобразуй|convert|сколько будет|what is|how much is] {q} {unit} (в|во|to|in|into) {unit}",
+            "[переведи|перевести|переведите|конвертируй|сконвертируй|преобразуй|convert|сколько будет|what is|how much is] [скорость|расстояние|длину|массу|вес|температуру|объем|площадь|a speed of|the speed of|a distance of|the distance of|a length of|a mass of|a weight of|a temperature of|the temperature of|a volume of|an area of|speed|distance|temperature] {q} {unit} (в|во|to|in|into) {unit}",
         ),
         p("conv", "{q} {unit} (=|равно|равны) [?|сколько] [в|во] {unit}"),
         p("conv", "{q} {unit} [это] сколько [это] [будет] (в|во) {unit}"),
@@ -648,6 +671,12 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
         p("conv", "(express|convert) {q} {unit} in {unit}"),
         p("inv", "сколько {unit} (в|во|составляет|составят|содержится в|содержат|будет в) {q} {unit}"),
         p("inv", "how many {unit} (are in|in|are there in|is|are|make|make up) {q} {unit}"),
+        p("inv2", "сколько {unit} (в|во|составляет|составят|будет в) {q} {unit} [и] {q} {unit}"),
+        p("inv2", "how many {unit} (are in|in|are there in|is|are|make|make up) {q} {unit} [and] {q} {unit}"),
+        p(
+            "conv2",
+            "[переведи|перевести|переведите|конвертируй|сконвертируй|преобразуй|convert|сколько будет|what is|how much is] {q} {unit} [и|and] {q} {unit} (в|во|to|in|into) {unit}",
+        ),
         p("inv1", "сколько {unit} (в|во) [одном|одной|одних] {unit}"),
         p("inv1", "how many {unit} (are in|in|are there in|make|make up|make a|make an|make one) [a|an|one] {unit}"),
     ]
@@ -670,7 +699,8 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
     if text.len() > 300 {
         return Err(na("too long for a unit conversion"));
     }
-    let toks = tokenize(text, input)?;
+    let stripped = strip_factor_notes(text, input)?;
+    let toks = tokenize(&stripped, input)?;
     if !toks.iter().any(|t| matches!(t, U::Unit(_) | U::Ambig(_)) || matches!(t, U::Word(w) if w == "in")) {
         return Err(na("no units"));
     }
@@ -689,12 +719,73 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
         let (value, from, to) = match p.id {
             "conv" => (qs[0].clone(), us[0], us[1]),
             "inv" => (qs[0].clone(), us[1], us[0]),
+            "inv2" | "conv2" => {
+                // "6 ч 4 мин", "5 ft 11 in": a larger unit then a smaller one of the same
+                // dimension, the second part below one first unit; expressed in the second.
+                let (a, b, to) = if p.id == "inv2" { (us[1], us[2], us[0]) } else { (us[0], us[1], us[2]) };
+                let t = &*TABLES;
+                let (ua, ub) = (&t.units[a], &t.units[b]);
+                if ua.dim != ub.dim || ua.dim == Dim::Temperature || ua.factor <= ub.factor {
+                    return Err(refuse("a compound quantity needs a larger unit followed by a smaller one"));
+                }
+                if qs[1] < num::int(0) || &qs[1] * &ub.factor >= ua.factor {
+                    return Err(refuse("the smaller part is not below one larger unit"));
+                }
+                let total = (&qs[0] * &ua.factor + &qs[1] * &ub.factor) / &ub.factor;
+                (total, b, to)
+            }
             _ => (num::int(1), us[1], us[0]),
         };
-        return convert(input.lang, value, from, to, places);
+        return convert(input.lang, value, from, to, places, matches!(p.id, "inv2" | "conv2"));
     }
     let recognized = toks.iter().filter(|t| matches!(t, U::Unit(_))).count() >= 2;
     Err(NotApplicable { reason: "no supported conversion phrasing".into(), recognized })
+}
+
+/// Remove parenthesised conversion factors the user states ("(1 inch = 2.54 cm)",
+/// "(1 миля = 1,609344 км)") when they agree exactly with the built-in definition; a
+/// different factor (a custom or wrong definition) refuses instead of silently using ours.
+fn strip_factor_notes(text: &str, input: &Input<'_>) -> Result<String, NotApplicable> {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(open) = rest.find('(') {
+        let Some(close) = rest[open..].find(')').map(|c| open + c) else {
+            break;
+        };
+        let inner = &rest[open + 1..close];
+        if inner.contains('=') {
+            let toks = tokenize(inner, input)?;
+            let (lhs, rhs) = match toks.iter().position(|t| matches!(t, U::Word(w) if w == "=")) {
+                Some(p) => (&toks[..p], &toks[p + 1..]),
+                None => return Err(refuse("cannot read the stated conversion factor")),
+            };
+            let (a_n, a) = match lhs {
+                [U::Unit(a)] => (num::int(1), *a),
+                [U::Num(n), U::Unit(a)] => (n.clone(), *a),
+                _ => return Err(refuse("cannot read the stated conversion factor")),
+            };
+            let (b_n, b) = match rhs {
+                [U::Num(n), U::Unit(b)] => (n.clone(), *b),
+                _ => return Err(refuse("cannot read the stated conversion factor")),
+            };
+            let t = &*TABLES;
+            let (ua, ub) = (&t.units[a], &t.units[b]);
+            if ua.dim != ub.dim || ua.dim == Dim::Temperature || num_traits::Zero::is_zero(&a_n) {
+                return Err(refuse("the stated conversion factor is not a linear factor of one dimension"));
+            }
+            let ours = &a_n * &ua.factor / &ub.factor;
+            if ours != b_n {
+                return Err(refuse("the stated conversion factor differs from the exact definition"));
+            }
+            out.push_str(&rest[..open]);
+            rest = &rest[close + 1..];
+            continue;
+        }
+        out.push_str(&rest[..close + 1]);
+        rest = &rest[close + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
 }
 
 fn slot(name: &str, t: &U) -> Option<Cap> {
@@ -709,13 +800,13 @@ fn slot(name: &str, t: &U) -> Option<Cap> {
     }
 }
 
-fn convert(lang: Lang, value: Q, from: &str, to: &str, places: Option<u32>) -> AlgoResult {
+fn convert(lang: Lang, value: Q, from: &str, to: &str, places: Option<u32>, compound: bool) -> AlgoResult {
     let t = &*TABLES;
     let (f, g) = (&t.units[from], &t.units[to]);
     if f.dim != g.dim {
         return Err(refuse(format!("cannot convert {} to {}", f.dim.name(lang), g.dim.name(lang))));
     }
-    if f.id == g.id {
+    if f.id == g.id && !compound {
         return Err(refuse("the same unit on both sides"));
     }
     let base = &value * &f.factor + &f.offset;
@@ -965,6 +1056,19 @@ mod tests {
             Ok(a) => a.text,
             Err(e) => panic!("`{s}` -> NotApplicable: {e}"),
         }
+    }
+
+    #[test]
+    fn stated_factors_compounds_and_cases() {
+        assert_eq!(ok("сколько сантиметров в 12 дюймах (1 дюйм = 2,54 см)"), "30.48 см");
+        assert_eq!(ok("convert 3 feet to meters (1 ft = 0.3048 m)"), "0.9144 m");
+        // A different stated factor is not silently replaced by ours.
+        assert!(solve(&Input::new("convert 3 feet to meters (1 ft = 0.3 m)")).is_err());
+        assert_eq!(ok("how many minutes are in 2 h 15 min"), "135 min");
+        assert_eq!(ok("сколько граммов в 1 кг 250 г"), "1250 г");
+        assert!(solve(&Input::new("сколько минут в 2 ч 75 мин")).is_err());
+        assert_eq!(ok("convert a speed of 72 km/h to m/s"), "20 m/s");
+        assert_eq!(ok("сколько метров в 3 милях"), "4828.032 м");
     }
 
     #[test]

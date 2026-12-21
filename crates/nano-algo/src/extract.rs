@@ -28,38 +28,84 @@ enum Kind {
     Url,
     Number,
     Date,
+    Hashtag,
+    /// Amounts of money in one currency.
+    Money(Currency),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Currency {
+    Usd,
+    Eur,
+    Rub,
+    Kzt,
+}
+
+/// What to return from the found items.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    All,
+    First,
+    Last,
+    Count,
+    /// "Какая сумма указана": exactly one item, as a bare value.
+    Single,
 }
 
 fn has(cmd: &str, keys: &[&str]) -> bool {
     keys.iter().any(|k| cmd.contains(k))
 }
 
-fn classify(cmd: &str) -> Result<Option<Kind>, NotApplicable> {
-    let verb = has(
-        cmd,
-        &[
-            "извлеки",
-            "извлечь",
-            "найди",
-            "найти",
-            "выпиши",
-            "выписать",
-            "достань",
-            "вытащи",
-            "выдели",
-            "перечисли",
-            "покажи",
-            "какие",
-            "extract",
-            "find",
-            "list",
-            "get",
-            "pull out",
-            "show",
-            "which",
-            "what are",
-        ],
-    );
+/// Whole-word test on a folded command.
+fn has_word(cmd: &str, keys: &[&str]) -> bool {
+    cmd.split(|c: char| !(c.is_alphanumeric() || c == '-')).any(|w| keys.contains(&w))
+}
+
+fn currency(cmd: &str) -> Option<Currency> {
+    if has(cmd, &["доллар", "dollar", "usd", "$"]) {
+        Some(Currency::Usd)
+    } else if has(cmd, &["евро", "euro", "eur", "€"]) {
+        Some(Currency::Eur)
+    } else if has(cmd, &["рубл", "ruble", "rouble", "rub", "₽"]) {
+        Some(Currency::Rub)
+    } else if has(cmd, &["тенге", "tenge", "kzt", "₸"]) {
+        Some(Currency::Kzt)
+    } else {
+        None
+    }
+}
+
+fn classify(cmd: &str) -> Result<Option<(Kind, Mode)>, NotApplicable> {
+    let count = has(cmd, &["сколько", "how many", "количество", "number of"]) || has_word(cmd, &["count"]);
+    let verb = count
+        || has(
+            cmd,
+            &[
+                "извлеки",
+                "извлечь",
+                "найди",
+                "найти",
+                "выпиши",
+                "выписать",
+                "достань",
+                "вытащи",
+                "выдели",
+                "перечисли",
+                "покажи",
+                "какие",
+                "какая",
+                "какой",
+                "extract",
+                "find",
+                "list",
+                "get",
+                "pull out",
+                "show",
+                "which",
+                "what",
+                "write out",
+            ],
+        );
     if !verb {
         return Ok(None);
     }
@@ -71,22 +117,59 @@ fn classify(cmd: &str) -> Result<Option<Kind>, NotApplicable> {
     if has(cmd, &["телефон", "phone"]) {
         kinds.push(Kind::Phone);
     }
-    if has(cmd, &["ссылк", "url", "урл", "веб-адрес", "адреса сайтов", "links", "link", "web address"])
+    if has(cmd, &["ссылк", "ссылок", "url", "урл", "веб-адрес", "адреса сайтов", "links", "link", "web address"])
     {
         kinds.push(Kind::Url);
     }
-    if has(cmd, &["все числа", "числа", "чисел", "numbers", "numeric values"]) && !has(cmd, &["телефон", "phone"])
+    if has(cmd, &["хэштег", "хештег", "хэш-тег", "hashtag", "hash tag"]) {
+        kinds.push(Kind::Hashtag);
+    }
+    let money_word = has(cmd, &["сумм", "amount", "price", "цен", "стоимост", "how much money", "сколько денег"]);
+    if money_word && let Some(c) = currency(cmd) {
+        kinds.push(Kind::Money(c));
+    } else if has(cmd, &["все числа", "числа", "чисел", "numbers", "numeric values"])
+        && !has(cmd, &["телефон", "phone"])
     {
         kinds.push(Kind::Number);
     }
     if has(cmd, &["даты", "дат ", "dates"]) {
         kinds.push(Kind::Date);
     }
-    match kinds.len() {
-        0 => Ok(None),
-        1 => Ok(kinds.pop()),
-        _ => Err(refuse("several kinds of items requested at once")),
+    let kind = match kinds.len() {
+        0 => return Ok(None),
+        1 => kinds[0],
+        _ => return Err(refuse("several kinds of items requested at once")),
+    };
+    let first = has_word(cmd, &["первый", "первую", "первое", "первым", "first"]);
+    let last = has_word(cmd, &["последний", "последнюю", "последнее", "last"]);
+    let plural = has_word(cmd, &["все", "всех", "all", "list", "перечисли"]);
+    let mode = match (first, last, count) {
+        (true, false, false) => Mode::First,
+        (false, true, false) => Mode::Last,
+        (false, false, true) => Mode::Count,
+        (false, false, false) if matches!(kind, Kind::Money(_)) && !plural => Mode::Single,
+        (false, false, false) => Mode::All,
+        _ => return Err(refuse("conflicting selection (first/last/count)")),
+    };
+    Ok(Some((kind, mode)))
+}
+
+/// A requested output format of phone numbers (`+7XXXXXXXXXX`, `E.164`): `Some(true)` for
+/// the Kazakhstan/Russia `+7` + 10 digits form, `Some(false)` for generic E.164. The spec is
+/// removed from the command.
+fn phone_format(cmd: &mut String) -> Option<bool> {
+    for x in ['x', 'х'] {
+        let spec = format!("+7{}", x.to_string().repeat(10));
+        if cmd.contains(&spec) {
+            *cmd = cmd.replace(&spec, " ");
+            return Some(true);
+        }
     }
+    if cmd.contains("e.164") {
+        *cmd = cmd.replace("e.164", " ");
+        return Some(false);
+    }
+    None
 }
 
 /// Words an extraction command may consist of. Modifiers such as "первый"/"first",
@@ -217,15 +300,128 @@ const ALLOWED: &[&str] = &[
     "them",
     "only",
     "and",
+    // Selection, count and format words.
+    "первый",
+    "первую",
+    "первое",
+    "последний",
+    "последнюю",
+    "последнее",
+    "first",
+    "last",
+    "write",
+    "сколько",
+    "количество",
+    "how",
+    "many",
+    "number",
+    "count",
+    "is",
+    "there",
+    "порядке",
+    "появления",
+    "order",
+    "appearance",
+    "формате",
+    "format",
+    "гггг",
+    "мм",
+    "дд",
+    "yyyy",
+    "mm",
+    "dd",
+    "цифры",
+    "после",
+    "плюса",
+    "digits",
+    "after",
+    "plus",
+    "хэштеги",
+    "хештеги",
+    "хэштегов",
+    "хештегов",
+    "хэштег",
+    "hashtags",
+    "hashtag",
+    "вместе",
+    "с",
+    "символом",
+    "знаком",
+    "including",
+    "with",
+    "sign",
+    "symbol",
+    "какая",
+    "какой",
+    "какие",
+    "сумма",
+    "сумму",
+    "суммы",
+    "сумм",
+    "долларах",
+    "долларов",
+    "доллара",
+    "евро",
+    "рублях",
+    "рублей",
+    "тенге",
+    "указана",
+    "указаны",
+    "указано",
+    "упомянута",
+    "amount",
+    "amounts",
+    "dollar",
+    "dollars",
+    "euro",
+    "euros",
+    "ruble",
+    "rubles",
+    "tenge",
+    "usd",
+    "eur",
+    "rub",
+    "kzt",
+    "stated",
+    "given",
+    "written",
+    "it",
+    "to",
+    "адресом",
+    "текст",
+    "the",
+    // Payload labels and pronouns: "Письмо: …", "верни их".
+    "письмо",
+    "письма",
+    "письме",
+    "сообщение",
+    "отрывок",
+    "отрывка",
+    "фрагмент",
+    "фрагмента",
+    "заметки",
+    "заметка",
+    "их",
+    "email",
+    "letter",
+    "note",
+    "snippet",
+    "here",
+    "здесь",
+    "тут",
 ];
 
 pub fn solve(input: &Input<'_>) -> AlgoResult {
-    let Some((cmd, payload)) = split_command(input.text) else {
+    let Some((mut cmd, payload)) = split_command(input.text) else {
         return Err(na("no command/payload structure"));
     };
-    let Some(kind) = classify(&cmd)? else {
+    let Some((kind, mode)) = classify(&cmd)? else {
         return Err(na("no extraction command"));
     };
+    let phone_fmt = phone_format(&mut cmd);
+    if phone_fmt.is_some() && kind != Kind::Phone {
+        return Err(refuse("a phone format for items that are not phones"));
+    }
     let extra = crate::common::uncovered(&crate::common::strip_quoted(&cmd), ALLOWED, &[], &[]);
     if !extra.is_empty() {
         return Err(refuse(format!("the command has words this module does not interpret: {}", extra.join(", "))));
@@ -240,14 +436,36 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
         Kind::Url => urls(&payload),
         Kind::Number => numbers(&payload, detected)?,
         Kind::Date => crate::datetime::find_dates(&payload).map_err(refuse)?,
+        Kind::Hashtag => hashtags(&payload),
+        Kind::Money(c) => money(&payload, c, detected)?,
     };
+    if phone_fmt == Some(true) && items.iter().any(|p| !(p.len() == 12 && p.starts_with("+7"))) {
+        return Err(refuse("a phone number does not fit the +7XXXXXXXXXX format"));
+    }
     // Contacts and dates are a set (first occurrence kept); numbers are a sequence: every
     // occurrence in order, as JSON numbers.
-    let is_number = matches!(kind, Kind::Number);
+    let is_number = matches!(kind, Kind::Number | Kind::Money(_));
     let mut uniq: Vec<String> = Vec::new();
     for it in items {
         if is_number || !uniq.contains(&it) {
             uniq.push(it);
+        }
+    }
+    match mode {
+        Mode::All => {}
+        Mode::Count => {
+            let n = uniq.len();
+            return Ok(Answer::text(M, n.to_string()));
+        }
+        Mode::First | Mode::Last | Mode::Single => {
+            if mode == Mode::Single && uniq.len() > 1 {
+                return Err(refuse("several items found, but one was asked for"));
+            }
+            let item = if mode == Mode::Last { uniq.last() } else { uniq.first() };
+            return match item {
+                Some(it) => Ok(Answer::text(M, it.clone())),
+                None => Err(refuse("nothing found")),
+            };
         }
     }
     let text = if uniq.is_empty() {
@@ -259,6 +477,70 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
         uniq.into_iter().map(|s| if is_number { json_number(&s) } else { serde_json::Value::String(s) }).collect(),
     );
     Ok(Answer::text(M, text).with_json(json))
+}
+
+/// Hashtags: `#` followed by letters, digits or `_` (at least one letter), not preceded by
+/// a letter or digit (`C#`, `a#b` are not hashtags). Kept with the `#`.
+pub fn hashtags(text: &str) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '#' && (i == 0 || !(chars[i - 1].is_alphanumeric() || chars[i - 1] == '&')) {
+            let mut j = i + 1;
+            while j < chars.len() && (chars[j].is_alphanumeric() || chars[j] == '_') {
+                j += 1;
+            }
+            let tag: String = chars[i + 1..j].iter().collect();
+            if tag.chars().any(char::is_alphabetic) {
+                out.push(format!("#{tag}"));
+            }
+            i = j.max(i + 1);
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Amounts in one currency: `$12.50`, `12.50 $`, `USD 12.50`, `12,50 долларов`, `€5`,
+/// `5 евро`, `100 ₽`, `100 руб.`, `5000 тенге`, `5000 ₸`. Amounts with space-grouped or
+/// ambiguous separators refuse (like numbers).
+fn money(text: &str, c: Currency, lang: Language) -> Result<Vec<String>, NotApplicable> {
+    let (symbols, words): (&[&str], &[&str]) = match c {
+        Currency::Usd => (&["$"], &["usd", "долл", "dollar", "bucks"]),
+        Currency::Eur => (&["€"], &["eur", "евро", "euro"]),
+        Currency::Rub => (&["₽"], &["rub", "руб", "ruble", "rouble"]),
+        Currency::Kzt => (&["₸"], &["kzt", "тенге", "tenge", "тг"]),
+    };
+    let all_symbols = ["$", "€", "₽", "₸", "£", "¥"];
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < text.len() {
+        let rest = &text[i..];
+        let c0 = rest.chars().next().unwrap_or(' ');
+        if !c0.is_ascii_digit() || text[..i].chars().next_back().is_some_and(|p| p.is_alphanumeric() || p == '.') {
+            i += c0.len_utf8();
+            continue;
+        }
+        let (q, len) = match num::scan_number(rest, lang, false) {
+            Scan::Num(q, len) => (q, len),
+            Scan::Ambiguous(r) => return Err(refuse(r)),
+        };
+        let before = text[..i].trim_end();
+        let after = text[i + len..].trim_start();
+        let after_low = after.to_lowercase();
+        let sym_before =
+            symbols.iter().any(|s| before.ends_with(s)) || words.iter().any(|w| before.to_lowercase().ends_with(w));
+        let sym_after = symbols.iter().any(|s| after.starts_with(s)) || words.iter().any(|w| after_low.starts_with(w));
+        let other =
+            all_symbols.iter().filter(|s| !symbols.contains(*s)).any(|s| before.ends_with(s) || after.starts_with(s));
+        if (sym_before || sym_after) && !other {
+            out.push(num::format_exact(&q));
+        }
+        i += len.max(1);
+    }
+    Ok(out)
 }
 
 /// A canonical decimal as a JSON number when it round-trips exactly, else as a string.
@@ -568,6 +850,25 @@ mod tests {
         assert_eq!(ok("extract numbers: H2O costs 1,250 or 3.5"), "1250\n3.5");
         assert_eq!(ok("извлеки даты: встреча 1 марта 2024 и 2024-04-15"), "2024-03-01\n2024-04-15");
         assert_eq!(ok("find emails: none here"), "Nothing found.");
+    }
+
+    #[test]
+    fn selection_count_money_hashtags() {
+        let t = "Контакты: anna@uni.kz, boris@mail.ru, anna@uni.kz";
+        assert_eq!(ok(&format!("Выпиши первый email из текста: {t}")), "anna@uni.kz");
+        assert_eq!(ok(&format!("find the last email address in this text: {t}")), "boris@mail.ru");
+        assert_eq!(ok(&format!("Сколько email в тексте: {t}")), "2");
+        assert_eq!(ok("Какая сумма в тенге указана в сообщении: «К оплате 15000 тенге, номер счёта 4471»"), "15000");
+        assert_eq!(ok("What is the euro amount in the text: \"Fee €12.50, ref 3391\""), "12.5");
+        assert_eq!(ok("найди все хэштеги: #отпуск2026 и #море, но не C# и не a#b"), "#отпуск2026\n#море");
+        assert_eq!(ok("найди телефоны в формате +7XXXXXXXXXX: звоните 8 (701) 555-12-34"), "+77015551234");
+        for s in [
+            "Какая сумма в долларах указана в тексте: $5 и $7",
+            "найди телефоны в формате +7XXXXXXXXXX: +44 20 7946 0958",
+            "Выпиши первый email и последний email: a@b.co",
+        ] {
+            assert!(solve(&Input::new(s)).is_err(), "`{s}` must refuse, got {:?}", solve(&Input::new(s)));
+        }
     }
 
     #[test]

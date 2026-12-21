@@ -12,25 +12,30 @@
 //! Before all of them: **attachments** — files attached to the request always go to a
 //! model with their content in the prompt (`doc_qa` on the NEURAL route).
 
-use nano_algo::common::split_instruction;
+use nano_algo::executor::present;
+use nano_algo::present::split_presentation;
 use nano_algo::{Clock, Detection, Input, detect_input};
 use nano_core::{NormalizedRequest, TaskClass};
 
 /// The algorithmic detector. `clock` enables relative dates ("завтра").
+///
+/// Fires when the Algorithmic Engine will answer: either the whole text, or the task left
+/// after removing presentation sentences ("Ответь только числом.", "Округли до сотых.")
+/// has exactly one module answering it in the requested form.
 pub fn algorithmic(req: &NormalizedRequest, clock: Option<&dyn Clock>) -> Option<Detection> {
     let full = Input::with_language(&req.text, req.language).with_clock(clock);
     if let Some((d, _)) = detect_input(&full) {
         return Some(d);
     }
-    let (core, instr) = split_instruction(&req.text);
-    if instr.is_none() || core.trim().is_empty() {
+    let (core, pres) = split_presentation(&req.text);
+    if pres.is_empty() || core.trim().is_empty() {
         return None;
     }
-    let input = Input::with_language(core, req.language).with_clock(clock);
-    detect_input(&input).map(|(mut d, _)| {
-        d.reason = format!("{} (after removing the answer-format instruction)", d.reason);
-        d
-    })
+    let input = Input::with_language(&core, req.language).with_clock(clock);
+    let (mut d, answer) = detect_input(&input)?;
+    present(answer, &pres).ok()?;
+    d.reason = format!("{} (after removing the answer-format instruction)", d.reason);
+    Some(d)
 }
 
 const KB_CUES: [&str; 40] = [
