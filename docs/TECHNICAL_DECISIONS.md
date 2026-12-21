@@ -1068,6 +1068,9 @@
     формулировки, в том числе отказы на «почти похожих» запросах.
   - Офлайн-оценка `cargo run --release -p nano-router --example algo_mix_eval -- --half even|odd`.
   - Замер CPU — `positioning-solvers.md`.
+
+---
+
 ## TD-060
 **classify и similarity без генерации: семантический специалист на статическом эмбеддере**
 (позиционирование, агент embed; `docs/platform/positioning-embed.md`)
