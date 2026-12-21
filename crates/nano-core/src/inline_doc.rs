@@ -25,6 +25,7 @@ const MAX_QUESTION_CHARS: usize = 600;
 const MIN_DOC_TO_QUESTION: usize = 3;
 
 /// First words that make a sentence a question or a request about the text (RU/EN/KK).
+#[rustfmt::skip]
 const CUE_WORDS: &[&str] = &[
     // en
     "what", "when", "where", "who", "whom", "whose", "which", "why", "how", "is", "are", "does", "do", "did", "can",
@@ -51,6 +52,7 @@ fn has_cue(block: &str) -> bool {
 
 /// Stems of requests about the whole text (summaries, translations, rewrites, lists of
 /// everything): a few relevant passages cannot answer them.
+#[rustfmt::skip]
 const WHOLE_TEXT_STEMS: &[&str] = &[
     "summar", "summaris", "overview", "translat", "rewrite", "rephrase", "paraphras", "proofread", "all the", "every",
     "each", "main idea", "key point", "outline", "резюм", "суммир", "перескаж", "пересказ", "кратко излож",
@@ -105,7 +107,7 @@ fn accept<'a>(document: &'a str, question: &'a str, question_first: bool) -> Opt
         && d >= MIN_DOC_TO_QUESTION * q
         && has_cue(question)
         && !is_whole_text_request(question))
-        .then_some(InlineDocument { document, question, question_first })
+    .then_some(InlineDocument { document, question, question_first })
 }
 
 /// Split `text` into an inline document and the question about it, if it is one.

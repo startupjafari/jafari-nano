@@ -413,7 +413,8 @@ beans cool and the noise down.";
 
     #[test]
     fn small_documents_go_whole_and_html_is_text() {
-        let got = select_passages("Short note. Ships on Monday.", "When does it ship?", None, &PassageOptions::default());
+        let got =
+            select_passages("Short note. Ships on Monday.", "When does it ship?", None, &PassageOptions::default());
         assert_eq!(got.len(), 1);
         assert_eq!(got[0].text, "Short note. Ships on Monday.");
         let html = "<!DOCTYPE html><html><head><style>.x{}</style><script>var a=1;</script></head>\

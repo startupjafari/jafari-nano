@@ -663,10 +663,8 @@ async fn passages_of_an_inline_document_replace_it_in_the_prompt() {
         .join("\n\n");
     let question = "When does the depot in town 3 open?";
     let text = format!("{document}\n\n{question}");
-    let retrieval_step = Step {
-        kind: StepKind::Retrieval { k: 3, rerank: false, collections: Vec::new() },
-        timeout_ms: 5_000,
-    };
+    let retrieval_step =
+        Step { kind: StepKind::Retrieval { k: 3, rerank: false, collections: Vec::new() }, timeout_ms: 5_000 };
     let plan = fixed_plan(RouteKind::Hybrid, vec![retrieval_step.clone(), neural_step(false, false)]);
     let passage = "Section 3. The depot in town 3 opens at 10 o'clock and closes in the evening.";
     let mock = MockConfig { rules: vec![("Section 3.".into(), "At 10 o'clock.".into())], ..MockConfig::default() };
