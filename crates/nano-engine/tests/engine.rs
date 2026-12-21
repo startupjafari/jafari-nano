@@ -675,8 +675,10 @@ async fn passages_of_an_inline_document_replace_it_in_the_prompt() {
     let r = e.run(prompt(&text, Mode::Standard), None).await.unwrap();
     assert_eq!(r.text(), "At 10 o'clock.");
     let user = rec.seen()[0].messages.iter().rev().find(|m| m.role == Role::User).unwrap().content.clone();
-    assert!(user.contains(passage) && user.ends_with(question), "{user}");
-    assert!(!user.contains("Section 6."), "the rest of the document is not sent again: {user}");
+    assert_eq!(user, format!("{passage}\n\n{question}"), "the user's message with the passages only");
+    // The passages are the user's own text: no data block of knowledge-base fragments.
+    assert!(rec.seen()[0].messages.iter().all(|m| !m.content.contains("<documents")));
+    assert_eq!(r.citations.len(), 1, "the passages are still the cited sources");
     e.shutdown().await;
 
     // Passages from the knowledge base: the question stays as the user wrote it.

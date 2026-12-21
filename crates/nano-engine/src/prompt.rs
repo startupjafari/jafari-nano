@@ -103,10 +103,13 @@ fn rag_messages(req: &NormalizedRequest, chunks: &[Citation]) -> Vec<Message> {
     let ru = req.language == Language::Ru;
     let joined: String = chunks.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join("\u{1}");
     let n = nonce(req.request.id.as_str(), &joined);
+    // The nonce is on the outer tags only: the fragment text is neutralised (no tag of ours
+    // can appear in it), so it cannot close the block, and a 16-hex nonce costs 10-12 tokens
+    // per occurrence — on every inner tag that was a third of a three-fragment prompt.
     let mut docs = format!("<documents id=\"{n}\">\n");
     for (i, c) in chunks.iter().enumerate() {
         docs.push_str(&format!(
-            "<doc id=\"{n}\" n=\"{}\" source=\"{}\">\n{}\n</doc id=\"{n}\">\n",
+            "<doc n=\"{}\" source=\"{}\">\n{}\n</doc>\n",
             i + 1,
             neutralize(&c.source, &n).replace('"', "'"),
             neutralize(&c.text, &n)
@@ -478,7 +481,10 @@ mod tests {
         let m = messages(&r, &prev, false, false);
         assert_eq!(m[0].role, Role::System);
         let user = &m.last().unwrap().content;
-        assert_eq!(user.matches("</doc id=").count(), 1, "{user}");
+        assert_eq!(user.matches("</doc>").count(), 1, "{user}");
+        assert_eq!(user.matches("</documents").count(), 1, "{user}");
+        let nonce = user.split("<documents id=\"").nth(1).unwrap().split('"').next().unwrap();
+        assert_eq!(user.matches(nonce).count(), 2, "{user}");
         assert!(user.contains("‹/doc>"));
         assert!(user.ends_with("Вопрос: Что сказано про отпуск?"));
     }
