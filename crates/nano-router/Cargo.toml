@@ -16,5 +16,9 @@ nano-algo.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+# `examples/algo_mix_eval.rs`: grades Algorithmic Engine answers with the benchmark checker.
+nano-bench.workspace = true
+
 [lints]
 workspace = true
