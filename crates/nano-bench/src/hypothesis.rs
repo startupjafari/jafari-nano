@@ -315,6 +315,12 @@ async fn run_arm(
 /// unless they were truncated when stored).
 fn arm_from_result(path: &Path, by_id: &BTreeMap<&str, &Task>) -> Result<(Vec<ArmTask>, Value), String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    // A hypothesis report of its own (`--skip-nano`): its B-0 arm, re-graded the same way.
+    if let Ok(report) = serde_json::from_str::<Value>(&text)
+        && report.get("schema").and_then(Value::as_str) == Some(SCHEMA)
+    {
+        return arm_from_hypothesis_report(path, &report, by_id);
+    }
     let r: crate::schema::BenchResult = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     let q = r.quality.as_ref().ok_or("--b0-result has no quality section")?;
     let mut out = Vec::new();
@@ -360,6 +366,34 @@ fn arm_from_result(path: &Path, by_id: &BTreeMap<&str, &Task>) -> Result<(Vec<Ar
         "loadavg": [r.noise.before.loadavg, r.noise.after.as_ref().map(|a| a.loadavg).unwrap_or([f64::NAN; 3])],
         "note": "per-request RSS is not stored in quality results; process peak RSS given instead",
     });
+    Ok((out, meta))
+}
+
+/// B-0 arm of an earlier hypothesis report (`tasks.b0`), re-graded with the current
+/// checker unless the stored answer was cut at the answer cap.
+fn arm_from_hypothesis_report(
+    path: &Path,
+    report: &Value,
+    by_id: &BTreeMap<&str, &Task>,
+) -> Result<(Vec<ArmTask>, Value), String> {
+    let stored = report.pointer("/tasks/b0").cloned().ok_or("--b0-result: the report has no B-0 arm")?;
+    let stored: Vec<ArmTask> = serde_json::from_value(stored).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut out = Vec::new();
+    let mut regraded = 0usize;
+    for mut a in stored {
+        let Some(t) = by_id.get(a.id.as_str()) else { continue };
+        if a.error.is_none() && a.answer.chars().count() < ANSWER_KEEP {
+            let v = checker::check(t, &Answer::Text(&a.answer));
+            regraded += usize::from(v.pass != a.pass);
+            (a.pass, a.detail) = (v.pass, v.detail);
+        }
+        out.push(a);
+    }
+    let mut meta = report.get("b0").and_then(|b| b.get("meta")).cloned().unwrap_or(json!({}));
+    meta["source"] = json!(path.display().to_string());
+    meta["created_utc"] = report.get("created_utc").cloned().unwrap_or(Value::Null);
+    meta["noise"] = report.get("noise").cloned().unwrap_or(Value::Null);
+    meta["verdicts_changed_by_regrading"] = json!(regraded);
     Ok((out, meta))
 }
 
