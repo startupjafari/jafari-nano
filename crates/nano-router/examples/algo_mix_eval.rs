@@ -107,8 +107,8 @@ fn main() {
             }
             let num: usize = task.id.rsplit('-').next().and_then(|s| s.parse().ok()).unwrap_or(0);
             match half.as_deref() {
-                Some("even") if num % 2 != 0 => continue,
-                Some("odd") if num % 2 == 0 => continue,
+                Some("even") if !num.is_multiple_of(2) => continue,
+                Some("odd") if num.is_multiple_of(2) => continue,
                 _ => {}
             }
             let text = task.prompt();
