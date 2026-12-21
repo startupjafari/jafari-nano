@@ -30,7 +30,12 @@ async fn start(token_delay: Duration, answer: &str) -> Harness {
         pinned: true,
         mock,
         // A small context makes a short book need several parts.
-        tweak: Box::new(|c| c.inference.context_tokens = Some(2048)),
+        tweak: Box::new(|c| {
+            c.inference.context_tokens = Some(2048);
+            // The tests poll jobs every 20 ms: on a loaded host that exceeds the default
+            // 120 requests per minute and the client gets 429 instead of the job.
+            c.api.rate_limit_per_minute = 0;
+        }),
         ..Setup::default()
     })
     .await
@@ -191,6 +196,20 @@ async fn digest_cancels_and_does_not_block_ingestion() {
     // its own slot and finishes while the digest is still running.
     let running = c.wait_job(&job.id, Duration::from_millis(20), Some(Duration::from_millis(300))).await;
     assert!(running.is_err(), "the digest is still running");
+    // Past loading the model (slow on some CI runners): the cancel below lands in a call.
+    let t = std::time::Instant::now();
+    while c
+        .job(&job.id)
+        .await
+        .unwrap()
+        .details
+        .as_ref()
+        .and_then(|d| d["phase"].as_str())
+        .is_none_or(|p| p == "loading")
+    {
+        assert!(t.elapsed() < Duration::from_secs(30), "the model loads");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     let t = std::time::Instant::now();
     add_doc(&c, "other.txt", "Another short document about ships.".into()).await;
     assert!(t.elapsed() < Duration::from_secs(10));
@@ -200,8 +219,9 @@ async fn digest_cancels_and_does_not_block_ingestion() {
     assert!(j.cancel_requested);
     let j = c.wait_job(&job.id, Duration::from_millis(20), Some(Duration::from_secs(10))).await.unwrap();
     assert_eq!(j.state, "cancelled");
-    let cancel = &j.details.as_ref().unwrap()["cancel"];
-    assert!(["decode", "between_calls", "call_finished"].contains(&cancel["at"].as_str().unwrap()), "{cancel}");
+    let details = j.details.clone().unwrap();
+    let cancel = &details["cancel"];
+    assert!(["decode", "between_calls", "call_finished"].contains(&cancel["at"].as_str().unwrap_or("")), "{details}");
     assert_eq!(j.details.unwrap()["phase"], "cancelled");
     h.shutdown().await;
 }

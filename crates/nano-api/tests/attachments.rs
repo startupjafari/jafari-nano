@@ -56,7 +56,12 @@ impl Engine for Recorder {
 
 async fn start(tweak: impl FnOnce(&mut nano_core::NanoConfig) + 'static) -> (Harness, Arc<Recorder>) {
     let rec = Arc::new(Recorder::default());
-    let h = Harness::start(Setup::default().engine(rec.clone()).config(tweak)).await;
+    // Budgets follow the device's profile: pin one so the limits below hold on any runner.
+    let h = Harness::start(Setup::default().engine(rec.clone()).config(move |c| {
+        c.engine.hardware_profile = Some(nano_core::HardwareProfile::C);
+        tweak(c);
+    }))
+    .await;
     (h, rec)
 }
 
