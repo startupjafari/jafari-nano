@@ -162,7 +162,13 @@ pub fn validators_for(class: TaskClass, final_route: RouteKind) -> Vec<String> {
     match final_route {
         RouteKind::Algorithmic | RouteKind::Retrieval | RouteKind::Cache => Vec::new(),
         _ => {
-            let mut v = vec![V_FORMAT.to_string(), V_LANGUAGE.to_string()];
+            let mut v = vec![V_FORMAT.to_string()];
+            // A JSON answer has no language of its own: its keys are identifiers the user
+            // named and its values are copied from the data, so a language check would fail a
+            // correct `{"date": "2027-11-06"}` for a Russian request and escalate it.
+            if !is_json(class) {
+                v.push(V_LANGUAGE.into());
+            }
             if is_numeric(class) || class == TaskClass::Reasoning {
                 v.push(V_ARITH.into());
             }
@@ -1265,6 +1271,14 @@ mod tests {
             );
             assert_eq!(tier_of(&plan.unwrap()), NeuralTier::Standard, "{class}");
         }
+    }
+
+    #[test]
+    fn json_answers_skip_the_language_check() {
+        let v = validators_for(TaskClass::ExtractStructured, RouteKind::Neural);
+        assert!(v.contains(&V_JSON.to_string()) && !v.contains(&V_LANGUAGE.to_string()), "{v:?}");
+        let v = validators_for(TaskClass::ChatSimple, RouteKind::Neural);
+        assert!(v.contains(&V_LANGUAGE.to_string()), "{v:?}");
     }
 
     #[test]
