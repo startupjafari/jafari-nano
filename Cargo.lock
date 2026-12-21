@@ -1900,6 +1900,7 @@ dependencies = [
  "nano-algo",
  "nano-bench",
  "nano-core",
+ "nano-specialist",
  "serde",
  "serde_json",
 ]

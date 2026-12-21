@@ -11,15 +11,16 @@ use crate::engine::Engine;
 use crate::services::Services;
 use async_trait::async_trait;
 use nano_core::{
-    CancellationToken, ExecCtx, Executor, NanoError, NanoResult, Request, Response, RouteKind, Step, StepOutput,
-    TokenSink,
+    CancellationToken, ExecCtx, Executor, NanoError, NanoResult, Output, Request, Response, RouteKind, Step, StepKind,
+    StepOutput, TokenSink,
 };
 use nano_engine::{CachedSnapshot, EngineBuilder};
 use nano_infer::SnapshotSource;
 use nano_knowledge::RetrievalExecutor;
 use nano_memory::Storage;
+use nano_specialist::semantic::{SemanticModel, Task};
 use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How long a cancelled request may take to unwind inside the engine before the API stops
 /// waiting for it (the engine keeps cleaning up on its own).
@@ -46,6 +47,56 @@ impl Executor for LazyRetrieval {
             self.services.upgrade().ok_or_else(|| NanoError::NotReady("the daemon is shutting down".into()))?;
         let store = services.knowledge().await?;
         RetrievalExecutor::new(store).execute(step, ctx).await
+    }
+}
+
+/// SPECIALIST executor for `classify` and `similarity` (TD-060): answers with the static
+/// embedder when it is sure, otherwise `NotApplicable` and the engine re-plans to a model.
+/// The embedder is loaded on the first such request.
+#[derive(Debug)]
+struct SemanticSpecialist {
+    services: Weak<Services>,
+    model: tokio::sync::OnceCell<Arc<SemanticModel>>,
+}
+
+#[async_trait]
+impl Executor for SemanticSpecialist {
+    fn route(&self) -> RouteKind {
+        RouteKind::Specialist
+    }
+
+    async fn execute(&self, step: &Step, ctx: &ExecCtx) -> NanoResult<StepOutput> {
+        let StepKind::Specialist { name } = &step.kind else {
+            return Err(NanoError::InvalidInput("SemanticSpecialist received a non-specialist step".into()));
+        };
+        let task =
+            Task::from_class(name).ok_or_else(|| NanoError::not_applicable(format!("no `{name}` specialist")))?;
+        let model = self
+            .model
+            .get_or_try_init(|| async {
+                let services =
+                    self.services.upgrade().ok_or_else(|| NanoError::NotReady("the daemon is shutting down".into()))?;
+                match services.embedder().await? {
+                    Some(e) => Ok(Arc::new(
+                        tokio::task::spawn_blocking(move || SemanticModel::new(e))
+                            .await
+                            .map_err(|e| NanoError::Internal(format!("semantic model builder panicked: {e}")))?,
+                    )),
+                    None => Err(NanoError::not_applicable("no static embedder is installed")),
+                }
+            })
+            .await?;
+        let t0 = Instant::now();
+        let d = model.answer(task, &ctx.request.text).map_err(NanoError::not_applicable)?;
+        tracing::debug!(class = %name, reason = %d.reason, "semantic specialist answered");
+        Ok(StepOutput {
+            output: Output::Text(d.answer),
+            executor: format!("specialist.{name}"),
+            confidence: d.confidence,
+            model: None,
+            gen_stats: None,
+            elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+        })
     }
 }
 
@@ -123,6 +174,7 @@ impl Engine for OrchestratorEngine {
 
 /// Build the orchestrator over `services` and attach it. Loads no model; loads the static
 /// embedder only when the semantic cache is enabled (it needs embeddings at request time).
+/// With an embedder installed, `classify` and `similarity` get the semantic specialist.
 pub fn attach_orchestrator(services: &Arc<Services>) -> NanoResult<()> {
     let cfg = (*services.config).clone();
     let snapshots: Arc<dyn SnapshotSource> =
@@ -139,6 +191,13 @@ pub fn attach_orchestrator(services: &Arc<Services>) -> NanoResult<()> {
             Some(e) => builder = builder.embedder(e as Arc<dyn nano_core::Embedder>),
             None => tracing::warn!("cache.semantic.enabled but no embedder is installed: semantic cache stays off"),
         }
+    }
+    // classify/similarity without generation when the static embedder is installed (it is
+    // loaded on the first such request, not here).
+    if services.embedder_id_hint().is_some() {
+        let semantic: Arc<dyn Executor> =
+            Arc::new(SemanticSpecialist { services: Arc::downgrade(services), model: tokio::sync::OnceCell::new() });
+        builder = builder.specialist("classify", semantic.clone()).specialist("similarity", semantic);
     }
     let engine = builder.build()?;
     services.set_engine(Arc::new(OrchestratorEngine::new(Arc::new(engine))))
