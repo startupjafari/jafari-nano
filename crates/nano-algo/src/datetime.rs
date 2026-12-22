@@ -89,12 +89,15 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
     if s.len() > 400 {
         return Err(na("too long for a date question"));
     }
-    let toks = tokenize(s);
+    let s = strip_convention_notes(s)?;
+    let toks = tokenize(&s);
     if toks.iter().any(|t| matches!(t, D::Ambig(_) | D::BadDate(_))) && !toks.iter().any(is_date_word) {
         return Err(na("no date/time task"));
     }
-    // "сегодня 2024-03-01, ..." / "today is March 1, 2024, ..." sets the reference date.
+    // "сегодня 2024-03-01, ..." / "today is March 1, 2024, ..." sets the reference date;
+    // "сейчас 14:30. ..." / "it is 14:30 now. ..." the current time.
     let (reference, rest) = split_reference(&toks);
+    let (ref_time, rest) = split_ref_time(rest);
     let lang = input.lang;
     for p in PATTERNS.iter() {
         let Some(caps) = p.matches(rest, &|t: &D| word(t), &slot) else {
@@ -131,6 +134,31 @@ pub fn solve(input: &Input<'_>) -> AlgoResult {
             "leap" => leap(lang, &caps),
             "diy" => days_in_year(lang, &caps),
             "dim" => days_in_month(lang, &caps),
+            "doy" => {
+                let d = full_date(&caps, 0)?;
+                let n = i64::from(d.day_of_year());
+                let text = match lang {
+                    Lang::Ru => format!("{n}-й день года"),
+                    Lang::En => format!("day {n} of the year"),
+                };
+                Ok(Answer::text(M, text).with_bare(n.to_string()))
+            }
+            "now_shift+" | "now_shift-" => {
+                let now = match ref_time {
+                    Some(t) => t,
+                    None => match input.clock {
+                        Some(c) => c.now().time(),
+                        None => {
+                            return Err(refuse(
+                                "the current time is not known: write \"сейчас 14:30\" or enable the engine clock",
+                            ));
+                        }
+                    },
+                };
+                let mut with_now = vec![("time".to_string(), Cap::Time(now))];
+                with_now.extend(caps.iter().cloned());
+                tshift(lang, &with_now, if id == "now_shift+" { 1 } else { -1 })
+            }
             "tdiff" => tdiff(lang, &caps, toks.iter().any(|t| matches!(word(t), Some("минут" | "minutes")))),
             "tshift+" | "tshift-" => tshift(lang, &caps, if id == "tshift+" { 1 } else { -1 }),
             "unix" => unix(&caps),
@@ -327,6 +355,8 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
         ),
         p("leap", "(високосный|високосным) ли [был|будет|является] [год] {year} [год]"),
         p("leap", "(был|будет) ли [год] {year} [год] високосным [годом]"),
+        p("leap", "(является|являлся|будет являться) ли [год] {year} [год] високосным [годом]"),
+        p("leap", "[год] {year} [год] (високосный|високосным) [год] [или нет]"),
         p("leap", "(is|was|will) [the year] {year} [be] a leap year"),
         p("leap", "[is] [the year] {year} a leap year"),
         p("leap", "{year} leap year"),
@@ -343,6 +373,34 @@ static PATTERNS: LazyLock<Vec<Pattern>> = LazyLock::new(|| {
         p("dim", "how many days in {month}"),
         p("dim", "how many days (does|did) {month} have"),
         p("dim", "(number|count) of days in {month}"),
+        // Day of the year (1-based: 1 January is day 1).
+        p(
+            "doy",
+            "какой [по счету|порядковый] (день|номер дня) (года|в году) [приходится на|выпадает на|это|будет|был|является] {date}",
+        ),
+        p("doy", "(какой|каков) [порядковый] номер дня (года|в году) [у|для|приходится на|это] {date}"),
+        p("doy", "{date} [это] какой [по счету|порядковый] день (года|в году)"),
+        p("doy", "[порядковый] номер дня (года|в году) [для|у] {date}"),
+        p("doy", "(which|what) day of the year (is|was|will be|is it on|falls on|fell on) {date}"),
+        p("doy", "(what|which) (is|was) the day of the year (for|of|on) {date}"),
+        p("doy", "[the] day of the year (for|of|on) {date}"),
+        p("doy", "{date} is (which|what) day of the year"),
+        p("doy", "(what|which) day number (is|was) {date} [in the year|in its year]"),
+        // Time of day relative to the current time ("Сейчас 05:34. ..." or the clock).
+        p(
+            "now_shift+",
+            "(сколько времени|сколько будет времени|который час|какое время|который будет час|сколько будет на часах) [будет] через {n} {tunit} [[и] {n} {tunit}]",
+        ),
+        p(
+            "now_shift-",
+            "(сколько времени|который час|какое время|сколько было времени) было {n} {tunit} [[и] {n} {tunit}] назад",
+        ),
+        p(
+            "now_shift+",
+            "what time (will it be|is it going to be|will the clock show|will it show) (in|after) {n} {tunit} [[and] {n} {tunit}]",
+        ),
+        p("now_shift+", "what time (will it be|is it) {n} {tunit} [[and] {n} {tunit}] from now"),
+        p("now_shift-", "what time (was it|was) {n} {tunit} [[and] {n} {tunit}] ago"),
         // Time of day.
         p("tdiff", "сколько (времени|часов|минут) (между|от|с) {time} (и|до) {time}"),
         p(
@@ -932,6 +990,73 @@ fn split_reference(toks: &[D]) -> (Option<Date>, &[D]) {
     (None, toks)
 }
 
+/// "сейчас 14:30", "время 14:30", "it is 14:30 now", "the time is 14:30" at the start.
+fn split_ref_time(toks: &[D]) -> (Option<Time>, &[D]) {
+    let starts: &[&[&str]] = &[
+        &["сейчас"],
+        &["сейчас", "время"],
+        &["время", "сейчас"],
+        &["текущее", "время"],
+        &["на", "часах"],
+        &["it", "is"],
+        &["it's"],
+        &["now", "it", "is"],
+        &["now", "it's"],
+        &["the", "time", "is"],
+        &["the", "current", "time", "is"],
+        &["current", "time"],
+    ];
+    for st in starts {
+        if toks.len() > st.len() + 1
+            && st.iter().enumerate().all(|(k, w)| word(&toks[k]) == Some(w))
+            && let D::Time(t) = toks[st.len()]
+        {
+            let mut rest = &toks[st.len() + 1..];
+            while let Some(D::Word(w)) = rest.first()
+                && matches!(w.as_str(), "now" | "сейчас" | "," | "и" | "and")
+            {
+                rest = &rest[1..];
+            }
+            return (Some(t), rest);
+        }
+    }
+    (None, toks)
+}
+
+/// Remove parenthesised notes that state the day-of-year convention this module uses
+/// ("(1 января — первый)", "(January 1 is day 1)"); a note with another convention
+/// ("day 0") refuses.
+fn strip_convention_notes(s: &str) -> Result<String, NotApplicable> {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(open) = rest.find('(') {
+        let Some(close) = rest[open..].find(')').map(|c| open + c) else {
+            break;
+        };
+        let inner = &rest[open + 1..close];
+        let jan1 = ["1 января", "1-е января", "january 1", "jan 1", "1 january", "1st of january", "january 1st"]
+            .iter()
+            .any(|k| inner.contains(k));
+        if jan1 {
+            let one_based = ["перв", "day 1", "day one", "first", "= 1", "номер 1", "день 1", "1-й"]
+                .iter()
+                .any(|k| inner.contains(k));
+            let zero_based =
+                ["нулев", "day 0", "day zero", "= 0", "номер 0", "день 0"].iter().any(|k| inner.contains(k));
+            if zero_based || !one_based {
+                return Err(refuse("only the 1-based day-of-year convention is supported"));
+            }
+            out.push_str(&rest[..open]);
+            rest = &rest[close + 1..];
+            continue;
+        }
+        out.push_str(&rest[..close + 1]);
+        rest = &rest[close + 1..];
+    }
+    out.push_str(rest);
+    Ok(out)
+}
+
 // ---------------------------------------------------------------------------------------
 // Operations
 
@@ -1323,6 +1448,19 @@ mod tests {
         assert!(ok("2025-01-31 + 1 месяц").contains("последний день"));
         assert!(ok("what date is 10 days before March 5, 2024").starts_with("2024-02-24"));
         assert!(ok("какая дата будет через 2 недели после 25.12.2024").starts_with("2025-01-08"));
+    }
+
+    #[test]
+    fn day_of_year_and_now_relative_time() {
+        assert_eq!(ok("какой по счёту день года 31 декабря 2024"), "366-й день года");
+        assert_eq!(ok("what day of the year is March 1, 2023"), "day 60 of the year");
+        assert_eq!(ok("номер дня в году для 2025-02-10 (1 января — день 1)"), "41-й день года");
+        assert!(solve(&Input::new("which day of the year is 2023-01-05 (January 1 is day 0)")).is_err());
+        assert_eq!(ok("Сейчас 22:50. Который час будет через 1 час 25 минут?"), "00:15 (+1 день)");
+        assert_eq!(ok("It's 9:05 now. What time will it be in 3 hours?"), "12:05");
+        assert_eq!(ok("the time is 07:00, what time was it 30 minutes ago"), "06:30");
+        // Without the current time (no clock) there is no answer.
+        assert!(solve(&Input::new("what time will it be in 2 hours")).is_err());
     }
 
     #[test]
