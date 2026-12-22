@@ -14,6 +14,8 @@ use nano_core::{
 use nano_infer::{ModelManager, SnapshotSource};
 use nano_memory::cache::{AnswerContext, CacheScope, ExactKey, SemanticOutcome, SemanticQuery};
 use nano_memory::{Admission, CacheEngine, MemoryContext, MemoryStore};
+use nano_router::policy::V_COPIED;
+use nano_router::policy::constraint::values_missing_from_text;
 use nano_router::{NanoRouter, REPLAN_PREFIX};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -187,10 +189,11 @@ fn streamed_text(plan: &ExecutionPlan, out: &StepOutput) -> bool {
     streams_final_text(plan) && !out.output.to_text().trim().is_empty()
 }
 
-/// The plan keeps its answer only above a confidence gate (a cascade): the answer cannot
-/// stream, because a gate failure replaces it with the next tier's answer.
+/// The plan keeps its answer only after a check that may hand the request to the next tier
+/// (a cascade's confidence gate, the copy check of a constrained extraction): the answer
+/// cannot stream, because a failure replaces it with the next tier's answer.
 fn has_confidence_gate(plan: &ExecutionPlan) -> bool {
-    plan.validators.iter().any(|v| nano_router::policy::confidence_gate(v).is_some())
+    plan.validators.iter().any(|v| nano_router::policy::confidence_gate(v).is_some() || v == V_COPIED)
 }
 
 /// Why an answer fails a confidence gate (cascade), `None` when it passes. No reported
@@ -708,6 +711,13 @@ impl Engine {
             if let Some(gate) = nano_router::policy::confidence_gate(name) {
                 if let Some(why) = below_gate(gate, out) {
                     return Some(format!("{name}: {why}"));
+                }
+                continue;
+            }
+            if name == V_COPIED {
+                let missing = values_missing_from_text(&req.text, &out.output.to_text());
+                if !missing.is_empty() {
+                    return Some(format!("{name}: not in the request: {}", missing.join(", ")));
                 }
                 continue;
             }

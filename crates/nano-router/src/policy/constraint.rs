@@ -213,9 +213,58 @@ pub fn requested_json_schema(text: &str) -> Option<Value> {
     }))
 }
 
+/// Lowercase with `ё` folded and runs of whitespace collapsed, for a containment check.
+fn fold_text(s: &str) -> String {
+    lower(s).replace('ё', "е").split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn collect_strings<'a>(v: &'a Value, out: &mut Vec<&'a str>) {
+    match v {
+        Value::String(s) => out.push(s),
+        Value::Array(a) => a.iter().for_each(|x| collect_strings(x, out)),
+        Value::Object(o) => o.values().for_each(|x| collect_strings(x, out)),
+        _ => {}
+    }
+}
+
+/// String values of an extraction answer that do not occur in the data of the request.
+///
+/// An extracted name, city or product is copied from the text; a value that is not there
+/// is either normalized (a case form, a translation) or miscopied by the model (a typo).
+/// The planner escalates such an answer to the next tier: a correct normalized value costs
+/// one more call, a miscopied one is fixed. Only values with at least three letters count
+/// (numbers, dates and codes are checked by the schema); an answer that is not JSON gives
+/// nothing here (the schema validator reports it).
+pub fn values_missing_from_text(text: &str, answer: &str) -> Vec<String> {
+    let Ok(v) = serde_json::from_str::<Value>(answer.trim()) else { return Vec::new() };
+    let instr = instruction_part(text);
+    let data = fold_text(if instr.len() < text.len() { &text[instr.len()..] } else { text });
+    let mut values = Vec::new();
+    collect_strings(&v, &mut values);
+    values
+        .into_iter()
+        .filter(|s| s.chars().filter(|c| c.is_alphabetic()).count() >= 3)
+        .filter(|s| !data.contains(&fold_text(s)))
+        .map(str::to_string)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn values_are_checked_against_the_data() {
+        let q = "Верни только JSON с ключами \"city\", \"item\", \"n\" (число). Текст: \"Купил в Алматы два ёлочных шара, всего 2.\"";
+        assert!(values_missing_from_text(q, r#"{"city": "Алматы", "item": "елочных шара", "n": 2}"#).is_empty());
+        assert_eq!(values_missing_from_text(q, r#"{"city": "Алмата", "item": "шара", "n": 2}"#), vec!["Алмата"]);
+        // A key name that also appears in the instruction is not data.
+        let q2 = "Return only JSON with keys \"city\". Text: \"We met in Paris.\"";
+        assert_eq!(values_missing_from_text(q2, r#"{"city": "city"}"#), vec!["city"]);
+        // Short codes, numbers and non-JSON answers are left to the schema check.
+        assert!(values_missing_from_text(q2, r#"{"city": "NY", "n": 5}"#).is_empty());
+        assert!(values_missing_from_text(q2, "Paris").is_empty());
+    }
 
     fn types(v: &Value) -> Vec<(String, String)> {
         let props = v["properties"].as_object().unwrap();

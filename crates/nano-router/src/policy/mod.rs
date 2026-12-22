@@ -9,6 +9,6 @@ pub mod table;
 pub use catalog::{CatalogModel, ModelCatalog, StaticCatalog};
 pub use planner::{
     AdaptivePlanner, COMPOSE_REASON, DEFAULT_TIER_TOLERANCE, PlannerSettings, REPLAN_PREFIX, V_CONFIDENCE_PREFIX,
-    compose_validators, confidence_gate, confidence_validator, is_numeric, validators_for,
+    V_COPIED, compose_validators, confidence_gate, confidence_validator, is_numeric, validators_for,
 };
 pub use table::{PlanOption, QualityCostTable, TableEntry, TableSource};

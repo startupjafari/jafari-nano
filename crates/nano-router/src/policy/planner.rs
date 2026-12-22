@@ -68,6 +68,9 @@ pub const V_JSON: &str = "json_schema";
 /// likely generated token of the answer has a probability below `p` (or when the runtime
 /// reported no log-probabilities), so the plan escalates to the next tier.
 pub const V_CONFIDENCE_PREFIX: &str = "min_token_prob>=";
+/// Validator of a constrained extraction: every extracted text value occurs in the data
+/// of the request ([`crate::policy::constraint::values_missing_from_text`]).
+pub const V_COPIED: &str = "json_values_in_text";
 
 /// Validator name of a confidence gate `p`.
 pub fn confidence_validator(p: f32) -> String {
@@ -483,7 +486,25 @@ impl AdaptivePlanner {
         let budget = &req.budget;
         let option = kind.option(m.tier);
         let measured = self.table.get(class, option).and_then(|e| e.completion_tokens_p99);
+        let thinking = budget.thinking && kind != Kind::Formalize;
+        // The request fixes the answer format: constrain the output to it (a direct
+        // extraction answer only; thinking text would not fit a JSON grammar).
+        let json_schema = if kind == Kind::Neural && !thinking && class == TaskClass::ExtractStructured {
+            requested_json_schema(&req.text)
+        } else {
+            None
+        };
         let base = match kind {
+            // The grammar ends the answer at the closing brace; a cap measured on requests with
+            // a few keys would cut a longer key list.
+            Kind::Neural if json_schema.is_some() => {
+                reasons.push(format!(
+                    "max_tokens {}: full {} output budget, the JSON grammar ends the answer",
+                    budget.max_output_tokens,
+                    budget.mode.as_str()
+                ));
+                budget.max_output_tokens
+            }
             Kind::Formalize => {
                 let cap = FORMALIZE_MAX_TOKENS.min(budget.max_output_tokens);
                 measured.map_or(cap, |p| p.saturating_mul(2).max(MIN_SHORT_TOKENS).min(cap))
@@ -511,15 +532,7 @@ impl AdaptivePlanner {
                 }
             }
         };
-        let thinking = budget.thinking && kind != Kind::Formalize;
         let max_tokens = if thinking { base + budget.thinking_budget_tokens } else { base };
-        // The request fixes the answer format: constrain the output to it (a direct
-        // extraction answer only; thinking text would not fit a JSON grammar).
-        let json_schema = if kind == Kind::Neural && !thinking && class == TaskClass::ExtractStructured {
-            requested_json_schema(&req.text)
-        } else {
-            None
-        };
         if json_schema.is_some() {
             reasons.push("constrained output: the JSON keys the request asks for (json_schema)".into());
         }
@@ -684,6 +697,10 @@ impl AdaptivePlanner {
         }
         if let Some(g) = gate {
             validators.push(confidence_validator(g));
+        }
+        let constrained = steps.iter().any(|s| matches!(&s.kind, StepKind::Neural { json_schema: Some(_), .. }));
+        if constrained && max_escalations > 0 {
+            validators.push(V_COPIED.into());
         }
         Ok(ExecutionPlan { route, steps, validators, max_escalations, degraded, reasons })
     }
@@ -1296,6 +1313,8 @@ mod tests {
         };
         assert_eq!(s["required"], serde_json::json!(["name", "age"]));
         assert_eq!(s["properties"]["age"]["type"], "number");
+        assert_eq!(max_tokens(&plan.steps[0]), r.budget.max_output_tokens, "the grammar ends the answer");
+        assert!(plan.validators.contains(&V_COPIED.to_string()), "{:?}", plan.validators);
         // Other classes and free-form requests are not constrained.
         let chat = p.plan(&decision(TaskClass::ChatSimple, RouteKind::Neural), &r, &snap(8000)).unwrap();
         assert!(matches!(chat.steps[0].kind, StepKind::Neural { json_schema: None, .. }));

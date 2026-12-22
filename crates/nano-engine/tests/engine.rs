@@ -257,6 +257,37 @@ async fn cascade_escalates_only_unsure_answers() {
 }
 
 #[tokio::test]
+async fn miscopied_extraction_escalates() {
+    let table = r#"{"version":1,"sources":[{"id":"t","kind":"test"}],"entries":[
+        {"class":"extract_structured","option":"neural:small","n":50,"quality":1.0,"cpu_s_per_task":2.7,"source":"t"},
+        {"class":"extract_structured","option":"neural:standard","n":50,"quality":1.0,"cpu_s_per_task":6.2,"source":"t"}
+    ]}"#;
+    let q = "Извлеки данные и верни только JSON с ключами \"city\", \"people\" (число). Текст: \"Встреча в Алматы, придут 5 человек.\"";
+    for (small, want, escalated) in [
+        (r#"{"city": "Алматы", "people": 5}"#, r#"{"city": "Алматы", "people": 5}"#, 0),
+        (r#"{"city": "Алмата", "people": 5}"#, r#"{"city": "Алматы", "people": 5} "#, 1),
+    ] {
+        let fake = Arc::new(FakeNeural {
+            answers: vec![("small", small), ("std", r#"{"city": "Алматы", "people": 5} "#)],
+            ..Default::default()
+        });
+        let e = fake_engine(fake, Some(table), 8000, NanoConfig::default());
+        let r = e.run(prompt(q, Mode::Standard), None).await.unwrap();
+        let d = r.provenance.decision.clone().unwrap();
+        assert_eq!(d.class, TaskClass::ExtractStructured, "{:?}", d.reasons);
+        assert_eq!(r.text(), want, "{:?}", d.reasons);
+        assert_eq!(r.provenance.escalations.len(), escalated, "{:?}", r.provenance.escalations);
+        if escalated > 0 {
+            assert!(
+                r.provenance.escalations[0].reason.starts_with("json_values_in_text: not in the request: Алмата"),
+                "{:?}",
+                r.provenance.escalations
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn validation_failure_escalates_to_the_next_tier() {
     let fake = Arc::new(FakeNeural {
         answers: vec![("small", "примерно восемь тысяч"), ("std", "8849")],
