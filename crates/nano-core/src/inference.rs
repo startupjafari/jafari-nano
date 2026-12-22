@@ -79,6 +79,10 @@ pub struct GenParams {
     /// Keep generating past end-of-sequence up to `max_tokens` (fixed-length benchmarks only).
     #[serde(default)]
     pub ignore_eos: bool,
+    /// Ask the runtime for the log-probability of every generated token (the answer's
+    /// confidence, [`GenStats::logprob_min`]). Off by default: it costs a softmax per token.
+    #[serde(default)]
+    pub logprobs: bool,
 }
 
 impl Default for GenParams {
@@ -93,6 +97,7 @@ impl Default for GenParams {
             stop: Vec::new(),
             thinking: false,
             ignore_eos: false,
+            logprobs: false,
         }
     }
 }
@@ -128,6 +133,13 @@ pub struct GenStats {
     pub total_ms: f64,
     pub decode_tokens_per_s: f64,
     pub prefill_tokens_per_s: f64,
+    /// Lowest log-probability of a generated token, when [`GenParams::logprobs`] was set and
+    /// the runtime reported them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logprob_min: Option<f32>,
+    /// Mean log-probability of the generated tokens (same condition).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub logprob_mean: Option<f32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

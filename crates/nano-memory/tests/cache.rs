@@ -257,7 +257,8 @@ fn prompt_cache_is_policy_and_stats_only() {
     let s = c.stats().prompt;
     assert_eq!((s.requests, s.requests_with_reuse, s.cached_tokens), (2, 1, 900));
     assert!((s.reuse_ratio - 0.45).abs() < 1e-9);
-    let (off, _) = engine();
+    let off_cfg = CacheConfig { prompt_cache: false, ..CacheConfig::default() };
+    let off = CacheEngine::new(&off_cfg, None, Arc::new(ManualClock::new(1_700_000_000_000))).unwrap();
     assert!(!off.prompt().cache_prompt());
 }
 

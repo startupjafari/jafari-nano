@@ -4,10 +4,18 @@
 //! Rules (every number comes from `Budget::for_mode`, the quality/cost table or the
 //! resource snapshot; the plan's `reasons` say which):
 //! - **Tier per mode.** Fast: the smallest installed tier. Deep: the largest tier the
-//!   budget allows. Standard: the tier with the best measured quality for the class (ties
-//!   → cheaper); the largest allowed tier when not every allowed tier is measured, when the
-//!   classifier was unsure about the class (`fallback`), or when a numeric class asks several
-//!   numbered questions (the table measures single short answers).
+//!   budget allows. Standard: the cheapest measured option whose quality for the class is
+//!   within `tier_tolerance` (2 p.p.) of the best one when the user asked for a short answer
+//!   (what the table measures), the best measured tier otherwise (ties → cheaper); the
+//!   largest allowed tier when not every allowed tier is measured, when the classifier was
+//!   unsure about the class (`fallback`), or when a numeric class asks several numbered
+//!   questions (the table measures single short answers).
+//! - **Cascade** (`cascade:<tier>` in the table, short answers only, both tiers loadable):
+//!   the lower tier answers with token log-probabilities; when its least likely token is
+//!   below the measured gate, the `min_token_prob>=` validator fails and the next tier
+//!   answers (the usual escalation).
+//! - **Constrained output**: an extraction request that names its JSON keys gets a JSON
+//!   schema for its neural step ([`super::constraint`]).
 //! - **Output length** follows the answer the user asked for (`nano_core::answer_style`):
 //!   only an explicit short-answer instruction gets the class's measured cap (2 × the
 //!   Jafari Mix `completion_tokens_p99`, at least 64); every other answer gets the mode's
@@ -31,6 +39,7 @@
 //!   A compose plan only moves its model up: the exact values are kept.
 
 use super::catalog::{CatalogModel, ModelCatalog};
+use super::constraint::requested_json_schema;
 use super::table::{PlanOption, QualityCostTable, tier_str};
 use crate::router::{Availability, FALLBACK, UNSURE_REASON, algorithmic_handler};
 use nano_algo::common::split_instruction;
@@ -55,16 +64,54 @@ pub const V_FORMAT: &str = "format_length";
 pub const V_LANGUAGE: &str = "language_match";
 pub const V_ARITH: &str = "arith_recompute";
 pub const V_JSON: &str = "json_schema";
+/// Prefix of the confidence gate of a cascade: `min_token_prob>=<p>` fails when the least
+/// likely generated token of the answer has a probability below `p` (or when the runtime
+/// reported no log-probabilities), so the plan escalates to the next tier.
+pub const V_CONFIDENCE_PREFIX: &str = "min_token_prob>=";
+/// Validator of a constrained extraction: every extracted text value occurs in the data
+/// of the request ([`crate::policy::constraint::values_missing_from_text`]).
+pub const V_COPIED: &str = "json_values_in_text";
+
+/// Validator name of a confidence gate `p`.
+pub fn confidence_validator(p: f32) -> String {
+    format!("{V_CONFIDENCE_PREFIX}{p:.3}")
+}
+
+/// The gate of a validator name made by [`confidence_validator`].
+pub fn confidence_gate(name: &str) -> Option<f32> {
+    name.strip_prefix(V_CONFIDENCE_PREFIX)?.parse().ok()
+}
 
 /// Reason of a plan that ends with a compose step.
 pub const COMPOSE_REASON: &str =
     "compose: the user asked for an explanation/format; exact values from the Algorithmic Engine";
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct PlannerSettings {
     pub availability: Availability,
     /// RAM kept free for the OS and the engine (`resources.min_free_ram_mb`).
     pub min_free_ram_bytes: u64,
+    /// Standard mode: a cheaper tier is chosen when its measured quality for the class is at
+    /// most this much (absolute accuracy) below the best measured tier.
+    pub tier_tolerance: f32,
+    /// Cascades (start low, escalate on low confidence) are allowed: the engine can keep the
+    /// models of two tiers loaded (`max_loaded_models ≥ 2`).
+    pub cascade: bool,
+}
+
+/// Default [`PlannerSettings::tier_tolerance`]: the accuracy non-inferiority margin of the
+/// product hypothesis (BENCHMARK_PLAN §2).
+pub const DEFAULT_TIER_TOLERANCE: f32 = 0.02;
+
+impl Default for PlannerSettings {
+    fn default() -> Self {
+        PlannerSettings {
+            availability: Availability::default(),
+            min_free_ram_bytes: 0,
+            tier_tolerance: DEFAULT_TIER_TOLERANCE,
+            cascade: true,
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -91,6 +138,19 @@ impl Kind {
     }
 }
 
+/// An option the Standard rule may pick for a class (see [`AdaptivePlanner::choose`]).
+#[derive(Debug, Clone)]
+struct Candidate {
+    /// Start tier, as an index of the ladder.
+    idx: usize,
+    option: PlanOption,
+    quality: f32,
+    cost: Option<f32>,
+    /// Confidence gate of a cascade.
+    gate: Option<f32>,
+    source: String,
+}
+
 /// Classes whose answer is a number computed from the text (program-aided candidates).
 pub fn is_numeric(class: TaskClass) -> bool {
     matches!(class, TaskClass::MathWord | TaskClass::Arith | TaskClass::UnitConvert | TaskClass::DateTime)
@@ -105,7 +165,13 @@ pub fn validators_for(class: TaskClass, final_route: RouteKind) -> Vec<String> {
     match final_route {
         RouteKind::Algorithmic | RouteKind::Retrieval | RouteKind::Cache => Vec::new(),
         _ => {
-            let mut v = vec![V_FORMAT.to_string(), V_LANGUAGE.to_string()];
+            let mut v = vec![V_FORMAT.to_string()];
+            // A JSON answer has no language of its own: its keys are identifiers the user
+            // named and its values are copied from the data, so a language check would fail a
+            // correct `{"date": "2027-11-06"}` for a Russian request and escalate it.
+            if !is_json(class) {
+                v.push(V_LANGUAGE.into());
+            }
             if is_numeric(class) || class == TaskClass::Reasoning {
                 v.push(V_ARITH.into());
             }
@@ -231,7 +297,9 @@ impl AdaptivePlanner {
 
     /// Pick the start tier for `kind` (mode rule + table), then walk down until the model fits.
     /// `no_table`: why the measured table must not pick the Standard tier (then the largest
-    /// allowed tier, like an unmeasured class).
+    /// allowed tier, like an unmeasured class). `gate` receives the confidence gate when the
+    /// pick is a cascade.
+    #[allow(clippy::too_many_arguments)]
     fn choose(
         &self,
         class: TaskClass,
@@ -240,6 +308,7 @@ impl AdaptivePlanner {
         res: &ResourceSnapshot,
         no_table: Option<&str>,
         reasons: &mut Vec<String>,
+        gate: &mut Option<f32>,
     ) -> NanoResult<(CatalogModel, bool)> {
         let budget = &req.budget;
         if let Some(pin) = &req.request.model {
@@ -302,18 +371,72 @@ impl AdaptivePlanner {
                     })
                     .collect();
                 if !measured.is_empty() && measured.len() == ladder.len() {
-                    let best = measured.iter().fold(&measured[0], |b, x| if x.1 > b.1 { x } else { b });
-                    let summary: Vec<String> = measured
+                    // The table measures short answers. Only a short answer the user asked
+                    // for trades the tolerance for a cheaper option; an open answer (an
+                    // explanation, a letter, a plain question) keeps the best measured tier.
+                    let short = answer_style(&req.text) == AnswerStyle::Short;
+                    let tol = if short { self.settings.tier_tolerance } else { 0.0 };
+                    let mut cands: Vec<Candidate> = measured
                         .iter()
-                        .map(|(i, q, _)| format!("{} {:.0}%", kind.option(ladder[*i].0).as_string(), q * 100.0))
+                        .map(|(i, q, src)| Candidate {
+                            idx: *i,
+                            option: kind.option(ladder[*i].0),
+                            quality: *q,
+                            cost: self.table.get(class, kind.option(ladder[*i].0)).and_then(|e| e.cpu_s_per_task),
+                            gate: None,
+                            source: src.clone(),
+                        })
+                        .collect();
+                    // A cascade starts below the top tier and escalates on low confidence:
+                    // only for short answers, with an escalation left, when both models can
+                    // stay loaded (swapping models per request costs more than it saves).
+                    if kind == Kind::Neural && short && budget.max_escalations > 0 && self.settings.cascade {
+                        for (i, (t, _)) in ladder.iter().enumerate().take(ladder.len() - 1) {
+                            if let Some(e) = self.table.get(class, PlanOption::Cascade(*t)) {
+                                cands.push(Candidate {
+                                    idx: i,
+                                    option: PlanOption::Cascade(*t),
+                                    quality: e.quality,
+                                    cost: e.cpu_s_per_task,
+                                    gate: e.gate_min_prob,
+                                    source: e.source.clone(),
+                                });
+                            }
+                        }
+                    }
+                    // Cheapest first: by measured CPU when every option has it, otherwise by
+                    // tier (a cascade after the plain answer of its start tier).
+                    if cands.iter().all(|c| c.cost.is_some()) {
+                        cands.sort_by(|a, b| a.cost.partial_cmp(&b.cost).unwrap_or(std::cmp::Ordering::Equal));
+                    } else {
+                        cands.sort_by_key(|c| (c.idx, c.gate.is_some()));
+                    }
+                    let best_q = cands.iter().map(|c| c.quality).fold(f32::MIN, f32::max);
+                    let pick = cands.iter().find(|c| c.quality >= best_q - tol).unwrap_or(&cands[0]).clone();
+                    let summary: Vec<String> = cands
+                        .iter()
+                        .map(|c| {
+                            let cost = c.cost.map(|x| format!(" {x:.2} CPU-s")).unwrap_or_default();
+                            format!("{} {:.0}%{cost}", c.option.as_string(), c.quality * 100.0)
+                        })
                         .collect();
                     reasons.push(format!(
-                        "Standard mode: best measured quality for {class}: {} (table: {}; source {})",
-                        kind.option(ladder[best.0].0).as_string(),
+                        "Standard mode: cheapest option within {:.0} p.p. of the best measured quality for {class}: \
+                         {} (table: {}; source {})",
+                        tol * 100.0,
+                        pick.option.as_string(),
                         summary.join(", "),
-                        best.2
+                        pick.source
                     ));
-                    best.0
+                    if let Some(g) = pick.gate {
+                        reasons.push(format!(
+                            "cascade: the answer of tier {} is kept when its least likely token has p ≥ {g:.2}, \
+                             otherwise the next tier answers",
+                            tier_str(ladder[pick.idx].0)
+                        ));
+                    }
+                    *gate = pick.gate;
+                    pick.idx
                 } else {
                     let i = ladder.len() - 1;
                     reasons.push(format!(
@@ -332,6 +455,8 @@ impl AdaptivePlanner {
                 Ok(()) => {
                     if degraded {
                         reasons.push(format!("downgraded to tier {} (`{}`)", tier_str(*t), m.id));
+                        // The start tier changed: the measured gate does not apply.
+                        *gate = None;
                     }
                     return Ok((m.clone(), degraded));
                 }
@@ -361,7 +486,25 @@ impl AdaptivePlanner {
         let budget = &req.budget;
         let option = kind.option(m.tier);
         let measured = self.table.get(class, option).and_then(|e| e.completion_tokens_p99);
+        let thinking = budget.thinking && kind != Kind::Formalize;
+        // The request fixes the answer format: constrain the output to it (a direct
+        // extraction answer only; thinking text would not fit a JSON grammar).
+        let json_schema = if kind == Kind::Neural && !thinking && class == TaskClass::ExtractStructured {
+            requested_json_schema(&req.text)
+        } else {
+            None
+        };
         let base = match kind {
+            // The grammar ends the answer at the closing brace; a cap measured on requests with
+            // a few keys would cut a longer key list.
+            Kind::Neural if json_schema.is_some() => {
+                reasons.push(format!(
+                    "max_tokens {}: full {} output budget, the JSON grammar ends the answer",
+                    budget.max_output_tokens,
+                    budget.mode.as_str()
+                ));
+                budget.max_output_tokens
+            }
             Kind::Formalize => {
                 let cap = FORMALIZE_MAX_TOKENS.min(budget.max_output_tokens);
                 measured.map_or(cap, |p| p.saturating_mul(2).max(MIN_SHORT_TOKENS).min(cap))
@@ -389,8 +532,10 @@ impl AdaptivePlanner {
                 }
             }
         };
-        let thinking = budget.thinking && kind != Kind::Formalize;
         let max_tokens = if thinking { base + budget.thinking_budget_tokens } else { base };
+        if json_schema.is_some() {
+            reasons.push("constrained output: the JSON keys the request asks for (json_schema)".into());
+        }
         Step {
             kind: StepKind::Neural {
                 tier: m.tier,
@@ -400,6 +545,8 @@ impl AdaptivePlanner {
                 thinking,
                 formalize: kind == Kind::Formalize,
                 compose: false,
+                json_schema,
+                logprobs: false,
             },
             timeout_ms: budget.max_latency_ms,
         }
@@ -517,10 +664,17 @@ impl AdaptivePlanner {
                 "this request needs a generative model, but the budget forbids neural steps (allow_neural = false)",
             ));
         }
-        let (m, degraded) = self.choose(class, kind, req, res, no_table, &mut reasons)?;
+        let mut gate = None;
+        let (m, degraded) = self.choose(class, kind, req, res, no_table, &mut reasons, &mut gate)?;
         let option = kind.option(m.tier);
         reasons.push(format!("{ATTEMPT_MARK}{}", option.as_string()));
-        let neural = self.neural_step(class, kind, &m, req, &mut reasons);
+        let mut neural = self.neural_step(class, kind, &m, req, &mut reasons);
+        let gate = gate.filter(|_| max_escalations > 0);
+        if gate.is_some()
+            && let StepKind::Neural { logprobs, .. } = &mut neural.kind
+        {
+            *logprobs = true;
+        }
         let (route, mut steps) = match kind {
             Kind::Neural => (RouteKind::Neural, vec![neural]),
             Kind::Formalize => {
@@ -540,6 +694,13 @@ impl AdaptivePlanner {
             reasons.push(format!("compose: `{}` writes the answer around the computed value", m.id));
             steps.push(self.compose_step(class, &m, req, &mut reasons));
             validators = compose_validators();
+        }
+        if let Some(g) = gate {
+            validators.push(confidence_validator(g));
+        }
+        let constrained = steps.iter().any(|s| matches!(&s.kind, StepKind::Neural { json_schema: Some(_), .. }));
+        if constrained && max_escalations > 0 {
+            validators.push(V_COPIED.into());
         }
         Ok(ExecutionPlan { route, steps, validators, max_escalations, degraded, reasons })
     }
@@ -668,7 +829,7 @@ impl Planner for AdaptivePlanner {
                 let algo = Self::algorithmic_step(&handler, budget);
                 if self.wants_compose(class, req, &mut reasons) {
                     let mut writer = Vec::new();
-                    match self.choose(class, Kind::Neural, req, res, no_table, &mut writer) {
+                    match self.choose(class, Kind::Neural, req, res, no_table, &mut writer, &mut None) {
                         Ok((m, degraded)) => {
                             reasons.extend(writer);
                             return Ok(self.algorithmic_compose_plan(
@@ -1024,6 +1185,139 @@ mod tests {
             )
             .unwrap();
         assert_eq!(tier_of(&chat), NeuralTier::Standard);
+    }
+
+    /// Standard mode takes the cheapest tier whose measured quality is within the tolerance
+    /// of the best one; a larger gap keeps the better tier.
+    #[test]
+    fn standard_picks_the_cheapest_tier_within_the_tolerance() {
+        let t = Arc::new(
+            QualityCostTable::from_json(
+                r#"{"version":1,"sources":[{"id":"t","kind":"test"}],"entries":[
+                {"class":"translate","option":"neural:small","n":100,"quality":0.95,"source":"t"},
+                {"class":"translate","option":"neural:standard","n":100,"quality":0.96,"source":"t"},
+                {"class":"rewrite","option":"neural:small","n":100,"quality":0.90,"source":"t"},
+                {"class":"rewrite","option":"neural:standard","n":100,"quality":0.96,"source":"t"}
+            ]}"#,
+            )
+            .unwrap(),
+        );
+        let p = AdaptivePlanner::new(t.clone(), catalog(false), PlannerSettings::default());
+        let r = req("Переведи на английский: «Кот спит». Ответь только переводом.", Mode::Standard, HardwareProfile::C);
+        let close = p.plan(&decision(TaskClass::Translate, RouteKind::Neural), &r, &snap(8000)).unwrap();
+        assert_eq!(tier_of(&close), NeuralTier::Small, "{:?}", close.reasons);
+        assert!(close.reasons.iter().any(|x| x.contains("cheapest option within 2 p.p.")), "{:?}", close.reasons);
+        let far = p.plan(&decision(TaskClass::Rewrite, RouteKind::Neural), &r, &snap(8000)).unwrap();
+        assert_eq!(tier_of(&far), NeuralTier::Standard, "{:?}", far.reasons);
+        // A zero tolerance keeps the best tier.
+        let strict = AdaptivePlanner::new(
+            t,
+            catalog(false),
+            PlannerSettings { tier_tolerance: 0.0, ..PlannerSettings::default() },
+        );
+        let best = strict.plan(&decision(TaskClass::Translate, RouteKind::Neural), &r, &snap(8000)).unwrap();
+        assert_eq!(tier_of(&best), NeuralTier::Standard, "{:?}", best.reasons);
+        // An open answer (no short-answer instruction) keeps the best measured tier: the
+        // table measures short answers only.
+        let open = req("Переведи на английский и объясни выбор слов: «Кот спит».", Mode::Standard, HardwareProfile::C);
+        let plan = p.plan(&decision(TaskClass::Translate, RouteKind::Neural), &open, &snap(8000)).unwrap();
+        assert_eq!(tier_of(&plan), NeuralTier::Standard, "{:?}", plan.reasons);
+    }
+
+    /// A measured cascade that is as good as the top tier and cheaper starts at the small
+    /// tier with a confidence gate; the gate escalates to the next tier.
+    #[test]
+    fn cascade_starts_small_with_a_confidence_gate() {
+        let t = Arc::new(
+            QualityCostTable::from_json(
+                r#"{"version":1,"sources":[{"id":"t","kind":"test"}],"entries":[
+                {"class":"reasoning","option":"neural:small","n":100,"quality":0.40,"cpu_s_per_task":0.4,"source":"t"},
+                {"class":"reasoning","option":"neural:standard","n":100,"quality":0.50,"cpu_s_per_task":1.0,"source":"t"},
+                {"class":"reasoning","option":"cascade:small","n":100,"quality":0.50,"cpu_s_per_task":0.6,"gate_min_prob":0.7,"source":"t"}
+            ]}"#,
+            )
+            .unwrap(),
+        );
+        let short = req("Кто выше всех? Ответь только именем.", Mode::Standard, HardwareProfile::C);
+        let d = decision(TaskClass::Reasoning, RouteKind::Neural);
+        let p = AdaptivePlanner::new(t.clone(), catalog(false), PlannerSettings::default());
+        let plan = p.plan(&d, &short, &snap(8000)).unwrap();
+        assert_eq!(tier_of(&plan), NeuralTier::Small, "{:?}", plan.reasons);
+        assert!(matches!(plan.steps[0].kind, StepKind::Neural { logprobs: true, .. }));
+        let gate = plan.validators.iter().find_map(|v| confidence_gate(v));
+        assert_eq!(gate, Some(0.7), "{:?}", plan.validators);
+        // Low confidence: the next tier answers, without a gate.
+        let next = p.escalate(&plan, "min_token_prob>=0.700: low", &short, &snap(8000)).unwrap();
+        assert_eq!(tier_of(&next), NeuralTier::Standard, "{:?}", next.reasons);
+        assert!(next.validators.iter().all(|v| confidence_gate(v).is_none()));
+        assert!(matches!(next.steps[0].kind, StepKind::Neural { logprobs: false, .. }));
+        // No cascade for an open answer, or when two models cannot stay loaded.
+        let open = req("Кто выше всех и почему?", Mode::Standard, HardwareProfile::C);
+        assert_eq!(tier_of(&p.plan(&d, &open, &snap(8000)).unwrap()), NeuralTier::Standard);
+        let one_model =
+            AdaptivePlanner::new(t, catalog(false), PlannerSettings { cascade: false, ..PlannerSettings::default() });
+        assert_eq!(tier_of(&one_model.plan(&d, &short, &snap(8000)).unwrap()), NeuralTier::Standard);
+    }
+
+    /// The shipped table (dev half A, TD-057): a JSON extraction the user asked for goes to
+    /// the small tier (as good as standard, 2.3× cheaper); short answers of classes where the
+    /// small model is measurably worse stay on standard.
+    #[test]
+    fn builtin_table_sends_extraction_to_the_small_tier() {
+        let p = AdaptivePlanner::new(
+            Arc::new(QualityCostTable::builtin().unwrap()),
+            catalog(false),
+            PlannerSettings::default(),
+        );
+        let extract = req(
+            "Верни только JSON с ключами \"city\", \"temp\" (число). Текст: \"В Алматы +31.\"",
+            Mode::Standard,
+            HardwareProfile::C,
+        );
+        let plan = p.plan(&decision(TaskClass::ExtractStructured, RouteKind::Neural), &extract, &snap(8000)).unwrap();
+        assert_eq!(tier_of(&plan), NeuralTier::Small, "{:?}", plan.reasons);
+        for (class, text) in [
+            (TaskClass::Translate, "Переведи на английский: «Где вокзал?» Ответь только переводом."),
+            (TaskClass::Similarity, "Это одно и то же? Ответь «да» или «нет».\n1) Кот спит.\n2) Кошка дремлет."),
+            (TaskClass::ChatSimple, "Столица Казахстана? Ответь одним словом."),
+        ] {
+            let plan = p.plan(
+                &decision(class, RouteKind::Neural),
+                &req(text, Mode::Standard, HardwareProfile::C),
+                &snap(8000),
+            );
+            assert_eq!(tier_of(&plan.unwrap()), NeuralTier::Standard, "{class}");
+        }
+    }
+
+    #[test]
+    fn json_answers_skip_the_language_check() {
+        let v = validators_for(TaskClass::ExtractStructured, RouteKind::Neural);
+        assert!(v.contains(&V_JSON.to_string()) && !v.contains(&V_LANGUAGE.to_string()), "{v:?}");
+        let v = validators_for(TaskClass::ChatSimple, RouteKind::Neural);
+        assert!(v.contains(&V_LANGUAGE.to_string()), "{v:?}");
+    }
+
+    #[test]
+    fn extraction_requests_constrain_the_json_keys() {
+        let p = planner();
+        let d = decision(TaskClass::ExtractStructured, RouteKind::Neural);
+        let r = req(
+            "Верни только JSON с ключами \"name\", \"age\" (число). Текст: \"Ане 30 лет.\"",
+            Mode::Standard,
+            HardwareProfile::C,
+        );
+        let plan = p.plan(&d, &r, &snap(8000)).unwrap();
+        let StepKind::Neural { json_schema: Some(s), .. } = &plan.steps[0].kind else {
+            panic!("no schema: {:?}", plan.steps)
+        };
+        assert_eq!(s["required"], serde_json::json!(["name", "age"]));
+        assert_eq!(s["properties"]["age"]["type"], "number");
+        assert_eq!(max_tokens(&plan.steps[0]), r.budget.max_output_tokens, "the grammar ends the answer");
+        assert!(plan.validators.contains(&V_COPIED.to_string()), "{:?}", plan.validators);
+        // Other classes and free-form requests are not constrained.
+        let chat = p.plan(&decision(TaskClass::ChatSimple, RouteKind::Neural), &r, &snap(8000)).unwrap();
+        assert!(matches!(chat.steps[0].kind, StepKind::Neural { json_schema: None, .. }));
     }
 
     #[test]

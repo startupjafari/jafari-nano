@@ -335,6 +335,7 @@ impl InferenceBackend for MockBackend {
                     0.0
                 },
                 prefill_tokens_per_s: 0.0,
+                ..GenStats::default()
             },
         })
     }

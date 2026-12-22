@@ -254,7 +254,13 @@ impl EngineBuilder {
             Arc::new(AdaptivePlanner::new(
                 table.clone(),
                 catalog,
-                PlannerSettings { availability, min_free_ram_bytes: cfg.resources.min_free_ram_mb * MIB },
+                PlannerSettings {
+                    availability,
+                    min_free_ram_bytes: cfg.resources.min_free_ram_mb * MIB,
+                    // A cascade needs both tiers loaded at once, or every escalation swaps models.
+                    cascade: limits.max_loaded_models >= 2,
+                    ..PlannerSettings::default()
+                },
             ))
         });
         let algo: Arc<dyn Executor> = Arc::new(match &self.clock {

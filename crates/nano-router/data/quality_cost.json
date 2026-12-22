@@ -48,6 +48,32 @@
    "split": "dev (half A: even id)",
    "noisy": true,
    "notes": "pos/hybrid formalize prompt lab: the short formalize prompt (prompt.rs FORMALIZE_*), greedy, stop at newline/=, the expression computed by Python; numeric math_word tasks, 25 per model; loadavg(1m) ≈ 2.3–2.8 (other agents)"
+  },
+  {
+   "id": "tiering-dev-A-20261221",
+   "kind": "engine-eval",
+   "files": [
+    "positioning/results/tiering/m1-small-pinned.json",
+    "positioning/results/tiering/m2-extract-small.json",
+    "positioning/results/tiering/m2-extract-std-A.json"
+   ],
+   "model": null,
+   "profile": "C (auto, 2 loaded models)",
+   "split": "dev",
+   "noisy": true,
+   "notes": "nano-bench hypothesis (shared harness), Nano serve with a pinned model (`model` = qwen3.5-0.8b / qwen3.5-2b), greedy, dev half A (even task numbers); extract_structured with the JSON schema of the requested keys (compact grammar). Half B is the check (docs/platform/positioning-tiering.md). loadavg 2.6-4.3 (other agents' builds). completion_tokens_p99 = llama-server /tokenize of the answers (Qwen3.5 tokenizer, shared by 0.8B and 2B) + 1 end-of-turn token."
+  },
+  {
+   "id": "b0-dev-A-20261221",
+   "kind": "b0-smoke",
+   "files": [
+    "positioning/b0-dev-B-Qwen3.5-2B.json"
+   ],
+   "model": "Qwen3.5-2B",
+   "profile": "B",
+   "split": "dev",
+   "noisy": true,
+   "notes": "Shared B-0 dev run (llama-server, -t 2 -tb 2 -c 4096, greedy, thinking off), dev half A. Nano's direct neural step sends the same messages to the same model, so these cells stand for neural:standard of classes Nano answers directly. completion_tokens_p99 = llama-server /tokenize of the answers (Qwen3.5 tokenizer, shared by 0.8B and 2B) + 1 end-of-turn token."
   }
  ],
  "entries": [
@@ -814,6 +840,186 @@
    "option": "formalize:standard",
    "quality": 0.84,
    "source": "hybrid-lab-dev-A-20261221"
+  },
+  {
+   "class": "extract_structured",
+   "option": "neural:small",
+   "n": 100,
+   "quality": 1.0,
+   "ci95": [
+    0.963,
+    1.0
+   ],
+   "cpu_s_per_task": 2.697,
+   "source": "tiering-dev-A-20261221",
+   "latency_ms_p50": 1400.9,
+   "latency_ms_p95": 1559.0,
+   "completion_tokens_p99": 35
+  },
+  {
+   "class": "extract_structured",
+   "option": "neural:standard",
+   "n": 100,
+   "quality": 1.0,
+   "ci95": [
+    0.963,
+    1.0
+   ],
+   "cpu_s_per_task": 6.186,
+   "source": "tiering-dev-A-20261221",
+   "latency_ms_p50": 3229.8,
+   "latency_ms_p95": 3526.9,
+   "completion_tokens_p99": 35
+  },
+  {
+   "class": "similarity",
+   "option": "neural:small",
+   "n": 78,
+   "quality": 0.782,
+   "ci95": [
+    0.678,
+    0.859
+   ],
+   "cpu_s_per_task": 0.815,
+   "source": "tiering-dev-A-20261221",
+   "latency_ms_p50": 386.5,
+   "latency_ms_p95": 512.7,
+   "completion_tokens_p99": 2
+  },
+  {
+   "class": "similarity",
+   "option": "neural:standard",
+   "n": 78,
+   "quality": 0.923,
+   "ci95": [
+    0.842,
+    0.964
+   ],
+   "cpu_s_per_task": 1.85,
+   "source": "b0-dev-A-20261221",
+   "latency_ms_p50": 893.3,
+   "latency_ms_p95": 1172.0,
+   "completion_tokens_p99": 2
+  },
+  {
+   "class": "translate",
+   "option": "neural:small",
+   "n": 25,
+   "quality": 0.84,
+   "ci95": [
+    0.653,
+    0.936
+   ],
+   "cpu_s_per_task": 0.928,
+   "source": "tiering-dev-A-20261221",
+   "latency_ms_p50": 452.0,
+   "latency_ms_p95": 564.3,
+   "completion_tokens_p99": 13
+  },
+  {
+   "class": "translate",
+   "option": "neural:standard",
+   "n": 25,
+   "quality": 0.92,
+   "ci95": [
+    0.75,
+    0.978
+   ],
+   "cpu_s_per_task": 2.045,
+   "source": "b0-dev-A-20261221",
+   "latency_ms_p50": 1006.1,
+   "latency_ms_p95": 1253.2,
+   "completion_tokens_p99": 12
+  },
+  {
+   "class": "rewrite",
+   "option": "neural:small",
+   "n": 16,
+   "quality": 0.688,
+   "ci95": [
+    0.444,
+    0.858
+   ],
+   "cpu_s_per_task": 2.034,
+   "source": "tiering-dev-A-20261221",
+   "latency_ms_p50": 942.9,
+   "latency_ms_p95": 1619.0,
+   "completion_tokens_p99": 51
+  },
+  {
+   "class": "rewrite",
+   "option": "neural:standard",
+   "n": 16,
+   "quality": 0.938,
+   "ci95": [
+    0.717,
+    0.989
+   ],
+   "cpu_s_per_task": 3.902,
+   "source": "b0-dev-A-20261221",
+   "latency_ms_p50": 1971.6,
+   "latency_ms_p95": 2710.1,
+   "completion_tokens_p99": 34
+  },
+  {
+   "class": "chat_simple",
+   "option": "neural:small",
+   "n": 23,
+   "quality": 0.609,
+   "ci95": [
+    0.408,
+    0.778
+   ],
+   "cpu_s_per_task": 1.626,
+   "source": "tiering-dev-A-20261221",
+   "latency_ms_p50": 322.8,
+   "latency_ms_p95": 2884.9,
+   "completion_tokens_p99": 257
+  },
+  {
+   "class": "chat_simple",
+   "option": "neural:standard",
+   "n": 25,
+   "quality": 0.92,
+   "ci95": [
+    0.75,
+    0.978
+   ],
+   "cpu_s_per_task": 1.535,
+   "source": "b0-dev-A-20261221",
+   "latency_ms_p50": 617.0,
+   "latency_ms_p95": 2139.9,
+   "completion_tokens_p99": 27
+  },
+  {
+   "class": "reasoning",
+   "option": "neural:small",
+   "n": 66,
+   "quality": 0.364,
+   "ci95": [
+    0.258,
+    0.484
+   ],
+   "cpu_s_per_task": 1.344,
+   "source": "tiering-dev-A-20261221",
+   "latency_ms_p50": 340.9,
+   "latency_ms_p95": 2895.3,
+   "completion_tokens_p99": 91
+  },
+  {
+   "class": "reasoning",
+   "option": "neural:standard",
+   "n": 66,
+   "quality": 0.455,
+   "ci95": [
+    0.34,
+    0.574
+   ],
+   "cpu_s_per_task": 1.633,
+   "source": "b0-dev-A-20261221",
+   "latency_ms_p50": 751.0,
+   "latency_ms_p95": 1499.2,
+   "completion_tokens_p99": 25
   }
  ]
 }

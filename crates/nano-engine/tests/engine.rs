@@ -88,6 +88,8 @@ fn prompt(text: &str, mode: Mode) -> Request {
 #[derive(Debug, Default)]
 struct FakeNeural {
     answers: Vec<(&'static str, &'static str)>,
+    /// Probability of the least likely token per model id (reported when the step asks).
+    min_prob: Vec<(&'static str, f32)>,
     seen: Mutex<Vec<Vec<Message>>>,
 }
 
@@ -97,16 +99,17 @@ impl Executor for FakeNeural {
         RouteKind::Neural
     }
     async fn execute(&self, step: &Step, ctx: &ExecCtx) -> NanoResult<StepOutput> {
-        let StepKind::Neural { model, .. } = &step.kind else { unreachable!() };
+        let StepKind::Neural { model, logprobs, .. } = &step.kind else { unreachable!() };
         let model = model.clone().unwrap();
         self.seen.lock().unwrap().push(ctx.request.request.messages.clone());
         let text = self.answers.iter().find(|(m, _)| *m == model.as_str()).map_or("ok", |(_, a)| *a);
+        let logprob_min = self.min_prob.iter().find(|(m, _)| *logprobs && *m == model.as_str()).map(|(_, p)| p.ln());
         Ok(StepOutput {
             output: Output::Text(text.into()),
             executor: format!("fake:{model}"),
             confidence: 0.0,
             model: Some(model),
-            gen_stats: Some(GenStats { prompt_tokens: 3, completion_tokens: 2, ..GenStats::default() }),
+            gen_stats: Some(GenStats { prompt_tokens: 3, completion_tokens: 2, logprob_min, ..GenStats::default() }),
             elapsed_ms: 1.0,
         })
     }
@@ -221,6 +224,67 @@ fn escalation_table() -> String {
         })
         .collect();
     format!(r#"{{"version":1,"sources":[{{"id":"t","kind":"test"}}],"entries":[{}]}}"#, entries.join(","))
+}
+
+/// A cascade keeps the small model's confident answer and escalates an unsure one.
+#[tokio::test]
+async fn cascade_escalates_only_unsure_answers() {
+    let table = r#"{"version":1,"sources":[{"id":"t","kind":"test"}],"entries":[
+        {"class":"chat_simple","option":"neural:small","n":50,"quality":0.80,"cpu_s_per_task":0.4,"source":"t"},
+        {"class":"chat_simple","option":"neural:standard","n":50,"quality":0.90,"cpu_s_per_task":1.0,"source":"t"},
+        {"class":"chat_simple","option":"cascade:small","n":50,"quality":0.90,"cpu_s_per_task":0.6,"gate_min_prob":0.7,"source":"t"}
+    ]}"#;
+    let q = "Какой город — столица Казахстана? Ответь одним словом.";
+    for (p, want, escalated) in [(0.95, "Астана", 0), (0.3, "Астана (std)", 1)] {
+        let fake = Arc::new(FakeNeural {
+            answers: vec![("small", "Астана"), ("std", "Астана (std)")],
+            min_prob: vec![("small", p)],
+            ..Default::default()
+        });
+        let e = fake_engine(fake, Some(table), 8000, NanoConfig::default());
+        let r = e.run(prompt(q, Mode::Standard), None).await.unwrap();
+        let d = r.provenance.decision.clone().unwrap();
+        assert_eq!(r.text(), want, "{:?}", d.reasons);
+        assert_eq!(r.provenance.escalations.len(), escalated, "{:?}", r.provenance.escalations);
+        if escalated > 0 {
+            assert!(
+                r.provenance.escalations[0].reason.starts_with("min_token_prob>="),
+                "{:?}",
+                r.provenance.escalations
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn miscopied_extraction_escalates() {
+    let table = r#"{"version":1,"sources":[{"id":"t","kind":"test"}],"entries":[
+        {"class":"extract_structured","option":"neural:small","n":50,"quality":1.0,"cpu_s_per_task":2.7,"source":"t"},
+        {"class":"extract_structured","option":"neural:standard","n":50,"quality":1.0,"cpu_s_per_task":6.2,"source":"t"}
+    ]}"#;
+    let q = "Извлеки данные и верни только JSON с ключами \"city\", \"people\" (число). Текст: \"Встреча в Алматы, придут 5 человек.\"";
+    for (small, want, escalated) in [
+        (r#"{"city": "Алматы", "people": 5}"#, r#"{"city": "Алматы", "people": 5}"#, 0),
+        (r#"{"city": "Алмата", "people": 5}"#, r#"{"city": "Алматы", "people": 5} "#, 1),
+    ] {
+        let fake = Arc::new(FakeNeural {
+            answers: vec![("small", small), ("std", r#"{"city": "Алматы", "people": 5} "#)],
+            ..Default::default()
+        });
+        let e = fake_engine(fake, Some(table), 8000, NanoConfig::default());
+        let r = e.run(prompt(q, Mode::Standard), None).await.unwrap();
+        let d = r.provenance.decision.clone().unwrap();
+        assert_eq!(d.class, TaskClass::ExtractStructured, "{:?}", d.reasons);
+        assert_eq!(r.text(), want, "{:?}", d.reasons);
+        assert_eq!(r.provenance.escalations.len(), escalated, "{:?}", r.provenance.escalations);
+        if escalated > 0 {
+            assert!(
+                r.provenance.escalations[0].reason.starts_with("json_values_in_text: not in the request: Алмата"),
+                "{:?}",
+                r.provenance.escalations
+            );
+        }
+    }
 }
 
 #[tokio::test]
@@ -543,6 +607,8 @@ fn neural_step(formalize: bool, compose: bool) -> Step {
             thinking: false,
             formalize,
             compose,
+            json_schema: None,
+            logprobs: false,
         },
         timeout_ms: 60_000,
     }
