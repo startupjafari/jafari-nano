@@ -1175,6 +1175,7 @@ impl DigestModel for LeaseModel {
                 stop: Vec::new(),
                 thinking: false,
                 ignore_eos: false,
+                logprobs: false,
             },
             json_schema: None,
             // Every part is a new prompt: do not fill the runtime's prompt cache with them.

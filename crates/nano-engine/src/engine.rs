@@ -14,6 +14,8 @@ use nano_core::{
 use nano_infer::{ModelManager, SnapshotSource};
 use nano_memory::cache::{AnswerContext, CacheScope, ExactKey, SemanticOutcome, SemanticQuery};
 use nano_memory::{Admission, CacheEngine, MemoryContext, MemoryStore};
+use nano_router::policy::V_COPIED;
+use nano_router::policy::constraint::values_missing_from_text;
 use nano_router::{NanoRouter, REPLAN_PREFIX};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -185,6 +187,23 @@ fn streams_final_text(plan: &ExecutionPlan) -> bool {
 /// forwards every content token of a non-empty answer to the sink as it is generated.
 fn streamed_text(plan: &ExecutionPlan, out: &StepOutput) -> bool {
     streams_final_text(plan) && !out.output.to_text().trim().is_empty()
+}
+
+/// The plan keeps its answer only after a check that may hand the request to the next tier
+/// (a cascade's confidence gate, the copy check of a constrained extraction): the answer
+/// cannot stream, because a failure replaces it with the next tier's answer.
+fn has_confidence_gate(plan: &ExecutionPlan) -> bool {
+    plan.validators.iter().any(|v| nano_router::policy::confidence_gate(v).is_some() || v == V_COPIED)
+}
+
+/// Why an answer fails a confidence gate (cascade), `None` when it passes. No reported
+/// log-probabilities fail the gate: an unknown confidence is not a high one.
+fn below_gate(gate: f32, out: &StepOutput) -> Option<String> {
+    match out.gen_stats.and_then(|g| g.logprob_min) {
+        Some(lp) if lp.exp() >= gate => None,
+        Some(lp) => Some(format!("least likely token p={:.3} < {gate:.3}", lp.exp())),
+        None => Some("the runtime reported no token log-probabilities".into()),
+    }
 }
 
 /// The client already sent earlier turns (more than one non-system message): memory turns
@@ -514,7 +533,9 @@ impl Engine {
             // A streaming client sees the answer as it is written, even when the plan could
             // still escalate: a validation failure after text was streamed is then reported,
             // not escalated (below). Without a sink nothing changes: validate, then deliver.
-            let live = sink.is_some() && ((!can_escalate && !is_formalize_pair(&plan)) || streams_final_text(&plan));
+            let live = sink.is_some()
+                && !has_confidence_gate(&plan)
+                && ((!can_escalate && !is_formalize_pair(&plan)) || streams_final_text(&plan));
             let run = self
                 .execute_plan(
                     &plan,
@@ -687,6 +708,19 @@ impl Engine {
         out: &StepOutput,
     ) -> Option<String> {
         for name in &plan.validators {
+            if let Some(gate) = nano_router::policy::confidence_gate(name) {
+                if let Some(why) = below_gate(gate, out) {
+                    return Some(format!("{name}: {why}"));
+                }
+                continue;
+            }
+            if name == V_COPIED {
+                let missing = values_missing_from_text(&req.text, &out.output.to_text());
+                if !missing.is_empty() {
+                    return Some(format!("{name}: not in the request: {}", missing.join(", ")));
+                }
+                continue;
+            }
             match self.p.validators.get(name) {
                 Some(v) => {
                     if let Verdict::Fail(why) = v.validate(class, req, out) {

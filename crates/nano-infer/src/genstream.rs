@@ -139,15 +139,30 @@ pub(crate) fn chat_body(req: &GenRequest, model: Option<&str>, dialect: Dialect)
     b.insert("max_tokens".into(), json!(req.params.max_tokens));
     b.insert("stream_options".into(), json!({"include_usage": true}));
     if let Some(schema) = &req.json_schema {
-        b.insert(
-            "response_format".into(),
-            json!({"type": "json_schema", "json_schema": {"name": "output", "schema": schema}}),
-        );
+        // llama-server: a flat object schema as a whitespace-free grammar (no decode steps
+        // spent on indentation, TD-057); anything else as the standard response format.
+        match crate::gbnf::compact_object_grammar(schema).filter(|_| dialect == Dialect::LlamaServer) {
+            Some(g) => {
+                b.insert("grammar".into(), json!(g));
+            }
+            None => {
+                b.insert(
+                    "response_format".into(),
+                    json!({"type": "json_schema", "json_schema": {"name": "output", "schema": schema}}),
+                );
+            }
+        }
     }
     if dialect.top_k() {
         b.insert("top_k".into(), json!(req.params.top_k));
     }
     if dialect == Dialect::LlamaServer {
+        if req.params.logprobs {
+            // One alternative is the least llama-server accepts with `logprobs`; the chosen
+            // token's own log-probability is what Nano reads.
+            b.insert("logprobs".into(), json!(true));
+            b.insert("top_logprobs".into(), json!(1));
+        }
         b.insert("cache_prompt".into(), json!(req.cache_prompt));
         // Model-agnostic: templates without the switch ignore it.
         b.insert("chat_template_kwargs".into(), json!({"enable_thinking": req.params.thinking}));
@@ -182,6 +197,8 @@ struct Chunk {
     cached_tokens: Option<u32>,
     timings: Option<ServerTimings>,
     last: bool,
+    /// Log-probabilities of the tokens in this chunk (OpenAI `logprobs.content[].logprob`).
+    logprobs: Vec<f32>,
 }
 
 fn finish_from(s: &str) -> Option<FinishReason> {
@@ -228,6 +245,13 @@ fn parse_chunk(wire: Wire, v: &Value) -> NanoResult<Chunk> {
                 c.reasoning =
                     choice.pointer("/delta/reasoning_content").and_then(Value::as_str).is_some_and(|s| !s.is_empty());
                 c.finish = choice.get("finish_reason").and_then(Value::as_str).and_then(finish_from);
+                if let Some(items) = choice.pointer("/logprobs/content").and_then(Value::as_array) {
+                    c.logprobs = items
+                        .iter()
+                        .filter_map(|t| t.get("logprob").and_then(Value::as_f64))
+                        .map(|x| x as f32)
+                        .collect();
+                }
             }
             if let Some(t) = &c.timings {
                 c.cached_tokens = c.cached_tokens.or(Some(t.cache_n));
@@ -249,6 +273,10 @@ pub(crate) struct Streamed {
     pub clock: StreamClock,
     /// Set when generation stopped because of the caller (cancel / sink closed).
     pub stopped: Option<StopCause>,
+    /// Token log-probabilities seen (when requested): count, sum, minimum.
+    pub logprob_n: u32,
+    pub logprob_sum: f64,
+    pub logprob_min: f32,
 }
 
 impl Streamed {
@@ -272,6 +300,8 @@ impl Streamed {
                 total_ms,
                 decode_tokens_per_s: self.clock.decode_tps(completion),
                 prefill_tokens_per_s: if ttft_ms > 0.0 { f64::from(evaluated) / (ttft_ms / 1000.0) } else { 0.0 },
+                logprob_min: (self.logprob_n > 0).then_some(self.logprob_min),
+                logprob_mean: (self.logprob_n > 0).then(|| (self.logprob_sum / f64::from(self.logprob_n)) as f32),
             },
         }
     }
@@ -328,6 +358,11 @@ pub(crate) async fn run(
                 out.cached_tokens = c.cached_tokens.or(out.cached_tokens);
                 if c.timings.is_some() {
                     out.timings = c.timings;
+                }
+                for lp in &c.logprobs {
+                    out.logprob_min = if out.logprob_n == 0 { *lp } else { out.logprob_min.min(*lp) };
+                    out.logprob_sum += f64::from(*lp);
+                    out.logprob_n += 1;
                 }
                 if let Some(t) = c.text {
                     out.text.push_str(&t);

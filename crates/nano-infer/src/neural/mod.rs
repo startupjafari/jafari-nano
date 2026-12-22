@@ -809,6 +809,7 @@ fn run_generation(
             total_ms,
             decode_tokens_per_s: if n > 1 && decode_secs > 0.0 { f64::from(n - 1) / decode_secs } else { 0.0 },
             prefill_tokens_per_s: if prefill_secs > 0.0 { fresh.len() as f64 / prefill_secs } else { 0.0 },
+            ..GenStats::default()
         },
     })
 }

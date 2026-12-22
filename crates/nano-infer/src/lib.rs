@@ -22,6 +22,7 @@
 
 pub mod device;
 pub mod footprint;
+pub mod gbnf;
 pub mod gguf;
 pub mod library;
 pub mod license;
