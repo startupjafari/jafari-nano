@@ -182,7 +182,7 @@ async fn neural_path_streams_and_reports_provenance() {
 #[tokio::test]
 async fn math_word_is_program_aided() {
     let mock = MockConfig {
-        rules: vec![("Задача:".into(), "5+3*4".into())],
+        rules: vec![("Выражение:".into(), "5+3*4".into())],
         default_response: "не знаю".into(),
         ..MockConfig::default()
     };
@@ -644,6 +644,16 @@ fn recording_engine_with(
     escalation: Option<ExecutionPlan>,
     sampling: Option<Sampling>,
 ) -> (Arc<Engine>, Arc<Recording>, TempDir) {
+    recording_engine_full(mock, plan, escalation, sampling, None)
+}
+
+fn recording_engine_full(
+    mock: MockConfig,
+    plan: ExecutionPlan,
+    escalation: Option<ExecutionPlan>,
+    sampling: Option<Sampling>,
+    retrieval: Option<Arc<dyn Executor>>,
+) -> (Arc<Engine>, Arc<Recording>, TempDir) {
     let dir = TempDir::new().unwrap();
     let backend = Arc::new(Recording { inner: MockBackend::new(mock), seen: Mutex::new(Vec::new()) });
     let registry = ModelRegistry::open_in_memory(dir.path(), &[]).unwrap();
@@ -672,7 +682,78 @@ fn recording_engine_with(
     if let Some(s) = sampling {
         b = b.sampling(s);
     }
+    if let Some(r) = retrieval {
+        b = b.retrieval_executor(r, false);
+    }
     (Arc::new(b.build().unwrap()), backend, dir)
+}
+
+/// A retrieval executor that returns fixed citations.
+#[derive(Debug)]
+struct FixedRetrieval(Vec<nano_core::Citation>);
+
+#[async_trait]
+impl Executor for FixedRetrieval {
+    fn route(&self) -> RouteKind {
+        RouteKind::Retrieval
+    }
+    async fn execute(&self, _step: &Step, _ctx: &ExecCtx) -> NanoResult<StepOutput> {
+        Ok(StepOutput {
+            output: Output::Chunks(self.0.clone()),
+            executor: "fixed.retrieval".into(),
+            confidence: 0.5,
+            model: None,
+            gen_stats: None,
+            elapsed_ms: 0.1,
+        })
+    }
+}
+
+fn cite(document_id: &str, text: &str) -> nano_core::Citation {
+    nano_core::Citation {
+        document_id: document_id.into(),
+        source: "message".into(),
+        chunk_id: format!("{document_id}#0"),
+        text: text.into(),
+        start: 0,
+        end: text.len(),
+        score: 1.0,
+    }
+}
+
+#[tokio::test]
+async fn passages_of_an_inline_document_replace_it_in_the_prompt() {
+    let document = (0..8)
+        .map(|i| format!("Section {i}. The depot in town {i} opens at {} o'clock and closes in the evening.", 7 + i))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let question = "When does the depot in town 3 open?";
+    let text = format!("{document}\n\n{question}");
+    let retrieval_step =
+        Step { kind: StepKind::Retrieval { k: 3, rerank: false, collections: Vec::new() }, timeout_ms: 5_000 };
+    let plan = fixed_plan(RouteKind::Hybrid, vec![retrieval_step.clone(), neural_step(false, false)]);
+    let passage = "Section 3. The depot in town 3 opens at 10 o'clock and closes in the evening.";
+    let mock = MockConfig { rules: vec![("Section 3.".into(), "At 10 o'clock.".into())], ..MockConfig::default() };
+    let (e, rec, _d) =
+        recording_engine_full(mock, plan, None, None, Some(Arc::new(FixedRetrieval(vec![cite("inline", passage)]))));
+    let r = e.run(prompt(&text, Mode::Standard), None).await.unwrap();
+    assert_eq!(r.text(), "At 10 o'clock.");
+    let user = rec.seen()[0].messages.iter().rev().find(|m| m.role == Role::User).unwrap().content.clone();
+    assert_eq!(user, format!("{passage}\n\n{question}"), "the user's message with the passages only");
+    // The passages are the user's own text: no data block of knowledge-base fragments.
+    assert!(rec.seen()[0].messages.iter().all(|m| !m.content.contains("<documents")));
+    assert_eq!(r.citations.len(), 1, "the passages are still the cited sources");
+    e.shutdown().await;
+
+    // Passages from the knowledge base: the question stays as the user wrote it.
+    let plan = fixed_plan(RouteKind::Hybrid, vec![retrieval_step, neural_step(false, false)]);
+    let mock = MockConfig { rules: vec![("Section 3.".into(), "At 10.".into())], ..MockConfig::default() };
+    let (e, rec, _d) =
+        recording_engine_full(mock, plan, None, None, Some(Arc::new(FixedRetrieval(vec![cite("kb-doc", passage)]))));
+    e.run(prompt(&text, Mode::Standard), None).await.unwrap();
+    let user = rec.seen()[0].messages.iter().rev().find(|m| m.role == Role::User).unwrap().content.clone();
+    assert!(user.contains("Section 6."), "{user}");
+    e.shutdown().await;
 }
 
 fn drain(rx: &mut tokio::sync::mpsc::Receiver<String>) -> String {
@@ -720,7 +801,7 @@ async fn formalize_compute_compose_and_greedy_sampling() {
     let q = "В корзине было 5 яблок. Положили ещё 3 пакета по 4 яблока. Сколько яблок стало? Объясни по шагам.";
     let answer = "Было 5 яблок, добавили 3 * 4 = 12, стало 5 + 12 = 17.";
     let mock = MockConfig {
-        rules: vec![("Задача:".into(), "5+3*4".into()), ("В корзине".into(), answer.into())],
+        rules: vec![("Выражение:".into(), "5+3*4".into()), ("В корзине".into(), answer.into())],
         ..MockConfig::default()
     };
     let plan = fixed_plan(RouteKind::Hybrid, vec![neural_step(true, false), algo_step(), neural_step(false, true)]);
@@ -732,7 +813,7 @@ async fn formalize_compute_compose_and_greedy_sampling() {
     assert_eq!(r.provenance.route, RouteKind::Hybrid);
     let seen = rec.seen();
     assert_eq!(seen.len(), 2, "formalize + compose");
-    assert!(seen[0].messages[1].content.starts_with("Задача:"));
+    assert!(seen[0].messages[1].content.ends_with("Выражение:"));
     assert_eq!(seen[0].params.temperature, 0.0, "formalize is greedy");
     let sys = &seen[1].messages[0];
     assert_eq!(sys.role, Role::System);
@@ -747,7 +828,7 @@ async fn formalize_compute_compose_and_greedy_sampling() {
 async fn self_consistency_composes_around_the_winning_sample_only() {
     let q = "В корзине было 5 яблок. Положили ещё 3 пакета по 4 яблока. Сколько яблок стало? Объясни по шагам.";
     let mock = MockConfig {
-        rules: vec![("Задача:".into(), "5+3*4".into()), ("В корзине".into(), "Стало 17.".into())],
+        rules: vec![("Выражение:".into(), "5+3*4".into()), ("В корзине".into(), "Стало 17.".into())],
         ..MockConfig::default()
     };
     let plan = fixed_plan(RouteKind::Hybrid, vec![neural_step(true, false), algo_step(), neural_step(false, true)]);

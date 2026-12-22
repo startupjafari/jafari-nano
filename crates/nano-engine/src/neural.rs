@@ -139,6 +139,13 @@ impl NeuralExecutor {
     }
 }
 
+/// Output cap of a formalize step: one expression is a few dozen tokens; anything longer
+/// is a model explaining instead of formalizing, and every decoded token costs CPU.
+pub const FORMALIZE_TOKENS: u32 = 96;
+/// A formalize answer is one line, and a `= result` after the expression is not read (the
+/// Algorithmic Engine computes it): stop there instead of decoding it.
+pub const FORMALIZE_STOP: &[&str] = &["\n", "="];
+
 /// Generation parameters of a neural step: formalize steps are greedy (self-consistency
 /// samples after the first use [`SAMPLE_TEMPERATURE`] and seed `seed + i`); answer steps
 /// (direct, RAG, compose) follow `sampling`.
@@ -149,10 +156,11 @@ pub fn step_params(sampling: Sampling, seed: u64, step: &StepKind, previous: &[S
     if *formalize {
         let i = sample_index(previous);
         return Ok(GenParams {
-            max_tokens: *max_tokens,
+            max_tokens: (*max_tokens).min(FORMALIZE_TOKENS),
             temperature: if i == 0 { 0.0 } else { SAMPLE_TEMPERATURE },
             seed: Some(seed + i),
             thinking: *thinking,
+            stop: FORMALIZE_STOP.iter().map(|s| s.to_string()).collect(),
             ..GenParams::default()
         });
     }
@@ -285,7 +293,10 @@ impl Executor for NeuralExecutor {
             params: step_params(self.sampling.for_request(&ctx.request.text), self.seed, &step.kind, &ctx.previous)?,
             // Constrained output only where the runtime has a grammar engine.
             json_schema: json_schema.clone().filter(|_| supports_grammar(&self.manager, &model)),
-            cache_prompt: self.cache_prompt,
+            // A formalize prompt is a fixed instruction with examples and a short task: reusing
+            // the instruction's KV prefix leaves only the task to prefill. Greedy output does
+            // not depend on it.
+            cache_prompt: self.cache_prompt || *formalize,
         };
         let lease = self.manager.acquire(&model, &ctx.cancel).await?;
         let executor = format!("{}:{}", lease.handle().backend, model);
@@ -446,6 +457,9 @@ mod tests {
         // First formalize sample: greedy even under chat sampling.
         let p = step_params(chat(), 42, &neural(true, false), &[]).unwrap();
         assert_eq!((p.temperature, p.seed, p.presence_penalty), (0.0, Some(42), 0.0));
+        // One expression: a small cap and a stop at the first blank line.
+        assert_eq!(p.max_tokens, FORMALIZE_TOKENS);
+        assert_eq!(p.stop, vec!["\n".to_string(), "=".to_string()]);
         // Later self-consistency samples keep their temperature and seed offset.
         let p = step_params(chat(), 42, &neural(true, false), &[formal.clone(), algo.clone()]).unwrap();
         assert_eq!((p.temperature, p.seed), (SAMPLE_TEMPERATURE, Some(43)));

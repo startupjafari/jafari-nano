@@ -12,6 +12,7 @@ pub mod config;
 pub mod error;
 pub mod ids;
 pub mod inference;
+pub mod inline_doc;
 pub mod model;
 pub mod normalize;
 pub mod plan;

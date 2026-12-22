@@ -21,6 +21,7 @@ pub mod context;
 pub mod digest;
 pub mod executor;
 pub mod extract;
+pub mod inline;
 pub mod paths;
 pub mod search;
 pub mod store;

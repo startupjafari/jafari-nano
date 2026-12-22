@@ -103,10 +103,13 @@ fn rag_messages(req: &NormalizedRequest, chunks: &[Citation]) -> Vec<Message> {
     let ru = req.language == Language::Ru;
     let joined: String = chunks.iter().map(|c| c.text.as_str()).collect::<Vec<_>>().join("\u{1}");
     let n = nonce(req.request.id.as_str(), &joined);
+    // The nonce is on the outer tags only: the fragment text is neutralised (no tag of ours
+    // can appear in it), so it cannot close the block, and a 16-hex nonce costs 10-12 tokens
+    // per occurrence — on every inner tag that was a third of a three-fragment prompt.
     let mut docs = format!("<documents id=\"{n}\">\n");
     for (i, c) in chunks.iter().enumerate() {
         docs.push_str(&format!(
-            "<doc id=\"{n}\" n=\"{}\" source=\"{}\">\n{}\n</doc id=\"{n}\">\n",
+            "<doc n=\"{}\" source=\"{}\">\n{}\n</doc>\n",
             i + 1,
             neutralize(&c.source, &n).replace('"', "'"),
             neutralize(&c.text, &n)
@@ -249,21 +252,14 @@ fn attachment_messages_for(request: &Request, language: Language, text: &str) ->
     out
 }
 
-const FORMALIZE_EN: &str = "You turn a word problem into ONE arithmetic expression that computes the requested number.\n\
-Rules: use only numbers, + - * / ( ) and ^. No words, units, variables or '='. Reply with the expression only.\n\
-Examples:\n\
-Problem: A box holds 12 pencils. Anna buys 4 boxes and gives away 7 pencils. How many pencils does she have?\n\
-Expression: 4*12-7\n\
-Problem: Rent rose from 800 to 920. By what percentage did it rise?\n\
-Expression: (920-800)/800*100";
-
-const FORMALIZE_RU: &str = "Преобразуй текстовую задачу в ОДНО арифметическое выражение, которое вычисляет искомое число.\n\
-Правила: только числа, + - * / ( ) и ^. Без слов, единиц, переменных и знака '='. Ответь только выражением.\n\
-Примеры:\n\
-Задача: В коробке 12 карандашей. Анна купила 4 коробки и отдала 7 карандашей. Сколько карандашей у неё осталось?\n\
-Выражение: 4*12-7\n\
-Задача: Аренда выросла с 800 до 920. На сколько процентов она выросла?\n\
-Выражение: (920-800)/800*100";
+// Short on purpose: on a CPU every prompt token is prefill and every output token is a
+// decode step (decode ≈ 7× the CPU-s of a prompt token for Qwen3.5 0.8B, measured on dev).
+// A two-example prompt (≈ 180 tokens with the task) cost more than the direct answer it
+// replaces and was less accurate on 0.8B (math_word dev A, n = 25: 0.44 vs 0.84 for this one).
+const FORMALIZE_EN: &str = "Write ONE arithmetic expression that computes the answer: numbers and + - * / ( ) only, \
+no words. Reply with the expression only.";
+const FORMALIZE_RU: &str = "Запиши ОДНО арифметическое выражение, которое вычисляет ответ: только числа и + - * / ( ), \
+без слов. Ответь только выражением.";
 
 /// The request split into its task and the trailing answer-format instruction (if any).
 pub fn split_task(text: &str) -> (&str, &str) {
@@ -274,8 +270,7 @@ pub fn split_task(text: &str) -> (&str, &str) {
 fn formalize_messages(req: &NormalizedRequest) -> Vec<Message> {
     let ru = req.language == Language::Ru;
     let (task, _) = split_task(&req.text);
-    let user =
-        if ru { format!("Задача: {task}\nВыражение:") } else { format!("Problem: {task}\nExpression:") };
+    let user = if ru { format!("{task}\nВыражение:") } else { format!("{task}\nExpression:") };
     vec![Message::system(if ru { FORMALIZE_RU } else { FORMALIZE_EN }), Message::user(user)]
 }
 
@@ -486,7 +481,10 @@ mod tests {
         let m = messages(&r, &prev, false, false);
         assert_eq!(m[0].role, Role::System);
         let user = &m.last().unwrap().content;
-        assert_eq!(user.matches("</doc id=").count(), 1, "{user}");
+        assert_eq!(user.matches("</doc>").count(), 1, "{user}");
+        assert_eq!(user.matches("</documents").count(), 1, "{user}");
+        let nonce = user.split("<documents id=\"").nth(1).unwrap().split('"').next().unwrap();
+        assert_eq!(user.matches(nonce).count(), 2, "{user}");
         assert!(user.contains("‹/doc>"));
         assert!(user.ends_with("Вопрос: Что сказано про отпуск?"));
     }
@@ -570,7 +568,7 @@ mod tests {
         let r = req("Переведи на английский: «Привет»");
         assert_eq!(messages(&r, &[], false, false), r.request.messages);
         let f = messages(&req("Сколько будет 2 яблока плюс 3? Ответь только числом."), &[], true, false);
-        assert!(f[1].content.starts_with("Задача: Сколько будет 2 яблока плюс 3?\n"));
+        assert!(f[1].content.starts_with("Сколько будет 2 яблока плюс 3?\nВыражение:"));
         assert!(!f[1].content.contains("Ответь только числом"));
     }
 
