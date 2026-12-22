@@ -30,7 +30,12 @@ async fn start(token_delay: Duration, answer: &str) -> Harness {
         pinned: true,
         mock,
         // A small context makes a short book need several parts.
-        tweak: Box::new(|c| c.inference.context_tokens = Some(2048)),
+        tweak: Box::new(|c| {
+            c.inference.context_tokens = Some(2048);
+            // The tests poll jobs every 20 ms: on a loaded host that exceeds the default
+            // 120 requests per minute and the client gets 429 instead of the job.
+            c.api.rate_limit_per_minute = 0;
+        }),
         ..Setup::default()
     })
     .await

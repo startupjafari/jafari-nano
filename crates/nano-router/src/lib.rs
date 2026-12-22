@@ -30,6 +30,6 @@ pub use policy::{
     AdaptivePlanner, CatalogModel, ModelCatalog, PlannerSettings, QualityCostTable, REPLAN_PREFIX, StaticCatalog,
 };
 pub use router::{
-    ATTACHMENTS, Availability, CONTEXT, FALLBACK, NanoRouter, UNSURE_REASON, algorithmic_handler, class_route,
-    is_algorithmic, neural_route,
+    ATTACHMENTS, Availability, CONTEXT, FALLBACK, NanoRouter, SEMANTIC, UNSURE_REASON, algorithmic_handler,
+    class_route, is_algorithmic, neural_route,
 };

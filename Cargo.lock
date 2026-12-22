@@ -1898,7 +1898,9 @@ name = "nano-router"
 version = "0.1.0"
 dependencies = [
  "nano-algo",
+ "nano-bench",
  "nano-core",
+ "nano-specialist",
  "serde",
  "serde_json",
 ]

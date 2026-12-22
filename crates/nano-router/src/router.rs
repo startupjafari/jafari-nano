@@ -29,6 +29,9 @@ use std::time::Instant;
 /// `decided_by` of a request with attached files (they decide the route, see
 /// [`detect::attachments`]).
 pub const ATTACHMENTS: &str = "detector:attachments";
+/// `decided_by` of a classify/similarity request recognised by its structure (labels and a
+/// text, a sentence pair, an option list) while a semantic specialist is wired (TD-060).
+pub const SEMANTIC: &str = "detector:semantic";
 /// `decided_by` of a decision taken while the classifier is unsure (`p < min_confidence`).
 pub const FALLBACK: &str = "fallback";
 /// `decided_by` of a follow-up turn classified together with the previous user message.
@@ -174,6 +177,8 @@ impl NanoRouter {
         // Stage 1.
         let stage1: Option<(TaskClass, String, String)> = if let Some((class, why)) = detect::attachments(req) {
             Some((class, ATTACHMENTS.into(), why))
+        } else if let Some((class, why)) = self.semantic(req) {
+            Some((class, SEMANTIC.into(), why))
         } else if let Some(d) = detect::algorithmic(req, self.clock.as_deref()) {
             Some((d.class, format!("detector:{}", d.handler), d.reason))
         } else if let Some((class, why)) = detect::retrieval(req) {
@@ -290,6 +295,18 @@ impl NanoRouter {
             cx.score, cx.length, cx.steps, cx.numbers, cx.code_or_formula
         ));
         RouteDecision { class, confidence, complexity: cx.score, route, decided_by, reasons, alternatives }
+    }
+
+    /// Stage 1 for the semantic specialist: only when one is wired for the class. Runs before
+    /// the algorithmic detectors: a timer request quoted for intent classification is a
+    /// classification, not a timer.
+    fn semantic(&self, req: &NormalizedRequest) -> Option<(TaskClass, String)> {
+        let task = nano_specialist::semantic::detect(&req.text)?;
+        let (class, what) = match task {
+            nano_specialist::semantic::Task::Classify => (TaskClass::Classify, "labels and a text to classify"),
+            nano_specialist::semantic::Task::Similarity => (TaskClass::Similarity, "sentences to compare by meaning"),
+        };
+        self.avail.specialists.contains(class.as_str()).then(|| (class, format!("the request lists {what}")))
     }
 
     pub fn history(&self, limit: usize, tenant: Option<&str>) -> Vec<DecisionRecord> {
