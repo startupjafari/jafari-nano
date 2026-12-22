@@ -19,6 +19,7 @@
 
 pub mod builder;
 pub mod catalog;
+pub mod coderun;
 mod cpu;
 pub mod engine;
 pub mod neural;
