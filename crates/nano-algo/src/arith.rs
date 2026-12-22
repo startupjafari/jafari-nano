@@ -466,6 +466,10 @@ const FILLERS: &[&[&str]] = &[
     &["work", "out"],
     &["find", "the", "value", "of"],
     &["the", "value", "of"],
+    // Bare "найди"/"find" last, after the longer phrases that start with them.
+    &["найди"],
+    &["найдите"],
+    &["find"],
 ];
 
 fn strip_fillers(mut toks: Vec<T>) -> Vec<T> {
@@ -737,8 +741,18 @@ fn templates(t: &[T]) -> Option<TemplateResult> {
         (&[&["раздели"], &["разделите"], &["разделить"], &["подели"], &["divide"]], &[&["на"], &["by"]], K::Div),
         (&[&["частное"], &["quotient", "of"], &["the", "quotient", "of"]], &[&["и"], &["and"]], K::Div),
         (
-            &[&["остаток", "от", "деления"], &["remainder", "of"], &["the", "remainder", "of"]],
-            &[&["на"], &["divided", "by"], &["by"]],
+            &[
+                &["остаток", "от", "деления"],
+                &["остаток", "при", "делении"],
+                &["остаток", "деления"],
+                &["remainder", "of"],
+                &["the", "remainder", "of"],
+                &["the", "remainder", "when"],
+                &["remainder", "when"],
+                &["the", "remainder", "after", "dividing"],
+                &["remainder", "after", "dividing"],
+            ],
+            &[&["на"], &["is", "divided", "by"], &["divided", "by"], &["by"]],
             K::Mod,
         ),
     ];
@@ -1236,6 +1250,9 @@ mod tests {
         assert_eq!(ok("subtract 3 from 10"), "7");
         assert_eq!(ok("раздели 1 на 8"), "0.125");
         assert_eq!(ok("остаток от деления 17 на 5"), "2");
+        assert_eq!(ok("найди остаток при делении 100 на 7"), "2");
+        assert_eq!(ok("what is the remainder when 100 is divided by 7"), "2");
+        assert_eq!(ok("find the remainder after dividing 45 by 6"), "3");
         assert_eq!(ok("корень из 144"), "12");
         assert_eq!(ok("square root of 2 to 5 decimal places"), "1.41421");
         assert_eq!(ok("корень из 2 с точностью до 3 знаков после запятой"), "1.414");

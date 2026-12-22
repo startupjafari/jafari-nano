@@ -12,9 +12,15 @@ publish.workspace = true
 nano-core.workspace = true
 # Stage 1 detectors: the Algorithmic Engine's own grammars (detect = "the engine will answer").
 nano-algo.workspace = true
+# Structural detector of classify/similarity requests (labels + text, sentence pairs; TD-060).
+nano-specialist.workspace = true
 # Quality/cost table and classifier metadata are JSON data files; decisions/stats serialize for the API.
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+# `examples/algo_mix_eval.rs`: grades Algorithmic Engine answers with the benchmark checker.
+nano-bench.workspace = true
 
 [lints]
 workspace = true

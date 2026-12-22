@@ -11,8 +11,8 @@ use nano_core::{
     TaskClass, TenantId,
 };
 use nano_router::{
-    ATTACHMENTS, Availability, CONTEXT, FALLBACK, NanoRouter, UNSURE_REASON, algorithmic_handler, class_route,
-    is_algorithmic,
+    ATTACHMENTS, Availability, CONTEXT, FALLBACK, NanoRouter, SEMANTIC, UNSURE_REASON, algorithmic_handler,
+    class_route, is_algorithmic,
 };
 use std::collections::BTreeSet;
 
@@ -39,6 +39,24 @@ fn detector_decisions_are_certain_and_explained() {
     assert_eq!(algorithmic_handler(&d), "arith");
     assert!(d.reasons.iter().any(|x| x.starts_with("complexity")), "{:?}", d.reasons);
     assert!(!d.alternatives.is_empty(), "Stage 2 alternatives are reported even when a detector decides");
+}
+
+#[test]
+fn semantic_requests_go_to_a_wired_specialist_first() {
+    let mut a = avail();
+    a.specialists = ["classify".to_string(), "similarity".to_string()].into_iter().collect();
+    let r = router(a);
+    // A timer request quoted for intent classification is a classification.
+    let d = r.decide(&req("Which intent? Options: alarm, timer, music.\nRequest: \"Start a countdown for 5 minutes\""));
+    assert_eq!((d.class, d.route, d.decided_by.as_str()), (TaskClass::Classify, RouteKind::Specialist, SEMANTIC));
+    let d = r.decide(&req("Do these mean the same?\n1) The bus leaves at 9:00.\n2) At 10:00 the bus departs."));
+    assert_eq!((d.class, d.route), (TaskClass::Similarity, RouteKind::Specialist));
+    // Without the specialist the detector stays silent.
+    let d = router(avail()).decide(&req("Which intent? Options: alarm, timer, music.\nRequest: \"Wake me at 7\""));
+    assert_ne!(d.decided_by, SEMANTIC);
+    // An ordinary question is not a classification.
+    let d = r.decide(&req("Сколько будет 19 * 13? Ответь только числом."));
+    assert_eq!(d.decided_by, "detector:arith");
 }
 
 fn with_attachment(text: &str, whole: bool) -> NormalizedRequest {

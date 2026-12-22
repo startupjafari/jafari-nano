@@ -188,6 +188,25 @@ impl StaticEmbedder {
         out
     }
 
+    /// One L2-normalized vector per known token of `text`, in order (the rows `embed_one`
+    /// pools). Used where single words matter (zero-shot labels, polarity).
+    pub fn token_vectors(&self, text: &str) -> Vec<Vec<f32>> {
+        self.token_ids(text)
+            .iter()
+            .filter_map(|&id| match &self.mapping {
+                Some(m) => m.get(id as usize).map(|&r| r as usize),
+                None => Some(id as usize),
+            })
+            .filter(|&r| r < self.rows)
+            .map(|r| {
+                let mut v = vec![0f32; self.dim];
+                self.add_row(r, 1.0, &mut v);
+                l2_normalize(&mut v);
+                v
+            })
+            .collect()
+    }
+
     fn add_row(&self, r: usize, w: f32, out: &mut [f32]) {
         let dim = self.dim;
         match &self.table {
